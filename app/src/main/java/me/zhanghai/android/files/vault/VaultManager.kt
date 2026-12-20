@@ -1,0 +1,707 @@
+/*
+ * 保险箱管理器：单例，持有解锁会话（主密钥与索引仅在内存），负责加解锁、自动上锁、
+ * 移入式加密（ingest）、导出与增删改。
+ */
+
+package me.zhanghai.android.files.vault
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.UUID
+import java.util.Locale
+
+data class IngestProgress(val index: Int, val total: Int, val currentName: String)
+
+data class IngestResult(val imported: Int, val failed: List<String>, val cancelled: Boolean = false)
+
+/** 最近一次解锁失败的原因（用于界面给出准确提示）。 */
+enum class VaultUnlockError { NONE, WRONG_PASSCODE, CORRUPTED, UNSUPPORTED, OUT_OF_MEMORY }
+
+enum class VaultRenameStatus { RENAMED, UNCHANGED, CONFLICT, INVALID, FAILED }
+
+data class VaultRenameResult(val status: VaultRenameStatus, val finalName: String)
+
+object VaultManager {
+    private const val VAULT_DIR = "vault"
+    private const val HEADER_FILE = "vault.json"
+    private const val INDEX_FILE = "index.bin"
+    private const val BLOBS_DIR = "b"
+    private const val AUTO_LOCK_DELAY_MS = 60_000L
+    private val INDEX_AAD = "vault-index".toByteArray()
+    private const val DEK_AAD_PREFIX = "dek:"
+    private const val MIN_PASSCODE_LENGTH = 6
+
+    private lateinit var appContext: Context
+    private val lock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    // 上锁放在后台线程：若正在导入大文件（持有锁），避免主线程等待导致 ANR
+    private val lockRunnable = Runnable {
+        Thread({ lock() }, "VaultAutoLock").apply { isDaemon = true }.start()
+    }
+
+    private val _hasVault = MutableStateFlow(false)
+    val hasVault: StateFlow<Boolean> = _hasVault.asStateFlow()
+    private val _unlocked = MutableStateFlow(false)
+    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version.asStateFlow()
+    private val _progress = MutableStateFlow<IngestProgress?>(null)
+    val progress: StateFlow<IngestProgress?> = _progress.asStateFlow()
+
+    private var masterKey: ByteArray? = null
+    private var header: VaultHeader? = null
+    private var index: VaultIndex? = null
+
+    // 导入进行中：阻止自动上锁清零主密钥，并在 lock() 被调用时延后到导入结束
+    private var ingestRunning = false
+    @Volatile
+    private var ingestCancelRequested = false
+    private var lockAfterIngest = false
+
+    private val vaultDir: File get() = File(appContext.filesDir, VAULT_DIR)
+    private val headerFile: File get() = File(vaultDir, HEADER_FILE)
+    private val indexFile: File get() = File(vaultDir, INDEX_FILE)
+    private val blobsDir: File get() = File(vaultDir, BLOBS_DIR)
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+        _hasVault.value = headerFile.exists()
+    }
+
+    fun isValidPasscode(passcode: String): Boolean = passcode.length >= MIN_PASSCODE_LENGTH
+
+    // ---- 会话 ----
+
+    /** 保险箱界面（VaultActivity）的在屏计数：为 0 时开始 60 秒自动上锁倒计时。 */
+    private var vaultUiCount = 0
+
+    fun onVaultUiStarted() {
+        synchronized(lock) {
+            vaultUiCount++
+            if (vaultUiCount == 1) {
+                mainHandler.removeCallbacks(lockRunnable)
+                // 用户在导入收尾前重新进入了保险箱界面：取消“导入结束后上锁”的延迟动作
+                lockAfterIngest = false
+            }
+        }
+    }
+
+    fun onVaultUiStopped() {
+        synchronized(lock) {
+            if (vaultUiCount > 0) vaultUiCount--
+            if (vaultUiCount == 0) {
+                scheduleLockLocked()
+            }
+        }
+    }
+
+    private fun scheduleLockLocked() {
+        // 仅当保险箱界面都不在屏且没有导入进行中时才启动自动上锁倒计时
+        if (_unlocked.value && !ingestRunning && vaultUiCount == 0) {
+            mainHandler.removeCallbacks(lockRunnable)
+            mainHandler.postDelayed(lockRunnable, AUTO_LOCK_DELAY_MS)
+        }
+    }
+
+    /** 最近一次创建保险箱是否因设备内存不足失败。 */
+    @Volatile
+    var lastCreateOutOfMemory: Boolean = false
+        private set
+
+    fun createVault(passcode: String): Boolean = synchronized(lock) {
+        lastCreateOutOfMemory = false
+        if (headerFile.exists()) return false
+        if (!isValidPasscode(passcode)) return false
+        // 先写空的加密索引，最后写 header 作为“创建成功”的提交点：
+        // 任一步失败（含 Argon2 阶段内存不足）都清理已写文件，避免留下半初始化保险箱
+        var wroteIndex = false
+        var wroteHeader = false
+        var newMasterKey: ByteArray? = null
+        fun rollback() {
+            runCatching { if (wroteHeader || headerFile.exists()) headerFile.delete() }
+            runCatching { if (wroteIndex) indexFile.delete() }
+            newMasterKey?.fill(0)
+            header = null
+            masterKey = null
+            index = null
+            _hasVault.value = false
+            _unlocked.value = false
+        }
+        try {
+            vaultDir.mkdirs()
+            blobsDir.mkdirs()
+            val (newHeader, mk) = VaultHeader.create(passcode)
+            newMasterKey = mk
+            val newIndex = VaultIndex()
+            val sealed = VaultCrypto.seal(mk, newIndex.toJson().toByteArray(Charsets.UTF_8), INDEX_AAD)
+            writeAtomically(indexFile, sealed)
+            wroteIndex = true
+            writeAtomically(headerFile, newHeader.toJson().toByteArray(Charsets.UTF_8))
+            wroteHeader = true
+            header = newHeader
+            masterKey = mk
+            index = newIndex
+            _hasVault.value = true
+            _unlocked.value = true
+            mainHandler.removeCallbacks(lockRunnable)
+            bump()
+            true
+        } catch (e: VaultUnsupportedException) {
+            rollback()
+            lastCreateOutOfMemory = true
+            false
+        } catch (e: OutOfMemoryError) {
+            rollback()
+            lastCreateOutOfMemory = true
+            false
+        } catch (e: Exception) {
+            rollback()
+            false
+        }
+    }
+
+    /** 最近一次解锁失败的原因（暗码错误 / 数据损坏 / 参数不支持 / 内存不足）。 */
+    @Volatile
+    var lastUnlockError: VaultUnlockError = VaultUnlockError.NONE
+        private set
+
+    /** 尝试用暗码解锁；暗码错误返回 false（不改变状态）。 */
+    fun unlock(passcode: String): Boolean = synchronized(lock) {
+        lastUnlockError = VaultUnlockError.NONE
+        val currentHeader = header ?: if (!headerFile.exists()) {
+            return false
+        } else {
+            try {
+                loadHeaderLocked()
+            } catch (e: VaultUnsupportedException) {
+                lastUnlockError = VaultUnlockError.UNSUPPORTED
+                return false
+            } catch (e: Exception) {
+                lastUnlockError = VaultUnlockError.CORRUPTED
+                return false
+            }
+        }
+        val mk = try {
+            VaultHeader.unwrapMasterKey(currentHeader, passcode)
+        } catch (e: VaultUnsupportedException) {
+            lastUnlockError = VaultUnlockError.OUT_OF_MEMORY
+            return false
+        } catch (e: Exception) {
+            lastUnlockError = VaultUnlockError.CORRUPTED
+            return false
+        } ?: return false
+        if (_unlocked.value) {
+            mk.fill(0)
+            return true
+        }
+        val loadedIndex = try {
+            loadIndexLocked(mk)
+        } catch (e: Exception) {
+            mk.fill(0)
+            lastUnlockError = VaultUnlockError.CORRUPTED
+            return false
+        } catch (e: OutOfMemoryError) {
+            mk.fill(0)
+            lastUnlockError = VaultUnlockError.OUT_OF_MEMORY
+            return false
+        }
+        header = currentHeader
+        masterKey = mk
+        index = loadedIndex
+        _unlocked.value = true
+        mainHandler.removeCallbacks(lockRunnable)
+        bump()
+        true
+    }
+
+    fun lock() {
+        synchronized(lock) {
+            if (ingestRunning) {
+                // 导入进行中：请求取消，并在导入收尾时统一上锁
+                ingestCancelRequested = true
+                lockAfterIngest = true
+                mainHandler.removeCallbacks(lockRunnable)
+                return
+            }
+            lockLocked()
+        }
+    }
+
+    private fun lockLocked() {
+        mainHandler.removeCallbacks(lockRunnable)
+        masterKey?.fill(0)
+        masterKey = null
+        index = null
+        // 清掉内存里的保险箱封面缩略图
+        runCatching { me.zhanghai.android.files.library.MediaThumbnails.clearVault() }
+        // 保险箱内容在漫画阅读器缓存目录中的明文解包/归档副本在后台清理，避免阻塞主线程
+        runCatching { cleanupCacheAsync { me.zhanghai.android.files.reader.MangaBooks.clearVaultCache(appContext) } }
+        if (_unlocked.value) {
+            _unlocked.value = false
+            bump()
+        }
+    }
+
+    private fun cleanupCacheAsync(block: () -> Unit) {
+        Thread({ runCatching { block() } }, "VaultCacheCleanup").apply { isDaemon = true }.start()
+    }
+
+    // ---- 查询 ----
+
+    fun listChildren(parentId: String?): List<VaultNode> = synchronized(lock) {
+        index?.children(parentId) ?: emptyList()
+    }
+
+    /** 从根到 parentId 的节点链（不含根自身）；parentId 为 null 时返回空。 */
+    fun path(parentId: String?): List<VaultNode> = synchronized(lock) {
+        val idx = index ?: return emptyList()
+        var current = parentId?.let { idx.get(it) }
+        val result = mutableListOf<VaultNode>()
+        while (current != null) {
+            result.add(0, current)
+            current = current.parentId?.let { idx.get(it) }
+        }
+        result
+    }
+
+    fun findNode(id: String): VaultNode? = synchronized(lock) { index?.get(id) }
+
+    /** 当前索引内全部节点快照（供媒体库扫描媒体文件用）。 */
+    fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.allNodes() ?: emptyList() }
+
+    fun fileCount(): Int = synchronized(lock) { index?.fileCount() ?: 0 }
+    fun folderCount(): Int = synchronized(lock) { index?.folderCount() ?: 0 }
+    fun totalSize(): Long = synchronized(lock) { index?.totalSize() ?: 0L }
+
+    // ---- 修改 ----
+
+    fun createDirectory(parentId: String?, rawName: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val name = rawName.trim()
+        if (name.isEmpty() || name == "." || name == ".." || name.contains('/')) return false
+        val node = VaultNode(
+            UUID.randomUUID().toString(), parentId, idx.uniqueName(parentId, name),
+            true, 0L, System.currentTimeMillis(), null
+        )
+        idx.add(node)
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            // 保存失败：回滚内存节点，保持内存与磁盘一致
+            idx.removeSingle(node.id)
+            return false
+        }
+        bump()
+        true
+    }
+
+    fun rename(nodeId: String, rawName: String): VaultRenameResult = synchronized(lock) {
+        val idx = index ?: return VaultRenameResult(VaultRenameStatus.INVALID, "")
+        val node = idx.get(nodeId) ?: return VaultRenameResult(VaultRenameStatus.INVALID, "")
+        val name = rawName.trim()
+        if (name.isEmpty() || name == "." || name == ".." || name.contains('/')) {
+            return VaultRenameResult(VaultRenameStatus.INVALID, node.name)
+        }
+        // 名称未变化：不改名也不追加编号
+        if (name == node.name) return VaultRenameResult(VaultRenameStatus.UNCHANGED, node.name)
+        // 重名检测时排除节点自身，只有与「其他」同级节点重名才追加编号
+        val unique = idx.uniqueName(node.parentId, name, excludeNodeId = nodeId)
+        if (unique == node.name) {
+            // 目标名称与同级其他节点冲突，且自动编号结果恰好等于当前名称：
+            // 不能假报“已重命名”，明确返回冲突且不改动
+            return VaultRenameResult(VaultRenameStatus.CONFLICT, node.name)
+        }
+        val oldName = node.name
+        idx.rename(nodeId, unique)
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            idx.rename(nodeId, oldName)
+            return VaultRenameResult(VaultRenameStatus.FAILED, oldName)
+        }
+        bump()
+        VaultRenameResult(VaultRenameStatus.RENAMED, unique)
+    }
+
+    /**
+     * 把节点移动到保险箱内的目标文件夹（targetParentId 为 null 表示根目录）。
+     * 不能移动到自身或其子目录；目标位置重名时自动追加编号。
+     */
+    fun move(nodeId: String, targetParentId: String?): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val node = idx.get(nodeId) ?: return false
+        if (node.parentId == targetParentId) return false
+        if (targetParentId != null) {
+            val target = idx.get(targetParentId) ?: return false
+            if (!target.isDirectory) return false
+            // 禁止移入自身或自身的子目录
+            var current: VaultNode? = target
+            while (current != null) {
+                if (current.id == nodeId) return false
+                current = current.parentId?.let { idx.get(it) }
+            }
+        }
+        val unique = idx.uniqueName(targetParentId, node.name)
+        val oldParentId = node.parentId
+        val oldName = node.name
+        idx.move(nodeId, targetParentId, unique)
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            idx.move(nodeId, oldParentId, oldName)
+            return false
+        }
+        bump()
+        true
+    }
+
+    fun delete(nodeId: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        // 删除会递归移除子树：先做索引快照，保存失败时整体回滚内存与磁盘保持一致
+        val snapshot = try {
+            VaultIndex.fromJson(idx.toJson())
+        } catch (e: Throwable) {
+            return false
+        }
+        val removed = idx.remove(nodeId)
+        if (removed.isEmpty()) return false
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            index = snapshot
+            return false
+        }
+        removed.forEach { node ->
+            if (!node.isDirectory) {
+                runCatching { File(blobsDir, "${node.id}.bin").delete() }
+            }
+        }
+        // 清理被删节点在漫画阅读器缓存目录中的明文解包副本
+        if (removed.isNotEmpty()) {
+            cleanupCacheAsync {
+                removed.forEach { node ->
+                    me.zhanghai.android.files.reader.MangaBooks.evictCache(appContext, "v:${node.id}")
+                }
+            }
+        }
+        bump()
+        true
+    }
+
+    // ---- 移入式加密 ----
+
+    /** 请求取消正在进行的导入：当前条目处理完后停止，已移入的条目保持有效。 */
+    fun cancelIngest() {
+        ingestCancelRequested = true
+    }
+
+    /**
+     * 把给定的本地文件/文件夹加密迁入保险箱根目录；每个条目在加密与索引落盘成功后删除原件。
+     * 任一顶层条目失败不影响其它条目。
+     *
+     * 加密/删除阶段不持全局锁（期间通过 [ingestRunning] 保护主密钥不被上锁清零），
+     * 仅在读取索引、登记节点与保存索引时短暂持有全局锁，避免大目录导入阻塞其它保险箱操作。
+     */
+    fun ingest(files: List<File>): IngestResult {
+        val mk: ByteArray
+        val chunkSize: Int
+        val total = files.size
+        synchronized(lock) {
+            val idx = index
+            val key = masterKey
+            if (idx == null || key == null || !_unlocked.value) {
+                return IngestResult(0, files.map { it.name })
+            }
+            if (ingestRunning) return IngestResult(0, files.map { it.name })
+            ingestRunning = true
+            ingestCancelRequested = false
+            lockAfterIngest = false
+            mainHandler.removeCallbacks(lockRunnable)
+            mk = key
+            chunkSize = header?.chunkSize ?: VaultCrypto.DEFAULT_CHUNK_SIZE
+        }
+        blobsDir.mkdirs()
+        var imported = 0
+        var cancelled = false
+        val failed = mutableListOf<String>()
+        try {
+            for ((i, file) in files.withIndex()) {
+                if (ingestCancelRequested) {
+                    cancelled = true
+                    break
+                }
+                _progress.value = IngestProgress(i, total, file.name)
+                // 1) 加密阶段（锁外）：按文件系统内容构建节点并写出密文
+                val batch = ImportBatch()
+                try {
+                    importRecursive(file, null, file.name, mk, chunkSize, batch)
+                } catch (e: IngestCancelledException) {
+                    batch.blobs.forEach { it.delete() }
+                    cancelled = true
+                    break
+                } catch (e: Exception) {
+                    batch.blobs.forEach { it.delete() }
+                    failed += "${file.name}（加密失败）"
+                    continue
+                }
+                // 2) 提交阶段（短暂持锁）：解决重名、登记节点并保存索引；失败回滚内存节点
+                var commitError: String? = null
+                var sessionLost = false
+                synchronized(lock) {
+                    val idx = index
+                    if (idx == null || masterKey == null || !_unlocked.value) {
+                        sessionLost = true
+                    } else {
+                        val root = batch.nodes.last()
+                        root.name = idx.uniqueName(null, root.name)
+                        batch.nodes.forEach { idx.add(it) }
+                        try {
+                            saveIndexLocked()
+                        } catch (e: Exception) {
+                            batch.nodes.asReversed().forEach { idx.removeSingle(it.id) }
+                            commitError = "${file.name}（保存索引失败）"
+                        }
+                    }
+                }
+                if (sessionLost) {
+                    // 会话已上锁：丢弃本次写出的密文并结束
+                    batch.blobs.forEach { it.delete() }
+                    cancelled = true
+                    break
+                }
+                if (commitError != null) {
+                    batch.blobs.forEach { it.delete() }
+                    failed += commitError!!
+                    continue
+                }
+                synchronized(lock) { bump() }
+                // 3) 原件删除（锁外，可能较慢）
+                if (!file.deleteRecursively()) {
+                    // 已加密进保险箱，但公共目录的原件没能删掉：不算完整移入，明确提示用户手动处理
+                    failed += "${file.name}（已加密到保险箱，但原件删除失败，请手动删除）"
+                } else {
+                    imported++
+                }
+            }
+        } finally {
+            _progress.value = null
+            synchronized(lock) {
+                ingestRunning = false
+                val shouldLock = lockAfterIngest
+                lockAfterIngest = false
+                if (shouldLock) {
+                    lockLocked()
+                } else {
+                    scheduleLockLocked()
+                }
+            }
+        }
+        return IngestResult(imported, failed, cancelled)
+    }
+
+    private class ImportBatch {
+        /** 按“子节点在前、根节点在后”的顺序收集；最后一个元素是顶层条目节点。 */
+        val nodes = mutableListOf<VaultNode>()
+        val blobs = mutableListOf<File>()
+    }
+
+    private class IngestCancelledException : Exception()
+
+    /** 递归加密单个条目；不访问/不修改全局索引，因此可在锁外执行。 */
+    private fun importRecursive(
+        file: File,
+        parentId: String?,
+        name: String,
+        masterKey: ByteArray,
+        chunkSize: Int,
+        batch: ImportBatch
+    ): VaultNode {
+        if (ingestCancelRequested) throw IngestCancelledException()
+        if (file.isDirectory) {
+            val dirNode = VaultNode(
+                UUID.randomUUID().toString(), parentId, name, true, 0L, file.lastModified(), null
+            )
+            val children = file.listFiles()?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+            children.forEach { child ->
+                importRecursive(child, dirNode.id, child.name, masterKey, chunkSize, batch)
+            }
+            batch.nodes += dirNode
+            return dirNode
+        }
+        val id = UUID.randomUUID().toString()
+        val blob = File(blobsDir, "$id.bin")
+        val dek = VaultCrypto.randomBytes(VaultCrypto.KEY_BYTES)
+        try {
+            var size = 0L
+            FileInputStream(file).use { input ->
+                FileOutputStream(blob).use { output ->
+                    val buffer = ByteArray(chunkSize)
+                    var chunkIndex = 0L
+                    while (true) {
+                        if (ingestCancelRequested) throw IngestCancelledException()
+                        val n = readChunk(input, buffer)
+                        if (n <= 0) break
+                        val ciphertext = VaultCrypto.sealChunk(
+                            dek, VaultCrypto.chunkNonce(chunkIndex), buffer, 0, n
+                        )
+                        output.write(ciphertext)
+                        size += n
+                        chunkIndex++
+                    }
+                }
+            }
+            val wrapped = VaultCrypto.seal(masterKey, dek, "$DEK_AAD_PREFIX$id".toByteArray())
+            val node = VaultNode(id, parentId, name, false, size, file.lastModified(), wrapped)
+            batch.blobs += blob
+            batch.nodes += node
+            return node
+        } catch (e: Exception) {
+            blob.delete()
+            throw e
+        } finally {
+            dek.fill(0)
+        }
+    }
+
+    private fun readChunk(input: InputStream, buffer: ByteArray): Int {
+        var total = 0
+        while (total < buffer.size) {
+            val n = input.read(buffer, total, buffer.size - total)
+            if (n < 0) break
+            total += n
+        }
+        return total
+    }
+
+    // ---- 读取 / 导出 ----
+
+    fun openReader(nodeId: String): VaultFileReader? = synchronized(lock) {
+        val idx = index ?: return null
+        val mk = masterKey ?: return null
+        val node = idx.get(nodeId) ?: return null
+        if (node.isDirectory) return null
+        val wrapped = node.wrappedKey ?: return null
+        val dek = try {
+            VaultCrypto.open(mk, wrapped, "$DEK_AAD_PREFIX${node.id}".toByteArray())
+        } catch (e: Exception) {
+            return null
+        }
+        val blob = File(blobsDir, "${node.id}.bin")
+        if (!blob.exists()) {
+            dek.fill(0)
+            return null
+        }
+        VaultFileReader(blob, dek, node.size, header?.chunkSize ?: VaultCrypto.DEFAULT_CHUNK_SIZE)
+    }
+
+    /** 把节点（文件或文件夹）解密导出到 destDir，返回实际写出的文件/目录。 */
+    fun export(nodeId: String, destDir: File): File? = synchronized(lock) {
+        val idx = index ?: return null
+        val node = idx.get(nodeId) ?: return null
+        destDir.mkdirs()
+        val target = uniqueFile(destDir, node.name)
+        if (node.isDirectory) {
+            target.mkdirs()
+            idx.children(node.id).forEach { child -> exportNodeLocked(idx, child, target) }
+            target
+        } else {
+            exportFileLocked(node, target)
+        }
+    }
+
+    private fun exportNodeLocked(idx: VaultIndex, node: VaultNode, destDir: File): File? {
+        val target = uniqueFile(destDir, node.name)
+        return if (node.isDirectory) {
+            target.mkdirs()
+            idx.children(node.id).forEach { child -> exportNodeLocked(idx, child, target) }
+            target
+        } else {
+            exportFileLocked(node, target)
+        }
+    }
+
+    private fun exportFileLocked(node: VaultNode, target: File): File? {
+        val reader = openReader(node.id) ?: return null
+        return try {
+            reader.use { r ->
+                FileOutputStream(target).use { out ->
+                    r.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
+                }
+            }
+            target
+        } catch (e: Exception) {
+            target.delete()
+            null
+        }
+    }
+
+    private fun uniqueFile(dir: File, desired: String): File {
+        var candidate = File(dir, desired)
+        if (!candidate.exists()) return candidate
+        val dot = desired.lastIndexOf('.')
+        val base = if (dot > 0) desired.substring(0, dot) else desired
+        val ext = if (dot > 0) desired.substring(dot) else ""
+        var i = 1
+        while (true) {
+            candidate = File(dir, "$base ($i)$ext")
+            if (!candidate.exists()) return candidate
+            i++
+        }
+    }
+
+    // ---- 内部持久化 ----
+
+    private fun bump() {
+        _version.value = _version.value + 1
+    }
+
+    /** 读取并解析头部；文件损坏抛普通异常，版本/参数不受支持抛 [VaultUnsupportedException]。 */
+    private fun loadHeaderLocked(): VaultHeader = VaultHeader.fromJson(headerFile.readText(Charsets.UTF_8))
+
+    private fun saveIndexLocked() {
+        val mk = masterKey ?: throw IllegalStateException("Vault is locked")
+        val idx = index ?: throw IllegalStateException("Vault is locked")
+        val plain = idx.toJson().toByteArray(Charsets.UTF_8)
+        val sealed = VaultCrypto.seal(mk, plain, INDEX_AAD)
+        writeAtomically(indexFile, sealed)
+    }
+
+    private fun loadIndexLocked(mk: ByteArray): VaultIndex {
+        val sealed = indexFile.readBytes()
+        val plain = VaultCrypto.open(mk, sealed, INDEX_AAD)
+        return VaultIndex.fromJson(String(plain, Charsets.UTF_8))
+    }
+
+    private fun writeAtomically(file: File, bytes: ByteArray) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(bytes)
+            out.flush()
+            out.fd.sync()
+        }
+        // 同目录 rename 在 POSIX 文件系统上是对旧文件的原子替换，不能先删除旧文件
+        if (tmp.renameTo(file)) return
+        // 覆盖式 rename 失败时：备份旧文件再替换，失败则恢复备份，尽量不丢旧数据
+        val backup = File(file.parentFile, "${file.name}.bak")
+        backup.delete()
+        if (file.exists() && !file.renameTo(backup)) {
+            tmp.delete()
+            throw IllegalStateException("Cannot replace ${file.name}")
+        }
+        if (!tmp.renameTo(file)) {
+            if (backup.exists()) backup.renameTo(file)
+            tmp.delete()
+            throw IllegalStateException("Cannot rename ${file.name}")
+        }
+        backup.delete()
+    }
+}

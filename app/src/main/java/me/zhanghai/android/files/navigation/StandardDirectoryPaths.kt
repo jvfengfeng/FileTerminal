@@ -1,0 +1,70 @@
+/*
+ * 标准文件夹的自定义地址：一个标准文件夹可对应一个或多个目录地址（用户自定义优先，否则用默认地址）。
+ * 持久化为字符串设置：每行一条 "key\t绝对路径"（key 即标准文件夹的 relativePath，如 DCIM）。
+ */
+
+package me.zhanghai.android.files.navigation
+
+import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.util.valueCompat
+
+object StandardDirectoryPaths {
+    private const val FIELD_SEPARATOR = '\t'
+
+    fun defaultPath(key: String): String = getExternalStorageDirectory(key).trimEnd('/')
+
+    fun parse(raw: String): LinkedHashMap<String, MutableList<String>> {
+        val result = LinkedHashMap<String, MutableList<String>>()
+        for (line in raw.split('\n')) {
+            if (line.isEmpty()) continue
+            val index = line.indexOf(FIELD_SEPARATOR)
+            if (index <= 0 || index >= line.length - 1) continue
+            val key = line.substring(0, index)
+            val path = line.substring(index + 1).trim()
+            if (path.isEmpty()) continue
+            result.getOrPut(key) { ArrayList() }.add(path)
+        }
+        return result
+    }
+
+    fun format(map: Map<String, List<String>>): String =
+        map.entries.filter { it.value.isNotEmpty() }
+            .joinToString("\n") { entry ->
+                entry.value.joinToString("\n") { path ->
+                    entry.key + FIELD_SEPARATOR + path
+                }
+            }
+
+    /** 某标准文件夹当前生效的地址列表。 */
+    fun getPaths(
+        key: String,
+        raw: String = Settings.STANDARD_DIRECTORY_PATHS.valueCompat
+    ): List<String> {
+        val custom = parse(raw)[key]
+        return if (custom.isNullOrEmpty()) listOf(defaultPath(key)) else custom.toList()
+    }
+
+    /** 把用户输入的地址规范化为绝对路径；不以 "/" 开头时视为相对内部存储根目录。 */
+    fun normalizeInput(input: String): String {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return ""
+        return if (trimmed.startsWith("/")) {
+            trimmed.trimEnd('/').ifEmpty { "/" }
+        } else {
+            val base = getExternalStorageDirectory("").trimEnd('/')
+            "$base/${trimmed.trimStart('/')}".trimEnd('/')
+        }
+    }
+
+    /** 保存某标准文件夹的自定义地址；为空或与默认地址一致时移除自定义项。 */
+    fun setPaths(key: String, paths: List<String>) {
+        val map = parse(Settings.STANDARD_DIRECTORY_PATHS.valueCompat)
+        val cleaned = paths.map { normalizeInput(it) }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty() || cleaned == listOf(defaultPath(key))) {
+            map.remove(key)
+        } else {
+            map[key] = cleaned.toMutableList()
+        }
+        Settings.STANDARD_DIRECTORY_PATHS.putValue(format(map))
+    }
+}

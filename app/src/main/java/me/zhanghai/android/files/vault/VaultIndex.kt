@@ -1,0 +1,134 @@
+/*
+ * 保险箱索引：目录树节点（明文仅存在于内存，落盘时整体用主密钥加密）。
+ */
+
+package me.zhanghai.android.files.vault
+
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+class VaultNode(
+    val id: String,
+    var parentId: String?,
+    var name: String,
+    val isDirectory: Boolean,
+    val size: Long,
+    val lastModified: Long,
+    val wrappedKey: ByteArray?
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("parentId", parentId ?: JSONObject.NULL)
+        put("name", name)
+        put("dir", isDirectory)
+        put("size", size)
+        put("mtime", lastModified)
+        put("key", wrappedKey?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): VaultNode = VaultNode(
+            id = obj.getString("id"),
+            parentId = if (obj.isNull("parentId")) null else obj.getString("parentId"),
+            name = obj.getString("name"),
+            isDirectory = obj.getBoolean("dir"),
+            size = obj.getLong("size"),
+            lastModified = obj.getLong("mtime"),
+            wrappedKey = if (obj.isNull("key")) null
+            else Base64.decode(obj.getString("key"), Base64.NO_WRAP)
+        )
+    }
+}
+
+internal class VaultIndex {
+    private val nodes = LinkedHashMap<String, VaultNode>()
+
+    fun get(id: String): VaultNode? = nodes[id]
+
+    fun allNodes(): List<VaultNode> = nodes.values.toList()
+
+    fun add(node: VaultNode) {
+        nodes[node.id] = node
+    }
+
+    fun children(parentId: String?): List<VaultNode> =
+        nodes.values.filter { it.parentId == parentId }
+            .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
+
+    /** 删除节点及其整个子树，返回被删除的节点。 */
+    fun remove(nodeId: String): List<VaultNode> {
+        val ids = mutableListOf<String>()
+        fun collect(id: String) {
+            if (!nodes.containsKey(id)) return
+            ids += id
+            nodes.values.filter { it.parentId == id }.forEach { collect(it.id) }
+        }
+        collect(nodeId)
+        return ids.mapNotNull { nodes.remove(it) }
+    }
+
+    fun rename(nodeId: String, newName: String) {
+        nodes[nodeId]?.name = newName
+    }
+
+    /** 回滚用：仅移除单个节点（不递归子树）。 */
+    fun removeSingle(nodeId: String) {
+        nodes.remove(nodeId)
+    }
+
+    fun move(nodeId: String, newParentId: String?, newName: String) {
+        val node = nodes[nodeId] ?: return
+        node.parentId = newParentId
+        node.name = newName
+    }
+
+    /** 同级中不重名的名称：重名时追加 " (1)"、" (2)"…；excludeNodeId 用于重命名时排除自身。 */
+    fun uniqueName(parentId: String?, desired: String, excludeNodeId: String? = null): String {
+        val siblings = nodes.values
+            .filter { it.parentId == parentId && it.id != excludeNodeId }
+            .map { it.name }.toMutableSet()
+        if (desired !in siblings) return desired
+        val dot = desired.lastIndexOf('.')
+        val base = if (dot > 0) desired.substring(0, dot) else desired
+        val ext = if (dot > 0) desired.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val candidate = "$base ($i)$ext"
+            if (candidate !in siblings) return candidate
+            i++
+        }
+    }
+
+    fun pathOf(node: VaultNode): List<VaultNode> {
+        val result = mutableListOf<VaultNode>()
+        var current: VaultNode? = node
+        while (current != null) {
+            result.add(0, current)
+            current = current.parentId?.let { nodes[it] }
+        }
+        return result
+    }
+
+    fun fileCount(): Int = nodes.values.count { !it.isDirectory }
+    fun folderCount(): Int = nodes.values.count { it.isDirectory }
+    fun totalSize(): Long = nodes.values.sumOf { if (it.isDirectory) 0L else it.size }
+
+    fun toJson(): String {
+        val array = JSONArray()
+        nodes.values.forEach { array.put(it.toJson()) }
+        return JSONObject().put("version", 1).put("nodes", array).toString()
+    }
+
+    companion object {
+        fun fromJson(json: String): VaultIndex {
+            val index = VaultIndex()
+            val array = JSONObject(json).getJSONArray("nodes")
+            for (i in 0 until array.length()) {
+                index.add(VaultNode.fromJson(array.getJSONObject(i)))
+            }
+            return index
+        }
+    }
+}

@@ -1,0 +1,210 @@
+# 构建与测试环境
+
+- 工程根：`D:\MYAI\AGENT TOOL\Projects\FileManager`（fork 自 zhanghai/MaterialFiles v1.7.0）
+- JDK 17：`D:\MYAI\AGENT TOOL\jdk-17.0.20.1+1`
+- Android SDK：`D:\MYAI\AGENT TOOL\android-sdk`（platforms/android-34、build-tools/34.0.0、ndk/26.2.11394342、cmake/3.22.1）
+- Gradle：Wrapper 8.4（`./gradlew :app:assembleDebug`，首次构建后依赖已缓存于 `~/.gradle`）
+- 代理：Clash Verge 混合端口 `127.0.0.1:7897`；Gradle 代理写在 `~/.gradle/gradle.properties`，命令行下载用 `curl -x http://127.0.0.1:7897`
+- sdkmanager 直接调用（路径含空格，.bat 易被拆参）：
+  `"/d/MYAI/AGENT TOOL/jdk-17.0.20.1+1/bin/java.exe" -Dcom.android.sdklib.toolsdir="D:/MYAI/AGENT TOOL/cmdline-tools/latest/bin/.." -cp "D:/MYAI/AGENT TOOL/cmdline-tools/latest/lib/sdkmanager-classpath.jar" com.android.sdklib.tool.sdkmanager.SdkManagerCli --sdk_root="D:/MYAI/AGENT TOOL/android-sdk" "<包名>"`
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`（副本在 `out/`）
+
+## MuMu 模拟器（Android 15，实例 1）
+
+- 启动：`cd /d/mumu/MuMuPlayer/nx_main && ./MuMuManager.exe control -v 1 launch`
+- adb：`/d/mumu/MuMuPlayer/nx_main/adb.exe`，`adb connect 127.0.0.1:16416`
+- 竖屏：`adb shell "settings put system accelerometer_rotation 0; settings put system user_rotation 0; cmd window user-rotation lock 0"`
+- 应用实际渲染在动态虚拟显示上，`screencap` 只能截到 display 0 的启动器；**截图用桌面窗口**：`powershell -File .workbuddy\capwin.ps1 -Out <png>`（工作区 `.workbuddy/` 下，PrintWindow 抓 `MuMuNxDevice` 窗口 375x859）
+- 交互：用 `adb shell input tap/swipe/text` 或 `uiautomator dump` 取控件坐标
+
+## MuMu 测试要点（Phase 1 实测补充）
+
+- 模拟器重启后方向会回到横屏：需重发 `settings put system accelerometer_rotation 0; settings put system user_rotation 0; cmd window user-rotation lock 0`；应用已给 FileListActivity / VaultActivity 加 `screenOrientation="portrait"`，界面保持竖屏。
+- 应用运行在 MuMu 的动态虚拟显示上（displayId 每次启动会变，如 5→7→8→10）；`input` 必须带 `-d <displayId>`。工作区 `.workbuddy/dev.sh` 的 `did()` 会自动解析（含弹窗置顶的情况），提供 `tapx/swx/textx/keyx/uitree`。
+- `adb shell input -d <d> keyevent 3`（HOME）不会把动态显示上的应用切后台；用 `am start --display <d> -n com.android.settings/.Settings` 模拟"切后台"。长按用 `input -d <d> swipe x y x y 900`。
+- MuMu 的 `TaskTab.setPresentationRotation` 会偶发触发 Activity 重建（配置变更）：页面状态用 `rememberSaveable`，自动上锁按"保险箱界面在屏计数"（VaultManager.onVaultUiStarted/Stopped，计数归零才起 60 秒倒计时），不能简单用单 Activity 的 onStart/onStop 排序。
+- `uiautomator dump` 的 bounds 在 y>1440 的弹窗/菜单节点会变成 0：这类位置用 `capwin.ps1` 截设备窗口后按比例换算（窗口 407x931，标题栏约 44px，内容 403x883 ↔ 设备 1440x3200）。
+- 测试数据：`/sdcard/Download/私密`（图片/文本/GBK 文本/空文件/子目录）、`big.bin`（3,460,111 字节，4 个分块）。
+
+## Phase 2 视频播放器测试记录
+
+- Media3 依赖：`androidx.media3:media3-exoplayer:1.3.1` + `media3-ui:1.3.1`；`VaultDataSource` 用 `vault://<nodeId>` 走 `VaultManager.openReader`，本地文件用 `DefaultDataSource`。
+- MuMu 冷启动后窗口先显示 display 0 桌面，等我们用 `am start` 拉起应用后才切到动态显示；`capwin.ps1` 截到的就是该显示（窗口 645x1444）。
+- 播放时 `uiautomator dump` 常失败（画面持续刷新不空闲），验证改用：`run-as com.files.explorer cat shared_prefs/player_progress.xml` 看续播位置、`capwin.ps1` 截图。
+- 窗口截图换算（645x1444）：view(478 宽) 坐标 ×3.012 ≈ device x；device y ≈ view_y×3.023−96。菜单项靠底时会整体上移，坐标不能沿用固定偏移。
+
+## Phase 3 小说阅读器 + 媒体库（分组）测试记录
+
+- 解析：`reader/Books.kt`（TxtBook：BOM→严格 UTF-8→GBK 识别，正则分章、标题行不计入正文；EpubBook：ZipInputStream 全量读入→container.xml→OPF manifest/spine→NCX 标题→XHTML 转纯文本）。
+- 数据：`library/MediaLibrary.kt` 存 `files/library.json`（groups/items/titles/progress），`library/GroupPickerDialog` 三端共用；`MediaLibraryActivity` 为统一风格媒体库（TabRow：小说/漫画/视频 + 最近 + 分组）。
+- 锁定时媒体库与最近记录自动过滤 `v:` 开头的保险箱条目，避免标题泄露。
+- MuMu 交互补记：Compose AlertDialog 的窗口 frame 可用 `dumpsys window windows | grep -A40 "Window #0 Window" | grep frame=` 精确取得（如输入法弹出后按钮位置变动时）；`tapy` 坐标换算用视窗截图 478 宽 ↔ 设备 1440（×3.012），y 方向注意减去窗口顶栏。
+- 验证要点：TXT（3 章自动分章）、EPUB（2 章，NCX 标题、正文无重复标题）、目录跳章、下一章翻章、进度落盘（ch/frac）、分组创建/勾选/保存（items 含 key）、媒体库最近与分组详情、保险箱内 txt 直读（v: 键进度）。
+
+## Phase 4 漫画阅读器测试记录
+
+- 书源 `reader/MangaBooks.kt`：图片文件夹（本地/保险箱节点目录）、ZIP/CBZ（本地用 ZipFile 随机访问；保险箱用内存 ZipInputStream 映射）、7z（commons-compress SevenZFile）、CBR/RAR（junrar 7.5.5 `Archive.getFileHeaders/extractFile`，流式/文件两种构造）——RAR/7z 打开时解包图片到 `cacheDir/manga/<hash>` 临时目录；页序统一走 `NaturalOrder` 自然排序。
+- `MangaReaderActivity`：单页/双页(`HorizontalPager`, reverseLayout=rtl)/条漫(`LazyColumn`)，双页按 2 页一跨页（日漫顺序左右对调）、整页/适应宽度、翻页进度写 `MediaLibrary`（类型 manga）、阅读设置存 `manga_prefs.xml`。
+- 归档格式中 .zip 点击仍按文件管理器原“打开为文件夹”行为；.cbz/.cbr/.rar/.7z 点击直接进漫画阅读器；行内菜单新增“用漫画阅读器打开”（本地 zip/cbz/cbr/rar/7z 与文件夹均可见）；保险箱内 cbz/cbr/rar/7z/zip 点击均进漫画阅读器。
+- 实测：CBZ 3 页（第 1→第 2 页点击右侧翻页、进度=1）；双页模式 1&2 同屏（[0..720]/[720..1440]）；日漫 RTL 双页左右对调（左第2页/右第1页）；条漫模式 LazyColumn 多页垂直滚动；文件夹 mangasample 4 页；保险箱内 CBZ 打开正常、进度键 v:<uuid>。
+- 踩坑：MangaPageImage 在条漫 LazyColumn item 内不能再包 verticalScroll（嵌套滚动会崩），拆成 wrapScroll 参数；foundation Pager API 需 @OptIn(ExperimentalFoundationApi)。
+
+## Phase 5 release 构建与验收记录
+
+- 签名：`keystore/release.keystore`（PKCS12，alias `filemanager`，RSA 2048，10000 天）+ 根目录 `signing.properties`（被原有 `signing.gradle` 读取）；apksigner 校验通过（cert SHA-256 `f58db5b9…6cde`）。
+- R8：新增规则 `-dontwarn org.bouncycastle.**/org.apache.commons.compress.**/com.github.junrar.**/org.slf4j.**/javax.annotation.**`，keep `Argon2BytesGenerator`、`Argon2Parameters`、`com.github.junrar.**`、既有 BouncyCastle provider 规则；Media3 自带 consumer 规则。
+- 离线环境 lintVital 需要 `lint-gradle:31.3.0` 未缓存 → `app/build.gradle` 的 `lint {}` 增加 `checkReleaseBuilds false`（不影响 IDE lint）。
+- 隐私加固：release 合并出的 `ACCESS_NETWORK_STATE` 用 `tools:node="remove"` 去掉（最终 release 0 个网络相关权限）；`allowBackup=false`；所有新增 Activity `exported=false`。
+- 产物 `out/FileManager-release.apk`（12.5 MB，minify+shrinkResources，v1.7.0/35，minSdk 21 / target 34）。
+- release 冒烟实测（MuMu，全新安装卸载调试版后）：启动→拒绝/授予通知权限正常；TXT/EPUB 阅读器（标题不重复）；行内菜单移入保险箱→设置暗码（Argon2id 创建保险箱，BouncyCastle 未被 R8 裁坏）→确认移入→保险箱浏览；退出后搜索框暗码重新解锁（Argon2 解包主密钥+解密索引）；保险箱内 txt 打开阅读（v: 键）；本地视频进 PlayerActivity（ExoPlayer 初始化、无异常）。
+- 注意：`signing.properties` 含明文口令，仅本地使用；发布前请更换口令并妥善备份 keystore。
+
+## 修复：FTP 服务器闪退 + 应用改名“文件终端”
+
+- 闪退根因：抽屉遗留的“FTP 服务器”入口打开 `FtpServerActivity` → 布局 `ftp_server_fragment` 里的 `FtpServerUrlPreference` 调 `FtpServerUrl.getUrl()` → `InetAddress.getLocalAddress()` 访问 `WifiManager` → `SecurityException: Neither user ... nor current process has android.permission.ACCESS_WIFI_STATE`（本分支按 ADR 0001 去掉了 INTERNET 及配套网络权限，FTP 服务端本就不可用）。release 日志：`InflateException ... FtpServerUrlPreference` → `InvocationTargetException` → `SecurityException: WifiService`。
+- 修复：`NavigationItems.kt` 的 `menuItems` 去掉 FTP 服务器项（@Size(3)→@Size(2)，去掉 FtpServerActivity 导入）；`AndroidManifest.xml` 移除 `FtpServerActivity`（含 MANAGE_FTP_SERVER / QS_TILE_PREFERENCES intent-filter）、`FtpServerService`、`FtpServerTileService`、`FtpServerReceiver`；`res/xml/shortcuts.xml` 移除 ftp_server 长按快捷方式。不重新申请 INTERNET/ACCESS_WIFI_STATE。
+- 验证：抽屉只剩 …屏幕截图 / 设置 / 关于（设置可正常打开）；`am start ... FtpServerActivity` → “Activity class does not exist”；关于页显示“文件终端”。
+- 改名：所有 `values*/strings.xml` 的 `app_name` 统一改为“文件终端”（32 个语言文件）；`aapt2 dump badging` → `application-label:'文件终端'`；package 仍为 `com.files.explorer`，可覆盖安装保留数据。
+- 说明：“根目录”是底座文件管理器的 Linux 文件系统根 `/`（需 root），未 root 设备打开显示 `Root isn't available` 属正常，与保险箱无关；日常文件在“内部存储设备”。
+
+## 功能：标准文件夹支持自定义地址与多地址
+
+- 入口：抽屉里长按任一标准文件夹（相片/下载/电影/音乐/图片/闹钟/文档/通知…）跳转“标准文件夹”页（原有行为，保留）；每行右侧新增铅笔“编辑地址”按钮（`StandardDirectoryPreference : SwitchPreferenceCompat` + `res/layout/standard_directory_preference_widget.xml`：[编辑按钮][MaterialSwitch switchWidget]）。
+- 存储：`Settings.STANDARD_DIRECTORY_PATHS`（`StringSettingLiveData`，key `key_standard_directory_paths`，默认空串）；格式每行 `key\t/path`（key=relativePath 如 DCIM）。`navigation/StandardDirectoryPaths.kt`：parse/format/getPaths/normalizeInput/setPaths；不以 `/` 开头的输入相对内部存储根目录归一化；清空或等于默认地址时移除自定义项。
+- 抽屉：`standardDirectoryItems` 按 `StandardDirectoryPaths.getPaths(key)` 展开，每个地址生成一个 `StandardDirectoryItem`（首个保持原 id 与标题；后续 `id*31+index`，标题“相片 · 文件夹名”）；`StandardDirectoriesLiveData` 同时监听 PATHS 设置以实时刷新。
+- 编辑对话框（`StandardDirectoryListPreferenceFragment.showEditAddressesDialog`）：多行 EditText + 移除按钮、＋添加地址、恢复默认地址、取消/确定；保存后 Toast 并即时刷新摘要与抽屉。
+- 实测（debug 与 release 均验证）：长按相片 → 标准文件夹页（9 个可见编辑按钮+开关）；编辑相片添加 `Pictures/WeChat` → 摘要两行、prefs 为 `DCIM\t/storage/emulated/0/DCIM\nDCIM\t/storage/emulated/0/Pictures/WeChat`、抽屉出现“相片 · WeChat”点击进入 Pictures/WeChat；行点击开关切换显隐正常；恢复默认后 prefs 清空、摘要回单行；release 包同样通过（“相片 · MyDownloads”）。
+- 踩坑：`StandardDirectoryItem` 构造参数不能命名为 `path`（会遮蔽 `PathItem.path` 导致 `path.name` 解析成 String）；`PreferenceViewHolder.findViewById` 非泛型。
+
+## 增强：选择文件夹添加地址 + 文件默认内置打开
+
+- 标准文件夹编辑对话框：新增“选择文件夹”按钮，调用底座自带的目录选择器（`FileListActivity.PickDirectoryContract()`，ACTION_OPEN_DOCUMENT_TREE，MF 自己实现的选择界面，标题“选择文件夹”，底部 ✓ 选择“当前目录”确认）。回调 `pendingAddRow` 把所选 `Path.toString()` 追加为新地址行；`registerForActivityResult` 在 Fragment 属性初始化处注册。注意：选择器底部确认真正可点的是左侧对勾图标（navigationIcon），标题文字不可点。
+- FileListFragment 新增 `openFileInternally(file)`（在 novel/video/manga 拦截之后、系统 intent 之前）：
+  - `mimeType.isImage` → 显式 `ImageViewerActivity`（附带同目录图片列表 extras）
+  - 文本/代码类（`text/*`、常见 application 文本 MIME、或扩展名在 md/json/xml/yaml/log/csv/kt/java/py/sh/html/css… 集合）→ 显式 `TextEditorActivity`（extraPath）
+  - `mimeType.isAudio` → 内置 `PlayerActivity`（ExoPlayer 播放音频）
+  - 其它（pdf/doc/docx/xls/pptx 等无内置解析器）保持系统“打开方式”回退。
+- 实测（release）：PNG → ImageViewerActivity 无 Resolver 弹窗；readme-test.md → TextEditorActivity（标题+保存按钮）；tone.wav → PlayerActivity；“选择文件夹”选 MyDownloads → 对话框追加 /storage/emulated/0/MyDownloads → 保存后摘要两行、抽屉出现“相片 · MyDownloads”。
+
+## 新增：内置 PDF 阅读器
+
+- 开源依赖：`io.github.petretiandrea:android-pdf-viewer:4.0.0`（Apache-2.0，AndroidPdfViewer 维护分支，Maven Central；AAR 自带 pdfium 原生库 arm64-v8a/armeabi-v7a/x86/x86_64，minSdk 21；包名 com.github.barteksc.pdfviewer + io.github.petretiandrea.pdfium）。
+- 备选调研：`com.github.mhiew:android-pdf-viewer:3.2.0-beta.3`（Maven Central，同样 Fork）；`androidx.pdf:pdf-viewer-fragment:1.0.0-beta01`（Google 官方 Jetpack，但依赖 Kotlin 2.1.20 / material 1.11 / window 1.3 + OCR play-services，与本项目 Kotlin 1.9.22/compileSdk 34 不兼容，未采用）；JitPack `com.github.barteksc:android-pdf-viewer:3.2.0` 经代理 404/需 token，未用。Maven 上 `io.github.petretiandrea:android-pdf-viewer:4.0.0` 即成品可直接加。
+- 实现：`reader/PdfReaderActivity.kt`（Compose + AndroidView 包 `PDFView`）；本地 `fromFile(File)`，保险箱 `fromBytes(解密字节)`（内存渲染不落地明文），参数：竖向滚动（enableSwipe+swipeHorizontal=false）、双击缩放、FitPolicy.WIDTH、夜间模式（nightMode 切换后用当前页重新 load，偏好存储 pdf_prefs）、页码 1/N 与底部 Slider jumpTo；FLAG_SECURE / VaultManager 会话联动同其它查看器；清单 exported=false、portrait。
+- 入口：FileListFragment.openFileInternally 新增 `isPdf || .pdf` → PdfReaderActivity 本地；VaultActivity 点击 .pdf 节点 → vault intent。
+- ProGuard：`-keep class com.github.barteksc.pdfviewer.**`、`-keep class io.github.petretiandrea.pdfium.**`（JNI）；依赖缓存后 restore ~/.gradle/gradle.properties 的代理端口（拉包时临时切到当前环境代理 58705，完成后还原 7897）。
+- 实测（release，23.2MB）：apksigner 通过；aapt2 native-code 4 ABI；本地 3 页测试 PDF → PdfReaderActivity 渲染第 1/2 页正常、"1 / 3"、夜间切换后按钮变"日间"、上滑翻到第 2 页页码更新 "2 / 3"；PDF 移入保险箱（新建保险箱 Argon2id）后从保险箱点击直接解密渲染（无崩溃、无 UnsatisfiedLinkError）。
+
+## 增强：.zip 漫画包点击直接进漫画阅读器
+
+- `MangaBooks.zipContainsImages(file)`：用 ZipFile 扫条目，存在图片（排除目录、__MACOSX/、._ 资源文件）即视为漫画包。
+- `FileListFragment.openFile`：非目录本地文件若为 cbz/cbr/rar/7z，或 `.zip` 且 `zipContainsImages` → 直接 `MangaReaderActivity`；普通 zip（无图片）仍按原逻辑 `isListable` 进入压缩包浏览；行内菜单“用漫画阅读器打开”保持不变；保险箱内 zip 本就走漫画阅读器。
+- 实测（release）：Download 中 sample-comic.zip（含 3 张图片）点击 → MangaReaderActivity，第 1 页 / 1 / 3；documents-test.zip（仅 txt）点击 → 进入压缩包文件夹显示 readme.txt、notes.txt。
+
+## 保险箱媒体库（分组三端：小说/漫画/视频）
+
+- `MediaLibrary`：MediaGroup 增加 `scope`（`local`/`vault`，JSON 兼容旧数据默认 local）；`groups/createGroup/itemGroupIds/setItemGroups/recent` 均带 scope 参数（默认按 key 前缀 `keyScope()` 推断）。普通媒体库与保险箱媒体库分组完全隔离，锁定时互不可见。
+- `GroupPickerDialog`：按 itemKey 前缀自动决定作用域（保险箱内标题为“加入保险箱分组”，只列出/新建 vault 分组；普通文件只用 local 分组）。
+- `MediaLibraryActivity`：新增 `scope` extra；vault 模式标题“保险箱媒体库”、FLAG_SECURE、接入 VaultManager 会话计数（锁定自动退出），最近/分组/连播仅处理 `v:` 条目；local 模式仅处理非 `v:` 条目（外部媒体库不再显示保险箱记录）。
+- `VaultActivity` 顶栏新增“媒体库”图标（content-desc 媒体库）→ 打开保险箱媒体库（默认小说 tab，可切漫画/视频）。
+- 修复：PlayerActivity 之前只写自己的续播 prefs，不写 MediaLibrary 进度导致媒体库“视频-最近”始终为空；现在周期保存/退出/播完都会 `MediaLibrary.setProgress(TYPE_VIDEO)`。
+- 实测（release）：保险箱内加密放入 readme.txt / comic-sample.zip / reference-ui.mp4 后：小说 tab 最近“readme 读到第 1 章”、分组“VaultNovels 1 项”（在保险箱小说阅读器“加入保险箱分组”创建并勾选）；漫画 tab 最近 comic-sample；视频 tab 最近 reference-ui.mp4 看到 00:02；普通文件管理器的媒体库（local）最近与分组均为空，看不到任何保险箱条目/分组名。
+
+## 媒体库书架化：封面卡片与分组拼贴（参考用户截图）
+
+- 布局：`MediaLibraryActivity` 的 `GroupsOverview` / `GroupDetail` 由列表改为 `LazyVerticalGrid(GridCells.Fixed(3))` 三列书架；「最近」= 封面卡片（2:3 封面 + 右上角来源角标「保险箱」橙/「本地」绿 + 书名两行 + 进度摘要 + “继续”）；分组 = 拼贴卡片（1 项铺满整张、2~4 项 2×2 拼贴、空位留底色；下方分组名 + “共N本” + ⋮ 菜单：重命名/删除分组）；分组详情 = 网格卡片 + 每张卡 ⋮ 菜单「移出分组」，顶部保留分组名/项数 + 连播（视频）/重命名/删除。
+- 封面加载：新增 `library/MediaThumbnails.kt`。`MediaThumbnails`（object）：内存 LruCache 24MB、MAX_DIMEN 420、失败本会话不重试；漫画 = `MangaBooks.open(...).pageBytes(0)` 采样解码（MAX_MANGA_BYTES 256MB 上限）；视频 = `MediaMetadataRetriever` 首帧（本地 `setDataSource(path)`；保险箱 `VaultMediaDataSource(MediaDataSource)` 包 `VaultFileReader`，API 23+）；小说不走位图，由 Compose `NovelCover` 按标题哈希选 5 套渐变色绘制文字封面（书名最多 3 行 + “小说”）；占位符“漫/视频”。`MediaThumbnail(key,type,title,modifier,cornerRadius)` 组件：`remember(key,type)` 初始取缓存 + `LaunchedEffect` 在 IO 线程加载。`VaultManager.lock()` 调 `MediaThumbnails.clearVault()` 清掉内存中 `v:` 缩略图；保险箱锁定时不加载 v: 封面。
+- 顺手修复：从媒体库打开条目的 `openItem` 之前用媒体库标题（去掉了扩展名）当 nameHint，导致保险箱漫画在 `MangaReaderActivity` 报“无法打开：不支持的漫画格式”（尤其从封面卡片点开才暴露），EPUB 也可能被当 TXT。修复：`MediaLibraryActivity.actualName(key, fallback)` 取 `VaultManager.findNode(id)?.name` 或本地 `File(path).name`；`MangaBooks.open` 的保险箱文件分支用 `node.name` 判断格式；`BookLoader.loadKey` 优先用真实文件名判断 epub。
+- 实测（release，MuMu）：保险箱媒体库 小说 tab（readme 渐变文字封面+保险箱角标、VaultNovels 分组 1 张铺满/共1本）；漫画 tab（comic-sample 红封面、点卡片进漫画第 1 页 / 3、加入 VaultManga 分组后分组卡片显示红封面/共1本）；视频 tab（reference-ui.mp4 首帧缩略图通过 MediaDataSource 解密取帧、保险箱角标）；分组详情网格 + ⋮ 菜单「移出分组」生效（LocalManga 2 项→1 项，概览共1本）。本地媒体库漫画 tab：sample-comic 绿封面、mangasample 蓝封面（均「本地」角标）、LocalManga 分组 2 张拼贴 + 空位/共2本。签名校验通过、网络权限 0。
+
+## 媒体库「最近」折叠/清除 + 文件管理器“加入媒体库”入口
+
+- 最近折叠：`GroupsOverview` 的“最近”标题行右侧加折叠按钮（`KeyboardArrowUp/Down`，content-desc 收起最近/展开最近）与“清除”TextButton（仅有记录时显示）；折叠时标题变“最近（N）”，隐藏全部最近卡片与空提示；折叠状态按 `scope+type` 存入 SharedPreferences `library_ui`（`recent_collapsed_<scope>_<type>`），切 tab/重进保持。
+- 清除历史：`MediaLibrary.clearRecent(type, scope)` 删除 progress 中该类型+作用域的记录（saveLocked + bump），分组/文件不受影响；点击“清除”弹 AlertDialog 确认（说明会同时清空阅读/播放进度），确认后最近清空、分组保留。
+- 加入媒体库入口：`mediaLibraryTypeOf(name, mime)`（video/* → video；BookLoader.isNovelFile → novel；MangaBooks.isMangaFile → manga）；`res/menu/file_item.xml` 新增 `action_add_library`（“加入媒体库”），`FileListAdapter` 对本地非目录媒体文件显示并回调 `Listener.addToLibrary`；`FileListFragment.addToLibrary` 启动 `MediaLibraryActivity.createIntent(ctx, type, SCOPE_LOCAL, addKey="f:<abs>", addTitle=name)`；`MediaLibraryActivity` 新增 EXTRA_ADD_KEY/TITLE，`MediaLibraryRoot` 启动时直接弹 `GroupPickerDialog`（勾选/新建分组后保存），留在媒体库对应分类，分组卡片立即出现。媒体库空分组提示更新为“在文件管理器中点文件右侧 ⋮ → 加入媒体库选择分组”。
+- 实测（release 23.28MB，MuMu）：本地媒体库漫画 tab 点折叠 → “最近（2）”+“展开最近”+ 卡片隐藏，切 tab 再回保持折叠，展开恢复；点清除 → 确认框（“确定清除‘漫画’的全部最近浏览记录吗？…”）→ 确认后最近为空、LocalManga 分组保留（mangasample 共1本）。文件列表 Download 中 sample-comic.zip ⋮ → 加入媒体库 → 媒体库漫画 tab + 分组对话框（含 LocalManga）→ 勾选保存 → LocalManga 变 2 张拼贴“共2本”；reference-ui.mp4 ⋮ → 加入媒体库 → 视频 tab + 对话框 → 新建 LocalVideos 保存 → 分组卡片显示视频首帧封面“共1本”；sample-novel.txt ⋮ → 加入媒体库 → 小说 tab + 对话框（取消）。细节：行内菜单文本在 uitree 里此时有真实坐标（如“加入媒体库” [720,2466][1376,2560]），按中心点击即可；`input tap` 必须用 tapx（带 -d），直接 adb shell input tap 默认打 display 0 会把桌面拉起。
+
+## 分组增强：保险箱节点加入媒体库 + 媒体库内添加到分组
+
+- 保险箱加入媒体库：`VaultActivity` 的 `VaultNodeRow` 更多菜单新增“加入媒体库”（仅媒体节点可见）；`vaultNodeMediaType(node)`：视频→video、`BookLoader.isNovelFile`→novel、`MangaBooks.isMangaFile`→manga、含图片子节点的文件夹→manga（pdf 不显示）；点击后弹 `GroupPickerDialog(type, "v:<id>", node.name)`（标题“加入保险箱分组”），保存写入分组后保险箱媒体库立即可见。
+- 媒体库内加入分组：
+  - 最近卡片右下角 ⋮ 菜单「加入分组…」→ `GroupPickerDialog`（可勾选多个分组/新建/取消勾选=移出所有分组）；原“继续”文字移除（整卡点击即继续）。
+  - 分组详情头部改两行：第一行 分组名（N 项）+（视频）“连播”；第二行「＋ 添加内容」+ 重命名 + 删除。空提示改为“点上方‘添加内容’勾选文件，或在查看器里点‘加入分组’”。
+  - 「添加内容」→ `AddToGroupDialog(group)`（`GroupPicker.kt`）：`LaunchedEffect` 在 IO 线程调用 `MediaScanner.scan(group.scope, group.type)`；合并“已在分组中的条目”与“扫描到的候选”（每行 Checkbox + 标题 + 副标题：保险箱/文件夹/位置·大小），可勾选/取消勾选，保存用 `MediaLibrary.setGroupItems(groupId, picked)` 一次性对齐（新增/移除/保留原 title 与 addedAt）。
+  - 分组条目卡片 ⋮ 菜单新增「加入分组…」（`GroupPickerDialog`，可批量归入其他分组），原有「移出分组」保留。
+- 新增 `library/MediaScanner.kt`（data class MediaCandidate）：`scan(scope, type)`；
+  - vault：`VaultManager.listAllNodes()`（新增 `VaultIndex.allNodes()`）遍历全部节点，按类型匹配；图片文件夹（子节点有图片）→ 漫画文件夹候选；需已解锁。
+  - local：从 `Environment.getExternalStorageDirectory()` DFS 扫描（跳过隐藏项与 Android 目录；上限 30000 目录/500 结果）；novel=`BookLoader.isNovelFile`，video=`isVideoName`，manga=`cbz/cbr/rar/7z` + 含图片 zip（`MangaBooks.zipContainsImages`）+ 图片文件夹（`isImageFolder`：非隐藏子项中图片数 ≥ 其他项数，避免 Download 这类夹截图的普通目录误判；即使判定为图片文件夹也继续下钻，避免漏文件）。
+- 实测（release，MuMu）：
+  - 保险箱根目录 readme.txt ⋮ →「加入媒体库」→ “加入保险箱分组”对话框（readme.txt / VaultNovels / 新建分组）；reference-ui.mp4 ⋮ →「加入媒体库」→ 新建并勾选 VaultVideos 保存 → 保险箱媒体库“视频”tab 出现 VaultVideos 分组。
+  - 保险箱媒体库小说页：最近卡片 readme 右下 ⋮ →「加入分组…」→ 对话框含 VaultVideos/VaultNovels 等；VaultNovels 分组详情：头部显示“＋ 添加内容 / 重命名 / 删除”，点添加内容 → 对话框“添加内容 · VaultNovels”，已选 1 项（readme 已在分组中）。
+  - 本地媒体库 LocalManga 分组（2 项）：添加内容 → 候选 mangasample、sample-comic.zip 等（均为“已在分组中”）；取消勾选 mangasample 保存 → LocalManga（1 项）；再次添加并勾选 mangasample 保存 → LocalManga（2 项）；卡片 ⋮ 菜单含「加入分组…」「移出分组」，点「加入分组…」弹出对话框（LocalManga 勾选状态）。
+  - 修复过程记录：首次本地扫描仅返回 `[Download]`（Download 含截图被 `containsImages` 误判为图片文件夹且 `continue` 跳过下钻）→ 改为 `isImageFolder`（图片占多数才认定）且始终下钻，复测返回 `[2026, mangasample, sample-comic.zip, 图片]`。
+  - 最终包签名校验通过，网络权限 0；调试用 Log.d 已移除。
+
+## 功能：保险箱内文件/文件夹移动到文件夹
+
+- 数据层：`VaultNode.parentId` 由 val 改 var；`VaultIndex.move(nodeId, newParentId, newName)`；`VaultManager.move(nodeId, targetParentId): Boolean`（null=根目录；目标必须为存在的目录节点；禁止移动到自身或自身子目录；同目录返回 false；目标位置重名用 `uniqueName` 自动追加 " (1)"）。只改索引 parentId/name 并 saveIndexLocked+bump，加密 blob 仍按 node.id 存储 → 原有媒体库分组（v:id）、阅读/播放进度、缩略图缓存全部保持有效。
+- UI：`VaultActivity.VaultNodeRow` ⋮ 菜单新增「移动到…」（导出后、重命名前，对文件与文件夹均显示）；新增 `vault/VaultMoveDialog.kt`（`AlertDialog`：标题“移动到文件夹”、提示“将「name」移动到：”、面包屑“保险箱 / A / B”、“上一级”按钮、仅列出目标目录下的子文件夹并排除被移动节点自身（文件夹无法进入自身子树）、空提示、底部“移到这里/取消”；当当前目录==节点原父目录时“移到这里”禁用）。成功回调 Snackbar“已移动到「目标名」”。
+- 实测（release 23.29MB，MuMu）：保险箱新建 Archive → readme.txt ⋮ → 移动到… → 根目录时“移到这里”禁用，点 Archive → 路径“保险箱 / Archive”→ 移到这里 → 提示“已移动到「Archive」”，根列表 readme.txt 消失，Archive 显示“文件夹 · 2 项”；对 Archive 自身“移动到…”时列表过滤自身并提示“此文件夹下没有子文件夹…”；reference-ui.mp4 同样移入 Archive 后再移回根（提示“已移动到「保险箱」”，Archive 剩 readme.txt）；Archive 内 readme.txt 仍可正常打开小说阅读器（分组/进度 id 不变）。
+- 工具踩坑：MuMu 实例偶发 `control launch` 返回 errcode 0 但 `is_process_started=false`（卡住）→ 执行 `MuMuManager.exe main kill` 后重新 `control -v 1 launch` 即恢复。
+
+## APK 评审问题修复（2026-12-20 下午）
+
+### 已确认 Bug
+1. 保险箱重命名不改名仍追加 (1)：`VaultManager.rename` 名称与原名相同直接 return true（不改名不写盘）；`VaultIndex.uniqueName(parentId, desired, excludeNodeId)` 排除节点自身，仅与其他同级重名时才追加编号。`VaultManager.move` 也调用同一重载（不排除自身也可，因为移动目标排除同目录）。
+2. 返回上级后列表/面包屑不一致：`TrailData.navigateUp()` 原先复用整条 trail 只改 currentIndex（面包屑保留“前向”层级 Download 显示，易被当成当前目录）；现返回裁剪到 `0..newIndex` 的新 trail/states，面包屑只显示到当前目录；实测 Download → 系统返回键后：标题“16 个文件夹，155 个文件”、面包屑仅“内部共享存储空间”、搜索/更多选项工具栏可见。
+3. 一次回车启动两个 VaultActivity：`FileListFragment` 增加 `AtomicBoolean vaultUnlockInFlight` 防重（同一次查询只允许一次解锁+一次 startActivity；`onQueryTextChange` 与搜索收起时复位），改用 `viewLifecycleOwner.lifecycleScope.launch + Dispatchers.IO` 替代裸 Thread；实测 `keyevent 66` 后 logcat START VaultActivity 次数=1，按一次返回即回文件列表。
+
+### 源码风险加固
+- `VaultManager.writeAtomically`：写 tmp 后 `flush()+fd.sync()`；直接 `tmp.renameTo(file)`（POSIX 原子替换，不再先删旧文件）；失败时备份旧文件再替换、失败则恢复备份。
+- `VaultManager.ingest`：索引保存失败时回滚刚加入内存的节点（`VaultIndex.removeSingle`）并删除批内 blob，`failed` 提示“加密或保存失败”；原件 `deleteRecursively()` 失败时不再计入 `imported`，改为 `failed += "name（已加密到保险箱，但原件删除失败，请手动删除）"`。
+- `VaultManager.lockRunnable`：改为在后台线程执行 `lock()`，避免导入大文件持锁时主线程等待导致 ANR。
+- `VaultHeader.fromJson` 边界校验：version==1、salt==16B、iterations 1..20、memoryKiB 8MiB..1GiB、parallelism 1..16、chunkSize 64KiB..16MiB、wrapped key 长度 48..4096；`VaultManager.lastUnlockCorrupted` 区分“暗码错误”与“数据损坏/版本不支持”，解锁页后者提示“保险箱数据损坏或版本不支持”。
+- `MediaLibrary`：`saveLocked` 写 tmp + fsync，保留上一份为 `library.json.bak`（copy），rename 失败时退化删除旧文件再改名；`load` 用 `parseFileLocked` 先解析到临时结构再整体替换，主文件坏则从 `.bak` 恢复，两份都坏则把损坏文件改名 `.corrupt` 保留、从空库开始（不再静默覆盖）。
+- 体积/内存限制：`Books.loadKey` 本地文件改 FileInputStream + 128MB 上限（原 File.readBytes 无上限）；EPUB 单条目 8MB、总计 64MB 上限（防 zip bomb）；`VaultActivity.PreviewScreen` 图片先 `inJustDecodeBounds`+`inSampleSize`（最大边 2048、压缩数据上限 64MB）再解码，文本预览读 2MB+1 字节判断截断并顶部提示“文件较大，仅预览前 2 MB 内容”。
+- `MangaBooks.openBytes` 保险箱 RAR/7z 缓存键改用 `v:<nodeId>`（原来 `v:name:size` 同名同大小会碰撞并互删缓存）。
+- `MangaReaderActivity.MangaPageImage`：区分加载中/失败（`PageImageState`），失败显示“第 N 页加载失败 + 重试”按钮（attempt 递增触发重载），不再永久转圈。
+- `MediaThumbnails`：失败记录改为 `failedAt: Map<key, 时间戳>`，60 秒后可重试（不再进程内永久失败）；锁定清 v: 记录同步清理。
+- 未改动项说明：保险箱元数据（v: 标题/进度）仍明文存在应用私有 `library.json`（沙盒私有，未加密）；`ingest` 加密阶段仍持全局锁（已通过后台线程上锁规避主线程 ANR，但导入期间其它保险箱操作仍会等待）；`MediaScanner` 仍无进度/取消；PDF 未保存页码；`QUERY_ALL_PACKAGES`（文件属性权限列表/终端）与 `REQUEST_INSTALL_PACKAGES`（打开 APK 系统安装）为底座功能所需，未删除。
+
+## 评审报告 v2 修复（1.7.1 / versionCode 36）
+
+产物：`out/FileManager-release.apk`（23,294,999 字节，SHA-256 `8b8ade5392a2ab850803e8ea8a23cd96ada6d5f13c27daac25fca5a3048d7de7`），签名校验通过，0 网络权限，`versionCode 36 / versionName 1.7.1`。
+
+### 行为修复（MuMu 实测）
+- **冲突重命名假成功**：`VaultManager.rename` 返回 `VaultRenameResult(status, finalName)`（`RENAMED / UNCHANGED / CONFLICT / INVALID`）；当同名冲突自动编号结果恰好等于当前名称时返回 `CONFLICT` 且不改动。`VaultActivity` 按结果提示“名称冲突，文件未修改”/“名称冲突，已重命名为 X”/“名称未修改”。实测：`ReviewVaultSampxle (1).txt` 改名为已存在的 `ReviewVaultSampxle.txt` → 提示冲突、文件名不变；改名为另一已存在名 → 自动编号并明确提示；同名保存 → “名称未修改”。
+- **保险箱自动上锁回归**：初版把导入结束后的自动上锁调度写成无条件，导致界面在前台 60 秒也会被锁；`scheduleLockLocked` 现要求 `vaultUiCount == 0 && !ingestRunning`，实测前台停留超过 60 秒保持解锁，离开后正常自动上锁。
+- **导入可取消、锁粒度**：加密与删除原件在全局锁外执行（`ingestRunning` 保护主密钥；`lock()` 在导入中调用会延后到导入收尾）；进度卡片新增“取消”（`cancelIngest`），`IngestResult.cancelled` 提示“已移入 0 项（已取消，剩余条目未处理）”；取消后无残留 blob、索引不变、原件保留。实测 3GB 单文件导入成功、2GB 导入中途取消通过。
+
+### 源码加固
+- **VaultHeader / 解锁**：参数范围收紧为 `iterations 1..10`、`memoryKiB 8MiB..256MiB`、`parallelism 1..4`；超范围/版本不符抛 `VaultUnsupportedException`；`VaultCrypto.hasEnoughHeapForArgon2` 先校验堆余量，`unwrapMasterKey` 捕获 `OutOfMemoryError`；`VaultManager.lastUnlockError`（`NONE/WRONG_PASSCODE/CORRUPTED/UNSUPPORTED/OUT_OF_MEMORY`）→ 界面准确文案。实测篡改 `vault.json` 的 `memoryKiB` 为 1GiB 后解锁提示“保险箱版本或加密参数不受支持”，恢复后正常解锁。
+- **createVault 事务化**：先写空的加密索引，最后写 `vault.json` 作为提交点；失败删除已写文件、清零主密钥并复位状态。
+- **MediaLibrary 持久化**：改为单线程后台 writer（dirty 标记合并 + 锁内快照、锁外 tmp/fsync/rename）；`mainFileValid` 跟踪主文件可解析性，只有有效主文件才轮换 `.bak`（通过 `.bak.tmp` 原子替换）；从 `.bak` 恢复成功后立即重建主文件并保留 `.corrupt`。实测：损坏 `library.json` 后启动自动恢复、`.bak` 未被污染；新建分组后主/备正确轮换。
+- **漫画/书籍读取**：保险箱 zip/cbz 改为流式解密到 `cacheDir/manga/varc_<hash>/archive.zip` 后用 `ZipFile` 按需读取（单页上限 48MiB），不再整包读入内存再解压；RAR/7z 使用 `LimitedOutputStream` 限制单页 48MiB 与解包总量 512MiB；缓存按 TTL 7 天 + 总容量 512MiB 淘汰（App 启动后台线程 + 每次 `open` 前），上锁/删除节点异步清理保险箱缓存目录；`Books.readAll` 超限改为抛出 `IOException("文件过大（超过 N MB）")` 不再静默截断；EPUB 先判定总量再入库并提示“EPUB 内容过大”；漫画页加载失败显示具体原因。实测保险箱 zip 与本地 zip 正常出图，上锁后缓存目录清空。
+- `MediaThumbnails` 注释更新为“60 秒后允许重试”。
+
+### 说明
+- 应用私有 `library.json` 中的保险箱条目元数据（标题/进度）仍为明文（应用沙盒私有）。
+- `MediaScanner` 仍无进度/取消；PDF 仍未保存页码。
+
+## 评审报告 v3 修复（1.7.2 / versionCode 37）
+
+产物：`out/FileManager-release.apk`（23,296,864 字节，SHA-256 `e8920f7525e1c20ee639f97a5fc7fbca34c89dbb2f43e7fdccf2662b1df8137a`），签名校验通过，0 网络权限，`versionCode 37 / versionName 1.7.2`。
+
+### 数据可靠性
+- **MediaLibrary 写盘失败重试**：`writeJsonFile()` 改为返回是否成功；后台 writer 写失败时保留 `writeDirty`，以 500ms 起、上限 30s 的退避间隔重试，直到成功；失败周期内只弹一次 Toast「媒体库保存失败，正在重试（请检查存储空间）」；`.bak` 更新改为同目录 `renameTo` 原子替换，失败才退化为先删后改名。实测：用 root 在 `library.json.tmp` 位置放置目录阻塞写入后新建分组，主文件未更新且日志出现 Toast；移除阻塞后 5 秒内待写数据自动落盘，`.bak` 正确轮换。
+- **保险箱单节点修改失败回滚**：`createDirectory / rename / move / delete` 保存索引失败时回滚内存（新增节点移除；改名/移动恢复旧名/旧父目录；删除用索引快照整体恢复），不再把异常抛到 UI；`rename` 新增 `FAILED` 状态，界面提示「重命名失败，请检查存储空间」，新建/删除失败也有对应提示。实测：阻塞 `index.bin.tmp` 后分别执行改名、新建文件夹、删除、移动，均得到失败提示且内存/磁盘/删除的 blob 保持一致；解除阻塞后移动成功并持久化（上锁再解锁状态正确）。
+- **`createVault()` OOM 防护**：`VaultHeader.create` 先做堆余量预检并把 `OutOfMemoryError` 转为 `VaultUnsupportedException`；`VaultManager.createVault` 捕获后清理半初始化文件并设置 `lastCreateOutOfMemory`，创建页提示「设备可用内存不足，无法创建保险箱」。
+- **导入中显式上锁后重入**：`onVaultUiStarted` 在用户重新进入保险箱界面时清除 `lockAfterIngest`，避免导入收尾把新会话再次上锁。
+
+### 缓存与并发
+- **保险箱归档缓存**：`ensureVaultArchive` 加 `@Synchronized`、临时文件改用 `File.createTempFile`（唯一名）、复制过程用 `copyToFileLimited` 强制 512 MiB 上限，超限立即中止并清理临时/目标文件。实测：导入 520 MB `big.zip` 后在保险箱打开，提示「无法打开：文件过大（超过 512 MB）」，缓存目录不残留大文件。
+- **上锁清理竞态**：引入保险箱缓存代次（`vaultCacheGen`），目录名带代次 `varc_<gen>_<hash>` / `x_v_<gen>_<hash>`（本地为 `x_l_<hash>`）；`clearVaultCache` 先递增代次再只删旧代次目录，重新解锁后新建的缓存不会被旧清理线程误删；`pruneCache` 容量淘汰跳过 60 秒内使用过的目录。实测：首次打开生成 `varc_0_…`，上锁后清空；重新解锁打开生成 `varc_1_…`，再次上锁后清空。
+- **归档条目数上限**：`MAX_ENTRY_COUNT = 5000`，ZIP 打开、RAR/7z 解包、图片文件夹在选择阶段都会检查并报错。实测 5001 张图片的 zip 打开提示「无法打开：图片页数过多（超过 5000 页）」。
+
+### 交互与边界
+- **导入进度遮罩**：由普通 `Box` 改为不可取消的全屏 `Dialog`（`dismissOnBackPress=false`、`dismissOnClickOutside=false`、`usePlatformDefaultWidth=false`），拦截全部触摸与返回键。实测：2.5 GB 导入过程中点击原顶栏「立即上锁」坐标不生效，导入正常完成并提示「已移入 1 项」；新的对话框布局下点击「取消」仍可中止导入（提示「已移入 0 项（已取消，剩余条目未处理）」，无残留 blob、原件保留）。
+- **EPUB 超限提示**：一旦任一 entry 超过 8 MiB 或总量将超 64 MiB，直接返回单章明确提示「（EPUB 内容超过大小上限，后续内容未加载，无法完整阅读）」，不再基于不完整条目构建部分章节。实测 9.4 MB（含 9 MB 单个 html）EPUB 打开显示该提示。
+- **`VaultFileReader` 明文清零**：切换缓存块与 `close()` 时对旧明文块 `fill(0)`。
+- **Locale**：`MangaBooks / BookLoader.extensionOf`、`MediaScanner` 扩展名判断、排序以及 `String.format` 统一使用 `Locale.ROOT`，避免土耳其语等 Locale 下扩展名或文件名数字被误处理。

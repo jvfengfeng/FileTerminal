@@ -1,0 +1,289 @@
+/*
+ * 媒体库封面缩略图：漫画取第一页、视频取首帧，小说由界面绘制文字封面。
+ * 异步加载 + 内存 LRU 缓存；保险箱条目按需解密（视频通过 MediaDataSource 随机读取），不落盘明文。
+ */
+
+package me.zhanghai.android.files.library
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaDataSource
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.vault.VaultFileReader
+import me.zhanghai.android.files.vault.VaultManager
+import java.io.File
+import java.util.Collections
+
+object MediaThumbnails {
+    private const val MAX_DIMEN = 420
+    /** 漫画归档会整包读入内存后取首页，超过该体积不做缩略图。 */
+    private const val MAX_MANGA_BYTES = 256L * 1024 * 1024
+    private const val MAX_CACHE_BYTES = 24 * 1024 * 1024
+    /** 封面加载失败后允许重试的间隔（而不是进程内永久失败）。 */
+    private const val FAILED_RETRY_MS = 60_000L
+
+    private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val failedAt: MutableMap<String, Long> = Collections.synchronizedMap(HashMap())
+
+    private fun cacheKey(key: String, type: String) = "$type|$key"
+
+    fun cached(key: String, type: String): Bitmap? = cache.get(cacheKey(key, type))
+
+    /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
+    fun clearVault() {
+        val keys = cache.snapshot().keys.filter { it.contains("|v:") }
+        keys.forEach { cache.remove(it) }
+        synchronized(failedAt) {
+            failedAt.keys.filter { it.contains("|v:") }.forEach { failedAt.remove(it) }
+        }
+    }
+
+    /**
+     * 加载封面：漫画 = 第一页、视频 = 首帧；小说返回 null（由界面绘制文字封面）。
+     * 失败返回 null，并在 [FAILED_RETRY_MS]（60 秒）后允许重试。
+     */
+    fun load(context: Context, key: String, type: String, title: String): Bitmap? {
+        if (type != MediaLibrary.TYPE_MANGA && type != MediaLibrary.TYPE_VIDEO) return null
+        val ck = cacheKey(key, type)
+        cache.get(ck)?.let { return it }
+        val failedTime = failedAt[ck]
+        if (failedTime != null) {
+            if (System.currentTimeMillis() - failedTime < FAILED_RETRY_MS) return null
+            failedAt.remove(ck)
+        }
+        if (key.startsWith("v:") && !VaultManager.unlocked.value) return null
+        val bitmap = try {
+            when (type) {
+                MediaLibrary.TYPE_MANGA -> loadMangaCover(context.applicationContext, key)
+                MediaLibrary.TYPE_VIDEO -> loadVideoCover(key)
+                else -> null
+            }
+        } catch (e: Throwable) {
+            if (e is OutOfMemoryError) cache.evictAll()
+            null
+        }
+        if (bitmap != null) {
+            cache.put(ck, bitmap)
+            failedAt.remove(ck)
+        } else {
+            failedAt[ck] = System.currentTimeMillis()
+        }
+        return bitmap
+    }
+
+    private fun sourceSize(key: String): Long = if (key.startsWith("v:")) {
+        VaultManager.findNode(key.removePrefix("v:"))?.size ?: -1L
+    } else {
+        File(key.removePrefix("f:")).let { if (it.exists()) it.length() else -1L }
+    }
+
+    /** 取文件/保险箱节点的真实文件名（媒体库标题可能是去掉扩展名后的名字）。 */
+    private fun sourceName(key: String, title: String): String = if (key.startsWith("v:")) {
+        VaultManager.findNode(key.removePrefix("v:"))?.name
+            ?: title.ifBlank { key.substringAfterLast('/') }
+    } else {
+        File(key.removePrefix("f:")).name
+    }
+
+    private fun loadMangaCover(context: Context, key: String): Bitmap? {
+        val size = sourceSize(key)
+        if (size < 0 || size > MAX_MANGA_BYTES) return null
+        val book = MangaBooks.open(context, key, sourceName(key, ""))
+        try {
+            if (book.pageCount <= 0) return null
+            return decodeImageThumb(book.pageBytes(0), MAX_DIMEN)
+        } finally {
+            runCatching { book.close() }
+        }
+    }
+
+    private fun decodeImageThumb(bytes: ByteArray, maxDimen: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+        while (maxDim / sample > maxDimen) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    private fun loadVideoCover(key: String): Bitmap? {
+        val size = sourceSize(key)
+        if (size < 0) return null
+        val retriever = MediaMetadataRetriever()
+        var vaultReader: VaultFileReader? = null
+        try {
+            if (key.startsWith("v:")) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+                val reader = VaultManager.openReader(key.removePrefix("v:")) ?: return null
+                vaultReader = reader
+                retriever.setDataSource(VaultMediaDataSource(reader, size))
+            } else {
+                retriever.setDataSource(key.removePrefix("f:"))
+            }
+            val frame = retriever.getFrameAtTime(-1L) ?: retriever.getFrameAtTime(0L) ?: return null
+            val maxDim = maxOf(frame.width, frame.height)
+            if (maxDim <= MAX_DIMEN) return frame
+            val scale = MAX_DIMEN.toFloat() / maxDim
+            val scaled = Bitmap.createScaledBitmap(
+                frame,
+                (frame.width * scale).toInt().coerceAtLeast(1),
+                (frame.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+            if (scaled != frame) frame.recycle()
+            return scaled
+        } finally {
+            runCatching { retriever.release() }
+            runCatching { vaultReader?.close() }
+        }
+    }
+
+    /** 把保险箱随机读取器包装成 MediaMetadataRetriever 可用的数据源（API 23+）。 */
+    private class VaultMediaDataSource(
+        private val reader: VaultFileReader,
+        private val length: Long
+    ) : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int =
+            reader.read(position, buffer, offset, size)
+
+        override fun getSize(): Long = length
+
+        override fun close() {}
+    }
+}
+
+/** 媒体库封面缩略图（尺寸由调用方传入，书架卡片为 2:3 竖版）。 */
+@Composable
+fun MediaThumbnail(
+    key: String,
+    type: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 8.dp
+) {
+    val context = LocalContext.current
+    var bitmap by remember(key, type) { mutableStateOf(MediaThumbnails.cached(key, type)) }
+    LaunchedEffect(key, type) {
+        if (bitmap == null) {
+            bitmap = withContext(Dispatchers.IO) {
+                MediaThumbnails.load(context.applicationContext, key, type, title)
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        val bmp = bitmap
+        when {
+            bmp != null -> Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            type == MediaLibrary.TYPE_NOVEL -> NovelCover(title, Modifier.fillMaxSize())
+            else -> PlaceholderCover(type, Modifier.fillMaxSize())
+        }
+    }
+}
+
+private val NOVEL_COVER_COLORS = listOf(
+    listOf(Color(0xFF6D5BD0), Color(0xFF37316E)),
+    listOf(Color(0xFF2E7D8A), Color(0xFF17414A)),
+    listOf(Color(0xFFB35C4A), Color(0xFF5E2D24)),
+    listOf(Color(0xFF4A7A4E), Color(0xFF25402A)),
+    listOf(Color(0xFF8A6A2F), Color(0xFF4A3718))
+)
+
+@Composable
+private fun NovelCover(title: String, modifier: Modifier = Modifier) {
+    val colors = NOVEL_COVER_COLORS[(title.hashCode() and 0x7fffffff) % NOVEL_COVER_COLORS.size]
+    Box(
+        modifier = modifier.background(Brush.linearGradient(colors)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title.trim().take(14).ifEmpty { "未命名" },
+                color = Color.White,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "小说",
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = 9.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaceholderCover(type: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (type == MediaLibrary.TYPE_MANGA) "漫" else "视频",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp
+        )
+    }
+}

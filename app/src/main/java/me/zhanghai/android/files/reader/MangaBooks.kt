@@ -1,0 +1,516 @@
+/*
+ * 漫画书源：图片文件夹（本地/保险箱）、ZIP/CBZ、7z、CBR/RAR 统一抽象为按页读取字节。
+ * ZIP / 本地归档按需随机读取；保险箱内的压缩包先流式写入应用缓存再按需读取；
+ * RAR / 7z 解包图片到 cacheDir 缓存目录（带单页大小、总量上限、TTL 与容量淘汰）。
+ */
+
+package me.zhanghai.android.files.reader
+
+import android.content.Context
+import me.zhanghai.android.files.vault.VaultManager
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import com.github.junrar.Archive
+import java.io.Closeable
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.zip.ZipFile
+
+/** 单页图片读取上限，避免异常大图一次性分配内存。 */
+private const val MAX_PAGE_BYTES = 48 * 1024 * 1024
+/** 漫画解包缓存总容量上限与最长保留时间。 */
+private const val CACHE_MAX_BYTES = 512L * 1024 * 1024
+private const val CACHE_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+private const val MAX_PAGE_MB = MAX_PAGE_BYTES / (1024 * 1024)
+/** 单个漫画归档/文件夹允许的最大图片页数，防止大量极小图片拖垮扫描与缓存。 */
+private const val MAX_ENTRY_COUNT = 5000
+/** 最近刚创建/使用的缓存目录在容量淘汰时予以保留，避免误删正在被其它线程读取的缓存。 */
+private const val RECENT_CACHE_GUARD_MS = 60_000L
+
+interface MangaBook : Closeable {
+    val title: String
+    val pageCount: Int
+    @Throws(IOException::class)
+    fun pageBytes(index: Int): ByteArray
+    override fun close() {}
+}
+
+object MangaBooks {
+    val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+    private val MANGA_EXTS = setOf("cbz", "cbr", "rar", "7z")
+
+    fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+
+    fun isImageName(name: String): Boolean = extensionOf(name) in IMAGE_EXTS
+
+    /** 点击直接进入漫画阅读器的归档格式（zip 保持文件管理器原有“打开为文件夹”行为）。 */
+    fun isMangaArchive(name: String): Boolean = extensionOf(name) in MANGA_EXTS
+
+    /** zip 内是否包含图片条目（供点击 .zip 时判断是漫画包还是普通压缩包）。 */
+    fun zipContainsImages(file: File): Boolean {
+        return try {
+            ZipFile(file).use { zip ->
+                zip.entries().asSequence().any {
+                    !it.isDirectory && isImageName(it.name) &&
+                        !it.name.startsWith("__MACOSX/") && !it.name.substringAfterLast('/').startsWith("._")
+                }
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 任何可作为漫画打开的归档（含 zip，用于行内菜单与保险箱内）。 */
+    fun isMangaFile(name: String): Boolean {
+        val ext = extensionOf(name)
+        return ext in MANGA_EXTS || ext == "zip"
+    }
+
+    fun titleFromName(name: String): String = name.substringBeforeLast('.').trim().ifEmpty { name }
+
+    fun open(context: Context, key: String, nameHint: String): MangaBook {
+        val appContext = context.applicationContext
+        pruneCache(appContext)
+        val name = nameHint.ifBlank { key.substringAfterLast('/') }
+        return if (key.startsWith("v:")) {
+            val nodeId = key.substring(2)
+            val node = VaultManager.findNode(nodeId) ?: throw IOException("条目已不在保险箱中")
+            if (node.isDirectory) {
+                val pages = VaultManager.listChildren(nodeId)
+                    .filter { !it.isDirectory && isImageName(it.name) }
+                    .sortedWith(compareBy(NaturalOrder) { it.name })
+                    .map { it.id to it.name }
+                if (pages.isEmpty()) throw IOException("文件夹里没有图片")
+                if (pages.size > MAX_ENTRY_COUNT) {
+                    throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
+                }
+                VaultFolderMangaBook(node.name, pages)
+            } else {
+                // 节点真实文件名带扩展名，用它判断格式（调用方传入的标题可能已去掉扩展名）
+                val realName = node.name.ifBlank { name }
+                val title = titleFromName(realName)
+                val cacheKey = "v:$nodeId"
+                when (extensionOf(realName)) {
+                    "zip", "cbz" -> {
+                        // 流式落到缓存文件后用 ZipFile 按需读取，不再整包解压进内存
+                        val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "zip")
+                        ZipFileMangaBook(title, archive)
+                    }
+                    "cbr", "rar" -> {
+                        val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "rar")
+                        extractRarBook(appContext, title, cacheKey, archive)
+                    }
+                    "7z" -> {
+                        val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "7z")
+                        extract7zBook(appContext, title, cacheKey, archive)
+                    }
+                    else -> throw IOException("不支持的漫画格式")
+                }
+            }
+        } else {
+            val file = File(key.removePrefix("f:"))
+            if (file.isDirectory) {
+                val pages = (file.listFiles() ?: emptyArray())
+                    .filter { it.isFile && isImageName(it.name) }
+                    .sortedWith(compareBy(NaturalOrder) { it.name })
+                if (pages.isEmpty()) throw IOException("文件夹里没有图片")
+                if (pages.size > MAX_ENTRY_COUNT) {
+                    throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
+                }
+                FileListMangaBook(titleFromName(file.name), pages)
+            } else {
+                when (extensionOf(file.name)) {
+                    "zip", "cbz" -> ZipFileMangaBook(titleFromName(file.name), file)
+                    "cbr", "rar" -> extractRarBook(appContext, titleFromName(file.name), key, file)
+                    "7z" -> extract7zBook(appContext, titleFromName(file.name), key, file)
+                    else -> {
+                        if (isImageName(file.name)) {
+                            FileListMangaBook(titleFromName(file.name), listOf(file))
+                        } else {
+                            throw IOException("不支持的漫画格式")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- 具体书源 ----
+
+    private class FileListMangaBook(override val title: String, private val files: List<File>) : MangaBook {
+        override val pageCount: Int get() = files.size
+        override fun pageBytes(index: Int): ByteArray {
+            val file = files[index]
+            if (file.length() > MAX_PAGE_BYTES) {
+                throw IOException("第 ${index + 1} 页图片过大（超过 $MAX_PAGE_MB MB）")
+            }
+            return FileInputStream(file).use { BookLoader.readAll(it, MAX_PAGE_BYTES) }
+        }
+    }
+
+    private class VaultFolderMangaBook(
+        override val title: String,
+        private val pages: List<Pair<String, String>>
+    ) : MangaBook {
+        override val pageCount: Int get() = pages.size
+        override fun pageBytes(index: Int): ByteArray {
+            val id = pages[index].first
+            val reader = VaultManager.openReader(id) ?: throw IOException("无法解密第 ${index + 1} 页")
+            return reader.use { BookLoader.readAll(it.inputStream(), MAX_PAGE_BYTES) }
+        }
+    }
+
+    private class ZipFileMangaBook(override val title: String, file: File) : MangaBook {
+        private val zip = ZipFile(file)
+        private val entries = zip.entries().asSequence()
+            .filter { !it.isDirectory && isImageName(it.name) }
+            .sortedWith(compareBy(NaturalOrder) { it.name })
+            .toList()
+            .also {
+                if (it.size > MAX_ENTRY_COUNT) {
+                    runCatching { zip.close() }
+                    throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
+                }
+            }
+
+        override val pageCount: Int get() = entries.size
+
+        override fun pageBytes(index: Int): ByteArray =
+            zip.getInputStream(entries[index]).use { BookLoader.readAll(it, MAX_PAGE_BYTES) }
+
+        override fun close() {
+            zip.close()
+        }
+    }
+
+    // ---- 缓存目录管理 ----
+
+    private fun cacheRoot(context: Context): File = File(context.cacheDir, "manga")
+
+    private fun hashKey(key: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder()
+        for (i in 0 until 8) {
+            sb.append(String.format(Locale.ROOT, "%02x", digest[i]))
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 保险箱缓存代次：每次上锁清理时递增。缓存目录名带代次（varc_<gen>_<hash> / x_v_<gen>_<hash>），
+     * 清理线程只删除旧代次目录，不会误删重新解锁后新生成的缓存。
+     */
+    private val cacheGenLock = Any()
+    @Volatile
+    private var vaultCacheGen = 0
+
+    private fun currentVaultGen(): Int = vaultCacheGen
+
+    /** 解包目录名：保险箱内容带代次（x_v_<gen>_<hash>），本地内容为 x_l_<hash>。 */
+    private fun extractDir(context: Context, key: String): File {
+        return if (key.startsWith("v:")) {
+            File(cacheRoot(context), "x_v_${currentVaultGen()}_${hashKey(key)}")
+        } else {
+            File(cacheRoot(context), "x_l_${hashKey(key)}")
+        }
+    }
+
+    /** 保险箱压缩包流式落盘后的缓存文件（varc_<gen>_<hash>/archive.<ext>）。 */
+    private fun vaultArchiveFile(context: Context, key: String, ext: String, gen: Int): File =
+        File(File(cacheRoot(context), "varc_${gen}_${hashKey(key)}"), "archive.$ext")
+
+    /** 清理某个 key 对应的解包/归档缓存（保险箱节点被删除时调用）。 */
+    fun evictCache(context: Context, key: String) {
+        runCatching {
+            val root = cacheRoot(context.applicationContext)
+            val hash = hashKey(key)
+            val vault = key.startsWith("v:")
+            root.listFiles()?.forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                val name = dir.name
+                val match = if (vault) {
+                    (name.startsWith("varc_") || name.startsWith("x_v_")) && name.endsWith("_$hash")
+                } else {
+                    name == "x_l_$hash"
+                }
+                if (match) runCatching { dir.deleteRecursively() }
+            }
+        }
+    }
+
+    /**
+     * 清理保险箱内容的全部磁盘缓存（上锁时调用，避免明文解包副本在锁后残留）。
+     * 先递增代次，再删除旧代次的缓存目录；重新解锁后新建的缓存使用新代次，不会被这里误删。
+     */
+    fun clearVaultCache(context: Context) {
+        val gen = synchronized(cacheGenLock) {
+            vaultCacheGen += 1
+            vaultCacheGen
+        }
+        val dirs = cacheRoot(context.applicationContext).listFiles() ?: return
+        val activeArchive = "varc_${gen}_"
+        val activeExtract = "x_v_${gen}_"
+        for (dir in dirs) {
+            val name = dir.name
+            val stale = (name.startsWith("varc_") && !name.startsWith(activeArchive)) ||
+                (name.startsWith("x_v_") && !name.startsWith(activeExtract))
+            if (stale) runCatching { dir.deleteRecursively() }
+        }
+    }
+
+    /**
+     * 按 TTL 与总容量上限清理缓存：删除过期目录；超容量时从最久未使用的目录开始淘汰
+     * （最近 60 秒内使用过的目录视为可能正在读取，不参与本轮淘汰）。
+     * 启动时（后台线程）以及每次打开漫画前调用。
+     */
+    @Synchronized
+    fun pruneCache(context: Context) {
+        val root = cacheRoot(context.applicationContext)
+        val dirs = root.listFiles() ?: return
+        val now = System.currentTimeMillis()
+        var total = 0L
+        val live = ArrayList<Pair<File, Long>>()
+        for (dir in dirs) {
+            if (!dir.isDirectory) {
+                runCatching { dir.delete() }
+                continue
+            }
+            var size = 0L
+            var newest = dir.lastModified()
+            dir.walkBottomUp().forEach { f ->
+                if (f.isFile) {
+                    size += f.length()
+                    if (f.lastModified() > newest) newest = f.lastModified()
+                }
+            }
+            if (now - newest > CACHE_MAX_AGE_MS) {
+                runCatching { dir.deleteRecursively() }
+                continue
+            }
+            total += size
+            live += dir to newest
+        }
+        if (total <= CACHE_MAX_BYTES) return
+        live.sortedBy { it.second }.forEach { (dir, newest) ->
+            if (total <= CACHE_MAX_BYTES) return@forEach
+            if (now - newest < RECENT_CACHE_GUARD_MS) return@forEach
+            val size = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+            if (runCatching { dir.deleteRecursively() }.getOrDefault(false)) total -= size
+        }
+    }
+
+    /** 把输入流复制到文件，超过 [limit] 字节立即中止并抛 IOException（用于限制保险箱归档缓存大小）。 */
+    private fun copyToFileLimited(input: InputStream, file: File, limit: Long) {
+        FileOutputStream(file).use { out ->
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                if (total > limit) {
+                    throw IOException("文件过大（超过 ${limit / (1024 * 1024)} MB）")
+                }
+                out.write(buffer, 0, n)
+            }
+        }
+    }
+
+    /**
+     * 把保险箱内的压缩包流式解密到缓存文件（按节点 id + 当前代次缓存，内容不可变可复用）。
+     * 同步执行：并发打开同一节点时串行化；临时文件使用唯一名称，避免互相覆盖。
+     * 复制过程强制 512 MiB 上限，超限立即中止并清理，不会占满存储。
+     */
+    @Synchronized
+    private fun ensureVaultArchive(
+        context: Context,
+        key: String,
+        nodeId: String,
+        ext: String
+    ): File {
+        val target = vaultArchiveFile(context, key, ext, currentVaultGen())
+        if (target.exists() && target.length() in 1..CACHE_MAX_BYTES) {
+            target.parentFile?.setLastModified(System.currentTimeMillis())
+            return target
+        }
+        if (target.exists()) target.delete()
+        val reader = VaultManager.openReader(nodeId) ?: throw IOException("无法读取保险箱文件")
+        reader.use { r ->
+            val dir = target.parentFile!!
+            if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建缓存目录")
+            val tmp = File.createTempFile("archive", ".tmp", dir)
+            try {
+                r.inputStream().use { input -> copyToFileLimited(input, tmp, CACHE_MAX_BYTES) }
+                if (!tmp.renameTo(target)) throw IOException("无法写入缓存文件")
+            } catch (e: Exception) {
+                runCatching { tmp.delete() }
+                runCatching { target.delete() }
+                if (e is IOException) throw e
+                throw IOException(e.message ?: "无法读取保险箱文件", e)
+            }
+        }
+        target.parentFile?.setLastModified(System.currentTimeMillis())
+        return target
+    }
+
+    // ---- RAR / 7z 解包到缓存目录 ----
+
+    /** 带字节上限的输出流：超过上限立即抛出 IOException，避免异常压缩包写满磁盘/内存。 */
+    private class LimitedOutputStream(
+        private val out: OutputStream,
+        private val limit: Long,
+        private val errorMessage: String
+    ) : OutputStream() {
+        var written = 0L
+            private set
+
+        private fun ensure(extra: Int) {
+            if (written + extra > limit) throw IOException(errorMessage)
+        }
+
+        override fun write(b: Int) {
+            ensure(1)
+            out.write(b)
+            written++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            ensure(len)
+            out.write(b, off, len)
+            written += len
+        }
+
+        override fun flush() = out.flush()
+        override fun close() = out.close()
+    }
+
+    private fun pageLimitError(totalBytes: Long): String {
+        val remaining = CACHE_MAX_BYTES - totalBytes
+        return if (remaining < MAX_PAGE_BYTES) "压缩包解压后过大（超过 ${CACHE_MAX_BYTES / (1024 * 1024)} MB）"
+        else "图片过大（超过 $MAX_PAGE_MB MB）"
+    }
+
+    private fun extractRarBook(
+        context: Context,
+        title: String,
+        key: String,
+        file: File
+    ): MangaBook {
+        val dir = extractDir(context, key)
+        dir.deleteRecursively()
+        if (!dir.mkdirs()) throw IOException("无法创建缓存目录")
+        try {
+            val extracted = ArrayList<Pair<String, File>>()
+            var totalBytes = 0L
+            var index = 0
+            Archive(file).use { archive ->
+                for (header in archive.fileHeaders) {
+                    if (header.isDirectory) continue
+                    val name = header.fileNameW ?: header.fileNameString ?: continue
+                    if (!isImageName(name)) continue
+                    if (index >= MAX_ENTRY_COUNT) {
+                        throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
+                    }
+                    val out = File(dir, String.format(Locale.ROOT, "p_%05d.img", index))
+                    val remaining = (CACHE_MAX_BYTES - totalBytes).coerceAtLeast(0L)
+                    val limit = minOf(MAX_PAGE_BYTES.toLong(), remaining)
+                    val limited = LimitedOutputStream(FileOutputStream(out), limit, pageLimitError(totalBytes))
+                    limited.use { stream -> archive.extractFile(header, stream) }
+                    totalBytes += out.length()
+                    index++
+                    extracted.add(name to out)
+                }
+            }
+            if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
+            extracted.sortWith(compareBy(NaturalOrder) { it.first })
+            dir.setLastModified(System.currentTimeMillis())
+            return FileListMangaBook(title, extracted.map { it.second })
+        } catch (e: Exception) {
+            dir.deleteRecursively()
+            throw if (e is IOException) e else IOException(e.message ?: "解压失败", e)
+        }
+    }
+
+    private fun extract7zBook(
+        context: Context,
+        title: String,
+        key: String,
+        file: File
+    ): MangaBook {
+        val dir = extractDir(context, key)
+        dir.deleteRecursively()
+        if (!dir.mkdirs()) throw IOException("无法创建缓存目录")
+        try {
+            val extracted = ArrayList<Pair<String, File>>()
+            var totalBytes = 0L
+            var index = 0
+            SevenZFile(file).use { sz ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val entry = sz.nextEntry ?: break
+                    if (entry.isDirectory || !isImageName(entry.name)) continue
+                    if (index >= MAX_ENTRY_COUNT) {
+                        throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
+                    }
+                    val out = File(dir, String.format(Locale.ROOT, "p_%05d.img", index))
+                    val remaining = (CACHE_MAX_BYTES - totalBytes).coerceAtLeast(0L)
+                    val limit = minOf(MAX_PAGE_BYTES.toLong(), remaining)
+                    val limited = LimitedOutputStream(FileOutputStream(out), limit, pageLimitError(totalBytes))
+                    limited.use { stream ->
+                        while (true) {
+                            val n = sz.read(buffer, 0, buffer.size)
+                            if (n < 0) break
+                            stream.write(buffer, 0, n)
+                        }
+                    }
+                    totalBytes += out.length()
+                    index++
+                    extracted.add(entry.name to out)
+                }
+            }
+            if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
+            extracted.sortWith(compareBy(NaturalOrder) { it.first })
+            dir.setLastModified(System.currentTimeMillis())
+            return FileListMangaBook(title, extracted.map { it.second })
+        } catch (e: Exception) {
+            dir.deleteRecursively()
+            throw if (e is IOException) e else IOException(e.message ?: "解压失败", e)
+        }
+    }
+}
+
+/** 自然排序：把连续数字按数值比较，保证 page2 排在 page10 前面。 */
+object NaturalOrder : Comparator<String> {
+    override fun compare(a: String, b: String): Int {
+        var i = 0
+        var j = 0
+        while (i < a.length && j < b.length) {
+            val ca = a[i]
+            val cb = b[j]
+            if (ca.isDigit() && cb.isDigit()) {
+                var si = i
+                var sj = j
+                while (si < a.length && a[si].isDigit()) si++
+                while (sj < b.length && b[sj].isDigit()) sj++
+                val na = a.substring(i, si).trimStart('0').ifEmpty { "0" }
+                val nb = b.substring(j, sj).trimStart('0').ifEmpty { "0" }
+                if (na.length != nb.length) return na.length - nb.length
+                val cmp = na.compareTo(nb)
+                if (cmp != 0) return cmp
+                i = si
+                j = sj
+            } else {
+                val cmp = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+                if (cmp != 0) return cmp
+                i++
+                j++
+            }
+        }
+        return (a.length - i) - (b.length - j)
+    }
+}

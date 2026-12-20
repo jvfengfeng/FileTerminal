@@ -1,0 +1,228 @@
+/*
+ * 分组选择对话框：小说 / 漫画 / 视频 内置查看器共用（勾选已有分组，或当场新建并勾选）。
+ */
+
+package me.zhanghai.android.files.library
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun GroupPickerDialog(
+    type: String,
+    itemKey: String,
+    itemTitle: String,
+    onDismiss: () -> Unit
+) {
+    val scope = MediaLibrary.keyScope(itemKey)
+    val version by MediaLibrary.version.collectAsStateWithLifecycle()
+    val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
+    var checked by remember { mutableStateOf(MediaLibrary.itemGroupIds(itemKey, type, scope)) }
+    var newName by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (scope == MediaLibrary.SCOPE_VAULT) "加入保险箱分组" else "加入分组") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    itemTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                if (groups.isEmpty()) {
+                    Text(
+                        "还没有分组，可在下方新建。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                groups.forEach { group ->
+                    val isChecked = group.id in checked
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                checked = if (isChecked) checked - group.id else checked + group.id
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = {
+                                checked = if (isChecked) checked - group.id else checked + group.id
+                            }
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(group.name)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("新建分组") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        val created = MediaLibrary.createGroup(type, newName, scope)
+                        if (created != null) {
+                            checked = checked + created.id
+                            newName = ""
+                        }
+                    }
+                ) { Text("创建并勾选") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                MediaLibrary.setItemGroups(type, itemKey, itemTitle, checked, scope)
+                onDismiss()
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+/** 分组内“添加内容”：扫描当前作用域内同类型的媒体文件，勾选后整体保存为该分组条目。 */
+@Composable
+fun AddToGroupDialog(
+    group: MediaGroup,
+    onDismiss: () -> Unit
+) {
+    var loading by remember { mutableStateOf(true) }
+    var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
+    val existing = remember(group.id) {
+        MediaLibrary.groupItems(group.id).associate { it.key to it.title }
+    }
+    var checked by remember(group.id) { mutableStateOf(existing.keys) }
+
+    LaunchedEffect(group.id) {
+        candidates = withContext(Dispatchers.IO) {
+            MediaScanner.scan(group.scope, group.type)
+        }
+        loading = false
+    }
+
+    val rows = remember(candidates, existing, group.type) {
+        val map = LinkedHashMap<String, Pair<String, String>>()
+        for ((key, title) in existing) map[key] = title to "已在分组中"
+        for (c in candidates) map.putIfAbsent(c.key, c.title to c.subtitle)
+        map.map { (key, v) -> MediaCandidate(key, group.type, v.first, v.second) }
+    }
+
+    val typeLabel = when (group.type) {
+        MediaLibrary.TYPE_NOVEL -> "小说"
+        MediaLibrary.TYPE_MANGA -> "漫画"
+        MediaLibrary.TYPE_VIDEO -> "视频"
+        else -> "媒体"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加内容 · ${group.name}") },
+        text = {
+            if (loading) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在查找${typeLabel}文件…")
+                }
+            } else if (rows.isEmpty()) {
+                Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。")
+            } else {
+                Column {
+                    Text(
+                        "勾选要加入分组的内容（已选 ${checked.size} 项）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        rows.forEach { row ->
+                            val isChecked = row.key in checked
+                            val toggle = {
+                                checked = if (isChecked) checked - row.key else checked + row.key
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = toggle)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = isChecked, onCheckedChange = { toggle() })
+                                Spacer(Modifier.width(4.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        row.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !loading,
+                onClick = {
+                    val picked = rows.filter { it.key in checked }
+                        .map { it.key to (existing[it.key] ?: it.title) }
+                    MediaLibrary.setGroupItems(group.id, picked)
+                    onDismiss()
+                }
+            ) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}

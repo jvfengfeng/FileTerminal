@@ -1,0 +1,1082 @@
+/*
+ * 保险箱界面：设置暗码 / 解锁 / 浏览 / 移入确认 / 预览。
+ * 仅从文件管理器内的显式操作（移入保险箱）或搜索框暗码进入；窗口始终禁止截屏。
+ */
+
+package me.zhanghai.android.files.vault
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.app.AppActivity
+import me.zhanghai.android.files.reader.BookLoader
+import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.reader.MangaReaderActivity
+import me.zhanghai.android.files.library.GroupPickerDialog
+import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.MediaLibraryActivity
+import me.zhanghai.android.files.library.MediaScanner
+import me.zhanghai.android.files.reader.NovelReaderActivity
+import me.zhanghai.android.files.reader.PdfReaderActivity
+import me.zhanghai.android.files.vault.ui.AppTheme
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class VaultActivity : AppActivity() {
+    companion object {
+        private const val EXTRA_PATHS = "vault_paths"
+        private const val EXTRA_FROM_ENTRY = "vault_from_entry"
+
+        fun createIntent(context: Context, paths: List<String>?, fromEntry: Boolean): Intent =
+            Intent(context, VaultActivity::class.java).apply {
+                if (paths != null) {
+                    putStringArrayListExtra(EXTRA_PATHS, ArrayList(paths))
+                }
+                putExtra(EXTRA_FROM_ENTRY, fromEntry)
+            }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        VaultManager.onVaultUiStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        VaultManager.onVaultUiStopped()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val fromEntry = intent.getBooleanExtra(EXTRA_FROM_ENTRY, false)
+        val incoming = intent.getStringArrayListExtra(EXTRA_PATHS)?.map { File(it) } ?: emptyList()
+        setContent {
+            AppTheme {
+                VaultRoot(fromEntry = fromEntry, incomingFiles = incoming)
+            }
+        }
+    }
+
+}
+
+@Composable
+private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
+    val activity = LocalContext.current as Activity
+    val hasVault by VaultManager.hasVault.collectAsStateWithLifecycle()
+    val unlocked by VaultManager.unlocked.collectAsStateWithLifecycle()
+    val progress by VaultManager.progress.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    // 从暗门进来但会话已锁（例如后台超时）：直接退出回表面身份
+    if (fromEntry && !unlocked) {
+        LaunchedEffect(Unit) {
+            activity.finish()
+        }
+        return
+    }
+
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var ingestHandled by rememberSaveable { mutableStateOf(false) }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when {
+            !hasVault -> SetupPasscodeScreen(
+                busy = busy,
+                error = error,
+                onCreate = { passcode ->
+                    if (!busy) {
+                        scope.launch {
+                            busy = true
+                            error = null
+                            val ok = withContext(Dispatchers.IO) {
+                                try {
+                                    VaultManager.createVault(passcode)
+                                } catch (e: Exception) {
+                                    false
+                                }
+                            }
+                            busy = false
+                            if (!ok) {
+                                error = if (VaultManager.lastCreateOutOfMemory) {
+                                    "设备可用内存不足，无法创建保险箱"
+                                } else {
+                                    "创建失败，请重试"
+                                }
+                            }
+                        }
+                    }
+                }
+            )
+
+            !unlocked -> UnlockScreen(
+                busy = busy,
+                error = error,
+                onUnlock = { passcode ->
+                    if (!busy) {
+                        scope.launch {
+                            busy = true
+                            error = null
+                            val ok = withContext(Dispatchers.IO) {
+                                try {
+                                    VaultManager.unlock(passcode)
+                                } catch (e: Exception) {
+                                    false
+                                }
+                            }
+                            busy = false
+                            if (!ok) {
+                                error = when (VaultManager.lastUnlockError) {
+                                    VaultUnlockError.UNSUPPORTED -> "保险箱版本或加密参数不受支持"
+                                    VaultUnlockError.OUT_OF_MEMORY -> "设备可用内存不足，无法解锁保险箱"
+                                    VaultUnlockError.CORRUPTED -> "保险箱数据损坏或版本不支持"
+                                    else -> "暗码不正确"
+                                }
+                            }
+                        }
+                    }
+                }
+            )
+
+            else -> VaultBrowserScreen(
+                pendingFiles = if (ingestHandled) emptyList() else incomingFiles,
+                onPendingConsumed = { ingestHandled = true },
+                progress = progress,
+                onExit = { activity.finish() }
+            )
+        }
+    }
+}
+
+// ---------------- 设置暗码 ----------------
+
+@Composable
+private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String) -> Unit) {
+    var passcode by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    val valid = VaultManager.isValidPasscode(passcode) && passcode == confirm
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Spacer(Modifier.height(16.dp))
+        Icon(
+            Icons.Filled.Lock,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Text("设置保险箱暗码", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置 6 位以上、只有你知道的字符。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = passcode,
+            onValueChange = { passcode = it },
+            label = { Text("暗码") },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+            else PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = confirm,
+            onValueChange = { confirm = it },
+            label = { Text("再输入一次") },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+            else PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = visible, onCheckedChange = { visible = it }, enabled = !busy)
+            Spacer(Modifier.width(12.dp))
+            Text("显示暗码")
+        }
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        }
+        Card(
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer
+            )
+        ) {
+            Text(
+                "请牢记暗码：没有找回功能，忘记暗码后保险箱内的数据将永久无法恢复；卸载应用或清除应用数据也会永久丢失保险箱内容。",
+                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+        Button(
+            onClick = { onCreate(passcode) },
+            enabled = valid && !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(if (busy) "正在创建…" else "创建保险箱")
+        }
+    }
+}
+
+// ---------------- 解锁 ----------------
+
+@Composable
+private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Unit) {
+    var passcode by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Spacer(Modifier.height(16.dp))
+        Text("保险箱已上锁", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = passcode,
+            onValueChange = { passcode = it },
+            label = { Text("暗码") },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        }
+        Button(
+            onClick = { onUnlock(passcode) },
+            enabled = passcode.isNotEmpty() && !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(if (busy) "正在解锁…" else "解锁")
+        }
+    }
+}
+
+// ---------------- 浏览 ----------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VaultBrowserScreen(
+    pendingFiles: List<File>,
+    onPendingConsumed: () -> Unit,
+    progress: IngestProgress?,
+    onExit: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val version by VaultManager.version.collectAsStateWithLifecycle()
+    var currentDirId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewNodeId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var renameNode by remember { mutableStateOf<VaultNode?>(null) }
+    var moveNode by remember { mutableStateOf<VaultNode?>(null) }
+    var deleteNode by remember { mutableStateOf<VaultNode?>(null) }
+    var confirmIngest by remember { mutableStateOf(pendingFiles.isNotEmpty()) }
+    var groupPickerType by remember { mutableStateOf<String?>(null) }
+    var groupPickerNode by remember { mutableStateOf<VaultNode?>(null) }
+
+    BackHandler {
+        if (currentDirId != null) {
+            currentDirId = VaultManager.path(currentDirId).dropLast(1).lastOrNull()?.id
+        } else {
+            onExit()
+        }
+    }
+
+    val children = remember(version, currentDirId) { VaultManager.listChildren(currentDirId) }
+    val trail = remember(version, currentDirId) { VaultManager.path(currentDirId) }
+    val title = trail.lastOrNull()?.name ?: "保险箱"
+    val previewNode = previewNodeId?.let { findNode(it) }
+
+    if (previewNode != null) {
+        PreviewScreen(node = previewNode, onBack = { previewNodeId = null })
+        return
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (currentDirId == null) {
+                            Text(
+                                "${VaultManager.folderCount()} 个文件夹，${VaultManager.fileCount()} 个文件 · ${formatSize(VaultManager.totalSize())}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (currentDirId != null) {
+                            currentDirId = VaultManager.path(currentDirId).dropLast(1).lastOrNull()?.id
+                        } else {
+                            onExit()
+                        }
+                    }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (currentDirId == null) {
+                        IconButton(onClick = { showNewFolderDialog = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
+                        }
+                    }
+                    IconButton(onClick = {
+                        context.startActivity(
+                            MediaLibraryActivity.createIntent(
+                                context, MediaLibrary.TYPE_NOVEL, MediaLibrary.SCOPE_VAULT
+                            )
+                        )
+                    }) {
+                        Icon(Icons.Filled.Folder, contentDescription = "媒体库")
+                    }
+                    IconButton(onClick = {
+                        VaultManager.lock()
+                        onExit()
+                    }) {
+                        Icon(Icons.Filled.Lock, contentDescription = "立即上锁")
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            if (children.isEmpty()) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        Icons.Filled.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = MaterialTheme.colorScheme.outline
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "保险箱是空的\n在文件管理器中长按选择文件夹或文件，点“移入保险箱”",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 32.dp)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    items(children, key = { it.id }) { node ->
+                        val mediaType = remember(node.id, node.name, node.isDirectory, version) {
+                            vaultNodeMediaType(node)
+                        }
+                        VaultNodeRow(
+                            node = node,
+                            childCount = if (node.isDirectory) VaultManager.listChildren(node.id).size else 0,
+                            onClick = {
+                                when {
+                                    node.isDirectory -> currentDirId = node.id
+                                    isVideoFile(node.name) -> {
+                                        val videos = VaultManager.listChildren(currentDirId)
+                                            .filter { !it.isDirectory && isVideoFile(it.name) }
+                                        val start = videos.indexOfFirst { it.id == node.id }
+                                            .coerceAtLeast(0)
+                                        context.startActivity(
+                                            PlayerActivity.createVaultIntent(context, videos, start)
+                                        )
+                                    }
+                                    MangaBooks.extensionOf(node.name) == "pdf" -> {
+                                        context.startActivity(
+                                            PdfReaderActivity.createVaultIntent(context, node.id, node.name)
+                                        )
+                                    }
+                                    MangaBooks.isMangaFile(node.name) -> {
+                                        context.startActivity(
+                                            MangaReaderActivity.createVaultIntent(context, node.id, node.name)
+                                        )
+                                    }
+                                    BookLoader.isNovelFile(node.name) -> {
+                                        context.startActivity(
+                                            NovelReaderActivity.createVaultIntent(context, node.id, node.name)
+                                        )
+                                    }
+                                    isImageFile(node.name) -> previewNodeId = node.id
+                                    else -> scope.launch {
+                                        snackbarHostState.showSnackbar("该类型将在内置查看器里打开（后续阶段），当前可先导出查看")
+                                    }
+                                }
+                            },
+                            onExport = {
+                                scope.launch {
+                                    val target = withContext(Dispatchers.IO) {
+                                        val downloads = android.os.Environment.getExternalStoragePublicDirectory(
+                                            android.os.Environment.DIRECTORY_DOWNLOADS
+                                        )
+                                        try {
+                                            VaultManager.export(node.id, downloads)
+                                        } catch (e: Exception) {
+                                            null
+                                        }
+                                    }
+                                    snackbarHostState.showSnackbar(
+                                        if (target != null) "已导出到 Download/${target.name}" else "导出失败"
+                                    )
+                                }
+                            },
+                            onRename = { renameNode = node },
+                            onMove = { moveNode = node },
+                            onDelete = { deleteNode = node },
+                            onJoinGroup = mediaType?.let { type ->
+                                {
+                                    groupPickerType = type
+                                    groupPickerNode = node
+                                }
+                            }
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+
+            if (progress != null) {
+                // 不可取消的全屏对话框：拦截全部触摸与返回键，避免导入期间操作穿透到下方列表或顶栏
+                Dialog(
+                    onDismissRequest = {},
+                    properties = DialogProperties(
+                        dismissOnBackPress = false,
+                        dismissOnClickOutside = false,
+                        usePlatformDefaultWidth = false
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(modifier = Modifier.padding(32.dp)) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.height(16.dp))
+                                Text("正在加密并移入保险箱…", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "${progress.currentName}（${progress.index + 1}/${progress.total}）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                var cancelling by remember { mutableStateOf(false) }
+                                TextButton(
+                                    enabled = !cancelling,
+                                    onClick = {
+                                        cancelling = true
+                                        VaultManager.cancelIngest()
+                                    }
+                                ) {
+                                    Text(if (cancelling) "正在取消…" else "取消")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmIngest) {
+        AlertDialog(
+            onDismissRequest = {
+                if (progress == null) {
+                    confirmIngest = false
+                    onPendingConsumed()
+                }
+            },
+            title = { Text("移入保险箱") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("将以下 ${pendingFiles.size} 项加密后移入保险箱，并删除原件：")
+                    Text(
+                        pendingFiles.take(6).joinToString("\n") { "· ${it.name}" } +
+                            if (pendingFiles.size > 6) "\n· …" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "移入后只能凭暗码在保险箱内访问；请确认没有其他应用或电脑正在使用这些文件，且已做好备份。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = progress == null,
+                    onClick = {
+                        confirmIngest = false
+                        onPendingConsumed()
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                try {
+                                    VaultManager.ingest(pendingFiles)
+                                } catch (e: Exception) {
+                                    IngestResult(0, pendingFiles.map { it.name })
+                                }
+                            }
+                            val message = buildString {
+                                append("已移入 ${result.imported} 项")
+                                if (result.cancelled) append("（已取消，剩余条目未处理）")
+                                if (result.failed.isNotEmpty()) {
+                                    append("；失败 ${result.failed.size} 项：")
+                                    append(result.failed.take(3).joinToString("、"))
+                                    if (result.failed.size > 3) append("…")
+                                }
+                            }
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+                ) { Text("移入保险箱") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = progress == null,
+                    onClick = {
+                        confirmIngest = false
+                        onPendingConsumed()
+                    }
+                ) { Text("取消") }
+            }
+        )
+    }
+
+    if (showNewFolderDialog) {
+        NameDialog(
+            title = "新建文件夹",
+            initial = "",
+            confirmText = "创建",
+            onConfirm = { name ->
+                showNewFolderDialog = false
+                if (VaultManager.createDirectory(currentDirId, name)) {
+                    scope.launch { snackbarHostState.showSnackbar("已创建") }
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("创建失败，请检查名称或存储空间") }
+                }
+            },
+            onDismiss = { showNewFolderDialog = false }
+        )
+    }
+
+    renameNode?.let { node ->
+        NameDialog(
+            title = "重命名",
+            initial = node.name,
+            confirmText = "保存",
+            onConfirm = { name ->
+                renameNode = null
+                val result = VaultManager.rename(node.id, name)
+                val message = when (result.status) {
+                    VaultRenameStatus.RENAMED ->
+                        if (result.finalName != name.trim()) {
+                            "名称冲突，已重命名为 ${result.finalName}"
+                        } else {
+                            "已重命名"
+                        }
+                    VaultRenameStatus.UNCHANGED -> "名称未修改"
+                    VaultRenameStatus.CONFLICT -> "名称冲突，文件未修改"
+                    VaultRenameStatus.INVALID -> "名称无效"
+                    VaultRenameStatus.FAILED -> "重命名失败，请检查存储空间"
+                }
+                scope.launch { snackbarHostState.showSnackbar(message) }
+            },
+            onDismiss = { renameNode = null }
+        )
+    }
+
+    deleteNode?.let { node ->
+        AlertDialog(
+            onDismissRequest = { deleteNode = null },
+            title = { Text("永久删除") },
+            text = {
+                Text(
+                    "确定删除“${node.name}”${if (node.isDirectory) "及其中的所有内容" else ""}吗？删除后无法恢复。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteNode = null
+                    if (VaultManager.delete(node.id)) {
+                        scope.launch { snackbarHostState.showSnackbar("已删除") }
+                    } else {
+                        scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteNode = null }) { Text("取消") }
+            }
+        )
+    }
+
+    val pickerNode = groupPickerNode
+    val pickerType = groupPickerType
+    if (pickerNode != null && pickerType != null) {
+        GroupPickerDialog(
+            type = pickerType,
+            itemKey = "v:${pickerNode.id}",
+            itemTitle = pickerNode.name,
+            onDismiss = {
+                groupPickerNode = null
+                groupPickerType = null
+            }
+        )
+    }
+
+    moveNode?.let { node ->
+        VaultMoveDialog(
+            node = node,
+            onDismiss = { moveNode = null },
+            onMoved = { message ->
+                scope.launch { snackbarHostState.showSnackbar(message) }
+            }
+        )
+    }
+}
+
+/** 在当前索引中按 id 查节点（预览用）。 */
+private fun findNode(id: String): VaultNode? = VaultManager.findNode(id)
+
+/** 保险箱节点对应的媒体库分类（小说/漫画/视频）；非媒体返回 null。 */
+private fun vaultNodeMediaType(node: VaultNode): String? {
+    if (node.isDirectory) {
+        return if (VaultManager.listChildren(node.id).any {
+                !it.isDirectory && MangaBooks.isImageName(it.name) && !it.name.startsWith("._")
+            }
+        ) MediaLibrary.TYPE_MANGA else null
+    }
+    val name = node.name
+    return when {
+        MediaScanner.isVideoName(name) -> MediaLibrary.TYPE_VIDEO
+        BookLoader.isNovelFile(name) -> MediaLibrary.TYPE_NOVEL
+        MangaBooks.isMangaFile(name) -> MediaLibrary.TYPE_MANGA
+        else -> null
+    }
+}
+
+@Composable
+private fun VaultNodeRow(
+    node: VaultNode,
+    childCount: Int,
+    onClick: () -> Unit,
+    onExport: () -> Unit,
+    onRename: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+    onJoinGroup: (() -> Unit)? = null
+) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (node.isDirectory) Icons.Filled.Folder else fileIcon(node.name),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = if (node.isDirectory) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                node.name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                if (node.isDirectory) "文件夹 · ${childCount} 项"
+                else "${formatSize(node.size)} · ${formatTime(node.lastModified)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (onJoinGroup != null) {
+                    DropdownMenuItem(
+                        text = { Text("加入媒体库") },
+                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onJoinGroup()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("导出") },
+                    leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                    onClick = { menu = false; onExport() }
+                )
+                DropdownMenuItem(
+                    text = { Text("移动到…") },
+                    leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                    onClick = { menu = false; onMove() }
+                )
+                DropdownMenuItem(
+                    text = { Text("重命名") },
+                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                    onClick = { menu = false; onRename() }
+                )
+                DropdownMenuItem(
+                    text = { Text("删除") },
+                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                    onClick = { menu = false; onDelete() }
+                )
+            }
+        }
+    }
+}
+
+// ---------------- 预览 ----------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var text by remember { mutableStateOf<String?>(null) }
+    var textTruncated by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val isImage = isImageFile(node.name)
+
+    LaunchedEffect(node.id) {
+        withContext(Dispatchers.IO) {
+            try {
+                VaultManager.openReader(node.id)?.use { reader ->
+                    if (isImage) {
+                        // 先读 bounds 采样再解码，避免超大图片 OOM（压缩数据最多读 64 MiB）
+                        val bytes = readTextBytes(reader.inputStream(), IMAGE_PREVIEW_MAX_BYTES)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                            failed = true
+                        } else {
+                            var sample = 1
+                            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                            while (maxDim / sample > IMAGE_PREVIEW_MAX_DIMEN) sample *= 2
+                            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                            bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                            if (bitmap == null) failed = true
+                        }
+                    } else {
+                        val limit = TEXT_PREVIEW_MAX_BYTES
+                        val bytes = readTextBytes(reader.inputStream(), limit + 1)
+                        textTruncated = bytes.size > limit
+                        text = decodeText(if (textTruncated) bytes.copyOf(limit) else bytes)
+                    }
+                } ?: run { failed = true }
+            } catch (e: Exception) {
+                failed = true
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(node.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                failed -> Text("无法解密或打开该文件", color = MaterialTheme.colorScheme.error)
+                isImage && bitmap == null -> CircularProgressIndicator()
+                isImage -> Image(
+                    bitmap = bitmap!!.asImageBitmap(),
+                    contentDescription = node.name,
+                    modifier = Modifier.fillMaxSize()
+                )
+                text == null -> CircularProgressIndicator()
+                else -> Column(modifier = Modifier.fillMaxSize()) {
+                    if (textTruncated) {
+                        Text(
+                            "文件较大，仅预览前 2 MB 内容",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
+                    SelectionContainer(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = text!!,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 小部件与工具 ----------------
+
+@Composable
+private fun NameDialog(
+    title: String,
+    initial: String,
+    confirmText: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("名称") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name) }
+            ) { Text(confirmText) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+private const val IMAGE_PREVIEW_MAX_BYTES = 64 * 1024 * 1024
+private const val IMAGE_PREVIEW_MAX_DIMEN = 2048
+private const val TEXT_PREVIEW_MAX_BYTES = 2 * 1024 * 1024
+private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
+private val TEXT_EXTS = setOf(
+    "txt", "md", "json", "xml", "csv", "log", "ini", "conf", "yml", "yaml", "html", "htm", "srt", "lrc"
+)
+private val VIDEO_EXTS = setOf("mp4", "mkv", "avi", "mov", "flv", "ts", "webm", "3gp", "m4v", "wmv")
+
+private fun extensionOf(name: String): String =
+    name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+
+private fun isImageFile(name: String): Boolean = extensionOf(name) in IMAGE_EXTS
+private fun isTextFile(name: String): Boolean = extensionOf(name) in TEXT_EXTS
+private fun isVideoFile(name: String): Boolean = extensionOf(name) in VIDEO_EXTS
+private fun isPreviewable(name: String): Boolean = isImageFile(name) || isTextFile(name)
+
+private fun fileIcon(name: String): ImageVector = when (extensionOf(name)) {
+    in IMAGE_EXTS -> Icons.Filled.Image
+    in TEXT_EXTS -> Icons.Filled.Description
+    in VIDEO_EXTS -> Icons.Filled.Movie
+    else -> Icons.Filled.InsertDriveFile
+}
+
+private fun formatSize(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024) return String.format(Locale.ROOT, "%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024) return String.format(Locale.ROOT, "%.1f MB", mb)
+    return String.format(Locale.ROOT, "%.2f GB", mb / 1024.0)
+}
+
+private fun formatTime(time: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+
+private fun readTextBytes(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    var total = 0
+    while (total < limit) {
+        val n = input.read(buffer, 0, minOf(buffer.size, limit - total))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+        total += n
+    }
+    return out.toByteArray()
+}
+
+/** 先按 UTF-8 严格解码，失败再按 GBK。 */
+private fun decodeText(bytes: ByteArray): String {
+    return try {
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        decoder.decode(ByteBuffer.wrap(bytes)).toString()
+    } catch (e: Exception) {
+        try {
+            String(bytes, charset("GBK"))
+        } catch (e2: Exception) {
+            String(bytes, Charsets.ISO_8859_1)
+        }
+    }
+}

@@ -1,0 +1,289 @@
+/*
+ * 内置 PDF 阅读器：基于开源 AndroidPdfViewer（Apache-2.0，Pdfium 原生渲染，io.github.petretiandrea:android-pdf-viewer）。
+ * 支持本地文件与保险箱节点（解密到内存字节后渲染，不落地明文），竖向连续滚动、双指缩放、双击放大、夜间模式与页码跳转。
+ */
+
+package me.zhanghai.android.files.reader
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.barteksc.pdfviewer.PDFView
+import com.github.barteksc.pdfviewer.listener.OnErrorListener
+import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
+import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
+import com.github.barteksc.pdfviewer.util.FitPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.app.AppActivity
+import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.vault.ui.AppTheme
+import java.io.File
+
+class PdfReaderActivity : AppActivity() {
+    companion object {
+        private const val EXTRA_KEY = "pdf_key"
+        private const val EXTRA_NAME = "pdf_name"
+
+        fun createVaultIntent(context: Context, nodeId: String, name: String): Intent =
+            Intent(context, PdfReaderActivity::class.java)
+                .putExtra(EXTRA_KEY, "v:$nodeId")
+                .putExtra(EXTRA_NAME, name)
+
+        fun createLocalIntent(context: Context, absolutePath: String, name: String): Intent =
+            Intent(context, PdfReaderActivity::class.java)
+                .putExtra(EXTRA_KEY, "f:$absolutePath")
+                .putExtra(EXTRA_NAME, name)
+    }
+
+    private var isVault = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val key = intent.getStringExtra(EXTRA_KEY) ?: run { finish(); return }
+        val name = intent.getStringExtra(EXTRA_NAME) ?: key.substringAfterLast('/')
+        isVault = key.startsWith("v:")
+        if (isVault) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        setContent {
+            AppTheme {
+                PdfReaderRoot(key = key, name = name, onExit = { finish() })
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isVault) VaultManager.onVaultUiStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isVault) VaultManager.onVaultUiStopped()
+    }
+}
+
+@Composable
+private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
+    val context = LocalContext.current
+    val unlocked by VaultManager.unlocked.collectAsStateWithLifecycle()
+    if (key.startsWith("v:") && !unlocked) {
+        LaunchedEffect(Unit) { onExit() }
+        return
+    }
+
+    val prefs = remember {
+        context.applicationContext.getSharedPreferences("pdf_prefs", Context.MODE_PRIVATE)
+    }
+    var nightMode by remember { mutableStateOf(prefs.getBoolean("night", false)) }
+    var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var localPath by remember { mutableStateOf<String?>(null) }
+    var dataReady by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var pageCount by remember { mutableStateOf(0) }
+    var currentPage by remember { mutableStateOf(0) }
+    var pdfView by remember { mutableStateOf<PDFView?>(null) }
+
+    // 读取文件内容（保险箱文件在内存中解密，不落地明文）
+    LaunchedEffect(key) {
+        try {
+            if (key.startsWith("v:")) {
+                val nodeId = key.substring(2)
+                pdfBytes = withContext(Dispatchers.IO) {
+                    val reader = VaultManager.openReader(nodeId)
+                        ?: throw IllegalStateException("无法解密该文件")
+                    reader.use { BookLoader.readAll(it.inputStream()) }
+                }
+            } else {
+                val file = File(key.removePrefix("f:"))
+                if (!file.exists()) throw IllegalStateException("文件不存在")
+                localPath = file.absolutePath
+            }
+            dataReady = true
+        } catch (e: Exception) {
+            errorText = "无法打开：${e.message ?: "读取失败"}"
+        }
+    }
+
+    // 交给 PDFView 渲染（夜间模式切换时用当前页重新加载）
+    LaunchedEffect(pdfView, dataReady, nightMode) {
+        val view = pdfView ?: return@LaunchedEffect
+        if (!dataReady) return@LaunchedEffect
+        val bytes = pdfBytes
+        val path = localPath
+        try {
+            val configurator = (if (bytes != null) view.fromBytes(bytes) else view.fromFile(File(path!!)))
+                .enableSwipe(true)
+                .swipeHorizontal(false)
+                .enableDoubletap(true)
+                .enableAntialiasing(true)
+                .pageFitPolicy(FitPolicy.WIDTH)
+                .fitEachPage(true)
+                .pageSnap(false)
+                .autoSpacing(false)
+                .spacing(8)
+                .nightMode(nightMode)
+                .defaultPage(currentPage)
+                .onLoad(object : OnLoadCompleteListener {
+                    override fun loadComplete(nbPages: Int) {
+                        pageCount = nbPages
+                        loaded = true
+                    }
+                })
+                .onPageChange(object : OnPageChangeListener {
+                    override fun onPageChanged(page: Int, pageCount: Int) {
+                        currentPage = page
+                    }
+                })
+                .onError(object : OnErrorListener {
+                    override fun onError(t: Throwable?) {
+                        errorText = "无法打开 PDF：${t?.message ?: "解析失败"}"
+                    }
+                })
+            configurator.load()
+        } catch (e: Exception) {
+            errorText = "无法打开 PDF：${e.message ?: "解析失败"}"
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            pdfView?.recycle()
+        }
+    }
+
+    BackHandler { onExit() }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        if (errorText != null) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(errorText!!, color = Color.White)
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onExit) { Text("返回") }
+            }
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    PDFView(ctx, null).also { view ->
+                        view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        pdfView = view
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 56.dp, bottom = 84.dp)
+            )
+
+            if (!loaded) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = Color.White
+                )
+            }
+
+            // 顶栏
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onExit) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
+                }
+                Text(
+                    text = name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (pageCount > 0) {
+                    Text(
+                        "${currentPage + 1} / $pageCount",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+                TextButton(onClick = {
+                    nightMode = !nightMode
+                    prefs.edit().putBoolean("night", nightMode).apply()
+                }) {
+                    Text(
+                        if (nightMode) "日间" else "夜间",
+                        color = if (nightMode) Color(0xFF8AB4F8) else Color.White
+                    )
+                }
+            }
+
+            // 底部页码滑条
+            if (pageCount > 1) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                ) {
+                    Slider(
+                        value = (currentPage + 1).toFloat().coerceIn(1f, pageCount.toFloat()),
+                        valueRange = 1f..pageCount.toFloat(),
+                        onValueChange = { value ->
+                            val target = (value.toInt() - 1).coerceIn(0, pageCount - 1)
+                            if (target != currentPage) {
+                                currentPage = target
+                                pdfView?.jumpTo(target, false)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
