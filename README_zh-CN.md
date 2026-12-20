@@ -54,6 +54,7 @@ Release 签名配置：复制 `signing.properties.example` 为 `signing.properti
 ## 文档
 
 - [构建与测试记录](docs/build.md)
+- [给接手 AI 的交接说明](AGENTS.md)
 - 架构决策记录：[docs/adr](docs/adr)
 
 ## 许可证

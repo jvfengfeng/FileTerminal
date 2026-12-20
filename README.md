@@ -47,6 +47,7 @@ Grab the signed `FileManager-release.apk` from GitHub Releases. Signing keys are
 ## Documentation
 
 - [Build & test notes (Chinese)](docs/build.md)
+- [Handoff notes for AI agents (Chinese)](AGENTS.md)
 - Architecture decision records: [docs/adr](docs/adr)
 
 ## License
