@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.Locale
@@ -24,7 +25,9 @@ data class IngestProgress(
     val currentName: String,
     val processedBytes: Long = 0L,
     val totalBytes: Long = 0L,
-    val bytesPerSecond: Long = 0L
+    val bytesPerSecond: Long = 0L,
+    /** 正在统计待导入文件总大小（尚未开始加密）。 */
+    val preparing: Boolean = false
 )
 
 data class IngestResult(val imported: Int, val failed: List<String>, val cancelled: Boolean = false)
@@ -79,14 +82,22 @@ object VaultManager {
     private val blobsDir: File get() = File(vaultDir, BLOBS_DIR)
 
     fun init(context: Context) {
+        val firstInit = !::appContext.isInitialized
         appContext = context.applicationContext
-        // 启动时清理异常退出可能遗留的临时持久化文件（原子写入的 .tmp；正式文件与 .bak 不受影响）
-        runCatching {
-            vaultDir.listFiles()?.forEach { f ->
-                if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+        if (firstInit) {
+            // 启动时清理异常退出可能遗留的临时持久化文件（原子写入的 .tmp；正式文件与 .bak 不受影响）
+            runCatching {
+                vaultDir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+                }
+                blobsDir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+                }
             }
-            blobsDir.listFiles()?.forEach { f ->
-                if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+            // 上一进程遗留的保险箱明文漫画缓存：进程重启后内存代次会归零，必须在解锁前全部清理，
+            // 不能只依赖代次比较，否则旧进程的高代次目录会被永久跳过
+            runCatching {
+                me.zhanghai.android.files.reader.MangaBooks.resetVaultCacheOnProcessStart(appContext)
             }
         }
         _hasVault.value = headerFile.exists()
@@ -463,7 +474,20 @@ object VaultManager {
         var cancelled = false
         val failed = mutableListOf<String>()
         try {
-            val totalBytes = runCatching { files.sumOf { treeSize(it) } }.getOrDefault(0L)
+            // 统计待导入总字节：进度卡片先显示“正在统计文件…”，迭代遍历不跟随符号链接，可随时取消
+            _progress.value = IngestProgress(
+                index = 0,
+                total = total,
+                currentName = "正在统计文件…",
+                processedBytes = 0L,
+                totalBytes = 0L,
+                bytesPerSecond = 0L,
+                preparing = true
+            )
+            val totalBytes = scanTotalBytes(files)
+            if (totalBytes == null) {
+                return IngestResult(0, emptyList(), cancelled = true)
+            }
             val tracker = IngestTracker(total, totalBytes) { p -> _progress.value = p }
             for ((i, file) in files.withIndex()) {
                 if (ingestCancelRequested) {
@@ -544,13 +568,38 @@ object VaultManager {
         return IngestResult(imported, failed, cancelled)
     }
 
-    /** 统计文件/目录树的总字节数（用于导入总进度与预计剩余时间）。 */
-    private fun treeSize(file: File): Long {
-        if (!file.isDirectory) return file.length()
-        val children = file.listFiles() ?: return 0L
-        var sum = 0L
-        for (child in children) sum += treeSize(child)
-        return sum
+    /**
+     * 迭代统计文件/目录树的总字节数（用于导入总进度与预计剩余时间），不跟随符号链接。
+     * 统计期间用户请求取消时返回 null。
+     */
+    private fun scanTotalBytes(files: List<File>): Long? {
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        for (file in files) stack.addLast(file)
+        while (stack.isNotEmpty()) {
+            if (ingestCancelRequested) return null
+            val file = stack.removeLast()
+            if (isSymbolicLink(file)) continue
+            if (file.isDirectory) {
+                val children = file.listFiles()
+                if (children != null) {
+                    for (child in children) stack.addLast(child)
+                }
+            } else {
+                total += file.length()
+            }
+        }
+        return total
+    }
+
+    /** 是否为符号链接（不跟随链接目标）。 */
+    private fun isSymbolicLink(file: File): Boolean {
+        return try {
+            val mode = android.system.Os.lstat(file.absolutePath).st_mode
+            android.system.OsConstants.S_ISLNK(mode)
+        } catch (t: Throwable) {
+            false
+        }
     }
 
     /**
@@ -623,6 +672,8 @@ object VaultManager {
         tracker: IngestTracker
     ): VaultNode {
         if (ingestCancelRequested) throw IngestCancelledException()
+        // 不跟随符号链接：避免目录循环/栈溢出，也避免把链接指向的外部内容意外加密迁入
+        if (isSymbolicLink(file)) throw IOException("不支持导入符号链接：${file.name}")
         if (file.isDirectory) {
             val dirNode = VaultNode(
                 UUID.randomUUID().toString(), parentId, name, true, 0L, file.lastModified(), null

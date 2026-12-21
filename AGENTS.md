@@ -11,7 +11,7 @@
 |---|---|
 | 仓库 | `https://github.com/jvfengfeng/FileTerminal`（`master`）；上游保留为 `upstream` remote |
 | applicationId / 包名 | `com.files.explorer` / `me.zhanghai.android.files` |
-| 当前版本 | `versionName 1.7.3` / `versionCode 38`（`app/build.gradle`） |
+| 当前版本 | `versionName 1.7.4` / `versionCode 39`（`app/build.gradle`） |
 | SDK / 语言 | minSdk 21，target & compileSdk 34；Kotlin 1.9.22，Compose BOM 2024.02.02 + Material3 |
 | 主要依赖 | BouncyCastle 1.77（Argon2id）、Media3 ExoPlayer 1.3.1、commons-compress 1.26.1、junrar 7.5.5、`io.github.petretiandrea:android-pdf-viewer:4.0.0`（含 pdfium 4 ABI） |
 | 签名/产物 | 签名密钥与 APK **不在仓库**；本机 `out/FileManager-release.apk`，对外发布走 GitHub Releases |
@@ -80,7 +80,8 @@
 - **自动上锁**：只看 `vaultUiCount`（在屏保险箱相关界面数）；计数归零后 60 秒，在后台线程上锁。导入进行中不启动计时（`ingestRunning`）；导入中显式上锁会取消导入并设 `lockAfterIngest`，用户重新进入（`onVaultUiStarted`）则清除它。
 - **媒体库作用域隔离**：`scope=local` 只处理非 `v:` 条目，`scope=vault` 只处理 `v:` 条目；锁定时本地媒体库不得显示保险箱标题/记录。
 - **漫画缓存命名**：`cacheDir/manga/varc_<gen>_<hash>/archive.<ext>`、`x_v_<gen>_<hash>`、`x_l_<hash>`；删除旧代次时不能碰当前代次（`vaultCacheGen` 只增不减；递增必须在 `lockLocked` 持锁阶段同步完成，再交给后台线程清理）。
-- **启动清理**：`VaultManager.init` 删除 `vault/`、`b/` 下 `*.tmp`；`createVault` 成功后清空旧 `b/`；`unlock` 成功后删除不在索引内的孤儿 `*.bin`；`MediaLibrary.init` 删除 `library.json.tmp`/`.bak.tmp`；`MangaBooks.pruneCache` 删除缓存目录内 `*.tmp`（与解包/归档缓存同锁）。
+- **启动清理**：`VaultManager.init`（仅进程首次初始化）删除 `vault/`、`b/` 下 `*.tmp`，并调用 `MangaBooks.resetVaultCacheOnProcessStart` 清掉上一进程遗留的全部 `varc_*`/`x_v_*` 缓存（跨进程内存代次会归零，不能只靠代次比较；清理时把内存代次抬到不低于旧目录最大代次）；`createVault` 成功后清空旧 `b/`；`unlock` 成功后删除不在索引内的孤儿 `*.bin`；`MediaLibrary.init` 删除 `library.json.tmp`/`.bak.tmp`；`MangaBooks.pruneCache` 删除缓存目录内 `*.tmp`（与解包/归档缓存同锁）。
+- **导入预扫描**：`ingest` 先发 `preparing=true` 的 `IngestProgress`（界面“正在统计文件…”），`scanTotalBytes` 迭代遍历、不跟随符号链接、支持取消；`importRecursive` 拒绝导入符号链接。
 - **大小上限**：EPUB 单条 8MiB/总 64MiB；漫画单页 48MiB、解包总 512MiB、页数 5000、缓存总 512MiB/TTL 7 天；保险箱归档缓存 512MiB；书籍 128MiB；预览图片最长边 2048、文本 2MiB 截断提示。
 - **失败语义**：`VaultManager.createDirectory/rename/move/delete` 返回 false / `FAILED` 时内存索引必须已经回滚，与磁盘一致；`MediaLibrary` 写失败要保留 dirty 并重试。
 - **Locale**：扩展名/排序/`String.format` 一律 `Locale.ROOT`。

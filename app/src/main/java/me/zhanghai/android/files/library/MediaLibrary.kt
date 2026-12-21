@@ -68,6 +68,9 @@ object MediaLibrary {
     private val writerLock = Any()
     private var writeScheduled = false
     private var writeDirty = false
+    // 非预期异常（Throwable）的连续失败次数，用于指数退避与停止重试
+    private var unexpectedWriterFailures = 0
+    private const val MAX_UNEXPECTED_WRITER_FAILURES = 8
     @Volatile
     private var mainFileValid = false
     @Volatile
@@ -429,14 +432,28 @@ object MediaLibrary {
                     if (!again) return@execute
                 }
             } catch (t: Throwable) {
-                // 非预期异常（如序列化时的 Error/运行时异常）：保留待写标记并在退避后重新调度，
-                // 避免最新修改丢失到用户下一次操作
-                android.util.Log.w("MediaLibrary", "后台写盘异常，将重试", t)
-                runCatching { Thread.sleep(500L) }
+                // 非预期异常（如序列化时的 Error/运行时异常）：保留待写标记，指数退避后重新调度；
+                // 连续失败超过上限则停止自动重试（保留内存数据与 dirty 标记，等待用户下一次修改重新触发）
+                val attempts: Int
+                val delayMs: Long
                 synchronized(writerLock) {
+                    unexpectedWriterFailures++
+                    attempts = unexpectedWriterFailures
+                    delayMs = (500L shl (attempts - 1).coerceAtMost(6)).coerceAtMost(30_000L)
                     writeDirty = true
                     writeScheduled = false
                 }
+                android.util.Log.w(
+                    "MediaLibrary",
+                    "后台写盘异常（第 $attempts 次），退避 ${delayMs}ms 后重试",
+                    t
+                )
+                if (attempts > MAX_UNEXPECTED_WRITER_FAILURES) {
+                    android.util.Log.e("MediaLibrary", "后台写盘连续异常超过 $MAX_UNEXPECTED_WRITER_FAILURES 次，停止自动重试")
+                    onWriteAborted()
+                    return@execute
+                }
+                runCatching { Thread.sleep(delayMs) }
                 scheduleSaveLocked()
             }
         }
@@ -454,8 +471,21 @@ object MediaLibrary {
         }
     }
 
+    /** 连续非预期异常超过上限、停止自动重试时提示用户一次。 */
+    private fun onWriteAborted() {
+        if (saveFailureNotified) return
+        saveFailureNotified = true
+        val ctx = appContext ?: return
+        mainHandler.post {
+            runCatching {
+                Toast.makeText(ctx, "媒体库保存失败，请检查存储空间", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun onWriteSuccess() {
         saveFailureNotified = false
+        synchronized(writerLock) { unexpectedWriterFailures = 0 }
     }
 
         /**

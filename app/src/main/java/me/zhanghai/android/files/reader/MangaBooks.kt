@@ -168,21 +168,24 @@ object MangaBooks {
 
     private class ZipFileMangaBook(override val title: String, file: File) : MangaBook {
         private val zip = ZipFile(file)
-        // 边遍历边计数：发现超过页数上限立即中止并关闭 ZipFile，不先把全部条目收集进列表
-        private val entries: List<ZipEntry> = run {
+        // 边遍历边计数：发现超过页数上限立即中止，不先把全部条目收集进列表；
+        // 任何异常（页数超限、损坏归档等）都会先关闭 ZipFile 再抛出
+        private val entries: List<ZipEntry> = try {
             val collected = ArrayList<ZipEntry>()
             val enumeration = zip.entries()
             while (enumeration.hasMoreElements()) {
                 val entry = enumeration.nextElement()
                 if (entry.isDirectory || !isImageName(entry.name)) continue
                 if (collected.size >= MAX_ENTRY_COUNT) {
-                    runCatching { zip.close() }
                     throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                 }
                 collected.add(entry)
             }
             collected.sortWith(compareBy(NaturalOrder) { it.name })
             collected
+        } catch (t: Throwable) {
+            runCatching { zip.close() }
+            throw t
         }
 
         override val pageCount: Int get() = entries.size
@@ -231,6 +234,39 @@ object MangaBooks {
     private fun vaultArchiveFile(context: Context, key: String, ext: String, gen: Int): File =
         File(File(cacheRoot(context), "varc_${gen}_${hashKey(key)}"), "archive.$ext")
 
+    /** 删除缓存目录；失败时不抛异常，但保留目录并记录日志（后续清理会再次尝试）。 */
+    private fun deleteCacheDir(dir: File, reason: String): Boolean {
+        val ok = runCatching { dir.deleteRecursively() }.getOrDefault(false)
+        if (!ok || dir.exists()) {
+            android.util.Log.w("MangaBooks", "清理缓存目录失败（$reason）: ${dir.name}")
+            return false
+        }
+        return true
+    }
+
+    /**
+     * 进程启动清理（VaultManager.init 在应用启动、保险箱解锁前调用）：
+     * 上一进程可能遗留保险箱明文的解包/归档缓存（varc_* / x_v_*），此时本进程尚无新的保险箱缓存，
+     * 直接全部删除；并把内存代次抬升到不低于现存目录的最大代次——即使个别目录本次删除失败，
+     * 之后上锁时的清理（新代次更大）也会将其纳入范围。
+     */
+    fun resetVaultCacheOnProcessStart(context: Context) {
+        val dirs = cacheRoot(context.applicationContext).listFiles() ?: return
+        var maxGen = currentVaultGen()
+        for (dir in dirs) {
+            val name = dir.name
+            if (!name.startsWith("varc_") && !name.startsWith("x_v_")) continue
+            val gen = generationOf(name)
+            if (gen > maxGen) maxGen = gen
+            if (dir.isDirectory) {
+                deleteCacheDir(dir, "进程启动清理旧保险箱缓存")
+            }
+        }
+        synchronized(cacheGenLock) {
+            if (vaultCacheGen < maxGen) vaultCacheGen = maxGen
+        }
+    }
+
     /** 清理某个 key 对应的解包/归档缓存（保险箱节点被删除时调用）。 */
     fun evictCache(context: Context, key: String) {
         runCatching {
@@ -245,7 +281,7 @@ object MangaBooks {
                 } else {
                     name == "x_l_$hash"
                 }
-                if (match) runCatching { dir.deleteRecursively() }
+                if (match) deleteCacheDir(dir, "节点删除淘汰缓存")
             }
         }
     }
@@ -280,7 +316,7 @@ object MangaBooks {
             val name = dir.name
             if (!name.startsWith("varc_") && !name.startsWith("x_v_")) continue
             val gen = generationOf(name)
-            if (gen < generation) runCatching { dir.deleteRecursively() }
+            if (gen < generation) deleteCacheDir(dir, "上锁清理代次<$generation")
         }
     }
 

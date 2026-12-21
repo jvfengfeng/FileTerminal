@@ -605,15 +605,26 @@ private fun VaultBrowserScreen(
                                     CircularProgressIndicator()
                                 }
                                 Spacer(Modifier.height(16.dp))
-                                Text("正在加密并移入保险箱…", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "${progress.currentName}（${progress.index + 1}/${progress.total}）",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    if (progress.preparing) "正在统计文件…" else "正在加密并移入保险箱…",
+                                    style = MaterialTheme.typography.titleMedium
                                 )
+                                Spacer(Modifier.height(4.dp))
+                                if (progress.preparing) {
+                                    Text(
+                                        "共 ${progress.total} 项，统计完成后开始加密",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Text(
+                                        "${progress.currentName}（${progress.index + 1}/${progress.total}）",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 if (progress.totalBytes > 0L) {
                                     Spacer(Modifier.height(8.dp))
                                     val processed = progress.processedBytes.coerceAtMost(progress.totalBytes)

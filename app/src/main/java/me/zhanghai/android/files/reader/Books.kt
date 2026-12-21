@@ -204,7 +204,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
         // 避免正文很小的 EPUB 因内含大图被误判为“内容超过大小上限”。
         val meta = LinkedHashMap<String, ByteArray>()
         var metaTotal = 0L
-        runCatching {
+        try {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
@@ -220,6 +220,8 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                     metaTotal += data.size
                 }
             }
+        } catch (e: IOException) {
+            // 非法/损坏的 ZIP：保留已读到的元数据，后续按无法解析处理；Error 不吞噬
         }
 
         val containerText = meta.entries
@@ -280,7 +282,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
         val docs = LinkedHashMap<String, ByteArray>()
         var docsTotal = 0L
         var docsTooLarge = false
-        runCatching {
+        try {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
@@ -306,6 +308,8 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                     docsTotal += data.size
                 }
             }
+        } catch (e: IOException) {
+            // 非法/损坏的 ZIP：使用已解析出的正文章节；Error（如 OOM）不吞噬
         }
         if (docsTooLarge) {
             // 正文章节本身超出单章/总大小上限：明确告知内容未完整加载

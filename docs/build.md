@@ -234,3 +234,25 @@
 - 启动清理注入：`vault/stale-test.tmp`、`b/orphan-1234.bin`、`files/library.json.tmp`、`library.json.bak.tmp`、`cache/manga/x_l_deadbeef/stale.tmp` → 重启后 tmp 全部删除；解锁后 orphan 删除，5 个正常 blob 与 5 个保险箱条目完好。
 - 全程无 `com.files.explorer` 的 FATAL/ANR/OOM；测试结束已 `pm clear` 并删除 `/sdcard/Download/vt3`、`vt4.bin` 等测试文件，应用重新启动到干净的文件列表。
 - 未动态复现：`MediaLibrary` writer 非 `Exception` 的 Throwable 重试路径（代码级）。
+
+## 评审报告 v5 修复（1.7.4 / versionCode 39）
+
+产物：`out/FileManager-release.apk`（23,303,133 字节，SHA-256 `47ae960a8e0153fd2c88317be0a970a277c24a78433b033e66f67e58b3b314fe`），签名校验通过，0 网络权限，`versionCode 39 / versionName 1.7.4`。
+
+### 已确认 Bug：跨进程保险箱明文漫画缓存不清理
+- **根因**：`MangaBooks.vaultCacheGen` 仅存内存，进程重启归零；上一进程遗留的 `varc_2_*` 等目录代次高于新进程代次，`clearVaultCache()` 的 `gen < generation` 条件会永久跳过它们；`VaultManager.init()` 也未在启动时清理。
+- **修复**：新增 `MangaBooks.resetVaultCacheOnProcessStart(context)`，由 `VaultManager.init()`（仅首次初始化、保险箱解锁前）调用：删除 `cache/manga/` 下全部 `varc_*` / `x_v_*` 目录，并把内存代次抬升到不低于扫描到的最大旧代次（即使个别目录删除失败，之后上锁清理的新代次也会覆盖它）。`init()` 增加 `firstInit` 守卫，避免同一进程内重复初始化误删当前会话缓存。
+- **实测（MuMu）**：单进程内打开保险箱 `comic.zip` 依次生成 `varc_0_*` → 上锁清空 → `varc_1_*` → 上锁清空 → `varc_2_*`（保持打开）→ `am force-stop`（`varc_2_*` 残留）→ 重新启动后 `init` 立即清空 `cache/manga`；随后解锁→立即上锁仍为空；新进程解锁打开漫画生成 `varc_3_*`，上锁后清空。
+
+### 静态建议修复
+- **大目录导入预扫描**：`ingest` 先用 `IngestProgress(preparing = true)` 显示“正在统计文件… / 共 N 项，统计完成后开始加密”，并把 `cancelIngest` 生效到预扫描阶段（`scanTotalBytes` 每处理一个节点检查取消，取消返回 null → `IngestResult(0, emptyList(), cancelled = true)`）。`treeSize()` 改为迭代式 `scanTotalBytes`（显式栈，不跟随符号链接，`Os.lstat` + `S_ISLNK` 判定）；`importRecursive` 遇到符号链接直接抛 `IOException("不支持导入符号链接…")`，避免目录循环/栈溢出和意外迁入链接目标。`VaultActivity` 进度卡片在 `preparing` 时显示统计文案；取消按钮同样可用。
+  - 实测：10,000 个文件的 `vt6` 目录导入时捕获到进度卡片“正在统计文件… / 共 1 项，统计完成后开始加密 / 取消导入”，随后显示“正在加密并移入保险箱… vt6（1/1） 已处理 2.7 KB / 19.5 KB · 1.6 KB/s · 剩余约 10 秒”；点击取消后提示“已移入 0 项（已取消，剩余条目未处理）”，`vt6`（100 目录 × 100 文件）完整保留、保险箱密文仍为 4 个、`index.bin` 未变化。
+- **EPUB 不再吞 Error**：`EpubBook.parse()` 两遍扫描的 `runCatching` 改为 `try/catch (e: IOException)`，只处理损坏/非法 ZIP；`OutOfMemoryError` 等 `Error` 正常向上抛出。回归：9 MB 封面 EPUB 在保险箱仍正常显示 2 章；5001 页 `many.zip` 仍提示“图片页数过多”。
+- **MediaLibrary 非预期异常重试**：外层 `catch (Throwable)` 改为指数退避（500ms 起、翻倍、上限 30s）+ 连续失败上限 8 次；`onWriteSuccess` 复位计数；连续失败超限时记录 `Log.e`、弹一次“媒体库保存失败，请检查存储空间”并停止自动重试（保留内存数据与 `writeDirty`，用户下一次修改会重新触发写盘）。
+- **次要资源问题**：`MangaBooks` 新增 `deleteCacheDir(dir, reason)`，`clearVaultCache` / `resetVaultCacheOnProcessStart` / `evictCache` 删除失败时记录 `Log.w` 并保留目录供下次清理；`ZipFileMangaBook` 的条目枚举包在 `try/catch (Throwable)` 中，任何异常（页数超限、损坏归档等）都会先关闭 `ZipFile` 再抛出。
+
+### 实测回归（MuMu Android 15，release 1.7.4）
+- 跨进程缓存清理（见上）；启动后 `cache/manga` 立即为空，解锁→上锁保持为空；新进程打开/上锁正常。
+- 保险箱 EPUB（9 MB 封面）正常显示 2 章；5001 页 zip 提示“无法打开：图片页数过多（超过 5000 页）”。
+- 10,000 文件目录导入：显示“正在统计文件…”→进度/速度/剩余时间，中途取消回滚完整。
+- 全程无 `com.files.explorer` 的 FATAL/ANR/OOM；测试后已 `pm clear`、删除 `/sdcard/Download/vt5`、`vt6` 等测试文件，应用重新启动到干净的文件列表。
