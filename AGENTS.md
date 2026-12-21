@@ -11,7 +11,7 @@
 |---|---|
 | 仓库 | `https://github.com/jvfengfeng/FileTerminal`（`master`）；上游保留为 `upstream` remote |
 | applicationId / 包名 | `com.files.explorer` / `me.zhanghai.android.files` |
-| 当前版本 | `versionName 1.7.5` / `versionCode 40`（`app/build.gradle`） |
+| 当前版本 | `versionName 1.7.6` / `versionCode 41`（`app/build.gradle`） |
 | SDK / 语言 | minSdk 21，target & compileSdk 34；Kotlin 1.9.22，Compose BOM 2024.02.02 + Material3 |
 | 主要依赖 | BouncyCastle 1.77（Argon2id）、Media3 ExoPlayer 1.3.1、commons-compress 1.26.1、junrar 7.5.5、`io.github.petretiandrea:android-pdf-viewer:4.0.0`（含 pdfium 4 ABI） |
 | 签名/产物 | 签名密钥与 APK **不在仓库**；本机 `out/FileManager-release.apk`，对外发布走 GitHub Releases |
@@ -41,7 +41,7 @@
 | `VaultIndex.kt` | 加密索引：节点树（id/parentId/name/isDirectory/size/mtime/wrappedDek）、`uniqueName`、`rename`、`move`、`remove`（返回被删子树）、`fromJson` 快照 |
 | `VaultManager.kt` | 单例状态机：`createVault`（事务：先写空索引、最后写 header 作提交点）、`unlock`（`lastUnlockError: VaultUnlockError`）、`lock`、`onVaultUiStarted/Stopped` 自动上锁（界面计数归零 60s 后在后台线程 `lock()`）、`ingest`（导入：加密/删原件在全局锁外，`ingestRunning` 保护主密钥，`lockAfterIngest`、`cancelIngest`、`IngestResult`）、`createDirectory/rename/move/moveMany/delete`（保存索引失败回滚；`rename` 返回 `VaultRenameResult(status, finalName)`；`moveMany` 整批一次落盘、快照回滚，返回 `VaultMoveResult(movedCount, skipped, failed)`）、`writeAtomically`、`export` |
 | `VaultReader.kt` | 随机访问解密 blob 的 `InputStream`/`Seekable`，缓存当前明文块，切换与 `close()` 时 `fill(0)` 清零 |
-| `VaultActivity.kt` | Compose 保险箱主界面：解锁/创建、浏览、长按多选（全选/批量移动到文件夹/退出多选）、导入导出、进度全屏 `Dialog`（拦截穿透，含进度条/已处理字节/速度/预计剩余时间与“取消导入”按钮）、重命名/删除/移动/加入媒体库、文本/图片预览（采样解码、2MB 截断） |
+| `VaultActivity.kt` | Compose 保险箱主界面：解锁/创建、浏览、长按多选（全选/批量移动到文件夹/批量加入保险箱媒体库/退出多选）、导入导出、进度全屏 `Dialog`（拦截穿透，含进度条/已处理字节/速度/预计剩余时间与“取消导入”按钮）、重命名/删除/移动/加入媒体库、文本/图片预览（采样解码、2MB 截断） |
 | `VaultMoveDialog.kt` | 保险箱内「移动到…」单个/批量对话框（面包屑、仅子文件夹、排除被选节点自身及整个子树、全部已在原目录时禁用） |
 | `VaultDataSource.kt` | Media3 `DataSource`（`vault://<nodeId>`），视频播放用 |
 | `PlayerActivity.kt` | Media3 播放器（本地与保险箱视频/音频），手势、倍速、连播、续播，进度写入 `MediaLibrary` |
@@ -59,9 +59,9 @@
 ### library/ — 媒体库
 | 文件 | 职责 |
 |---|---|
-| `MediaLibrary.kt` | `files/library.json` + `.bak` + `.corrupt`：分组（`MediaGroup` 带 `scope = local/vault`）、媒体库条目登记表 `items`（`libraryItems`，可不属于任何分组；旧版 JSON 从分组自动补登记；`ungroupedItems` 取未分组条目）、最近/进度（key 形如 `f:<绝对路径>` 或 `v:<nodeId>`）、标题；`addToLibrary/removeFromLibrary`、`setItemGroups` 不选分组也登记为媒体库条目；**单线程后台 writer**（dirty 合并、退避重试 500ms→30s、失败 Toast、`.bak` 原子轮换、`mainFileValid` 保护） |
+| `MediaLibrary.kt` | `files/library.json` + `.bak` + `.corrupt`：分组（`MediaGroup` 带 `scope = local/vault`）、媒体库条目登记表 `items`（`libraryItems`，可不属于任何分组；旧版 JSON 从分组自动补登记；`ungroupedItems` 取未分组条目）、最近/进度（key 形如 `f:<绝对路径>` 或 `v:<nodeId>`）、标题；`addToLibrary/removeFromLibrary`、`setItemGroups` 不选分组也登记为媒体库条目；批量 `addToLibrary` 按 key 去重并返回 `MediaLibraryAddResult(added, alreadyPresent)`，不重复登记；**单线程后台 writer**（dirty 合并、退避重试 500ms→30s、失败 Toast、`.bak` 原子轮换、`mainFileValid` 保护） |
 | `MediaLibraryActivity.kt` | 三列书架网格：最近（可折叠/清除）、未分组（直接加入媒体库但未分组的条目，可“加入分组…”/“移出媒体库”）、分组拼贴、分组详情（添加内容/重命名/删除/连播）；顶栏“添加到媒体库”扫描候选直接入库（不分组）；`EXTRA_SCOPE` 决定本地/保险箱（保险箱模式 `FLAG_SECURE` + 会话联动） |
-| `GroupPicker.kt` | `GroupPickerDialog`（加入分组/新建分组，按 key 前缀自动作用域；不勾选分组保存＝仅加入媒体库不分组，可选 `onSaved` 回调）、`AddToGroupDialog`（扫描候选 + 已选，保存 `MediaLibrary.setGroupItems`）、`AddToLibraryDialog`（扫描候选直接加入媒体库、不入分组） |
+| `GroupPicker.kt` | `GroupPickerDialog`（加入分组/新建分组，按 key 前缀自动作用域；不勾选分组保存＝仅加入媒体库不分组，可选 `onSaved` 回调）、`AddToGroupDialog`（扫描候选 + 已选，保存 `MediaLibrary.setGroupItems`）、`AddToLibraryDialog`（扫描候选直接加入媒体库、不入分组；已存在项自动跳过并显示准确数量） |
 | `MediaScanner.kt` | `scan(scope, type)`：vault 遍历 `VaultManager.listAllNodes()`；local 从外部存储 DFS（跳过隐藏/Android，上限 30000 目录/500 结果，`isImageFolder` 图片占多数才认作漫画文件夹且继续下钻） |
 | `MediaThumbnails.kt` | 封面缩略图：24MB LruCache、最长边 420；漫画首页、视频首帧（保险箱用 `VaultMediaDataSource`）；失败 60 秒后可重试；`clearVault()` 上锁时清保险箱内存缓存 |
 

@@ -134,7 +134,7 @@ fun AddToLibraryDialog(
     type: String,
     scope: String,
     onDismiss: () -> Unit,
-    onSaved: (Int) -> Unit
+    onSaved: (MediaLibraryAddResult) -> Unit
 ) {
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
@@ -179,7 +179,7 @@ fun AddToLibraryDialog(
             } else {
                 Column {
                     Text(
-                        "勾选要加入媒体库的内容（不加入任何分组，之后可在“未分组”里再加入分组）。",
+                        "勾选要加入媒体库的内容（不加入任何分组，之后可在“未分组”里再加入分组）；已在媒体库中的项目会自动跳过，不会重复添加。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -226,8 +226,8 @@ fun AddToLibraryDialog(
                 onClick = {
                     val picked = rows.filter { it.key in checked }
                         .map { it.key to (existing[it.key] ?: it.title) }
-                    MediaLibrary.addToLibrary(type, picked)
-                    onSaved(picked.size)
+                    val result = MediaLibrary.addToLibrary(type, picked)
+                    onSaved(result)
                     onDismiss()
                 }
             ) { Text("加入媒体库") }

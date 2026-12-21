@@ -275,3 +275,19 @@
 - 媒体库右上角“添加到媒体库”→ 勾选 `test-novel.epub` → 加入媒体库 → “未分组（2）”，提示“已加入 2 项到媒体库”；卡片 ⋮ → 加入分组 → 新建 `GroupA` 并保存 → “未分组（1）”，`GroupA` 分组卡片出现。
 - 保险箱：移入 `sample-comic.zip` 与 `sample-novel.txt`，新建文件夹 `FolderA`；长按进入多选（“已选择 1 项”），再点选第二个（“已选择 2 项”）→“移动到…”→ 进入 `FolderA` →“移到这里”→ 提示“已将 2 项移动到「FolderA」”，根目录仅剩 `FolderA（2 项）`，进入后两个文件均在；被选文件在“移动到”对话框中不再列为目标，`FolderA` 内目标列表为空且原目录按钮禁用。
 - 全程无 `com.files.explorer` FATAL/ANR/OOM；测试后 `pm clear com.files.explorer`。
+
+## 1.7.6 (41) — 保险箱批量加入媒体库 + 重复项过滤
+
+产物：`out/FileManager-release.apk`（23,316,677 字节，SHA-256 `251582ffa036e9d5c1c6695c1e68e8a5c38654cd8eb2de9502f0a9ad3c089493`），签名校验通过，0 网络权限，`versionCode 41 / versionName 1.7.6`。
+
+### 保险箱内多选批量加入媒体库
+- `VaultActivity`：保险箱多选顶栏新增“加入媒体库”按钮；仅当所选项目包含可识别的媒体项目时可用，支持小说、漫画、视频混合批量添加，图片文件夹按漫画处理。非媒体文件会跳过并在结果提示中统计。
+- `MediaLibrary.addToLibrary(type, items)`：改为批量接口并返回 `MediaLibraryAddResult(added, alreadyPresent)`；先按 key 去重，再跳过已在媒体库中的条目，仅更新已有条目的类型/标题，不重复登记。
+- `AddToLibraryDialog`（`GroupPicker.kt`）与 `MediaLibraryActivity`：普通/保险箱媒体库的“添加到媒体库”对话框同步使用去重结果，明确提示实际新增数、已存在跳过数，或“所选项目均已在媒体库中，未重复添加”。
+
+### 实测（MuMu Android 15，release 1.7.6）
+- 将 `batch-comic.cbz`、`batch-novel.txt`、`batch-video.mp4`、`batch-note.bin` 移入保险箱；长按进入多选 → 全选 → 加入媒体库：提示“已加入 3 项到保险箱媒体库；跳过 1 项非媒体文件”，`library.json` 中 `items` 为 3 条且 3 个 key 均唯一。
+- 再次选择同一批文件批量加入：提示“3 项已存在，未重复添加；跳过 1 项非媒体文件”，`library.json` 仍为 3 条，key 集合完全不变。
+- 保险箱媒体库页面：小说、漫画、视频各显示 1 个“未分组”条目。
+- 保险箱媒体库“添加到媒体库”对话框：已存在的 `batch-video.mp4` 标记“已在媒体库中”；再次确认后提示“所选项目均已在媒体库中，未重复添加”，`items` 仍为 3 条且 key 唯一。
+- 全程 `logcat` 无 `com.files.explorer` 的 FATAL/ANR/OOM；测试后已 `pm clear com.files.explorer` 并清理本次创建的测试文件与 UI dump。

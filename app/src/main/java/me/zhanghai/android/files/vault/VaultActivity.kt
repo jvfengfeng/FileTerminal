@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
@@ -417,6 +418,9 @@ private fun VaultBrowserScreen(
 
     val children = remember(version, currentDirId) { VaultManager.listChildren(currentDirId) }
     val selectedNodes = children.filter { it.id in selectedIds }
+    val selectedHasMedia = remember(version, selectedNodes) {
+        selectedNodes.any { vaultNodeMediaType(it) != null }
+    }
     val trail = remember(version, currentDirId) { VaultManager.path(currentDirId) }
     val title = trail.lastOrNull()?.name ?: "保险箱"
     val previewNode = previewNodeId?.let { findNode(it) }
@@ -487,6 +491,19 @@ private fun VaultBrowserScreen(
                             selectedIds = if (allSelected) emptySet() else children.map { it.id }.toSet()
                         }) {
                             Text(if (allSelected) "取消全选" else "全选")
+                        }
+                        IconButton(
+                            enabled = selectedHasMedia,
+                            onClick = {
+                                val result = addVaultNodesToMediaLibrary(selectedNodes)
+                                if (result.added + result.alreadyPresent > 0) {
+                                    selectionMode = false
+                                    selectedIds = emptySet()
+                                }
+                                scope.launch { snackbarHostState.showSnackbar(result.message()) }
+                            }
+                        ) {
+                            Icon(Icons.Filled.LibraryAdd, contentDescription = "加入媒体库")
                         }
                         TextButton(
                             enabled = selectedNodes.isNotEmpty(),
@@ -907,6 +924,49 @@ private fun vaultNodeMediaType(node: VaultNode): String? {
         MangaBooks.isMangaFile(name) -> MediaLibrary.TYPE_MANGA
         else -> null
     }
+}
+
+private data class VaultMediaAddSummary(
+    val added: Int,
+    val alreadyPresent: Int,
+    val unsupported: Int
+) {
+    fun message(): String {
+        if (added == 0 && alreadyPresent == 0) {
+            return if (unsupported > 0) "所选项目中没有可加入媒体库的小说、漫画或视频文件"
+            else "请先选择要加入媒体库的文件"
+        }
+        val parts = mutableListOf<String>()
+        if (added > 0) parts += "已加入 $added 项到保险箱媒体库"
+        if (alreadyPresent > 0) parts += "$alreadyPresent 项已存在，未重复添加"
+        if (unsupported > 0) parts += "跳过 $unsupported 项非媒体文件"
+        return parts.joinToString("；")
+    }
+}
+
+/** 批量把保险箱内可识别的媒体节点加入保险箱媒体库；重复项由 MediaLibrary 按 key 过滤。 */
+private fun addVaultNodesToMediaLibrary(nodes: List<VaultNode>): VaultMediaAddSummary {
+    val grouped = LinkedHashMap<String, MutableList<VaultNode>>()
+    var unsupported = 0
+    for (node in nodes) {
+        val type = vaultNodeMediaType(node)
+        if (type == null) {
+            unsupported++
+        } else {
+            grouped.getOrPut(type) { mutableListOf() }.add(node)
+        }
+    }
+    var added = 0
+    var alreadyPresent = 0
+    for ((type, typedNodes) in grouped) {
+        val result = MediaLibrary.addToLibrary(
+            type,
+            typedNodes.map { "v:${it.id}" to it.name }
+        )
+        added += result.added
+        alreadyPresent += result.alreadyPresent
+    }
+    return VaultMediaAddSummary(added, alreadyPresent, unsupported)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

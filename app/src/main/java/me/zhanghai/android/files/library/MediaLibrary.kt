@@ -44,6 +44,12 @@ data class MediaProgress(
     val updatedAt: Long
 )
 
+/** 批量加入媒体库的结果：只统计实际新增与已存在的唯一条目。 */
+data class MediaLibraryAddResult(
+    val added: Int,
+    val alreadyPresent: Int
+)
+
 object MediaLibrary {
     const val TYPE_NOVEL = "novel"
     const val TYPE_MANGA = "manga"
@@ -201,27 +207,42 @@ object MediaLibrary {
         true
     }
 
-    /** 批量直接把条目加入媒体库（不加入任何分组），返回本次请求的条目数。 */
-    fun addToLibrary(type: String, items: List<Pair<String, String>>): Int = synchronized(lock) {
-        var changed = false
-        for ((key, title) in items) {
-            val old = libraryItems[key]
-            val now = old?.addedAt ?: System.currentTimeMillis()
-            titles[key] = title
-            if (old == null) {
-                libraryItems[key] = MediaItem(key, type, title, now)
-                changed = true
-            } else if (old.type != type || old.title != title) {
-                libraryItems[key] = MediaItem(key, type, title, now)
-                changed = true
+    /**
+     * 批量直接把条目加入媒体库（不加入任何分组）。
+     * 先按 key 去重，再跳过已经在媒体库中的条目；只更新已有条目的类型/标题，不重复登记。
+     * 返回实际新增数与已存在数，调用方可据此给出准确提示。
+     */
+    fun addToLibrary(type: String, items: List<Pair<String, String>>): MediaLibraryAddResult =
+        synchronized(lock) {
+            val unique = LinkedHashMap<String, String>()
+            for ((key, title) in items) {
+                if (!unique.containsKey(key)) unique[key] = title
             }
+            var added = 0
+            var alreadyPresent = 0
+            var changed = false
+            for ((key, title) in unique) {
+                val old = libraryItems[key]
+                val now = old?.addedAt ?: System.currentTimeMillis()
+                titles[key] = title
+                if (old == null) {
+                    libraryItems[key] = MediaItem(key, type, title, now)
+                    added++
+                    changed = true
+                } else {
+                    alreadyPresent++
+                    if (old.type != type || old.title != title) {
+                        libraryItems[key] = old.copy(type = type, title = title)
+                        changed = true
+                    }
+                }
+            }
+            if (changed) {
+                scheduleSaveLocked()
+                bump()
+            }
+            MediaLibraryAddResult(added, alreadyPresent)
         }
-        if (changed) {
-            scheduleSaveLocked()
-            bump()
-        }
-        items.size
-    }
 
     /** 把条目移出媒体库：同时从所有分组中移除。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
