@@ -48,9 +48,17 @@ class VaultFileReader(
         val ciphertext = ByteArray(cipherLength)
         raf.seek(index * (chunkSize + VaultCrypto.TAG_BYTES))
         raf.readFully(ciphertext)
-        val plain = VaultCrypto.openChunk(
-            dek, VaultCrypto.chunkNonce(index), ciphertext, 0, cipherLength
-        )
+        val plain = try {
+            VaultCrypto.openChunk(
+                dek, VaultCrypto.chunkNonce(index), ciphertext, 0, cipherLength
+            )
+        } catch (t: Throwable) {
+            // 解密失败（数据损坏/认证失败/内存不足）：立即清零旧缓存块，不保留明文
+            runCatching { cachedPlain?.fill(0) }
+            cachedPlain = null
+            cachedIndex = -1
+            throw t
+        }
         // 切换缓存块前先清零旧块的明文，减少敏感内容在堆中的停留时间
         cachedPlain?.fill(0)
         cachedIndex = index

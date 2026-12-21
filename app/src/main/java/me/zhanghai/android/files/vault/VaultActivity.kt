@@ -60,6 +60,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -588,20 +589,50 @@ private fun VaultBrowserScreen(
                             .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Card(modifier = Modifier.padding(32.dp)) {
+                        Card(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                CircularProgressIndicator()
+                                if (progress.totalBytes > 0L) {
+                                    val fraction = (progress.processedBytes.toFloat() / progress.totalBytes)
+                                        .coerceIn(0f, 1f)
+                                    LinearProgressIndicator(
+                                        progress = fraction,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    CircularProgressIndicator()
+                                }
                                 Spacer(Modifier.height(16.dp))
                                 Text("正在加密并移入保险箱…", style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     "${progress.currentName}（${progress.index + 1}/${progress.total}）",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (progress.totalBytes > 0L) {
+                                    Spacer(Modifier.height(8.dp))
+                                    val processed = progress.processedBytes.coerceAtMost(progress.totalBytes)
+                                    val speed = progress.bytesPerSecond
+                                    val remain = progress.totalBytes - processed
+                                    val speedText =
+                                        if (speed > 0L) " · ${formatSize(speed)}/s" else ""
+                                    val etaText =
+                                        if (speed > 0L && remain > 0L) {
+                                            " · 剩余约 ${formatEta(remain / speed)}"
+                                        } else {
+                                            ""
+                                        }
+                                    Text(
+                                        "已处理 ${formatSize(processed)} / ${formatSize(progress.totalBytes)}$speedText$etaText",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Spacer(Modifier.height(8.dp))
                                 var cancelling by remember { mutableStateOf(false) }
                                 TextButton(
@@ -611,7 +642,7 @@ private fun VaultBrowserScreen(
                                         VaultManager.cancelIngest()
                                     }
                                 ) {
-                                    Text(if (cancelling) "正在取消…" else "取消")
+                                    Text(if (cancelling) "正在取消…" else "取消导入")
                                 }
                             }
                         }
@@ -656,8 +687,9 @@ private fun VaultBrowserScreen(
                             val result = withContext(Dispatchers.IO) {
                                 try {
                                     VaultManager.ingest(pendingFiles)
-                                } catch (e: Exception) {
-                                    IngestResult(0, pendingFiles.map { it.name })
+                                } catch (t: Throwable) {
+                                    val reason = if (t is OutOfMemoryError) "内存不足" else "导入失败"
+                                    IngestResult(0, pendingFiles.map { "${it.name}（$reason）" })
                                 }
                             }
                             val message = buildString {
@@ -1051,6 +1083,19 @@ private fun formatSize(bytes: Long): String {
 
 private fun formatTime(time: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+
+private fun formatEta(seconds: Long): String {
+    if (seconds < 1) return "不到 1 秒"
+    if (seconds < 60) return "${seconds} 秒"
+    val minutes = seconds / 60
+    if (minutes < 60) {
+        val s = seconds % 60
+        return if (s > 0) "${minutes} 分 ${s} 秒" else "${minutes} 分钟"
+    }
+    val hours = minutes / 60
+    val m = minutes % 60
+    return if (m > 0) "${hours} 小时 ${m} 分" else "${hours} 小时"
+}
 
 private fun readTextBytes(input: java.io.InputStream, limit: Int): ByteArray {
     val out = ByteArrayOutputStream()

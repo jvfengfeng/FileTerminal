@@ -208,3 +208,29 @@
 - **EPUB 超限提示**：一旦任一 entry 超过 8 MiB 或总量将超 64 MiB，直接返回单章明确提示「（EPUB 内容超过大小上限，后续内容未加载，无法完整阅读）」，不再基于不完整条目构建部分章节。实测 9.4 MB（含 9 MB 单个 html）EPUB 打开显示该提示。
 - **`VaultFileReader` 明文清零**：切换缓存块与 `close()` 时对旧明文块 `fill(0)`。
 - **Locale**：`MangaBooks / BookLoader.extensionOf`、`MediaScanner` 扩展名判断、排序以及 `String.format` 统一使用 `Locale.ROOT`，避免土耳其语等 Locale 下扩展名或文件名数字被误处理。
+
+## 评审报告 v4 修复（1.7.3 / versionCode 38）
+
+产物：`out/FileManager-release.apk`（23,302,095 字节，SHA-256 `dc38f1f40e019484c874a39ded57f6f471482f6c8ac185fdbe21e7e887bcad9b`），签名校验通过，0 网络权限，`versionCode 38 / versionName 1.7.3`。
+
+### 并发与可靠性
+- **上锁清缓存代次竞态**：`MangaBooks.newVaultGeneration()` 在 `VaultManager.lockLocked()` 持锁阶段同步递增代次；后台清理 `clearVaultCache(context, generation)` 只删除目录名代次（`varc_<gen>_…` / `x_v_<gen>_…`）低于该值的目录。滞后启动的清理线程不会再误删“上锁后立即重新解锁并打开漫画”创建的新代次缓存。`evictCache`、`pruneCache` 保持原语义并额外清理缓存目录内的 `*.tmp` 遗留。
+- **MediaLibrary 后台 writer 异常重试**：外层 `catch (t: Throwable)` 记录 `Log.w("MediaLibrary", …)`，恢复 `writeDirty = true`、`writeScheduled = false` 并经 500ms 退避后重新 `scheduleSaveLocked()`，不再因非 `Exception` 的意外异常丢失最新修改。
+- **ZIP 页数上限提前**：`ZipFileMangaBook` 改为边遍历 `zip.entries()` 边计数，收集到第 `MAX_ENTRY_COUNT + 1` 张图片立刻关闭 `ZipFile` 并抛出“图片页数过多”，只对已收集的 ≤5000 项排序，不再先把全部条目装入列表。
+- **EPUB 选择性加载**：`EpubBook.parse()` 改为两遍 `ZipInputStream`。第一遍只读元数据（`META-INF/container.xml` / `*.opf` / `*.ncx`，单文件 ≤4 MiB、总量 ≤8 MiB）；第二遍只加载 spine 指向的正文文档（单章 ≤8 MiB、总量 ≤64 MiB），封面图片/样式/字体等其它资源完全跳过。正文超限仍给出“EPUB 内容超过大小上限…”提示。正文小但封面 >8 MiB 的合法 EPUB 可正常阅读。
+- **导入 Throwable 清理**：`importRecursive` 的 `catch` 改为 `Throwable`，清理临时密文后重新抛出；`ingest` 每项 `catch (t: Throwable)` 删除批次临时密文并记失败（`OutOfMemoryError` 提示“内存不足”，其它“加密失败”）；提交阶段 `saveIndexLocked()` 失败同样 `catch Throwable` 回滚内存节点；`VaultActivity` 调用 `ingest` 的 `catch` 改为 `Throwable`。
+- **`VaultFileReader` 解密失败清理**：`loadChunk()` 解密下一块失败时（`Throwable`）立即对旧 `cachedPlain` 执行 `fill(0)` 并清空缓存索引，避免旧明文停留在内存中。
+
+### 交互与启动清理
+- **导入进度细化**：`IngestProgress` 增加 `processedBytes / totalBytes / bytesPerSecond`；`ingest` 开始前用 `treeSize` 统计批次总字节，`IngestTracker` 在每个分块后累计并对进度/速度做 200ms 节流更新；进度卡片显示 `LinearProgressIndicator`（有总字节时）、`已处理 X / Y · 速度/s · 剩余约 …`，按钮文案改为“取消导入 / 正在取消…”。`格式化复用 formatSize`，新增 `formatEta`。
+- **启动清理孤儿文件**：`VaultManager.init()` 删除 `vault/` 与 `vault/b/` 下 `*.tmp`；`createVault` 成功后清空 `b/` 旧密文；`unlock` 索引解密成功后 `cleanupOrphanBlobsLocked` 删除不在索引内的 `*.bin` 及 `b/` 内非 `.bin` 文件；`MediaLibrary.init()` 删除 `library.json.tmp` / `library.json.bak.tmp`；`MangaBooks.pruneCache` 删除缓存目录内 `*.tmp`（与 `ensureVaultArchive` 同为 `@Synchronized`，不会删到正在写的临时文件）。
+- 未新增自动化测试：当前构建环境离线且未缓存 JUnit 等测试依赖，保留为后续待办。
+
+### 实测（MuMu Android 15，release 1.7.3）
+- 1.5 GB 批次（`big1.bin` 1.61GB + `comic.zip` + `cover.epub` 9.4MB + `many.zip` + `note.txt`）导入：进度卡片实时显示 `已处理 488.0 MB / 1.51 GB · 472.6 MB/s · 剩余约 2 秒`、`851.0 MB / 1.51 GB · 470.0 MB/s · 剩余约 1 秒`、进度条与“取消导入”；导入完成 5 项全部进箱、原件删除。
+- 4.29 GB `vt4.bin` 导入中途点击“取消导入”：提示“已移入 0 项（已取消，剩余条目未处理）”，原件保留、`b/` 仍为 5 个密文、`index.bin` 未变化、无残留大密文。
+- 含 9 MB 封面图的 `cover.epub` 本地与保险箱均正常打开（2 章，标题“第一章 大封面测试”/“第二章 继续阅读”）；5001 张图的 `many.zip` 本地与保险箱均提示“无法打开：图片页数过多（超过 5000 页）”。
+- 缓存代次：打开保险箱 `comic.zip` 生成 `varc_0_…`，上锁清空；重新解锁打开生成 `varc_1_…`，再次上锁清空。
+- 启动清理注入：`vault/stale-test.tmp`、`b/orphan-1234.bin`、`files/library.json.tmp`、`library.json.bak.tmp`、`cache/manga/x_l_deadbeef/stale.tmp` → 重启后 tmp 全部删除；解锁后 orphan 删除，5 个正常 blob 与 5 个保险箱条目完好。
+- 全程无 `com.files.explorer` 的 FATAL/ANR/OOM；测试结束已 `pm clear` 并删除 `/sdcard/Download/vt3`、`vt4.bin` 等测试文件，应用重新启动到干净的文件列表。
+- 未动态复现：`MediaLibrary` writer 非 `Exception` 的 Throwable 重试路径（代码级）。

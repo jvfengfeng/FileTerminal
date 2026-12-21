@@ -11,7 +11,7 @@
 |---|---|
 | 仓库 | `https://github.com/jvfengfeng/FileTerminal`（`master`）；上游保留为 `upstream` remote |
 | applicationId / 包名 | `com.files.explorer` / `me.zhanghai.android.files` |
-| 当前版本 | `versionName 1.7.2` / `versionCode 37`（`app/build.gradle`） |
+| 当前版本 | `versionName 1.7.3` / `versionCode 38`（`app/build.gradle`） |
 | SDK / 语言 | minSdk 21，target & compileSdk 34；Kotlin 1.9.22，Compose BOM 2024.02.02 + Material3 |
 | 主要依赖 | BouncyCastle 1.77（Argon2id）、Media3 ExoPlayer 1.3.1、commons-compress 1.26.1、junrar 7.5.5、`io.github.petretiandrea:android-pdf-viewer:4.0.0`（含 pdfium 4 ABI） |
 | 签名/产物 | 签名密钥与 APK **不在仓库**；本机 `out/FileManager-release.apk`，对外发布走 GitHub Releases |
@@ -41,7 +41,7 @@
 | `VaultIndex.kt` | 加密索引：节点树（id/parentId/name/isDirectory/size/mtime/wrappedDek）、`uniqueName`、`rename`、`move`、`remove`（返回被删子树）、`fromJson` 快照 |
 | `VaultManager.kt` | 单例状态机：`createVault`（事务：先写空索引、最后写 header 作提交点）、`unlock`（`lastUnlockError: VaultUnlockError`）、`lock`、`onVaultUiStarted/Stopped` 自动上锁（界面计数归零 60s 后在后台线程 `lock()`）、`ingest`（导入：加密/删原件在全局锁外，`ingestRunning` 保护主密钥，`lockAfterIngest`、`cancelIngest`、`IngestResult`）、`createDirectory/rename/move/delete`（保存索引失败回滚；`rename` 返回 `VaultRenameResult(status, finalName)`）、`writeAtomically`、`export` |
 | `VaultReader.kt` | 随机访问解密 blob 的 `InputStream`/`Seekable`，缓存当前明文块，切换与 `close()` 时 `fill(0)` 清零 |
-| `VaultActivity.kt` | Compose 保险箱主界面：解锁/创建、浏览、多选、导入导出、进度全屏 `Dialog`（不可取消，拦截穿透）、重命名/删除/移动/加入媒体库、文本/图片预览（采样解码、2MB 截断） |
+| `VaultActivity.kt` | Compose 保险箱主界面：解锁/创建、浏览、多选、导入导出、进度全屏 `Dialog`（拦截穿透，含进度条/已处理字节/速度/预计剩余时间与“取消导入”按钮）、重命名/删除/移动/加入媒体库、文本/图片预览（采样解码、2MB 截断） |
 | `VaultMoveDialog.kt` | 保险箱内「移动到…」对话框（面包屑、仅子文件夹、排除自身、原目录禁用） |
 | `VaultDataSource.kt` | Media3 `DataSource`（`vault://<nodeId>`），视频播放用 |
 | `PlayerActivity.kt` | Media3 播放器（本地与保险箱视频/音频），手势、倍速、连播、续播，进度写入 `MediaLibrary` |
@@ -52,7 +52,7 @@
 |---|---|
 | `Books.kt` | `BookLoader`：TXT（BOM/UTF-8/GBK、正则分章）+ EPUB（container→OPF→spine→NCX，单条目 ≤8MiB、总量 ≤64MiB，超限返回明确提示单章）；`readAll` 超限抛 `IOException` |
 | `NovelReaderActivity.kt` | 小说阅读器（目录、翻章、设置、TTS、进度） |
-| `MangaBooks.kt` | 漫画书源：图片文件夹、ZIP/CBZ（本地 `ZipFile`；保险箱流式解密到缓存 `varc_<gen>_<hash>/archive.ext` 后 `ZipFile`）、RAR（junrar）/7z（commons-compress）解到 `x_v_<gen>_<hash>` / `x_l_<hash>`；`MAX_ENTRY_COUNT=5000`、单页 48MiB、解包总量 512MiB；缓存 TTL 7 天 + 总容量 512MiB；`vaultCacheGen` 代次防止上锁清理误删新缓存；`evictCache/clearVaultCache/pruneCache` |
+| `MangaBooks.kt` | 漫画书源：图片文件夹、ZIP/CBZ（本地 `ZipFile`；保险箱流式解密到缓存 `varc_<gen>_<hash>/archive.ext` 后 `ZipFile`）、RAR（junrar）/7z（commons-compress）解到 `x_v_<gen>_<hash>` / `x_l_<hash>`；`MAX_ENTRY_COUNT=5000`、单页 48MiB、解包总量 512MiB；缓存 TTL 7 天 + 总容量 512MiB；`vaultCacheGen` 代次防上锁清理误删新缓存（`newVaultGeneration()` 在 `lockLocked()` 持锁时同步递增，`clearVaultCache(context, gen)` 后台只删旧代次目录）；`evictCache/pruneCache` |
 | `MangaReaderActivity.kt` | 漫画阅读器（单页/双页/条漫、RTL、整页/适应宽度、失败重试、进度） |
 | `PdfReaderActivity.kt` | PDF 阅读器（AndroidPdfViewer/pdfium）：本地 `fromFile`，保险箱内存解密 `fromBytes`；竖向滚动、适应宽度、夜间、页码+Slider |
 
@@ -79,7 +79,8 @@
 - **保险箱目录**（应用私有 `filesDir/vault/`）：`vault.json`（头）+ `index.bin`（用主密钥加密的索引 JSON）+ `b/<nodeId>.bin`（每文件独立 DEK 的分块密文）。`nodeId` 不随重命名/移动变化，因此媒体库分组（`v:<id>`）、进度、缩略图仍然有效。
 - **自动上锁**：只看 `vaultUiCount`（在屏保险箱相关界面数）；计数归零后 60 秒，在后台线程上锁。导入进行中不启动计时（`ingestRunning`）；导入中显式上锁会取消导入并设 `lockAfterIngest`，用户重新进入（`onVaultUiStarted`）则清除它。
 - **媒体库作用域隔离**：`scope=local` 只处理非 `v:` 条目，`scope=vault` 只处理 `v:` 条目；锁定时本地媒体库不得显示保险箱标题/记录。
-- **漫画缓存命名**：`cacheDir/manga/varc_<gen>_<hash>/archive.<ext>`、`x_v_<gen>_<hash>`、`x_l_<hash>`；删除旧代次时不能碰当前代次（`vaultCacheGen` 只增不减）。
+- **漫画缓存命名**：`cacheDir/manga/varc_<gen>_<hash>/archive.<ext>`、`x_v_<gen>_<hash>`、`x_l_<hash>`；删除旧代次时不能碰当前代次（`vaultCacheGen` 只增不减；递增必须在 `lockLocked` 持锁阶段同步完成，再交给后台线程清理）。
+- **启动清理**：`VaultManager.init` 删除 `vault/`、`b/` 下 `*.tmp`；`createVault` 成功后清空旧 `b/`；`unlock` 成功后删除不在索引内的孤儿 `*.bin`；`MediaLibrary.init` 删除 `library.json.tmp`/`.bak.tmp`；`MangaBooks.pruneCache` 删除缓存目录内 `*.tmp`（与解包/归档缓存同锁）。
 - **大小上限**：EPUB 单条 8MiB/总 64MiB；漫画单页 48MiB、解包总 512MiB、页数 5000、缓存总 512MiB/TTL 7 天；保险箱归档缓存 512MiB；书籍 128MiB；预览图片最长边 2048、文本 2MiB 截断提示。
 - **失败语义**：`VaultManager.createDirectory/rename/move/delete` 返回 false / `FAILED` 时内存索引必须已经回滚，与磁盘一致；`MediaLibrary` 写失败要保留 dirty 并重试。
 - **Locale**：扩展名/排序/`String.format` 一律 `Locale.ROOT`。
@@ -124,8 +125,8 @@ sha256sum out/FileManager-release.apk
 1. `library.json` 中保险箱条目的标题/进度仍为应用私有目录明文（沙盒内），如需更强隐私可整体加密媒体库或仅加密 `v:` 元数据。
 2. `MediaScanner.scan` 无进度/取消，整盘扫描在大型设备上可能较慢（当前上限 30000 目录/500 结果）。
 3. PDF 阅读器未保存页码/进度；TTS 状态未细化（切章/暂停状态）。
-4. 保险箱导入单条目加密期间虽已释放全局锁，但单文件仍不可中途取消（仅条目间可取消）；也无失败重试队列。
-5. 保险箱解锁后的缩略图/媒体库内存缓存、最近记录等按现有设计保留；上锁清理为异步（已用代次防竞态）。
+4. 保险箱导入可按分块取消当前条目（每读一块检查 `cancelIngest`，取消后整项回滚并删临时密文、原件保留）；但无失败重试队列。
+5. 保险箱解锁后的缩略图/媒体库内存缓存、最近记录等按现有设计保留；上锁清理为异步（已用代次 + 同步递增防竞态）。
 6. `.zip` 漫画判定 `zipContainsImages` 会扫描整个条目表，超大 zip 可能有轻微延迟。
 7. 底座保留了 `QUERY_ALL_PACKAGES`、`REQUEST_INSTALL_PACKAGES`、`MANAGE_EXTERNAL_STORAGE`（文件管理器功能所需）；如要上架应用商店需评估政策。
 8. 上游 MaterialFiles 的其他网络存储（SFTP/SMB/WebDAV 等）代码仍在仓库中但已无入口/权限，可进一步裁剪瘦身。

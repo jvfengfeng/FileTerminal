@@ -21,6 +21,9 @@ import java.util.zip.ZipInputStream
 
 private const val MAX_EPUB_ENTRY_BYTES = 8 * 1024 * 1024
 private const val MAX_EPUB_TOTAL_BYTES = 64 * 1024 * 1024
+/** EPUB 元数据（container.xml / OPF / NCX）单文件与总量上限。 */
+private const val MAX_EPUB_META_ENTRY_BYTES = 4 * 1024 * 1024
+private const val MAX_EPUB_META_TOTAL_BYTES = 8 * 1024 * 1024
 
 interface Book {
     val title: String
@@ -197,47 +200,36 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
     override fun chapterText(index: Int): String = texts[index]
 
     private fun parse() {
-        val entries = LinkedHashMap<String, ByteArray>()
-        var totalBytes = 0L
-        var tooLarge = false
-        try {
+        // 第一遍：只读取元数据文件（container.xml / *.opf / *.ncx），跳过封面图片等大资源，
+        // 避免正文很小的 EPUB 因内含大图被误判为“内容超过大小上限”。
+        val meta = LinkedHashMap<String, ByteArray>()
+        var metaTotal = 0L
+        runCatching {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
-                    // 限制单条目与总解压大小，防止压缩炸弹占用过多内存
+                    if (!isMetadataName(entry.name)) continue
                     val data = try {
-                        BookLoader.readAll(zip, MAX_EPUB_ENTRY_BYTES)
+                        BookLoader.readAll(zip, MAX_EPUB_META_ENTRY_BYTES)
                     } catch (e: IOException) {
-                        tooLarge = true
-                        break
+                        continue
                     }
-                    // 先判断总量再放入，确保不会短暂超过上限
-                    if (totalBytes + data.size > MAX_EPUB_TOTAL_BYTES) {
-                        tooLarge = true
-                        break
-                    }
-                    entries[entry.name] = data
-                    totalBytes += data.size
+                    if (metaTotal + data.size > MAX_EPUB_META_TOTAL_BYTES) continue
+                    meta[entry.name] = data
+                    metaTotal += data.size
                 }
             }
-        } catch (e: Exception) {
-            // 非完整 zip，下面按无内容处理
         }
-        if (tooLarge) {
-            // 已超出单条目/总量上限：不再基于不完整的条目构建章节，明确告诉用户内容未完整加载
-            titles.add("正文")
-            texts.add("（EPUB 内容超过大小上限，后续内容未加载，无法完整阅读）")
-            return
-        }
-        val containerText = entries.entries
+
+        val containerText = meta.entries
             .firstOrNull { it.key.equals("META-INF/container.xml", ignoreCase = true) }
             ?.value?.let { String(it, Charsets.UTF_8) }
         val opfPath = containerText?.let {
             Regex("full-path\\s*=\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1)
         }
-        val opfBytes = opfPath?.let { entries[it] }
-            ?: entries.entries.firstOrNull { it.key.endsWith(".opf", ignoreCase = true) }?.value
+        val opfBytes = opfPath?.let { meta[it] }
+            ?: meta.entries.firstOrNull { it.key.endsWith(".opf", ignoreCase = true) }?.value
         if (opfBytes == null) {
             titles.add("正文")
             texts.add("（无法解析 EPUB 内容）")
@@ -264,7 +256,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             .toList()
 
         val ncxTitles = HashMap<String, String>()
-        val ncxEntry = entries.entries.firstOrNull { it.key.endsWith(".ncx", ignoreCase = true) }
+        val ncxEntry = meta.entries.firstOrNull { it.key.endsWith(".ncx", ignoreCase = true) }
         if (ncxEntry != null) {
             val ncx = String(ncxEntry.value, Charsets.UTF_8)
             Regex("<navPoint\\b[\\s\\S]*?</navPoint>").findAll(ncx).forEach { m ->
@@ -278,15 +270,59 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             }
         }
 
-        var chapterNo = 0
+        val spineDocs = ArrayList<Pair<String, String>>() // href -> 解析后的完整路径
         for (idref in spineIds) {
             val href = manifest[idref] ?: continue
-            val exactName = resolvePath(opfDir, href)
-            val content = entries[exactName]
-                ?: entries[href]
-                ?: entries.entries.firstOrNull {
+            spineDocs.add(href to resolvePath(opfDir, href))
+        }
+
+        // 第二遍：只加载 spine 指向的正文章节文档，其它资源（图片/样式/字体）完全跳过
+        val docs = LinkedHashMap<String, ByteArray>()
+        var docsTotal = 0L
+        var docsTooLarge = false
+        runCatching {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) continue
+                    val name = entry.name
+                    val needed = if (spineDocs.isNotEmpty()) {
+                        matchesSpineDoc(name, spineDocs)
+                    } else {
+                        isHtmlName(name)
+                    }
+                    if (!needed) continue
+                    val data = try {
+                        BookLoader.readAll(zip, MAX_EPUB_ENTRY_BYTES)
+                    } catch (e: IOException) {
+                        docsTooLarge = true
+                        break
+                    }
+                    if (docsTotal + data.size > MAX_EPUB_TOTAL_BYTES) {
+                        docsTooLarge = true
+                        break
+                    }
+                    docs[name] = data
+                    docsTotal += data.size
+                }
+            }
+        }
+        if (docsTooLarge) {
+            // 正文章节本身超出单章/总大小上限：明确告知内容未完整加载
+            titles.add("正文")
+            texts.add("（EPUB 内容超过大小上限，后续内容未加载，无法完整阅读）")
+            return
+        }
+
+        var chapterNo = 0
+        for ((href, exactName) in spineDocs) {
+            val content = docs[exactName]
+                ?: docs[href]
+                ?: docs.entries.firstOrNull {
                     it.key.equals(href, ignoreCase = true) ||
-                        it.key.endsWith("/$href", ignoreCase = true)
+                        it.key.equals(exactName, ignoreCase = true) ||
+                        it.key.endsWith("/$href", ignoreCase = true) ||
+                        it.key.endsWith("/$exactName", ignoreCase = true)
                 }?.value
                 ?: continue
             val html = String(content, Charsets.UTF_8)
@@ -308,10 +344,31 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             texts.add(text)
         }
         if (titles.isEmpty()) {
-            val all = entries.values.joinToString("\n") { htmlToText(String(it, Charsets.UTF_8)) }
+            val all = docs.values.joinToString("\n") { htmlToText(String(it, Charsets.UTF_8)) }
             titles.add("正文")
             texts.add(all.ifBlank { "（空）" })
         }
+    }
+
+    private fun isMetadataName(name: String): Boolean =
+        name.equals("META-INF/container.xml", ignoreCase = true) ||
+            name.endsWith(".opf", ignoreCase = true) ||
+            name.endsWith(".ncx", ignoreCase = true)
+
+    private fun isHtmlName(name: String): Boolean =
+        name.endsWith(".xhtml", ignoreCase = true) ||
+            name.endsWith(".html", ignoreCase = true) ||
+            name.endsWith(".htm", ignoreCase = true)
+
+    private fun matchesSpineDoc(entryName: String, spineDocs: List<Pair<String, String>>): Boolean {
+        for ((href, exact) in spineDocs) {
+            if (entryName == exact || entryName == href) return true
+            if (entryName.equals(exact, ignoreCase = true) || entryName.equals(href, ignoreCase = true)) return true
+            if (entryName.endsWith("/$href", ignoreCase = true) ||
+                entryName.endsWith("/$exact", ignoreCase = true)
+            ) return true
+        }
+        return false
     }
 
     private fun resolvePath(dir: String, href: String): String {

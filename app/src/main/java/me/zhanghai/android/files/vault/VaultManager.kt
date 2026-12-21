@@ -18,7 +18,14 @@ import java.io.InputStream
 import java.util.UUID
 import java.util.Locale
 
-data class IngestProgress(val index: Int, val total: Int, val currentName: String)
+data class IngestProgress(
+    val index: Int,
+    val total: Int,
+    val currentName: String,
+    val processedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val bytesPerSecond: Long = 0L
+)
 
 data class IngestResult(val imported: Int, val failed: List<String>, val cancelled: Boolean = false)
 
@@ -73,6 +80,15 @@ object VaultManager {
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        // 启动时清理异常退出可能遗留的临时持久化文件（原子写入的 .tmp；正式文件与 .bak 不受影响）
+        runCatching {
+            vaultDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+            }
+            blobsDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+            }
+        }
         _hasVault.value = headerFile.exists()
     }
 
@@ -146,6 +162,8 @@ object VaultManager {
             wroteIndex = true
             writeAtomically(headerFile, newHeader.toJson().toByteArray(Charsets.UTF_8))
             wroteHeader = true
+            // 新保险箱索引为空：清理 blobs 目录里可能残留的旧密文
+            runCatching { blobsDir.listFiles()?.forEach { it.delete() } }
             header = newHeader
             masterKey = mk
             index = newIndex
@@ -213,6 +231,8 @@ object VaultManager {
             lastUnlockError = VaultUnlockError.OUT_OF_MEMORY
             return false
         }
+        // 索引已成功解密：清理不属于任何索引节点的孤儿密文（异常退出/中断导入遗留）
+        cleanupOrphanBlobsLocked(loadedIndex)
         header = currentHeader
         masterKey = mk
         index = loadedIndex
@@ -242,8 +262,18 @@ object VaultManager {
         index = null
         // 清掉内存里的保险箱封面缩略图
         runCatching { me.zhanghai.android.files.library.MediaThumbnails.clearVault() }
-        // 保险箱内容在漫画阅读器缓存目录中的明文解包/归档副本在后台清理，避免阻塞主线程
-        runCatching { cleanupCacheAsync { me.zhanghai.android.files.reader.MangaBooks.clearVaultCache(appContext) } }
+        // 持锁阶段同步递增缓存代次，再把新代次交给后台线程只清理旧代次目录：
+        // 避免“上锁后立即重新解锁并打开漫画”时，滞后的清理线程把新代次缓存误当旧缓存删除
+        val newGen = runCatching {
+            me.zhanghai.android.files.reader.MangaBooks.newVaultGeneration()
+        }.getOrNull()
+        if (newGen != null) {
+            runCatching {
+                cleanupCacheAsync {
+                    me.zhanghai.android.files.reader.MangaBooks.clearVaultCache(appContext, newGen)
+                }
+            }
+        }
         if (_unlocked.value) {
             _unlocked.value = false
             bump()
@@ -433,62 +463,69 @@ object VaultManager {
         var cancelled = false
         val failed = mutableListOf<String>()
         try {
+            val totalBytes = runCatching { files.sumOf { treeSize(it) } }.getOrDefault(0L)
+            val tracker = IngestTracker(total, totalBytes) { p -> _progress.value = p }
             for ((i, file) in files.withIndex()) {
                 if (ingestCancelRequested) {
                     cancelled = true
                     break
                 }
-                _progress.value = IngestProgress(i, total, file.name)
-                // 1) 加密阶段（锁外）：按文件系统内容构建节点并写出密文
-                val batch = ImportBatch()
+                tracker.startItem(i, file.name)
                 try {
-                    importRecursive(file, null, file.name, mk, chunkSize, batch)
-                } catch (e: IngestCancelledException) {
-                    batch.blobs.forEach { it.delete() }
-                    cancelled = true
-                    break
-                } catch (e: Exception) {
-                    batch.blobs.forEach { it.delete() }
-                    failed += "${file.name}（加密失败）"
-                    continue
-                }
-                // 2) 提交阶段（短暂持锁）：解决重名、登记节点并保存索引；失败回滚内存节点
-                var commitError: String? = null
-                var sessionLost = false
-                synchronized(lock) {
-                    val idx = index
-                    if (idx == null || masterKey == null || !_unlocked.value) {
-                        sessionLost = true
-                    } else {
-                        val root = batch.nodes.last()
-                        root.name = idx.uniqueName(null, root.name)
-                        batch.nodes.forEach { idx.add(it) }
-                        try {
-                            saveIndexLocked()
-                        } catch (e: Exception) {
-                            batch.nodes.asReversed().forEach { idx.removeSingle(it.id) }
-                            commitError = "${file.name}（保存索引失败）"
+                    // 1) 加密阶段（锁外）：按文件系统内容构建节点并写出密文
+                    val batch = ImportBatch()
+                    try {
+                        importRecursive(file, null, file.name, mk, chunkSize, batch, tracker)
+                    } catch (e: IngestCancelledException) {
+                        batch.blobs.forEach { it.delete() }
+                        cancelled = true
+                        break
+                    } catch (t: Throwable) {
+                        // 包括 OutOfMemoryError 等 Error：清理已写出的临时密文，记录失败并继续其它条目
+                        batch.blobs.forEach { it.delete() }
+                        failed += "${file.name}（${if (t is OutOfMemoryError) "内存不足" else "加密失败"}）"
+                        continue
+                    }
+                    // 2) 提交阶段（短暂持锁）：解决重名、登记节点并保存索引；失败回滚内存节点
+                    var commitError: String? = null
+                    var sessionLost = false
+                    synchronized(lock) {
+                        val idx = index
+                        if (idx == null || masterKey == null || !_unlocked.value) {
+                            sessionLost = true
+                        } else {
+                            val root = batch.nodes.last()
+                            root.name = idx.uniqueName(null, root.name)
+                            batch.nodes.forEach { idx.add(it) }
+                            try {
+                                saveIndexLocked()
+                            } catch (t: Throwable) {
+                                batch.nodes.asReversed().forEach { idx.removeSingle(it.id) }
+                                commitError = "${file.name}（${if (t is OutOfMemoryError) "内存不足" else "保存索引失败"}）"
+                            }
                         }
                     }
-                }
-                if (sessionLost) {
-                    // 会话已上锁：丢弃本次写出的密文并结束
-                    batch.blobs.forEach { it.delete() }
-                    cancelled = true
-                    break
-                }
-                if (commitError != null) {
-                    batch.blobs.forEach { it.delete() }
-                    failed += commitError!!
-                    continue
-                }
-                synchronized(lock) { bump() }
-                // 3) 原件删除（锁外，可能较慢）
-                if (!file.deleteRecursively()) {
-                    // 已加密进保险箱，但公共目录的原件没能删掉：不算完整移入，明确提示用户手动处理
-                    failed += "${file.name}（已加密到保险箱，但原件删除失败，请手动删除）"
-                } else {
-                    imported++
+                    if (sessionLost) {
+                        // 会话已上锁：丢弃本次写出的密文并结束
+                        batch.blobs.forEach { it.delete() }
+                        cancelled = true
+                        break
+                    }
+                    if (commitError != null) {
+                        batch.blobs.forEach { it.delete() }
+                        failed += commitError!!
+                        continue
+                    }
+                    synchronized(lock) { bump() }
+                    // 3) 原件删除（锁外，可能较慢）
+                    if (!file.deleteRecursively()) {
+                        // 已加密进保险箱，但公共目录的原件没能删掉：不算完整移入，明确提示用户手动处理
+                        failed += "${file.name}（已加密到保险箱，但原件删除失败，请手动删除）"
+                    } else {
+                        imported++
+                    }
+                } finally {
+                    tracker.endItem()
                 }
             }
         } finally {
@@ -507,6 +544,66 @@ object VaultManager {
         return IngestResult(imported, failed, cancelled)
     }
 
+    /** 统计文件/目录树的总字节数（用于导入总进度与预计剩余时间）。 */
+    private fun treeSize(file: File): Long {
+        if (!file.isDirectory) return file.length()
+        val children = file.listFiles() ?: return 0L
+        var sum = 0L
+        for (child in children) sum += treeSize(child)
+        return sum
+    }
+
+    /**
+     * 导入进度跟踪：处理字节单调递增；每 200ms 左右节流更新一次进度与速度，
+     * 只在导入线程内访问，不需要额外同步。
+     */
+    private class IngestTracker(
+        private val total: Int,
+        private val totalBytes: Long,
+        private val emit: (IngestProgress) -> Unit
+    ) {
+        private var index = 0
+        private var currentName = ""
+        private var processedBytes = 0L
+        private var lastEmitAt = 0L
+        private var lastEmitBytes = 0L
+        private var speed = 0L
+
+        fun startItem(i: Int, name: String) {
+            index = i
+            currentName = name
+            lastEmitAt = System.currentTimeMillis()
+            lastEmitBytes = processedBytes
+            emitNow()
+        }
+
+        fun onChunk(n: Int) {
+            processedBytes += n
+            val now = System.currentTimeMillis()
+            val elapsed = now - lastEmitAt
+            if (elapsed < 200L) return
+            speed = ((processedBytes - lastEmitBytes) * 1000L / elapsed).coerceAtLeast(0L)
+            lastEmitAt = now
+            lastEmitBytes = processedBytes
+            emitNow()
+        }
+
+        fun endItem() {
+            val now = System.currentTimeMillis()
+            val elapsed = now - lastEmitAt
+            if (elapsed >= 150L) {
+                speed = ((processedBytes - lastEmitBytes) * 1000L / elapsed).coerceAtLeast(0L)
+            }
+            lastEmitAt = now
+            lastEmitBytes = processedBytes
+            emitNow()
+        }
+
+        private fun emitNow() {
+            emit(IngestProgress(index, total, currentName, processedBytes, totalBytes, speed))
+        }
+    }
+
     private class ImportBatch {
         /** 按“子节点在前、根节点在后”的顺序收集；最后一个元素是顶层条目节点。 */
         val nodes = mutableListOf<VaultNode>()
@@ -522,7 +619,8 @@ object VaultManager {
         name: String,
         masterKey: ByteArray,
         chunkSize: Int,
-        batch: ImportBatch
+        batch: ImportBatch,
+        tracker: IngestTracker
     ): VaultNode {
         if (ingestCancelRequested) throw IngestCancelledException()
         if (file.isDirectory) {
@@ -531,7 +629,7 @@ object VaultManager {
             )
             val children = file.listFiles()?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
             children.forEach { child ->
-                importRecursive(child, dirNode.id, child.name, masterKey, chunkSize, batch)
+                importRecursive(child, dirNode.id, child.name, masterKey, chunkSize, batch, tracker)
             }
             batch.nodes += dirNode
             return dirNode
@@ -553,6 +651,7 @@ object VaultManager {
                             dek, VaultCrypto.chunkNonce(chunkIndex), buffer, 0, n
                         )
                         output.write(ciphertext)
+                        tracker.onChunk(n)
                         size += n
                         chunkIndex++
                     }
@@ -563,11 +662,29 @@ object VaultManager {
             batch.blobs += blob
             batch.nodes += node
             return node
-        } catch (e: Exception) {
-            blob.delete()
-            throw e
+        } catch (t: Throwable) {
+            // 包括 Error（如 OutOfMemoryError）：清理临时密文后再抛出
+            runCatching { blob.delete() }
+            throw t
         } finally {
             dek.fill(0)
+        }
+    }
+
+    /** 清理不在索引中的孤儿密文（以及 blobs 目录内非 .bin 的遗留文件）。 */
+    private fun cleanupOrphanBlobsLocked(idx: VaultIndex) {
+        runCatching {
+            val nodes = idx.allNodes()
+            val referenced = HashSet<String>(nodes.size * 2)
+            nodes.forEach { referenced.add(it.id) }
+            blobsDir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                val isBlob = f.name.endsWith(".bin")
+                val id = if (isBlob) f.name.removeSuffix(".bin") else ""
+                if (!isBlob || id !in referenced) {
+                    runCatching { f.delete() }
+                }
+            }
         }
     }
 

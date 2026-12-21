@@ -83,6 +83,11 @@ object MediaLibrary {
     fun init(context: Context) {
         appContext = context.applicationContext
         file = File(appContext!!.filesDir, "library.json")
+        // 清理异常退出遗留的写盘临时文件（此时后台 writer 尚未启动，不会删到正在写的文件）
+        runCatching {
+            File(appContext!!.filesDir, "library.json.tmp").delete()
+            File(appContext!!.filesDir, "library.json.bak.tmp").delete()
+        }
         load()
     }
 
@@ -424,7 +429,15 @@ object MediaLibrary {
                     if (!again) return@execute
                 }
             } catch (t: Throwable) {
-                synchronized(writerLock) { writeScheduled = false }
+                // 非预期异常（如序列化时的 Error/运行时异常）：保留待写标记并在退避后重新调度，
+                // 避免最新修改丢失到用户下一次操作
+                android.util.Log.w("MediaLibrary", "后台写盘异常，将重试", t)
+                runCatching { Thread.sleep(500L) }
+                synchronized(writerLock) {
+                    writeDirty = true
+                    writeScheduled = false
+                }
+                scheduleSaveLocked()
             }
         }
     }

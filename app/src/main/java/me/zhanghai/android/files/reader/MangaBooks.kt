@@ -19,6 +19,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 /** 单页图片读取上限，避免异常大图一次性分配内存。 */
@@ -167,16 +168,22 @@ object MangaBooks {
 
     private class ZipFileMangaBook(override val title: String, file: File) : MangaBook {
         private val zip = ZipFile(file)
-        private val entries = zip.entries().asSequence()
-            .filter { !it.isDirectory && isImageName(it.name) }
-            .sortedWith(compareBy(NaturalOrder) { it.name })
-            .toList()
-            .also {
-                if (it.size > MAX_ENTRY_COUNT) {
+        // 边遍历边计数：发现超过页数上限立即中止并关闭 ZipFile，不先把全部条目收集进列表
+        private val entries: List<ZipEntry> = run {
+            val collected = ArrayList<ZipEntry>()
+            val enumeration = zip.entries()
+            while (enumeration.hasMoreElements()) {
+                val entry = enumeration.nextElement()
+                if (entry.isDirectory || !isImageName(entry.name)) continue
+                if (collected.size >= MAX_ENTRY_COUNT) {
                     runCatching { zip.close() }
                     throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                 }
+                collected.add(entry)
             }
+            collected.sortWith(compareBy(NaturalOrder) { it.name })
+            collected
+        }
 
         override val pageCount: Int get() = entries.size
 
@@ -244,22 +251,36 @@ object MangaBooks {
     }
 
     /**
-     * 清理保险箱内容的全部磁盘缓存（上锁时调用，避免明文解包副本在锁后残留）。
-     * 先递增代次，再删除旧代次的缓存目录；重新解锁后新建的缓存使用新代次，不会被这里误删。
+     * 递增保险箱缓存代次并返回新代次。必须在持锁（VaultManager.lockLocked）阶段同步调用，
+     * 使后台清理线程运行前产生的新缓存就已经使用新代次，不会被清理线程误删。
      */
-    fun clearVaultCache(context: Context) {
-        val gen = synchronized(cacheGenLock) {
-            vaultCacheGen += 1
-            vaultCacheGen
+    fun newVaultGeneration(): Int = synchronized(cacheGenLock) {
+        vaultCacheGen += 1
+        vaultCacheGen
+    }
+
+    /** 缓存目录名中的代次（varc_<gen>_<hash> / x_v_<gen>_<hash>）；无法解析返回 -1。 */
+    private fun generationOf(name: String): Int {
+        val rest = when {
+            name.startsWith("varc_") -> name.substring("varc_".length)
+            name.startsWith("x_v_") -> name.substring("x_v_".length)
+            else -> return -1
         }
+        return rest.substringBefore('_').toIntOrNull() ?: -1
+    }
+
+    /**
+     * 清理保险箱内容的全部磁盘缓存（上锁时调用，避免明文解包副本在锁后残留）。
+     * 只删除代次低于 [generation] 的旧缓存目录；重新解锁后以新代次创建的缓存不会被误删。
+     * 上锁时已同步递增代次（[newVaultGeneration]），本函数可在后台线程安全执行。
+     */
+    fun clearVaultCache(context: Context, generation: Int) {
         val dirs = cacheRoot(context.applicationContext).listFiles() ?: return
-        val activeArchive = "varc_${gen}_"
-        val activeExtract = "x_v_${gen}_"
         for (dir in dirs) {
             val name = dir.name
-            val stale = (name.startsWith("varc_") && !name.startsWith(activeArchive)) ||
-                (name.startsWith("x_v_") && !name.startsWith(activeExtract))
-            if (stale) runCatching { dir.deleteRecursively() }
+            if (!name.startsWith("varc_") && !name.startsWith("x_v_")) continue
+            val gen = generationOf(name)
+            if (gen < generation) runCatching { dir.deleteRecursively() }
         }
     }
 
@@ -279,6 +300,10 @@ object MangaBooks {
             if (!dir.isDirectory) {
                 runCatching { dir.delete() }
                 continue
+            }
+            // 清理异常退出遗留的临时文件（pruneCache 与 ensureVaultArchive 同为 @Synchronized，不会删到正在写的文件）
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".tmp")) runCatching { f.delete() }
             }
             var size = 0L
             var newest = dir.lastModified()
