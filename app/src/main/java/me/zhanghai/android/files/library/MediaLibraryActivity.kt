@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -173,6 +174,7 @@ private fun MediaLibraryRoot(
     var type by rememberSaveable { mutableStateOf(initialType) }
     var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showAddLibraryDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaGroup?>(null) }
     var menuGroupId by remember { mutableStateOf<String?>(null) }
@@ -287,6 +289,9 @@ private fun MediaLibraryRoot(
                 },
                 actions = {
                     if (selectedGroupId == null) {
+                        IconButton(onClick = { showAddLibraryDialog = true }) {
+                            Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
+                        }
                         IconButton(onClick = { showCreateDialog = true }) {
                             Icon(Icons.Filled.Add, contentDescription = "新建分组")
                         }
@@ -327,6 +332,10 @@ private fun MediaLibraryRoot(
                     vaultScope = vaultScope,
                     onOpenGroup = { selectedGroupId = it.id },
                     onOpenRecent = { progress -> openItem(progress.key, progress.title, progress.type) },
+                    onOpenLibraryItem = { item -> openItem(item.key, item.title, item.type) },
+                    onRemoveFromLibrary = { item ->
+                        if (MediaLibrary.removeFromLibrary(item.key)) notify("已移出媒体库")
+                    },
                     onRename = { renameTarget = it },
                     onDelete = { deleteTarget = it },
                     menuGroupId = menuGroupId,
@@ -378,7 +387,19 @@ private fun MediaLibraryRoot(
             type = initialType,
             itemKey = addPickerKey!!,
             itemTitle = addPickerTitle,
-            onDismiss = { addPickerKey = null }
+            onDismiss = { addPickerKey = null },
+            onSaved = { notify("已加入媒体库") }
+        )
+    }
+
+    if (showAddLibraryDialog) {
+        AddToLibraryDialog(
+            type = type,
+            scope = dataScope,
+            onDismiss = { showAddLibraryDialog = false },
+            onSaved = { count ->
+                if (count > 0) notify("已加入 $count 项到媒体库")
+            }
         )
     }
 
@@ -422,6 +443,8 @@ private fun GroupsOverview(
     vaultScope: Boolean,
     onOpenGroup: (MediaGroup) -> Unit,
     onOpenRecent: (MediaProgress) -> Unit,
+    onOpenLibraryItem: (MediaItem) -> Unit,
+    onRemoveFromLibrary: (MediaItem) -> Unit,
     onRename: (MediaGroup) -> Unit,
     onDelete: (MediaGroup) -> Unit,
     menuGroupId: String?,
@@ -429,6 +452,7 @@ private fun GroupsOverview(
 ) {
     val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
     val recent = remember(version, type, scope) { MediaLibrary.recent(type, scope = scope) }
+    val ungrouped = remember(version, type, scope) { MediaLibrary.ungroupedItems(type, scope) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     val collapseKey = "recent_collapsed_${scope}_${type}"
@@ -485,13 +509,33 @@ private fun GroupsOverview(
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Spacer(Modifier.height(4.dp))
+            SectionTitle(if (ungrouped.isEmpty()) "未分组" else "未分组（${ungrouped.size}）")
+        }
+        if (ungrouped.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyHint(
+                    if (vaultScope) "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在保险箱“加入保险箱分组”对话框里不选分组直接保存。"
+                    else "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在文件管理器“加入媒体库”时不选分组直接保存。"
+                )
+            }
+        } else {
+            items(ungrouped, key = { "u:" + it.key }) { item ->
+                UngroupedItemCard(
+                    item = item,
+                    onClick = { onOpenLibraryItem(item) },
+                    onRemove = { onRemoveFromLibrary(item) }
+                )
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.height(4.dp))
             SectionTitle("分组")
         }
         if (groups.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyHint(
                     if (vaultScope) "还没有分组。点右上角 + 新建，或在保险箱内阅读/播放时点“加入保险箱分组”。"
-                    else "还没有分组。点右上角 + 新建，或在文件管理器中点文件右侧 ⋮ → “加入媒体库”选择分组。"
+                    else "还没有分组。点右上角 + 新建，或点右上角“添加到媒体库”加入文件后再归入分组。"
                 )
             }
         }
@@ -686,6 +730,89 @@ private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
             type = progress.type,
             itemKey = progress.key,
             itemTitle = progress.title,
+            onDismiss = { showGroupPicker = false }
+        )
+    }
+}
+
+/** 未分组条目的书架卡片：封面 + 角标 + 标题 + 更多菜单（加入分组 / 移出媒体库）。 */
+@Composable
+private fun UngroupedItemCard(
+    item: MediaItem,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var showGroupPicker by remember { mutableStateOf(false) }
+    val vault = item.key.startsWith("v:")
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        CoverWithBadge(
+            key = item.key,
+            type = item.type,
+            title = item.title,
+            vault = vault,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(item.title)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (vault) "保险箱 · 未分组" else "本地 · 未分组",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("加入分组…") },
+                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            showGroupPicker = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移出媒体库", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onRemove()
+                        }
+                    )
+                }
+            }
+        }
+    }
+    if (showGroupPicker) {
+        GroupPickerDialog(
+            type = item.type,
+            itemKey = item.key,
+            itemTitle = item.title,
             onDismiss = { showGroupPicker = false }
         )
     }

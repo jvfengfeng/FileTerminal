@@ -61,6 +61,8 @@ object MediaLibrary {
 
     private lateinit var file: File
     private val groups = LinkedHashMap<String, GroupRecord>()
+    // 已加入媒体库的条目（可不属于任何分组）；分组条目也会同步登记到这里
+    private val libraryItems = LinkedHashMap<String, MediaItem>()
     private val progress = LinkedHashMap<String, MediaProgress>()
     private val titles = HashMap<String, String>()
     private val lock = Any()
@@ -138,7 +140,7 @@ object MediaLibrary {
 
     fun addToGroup(groupId: String, key: String, title: String): Boolean = synchronized(lock) {
         val record = groups[groupId] ?: return false
-        titles[key] = title
+        registerLibraryItemLocked(record.group.type, key, title)
         if (!record.itemKeys.contains(key)) {
             record.itemKeys.add(key)
             record.itemAddedAt[key] = System.currentTimeMillis()
@@ -161,7 +163,7 @@ object MediaLibrary {
             }
         }
         for ((key, title) in wanted) {
-            titles[key] = title
+            registerLibraryItemLocked(record.group.type, key, title)
             if (!record.itemKeys.contains(key)) {
                 record.itemKeys.add(key)
                 record.itemAddedAt[key] = System.currentTimeMillis()
@@ -170,6 +172,104 @@ object MediaLibrary {
         scheduleSaveLocked()
         bump()
         true
+    }
+
+    /** 登记到“媒体库条目”（可由分组、最近或其他入口调用，调用方负责保存与 bump）。 */
+    private fun registerLibraryItemLocked(type: String, key: String, title: String) {
+        titles[key] = title
+        val old = libraryItems[key]
+        libraryItems[key] = if (old == null) {
+            MediaItem(key, type, title, System.currentTimeMillis())
+        } else {
+            old.copy(type = type, title = title)
+        }
+    }
+
+    /**
+     * 直接把条目加入媒体库（不加入任何分组）。重复调用只更新标题/类型，不重复添加。
+     * 保存失败由后台 writer 重试，内存中立即可见。
+     */
+    fun addToLibrary(type: String, key: String, title: String): Boolean = synchronized(lock) {
+        val old = libraryItems[key]
+        val now = old?.addedAt ?: System.currentTimeMillis()
+        registerLibraryItemLocked(type, key, title)
+        if (old == null || old.type != type || old.title != title) {
+            libraryItems[key] = MediaItem(key, type, title, now)
+            scheduleSaveLocked()
+            bump()
+        }
+        true
+    }
+
+    /** 批量直接把条目加入媒体库（不加入任何分组），返回本次请求的条目数。 */
+    fun addToLibrary(type: String, items: List<Pair<String, String>>): Int = synchronized(lock) {
+        var changed = false
+        for ((key, title) in items) {
+            val old = libraryItems[key]
+            val now = old?.addedAt ?: System.currentTimeMillis()
+            titles[key] = title
+            if (old == null) {
+                libraryItems[key] = MediaItem(key, type, title, now)
+                changed = true
+            } else if (old.type != type || old.title != title) {
+                libraryItems[key] = MediaItem(key, type, title, now)
+                changed = true
+            }
+        }
+        if (changed) {
+            scheduleSaveLocked()
+            bump()
+        }
+        items.size
+    }
+
+    /** 把条目移出媒体库：同时从所有分组中移除。 */
+    fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
+        var changed = libraryItems.remove(key) != null
+        for (record in groups.values) {
+            if (record.itemKeys.remove(key)) {
+                record.itemAddedAt.remove(key)
+                changed = true
+            }
+        }
+        if (changed) {
+            scheduleSaveLocked()
+            bump()
+        }
+        changed
+    }
+
+    /**
+     * 媒体库中指定类型与作用域的全部条目（含已分组与未分组）。
+     * 兼容旧版 library.json：仅存在于分组中的条目也会被纳入。
+     */
+    fun libraryItems(type: String, scope: String = SCOPE_LOCAL): List<MediaItem> = synchronized(lock) {
+        val merged = LinkedHashMap<String, MediaItem>()
+        for (item in libraryItems.values) {
+            if (item.type == type && keyScope(item.key) == scope) merged[item.key] = item
+        }
+        for (record in groups.values) {
+            if (record.group.type != type || record.group.scope != scope) continue
+            for (key in record.itemKeys) {
+                if (keyScope(key) != scope || merged.containsKey(key)) continue
+                merged[key] = MediaItem(
+                    key = key,
+                    type = type,
+                    title = titles[key] ?: key.substringAfterLast('/'),
+                    addedAt = record.itemAddedAt[key] ?: 0L
+                )
+            }
+        }
+        merged.values.sortedByDescending { it.addedAt }
+    }
+
+    /** 已加入媒体库但未加入任何分组的条目。 */
+    fun ungroupedItems(type: String, scope: String = SCOPE_LOCAL): List<MediaItem> = synchronized(lock) {
+        val grouped = HashSet<String>()
+        for (record in groups.values) {
+            if (record.group.type == type && record.group.scope == scope) grouped.addAll(record.itemKeys)
+        }
+        libraryItems(type, scope).filter { it.key !in grouped }
     }
 
     fun removeFromGroup(groupId: String, key: String): Boolean = synchronized(lock) {
@@ -215,7 +315,8 @@ object MediaLibrary {
         scope: String = keyScope(key)
     ) {
         synchronized(lock) {
-            titles[key] = title
+            // 只要保存就视为已加入媒体库（不勾选任何分组时即为“仅加入媒体库、不分组”）
+            registerLibraryItemLocked(type, key, title)
             for (record in groups.values) {
                 if (record.group.type != type || record.group.scope != scope) continue
                 val want = record.group.id in groupIds
@@ -280,6 +381,7 @@ object MediaLibrary {
     private fun load() {
         synchronized(lock) {
             groups.clear()
+            libraryItems.clear()
             progress.clear()
             titles.clear()
             mainFileValid = false
@@ -335,6 +437,33 @@ object MediaLibrary {
                 }
                 newGroups[group.id] = record
             }
+            val newLibraryItems = LinkedHashMap<String, MediaItem>()
+            val itemsArray = root.optJSONArray("items") ?: JSONArray()
+            for (i in 0 until itemsArray.length()) {
+                val item = itemsArray.getJSONObject(i)
+                val key = item.optString("key")
+                val itemType = item.optString("type")
+                if (key.isEmpty() || itemType.isEmpty()) continue
+                newLibraryItems[key] = MediaItem(
+                    key = key,
+                    type = itemType,
+                    title = item.optString("title").ifEmpty { key.substringAfterLast('/') },
+                    addedAt = item.optLong("addedAt")
+                )
+            }
+            // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
+            for (record in newGroups.values) {
+                for (key in record.itemKeys) {
+                    if (!newLibraryItems.containsKey(key)) {
+                        newLibraryItems[key] = MediaItem(
+                            key = key,
+                            type = record.group.type,
+                            title = key.substringAfterLast('/'),
+                            addedAt = record.itemAddedAt[key] ?: 0L
+                        )
+                    }
+                }
+            }
             val newTitles = HashMap<String, String>()
             val titlesObj = root.optJSONObject("titles") ?: JSONObject()
             for (key in titlesObj.keys()) {
@@ -354,6 +483,7 @@ object MediaLibrary {
                 )
             }
             groups.clear(); groups.putAll(newGroups)
+            libraryItems.clear(); libraryItems.putAll(newLibraryItems)
             titles.clear(); titles.putAll(newTitles)
             progress.clear(); progress.putAll(newProgress)
             true
@@ -381,6 +511,14 @@ object MediaLibrary {
             groupsArray.put(obj)
         }
         root.put("groups", groupsArray)
+        val itemsArray = JSONArray()
+        for (item in libraryItems.values) {
+            itemsArray.put(
+                JSONObject().put("key", item.key).put("type", item.type)
+                    .put("title", item.title).put("addedAt", item.addedAt)
+            )
+        }
+        root.put("items", itemsArray)
         val titlesObj = JSONObject()
         for ((key, title) in titles) titlesObj.put(key, title)
         root.put("titles", titlesObj)

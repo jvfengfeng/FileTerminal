@@ -1,6 +1,6 @@
 /*
- * 保险箱内“移动到文件夹”对话框：从保险箱根开始浏览子文件夹，选择目标后移动节点。
- * 不能移动到自身及其子目录；目标位置重名时由 VaultManager.move 自动追加编号。
+ * 保险箱内“移动到文件夹”对话框（支持单个或批量）：从保险箱根开始浏览子文件夹，选择目标后移动节点。
+ * 不能移动到被选节点自身及其子目录；目标位置重名时由 VaultManager.moveMany 自动追加编号。
  */
 
 package me.zhanghai.android.files.vault
@@ -36,18 +36,29 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun VaultMoveDialog(
-    node: VaultNode,
+    nodes: List<VaultNode>,
     onDismiss: () -> Unit,
     onMoved: (String) -> Unit
 ) {
     var currentDirId by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     val trail = remember(currentDirId) { VaultManager.path(currentDirId) }
-    val folders = remember(currentDirId, node.id) {
-        VaultManager.listChildren(currentDirId).filter { it.isDirectory && it.id != node.id }
+    // 被选节点自身及其所有后代文件夹都不可作为目标（防止把文件夹移入自身子树）
+    val blockedIds = remember(nodes) {
+        val result = mutableSetOf<String>()
+        fun mark(id: String) {
+            if (!result.add(id)) return
+            VaultManager.listChildren(id).forEach { child -> mark(child.id) }
+        }
+        nodes.forEach { mark(it.id) }
+        result
     }
-    val atOriginal = currentDirId == node.parentId
+    val folders = remember(currentDirId, blockedIds) {
+        VaultManager.listChildren(currentDirId).filter { it.isDirectory && it.id !in blockedIds }
+    }
+    val atOriginal = nodes.isNotEmpty() && nodes.all { it.parentId == currentDirId }
     val targetLabel = trail.lastOrNull()?.name ?: "保险箱"
+    val count = nodes.size
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -55,7 +66,8 @@ internal fun VaultMoveDialog(
         text = {
             Column {
                 Text(
-                    "将「${node.name}」移动到：",
+                    if (count == 1) "将「${nodes[0].name}」移动到："
+                    else "将选中的 $count 项移动到：",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -83,7 +95,8 @@ internal fun VaultMoveDialog(
                 Spacer(Modifier.height(4.dp))
                 if (folders.isEmpty()) {
                     Text(
-                        "此文件夹下没有子文件夹" + if (atOriginal) "（当前就是原文件夹，可点“上一级”或进入其他文件夹）" else "",
+                        "此文件夹下没有可选的子文件夹" +
+                            if (atOriginal) "（当前就是原文件夹，可点“上一级”或进入其他文件夹）" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -94,7 +107,7 @@ internal fun VaultMoveDialog(
                             .heightIn(max = 320.dp)
                     ) {
                         items(folders, key = { it.id }) { folder ->
-                            val count = remember(folder.id) { VaultManager.listChildren(folder.id).size }
+                            val childCount = remember(folder.id) { VaultManager.listChildren(folder.id).size }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -115,7 +128,7 @@ internal fun VaultMoveDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        if (count > 0) "$count 项" else "空文件夹",
+                                        if (childCount > 0) "$childCount 项" else "空文件夹",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -136,14 +149,26 @@ internal fun VaultMoveDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !atOriginal,
+                enabled = !atOriginal && count > 0,
                 onClick = {
-                    val moved = VaultManager.move(node.id, currentDirId)
-                    if (moved) {
-                        onMoved("已移动到「$targetLabel」")
-                        onDismiss()
-                    } else {
-                        errorText = "无法移动到该文件夹"
+                    val result = VaultManager.moveMany(nodes.map { it.id }, currentDirId)
+                    when {
+                        result.failed -> errorText = "无法移动到该文件夹，请检查存储空间"
+                        result.movedCount == 0 ->
+                            errorText = if (result.skipped.isNotEmpty()) "所选项目已在当前文件夹" else "无法移动到该文件夹"
+                        else -> {
+                            val message = buildString {
+                                append(
+                                    if (count == 1) "已移动到「$targetLabel」"
+                                    else "已将 ${result.movedCount} 项移动到「$targetLabel」"
+                                )
+                                if (result.skipped.isNotEmpty()) {
+                                    append("，跳过 ${result.skipped.size} 项")
+                                }
+                            }
+                            onMoved(message)
+                            onDismiss()
+                        }
                     }
                 }
             ) { Text("移到这里") }

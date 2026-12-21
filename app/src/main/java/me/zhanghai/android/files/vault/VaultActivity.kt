@@ -15,9 +15,11 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -53,6 +56,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,6 +85,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -391,14 +396,19 @@ private fun VaultBrowserScreen(
 
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var renameNode by remember { mutableStateOf<VaultNode?>(null) }
-    var moveNode by remember { mutableStateOf<VaultNode?>(null) }
+    var moveNodes by remember { mutableStateOf<List<VaultNode>>(emptyList()) }
     var deleteNode by remember { mutableStateOf<VaultNode?>(null) }
     var confirmIngest by remember { mutableStateOf(pendingFiles.isNotEmpty()) }
     var groupPickerType by remember { mutableStateOf<String?>(null) }
     var groupPickerNode by remember { mutableStateOf<VaultNode?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     BackHandler {
-        if (currentDirId != null) {
+        if (selectionMode) {
+            selectionMode = false
+            selectedIds = emptySet()
+        } else if (currentDirId != null) {
             currentDirId = VaultManager.path(currentDirId).dropLast(1).lastOrNull()?.id
         } else {
             onExit()
@@ -406,9 +416,26 @@ private fun VaultBrowserScreen(
     }
 
     val children = remember(version, currentDirId) { VaultManager.listChildren(currentDirId) }
+    val selectedNodes = children.filter { it.id in selectedIds }
     val trail = remember(version, currentDirId) { VaultManager.path(currentDirId) }
     val title = trail.lastOrNull()?.name ?: "保险箱"
     val previewNode = previewNodeId?.let { findNode(it) }
+
+    // 切换目录或列表变化后，退出多选并清理已不存在的选中项
+    LaunchedEffect(currentDirId) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
+    LaunchedEffect(version, children) {
+        if (selectedIds.isNotEmpty()) {
+            val alive = children.map { it.id }.toSet()
+            val pruned = selectedIds.intersect(alive)
+            if (pruned.size != selectedIds.size) {
+                selectedIds = pruned
+                if (pruned.isEmpty()) selectionMode = false
+            }
+        }
+    }
 
     if (previewNode != null) {
         PreviewScreen(node = previewNode, onBack = { previewNodeId = null })
@@ -420,8 +447,12 @@ private fun VaultBrowserScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (currentDirId == null) {
+                        Text(
+                            if (selectionMode) "已选择 ${selectedNodes.size} 项" else title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!selectionMode && currentDirId == null) {
                             Text(
                                 "${VaultManager.folderCount()} 个文件夹，${VaultManager.fileCount()} 个文件 · ${formatSize(VaultManager.totalSize())}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -432,35 +463,58 @@ private fun VaultBrowserScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (currentDirId != null) {
-                            currentDirId = VaultManager.path(currentDirId).dropLast(1).lastOrNull()?.id
-                        } else {
-                            onExit()
+                        when {
+                            selectionMode -> {
+                                selectionMode = false
+                                selectedIds = emptySet()
+                            }
+                            currentDirId != null ->
+                                currentDirId = VaultManager.path(currentDirId).dropLast(1).lastOrNull()?.id
+                            else -> onExit()
                         }
                     }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        if (selectionMode) {
+                            Icon(Icons.Filled.Close, contentDescription = "退出多选")
+                        } else {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        }
                     }
                 },
                 actions = {
-                    if (currentDirId == null) {
-                        IconButton(onClick = { showNewFolderDialog = true }) {
-                            Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
+                    if (selectionMode) {
+                        val allSelected = children.isNotEmpty() && selectedNodes.size == children.size
+                        TextButton(onClick = {
+                            selectedIds = if (allSelected) emptySet() else children.map { it.id }.toSet()
+                        }) {
+                            Text(if (allSelected) "取消全选" else "全选")
                         }
-                    }
-                    IconButton(onClick = {
-                        context.startActivity(
-                            MediaLibraryActivity.createIntent(
-                                context, MediaLibrary.TYPE_NOVEL, MediaLibrary.SCOPE_VAULT
+                        TextButton(
+                            enabled = selectedNodes.isNotEmpty(),
+                            onClick = { moveNodes = selectedNodes }
+                        ) {
+                            Text("移动到…")
+                        }
+                    } else {
+                        if (currentDirId == null) {
+                            IconButton(onClick = { showNewFolderDialog = true }) {
+                                Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
+                            }
+                        }
+                        IconButton(onClick = {
+                            context.startActivity(
+                                MediaLibraryActivity.createIntent(
+                                    context, MediaLibrary.TYPE_NOVEL, MediaLibrary.SCOPE_VAULT
+                                )
                             )
-                        )
-                    }) {
-                        Icon(Icons.Filled.Folder, contentDescription = "媒体库")
-                    }
-                    IconButton(onClick = {
-                        VaultManager.lock()
-                        onExit()
-                    }) {
-                        Icon(Icons.Filled.Lock, contentDescription = "立即上锁")
+                        }) {
+                            Icon(Icons.Filled.Folder, contentDescription = "媒体库")
+                        }
+                        IconButton(onClick = {
+                            VaultManager.lock()
+                            onExit()
+                        }) {
+                            Icon(Icons.Filled.Lock, contentDescription = "立即上锁")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -508,8 +562,18 @@ private fun VaultBrowserScreen(
                         VaultNodeRow(
                             node = node,
                             childCount = if (node.isDirectory) VaultManager.listChildren(node.id).size else 0,
+                            selectionMode = selectionMode,
+                            selected = node.id in selectedIds,
+                            onLongClick = {
+                                selectionMode = true
+                                selectedIds = if (node.id in selectedIds) selectedIds - node.id
+                                else selectedIds + node.id
+                            },
                             onClick = {
-                                when {
+                                if (selectionMode) {
+                                    selectedIds = if (node.id in selectedIds) selectedIds - node.id
+                                    else selectedIds + node.id
+                                } else when {
                                     node.isDirectory -> currentDirId = node.id
                                     isVideoFile(node.name) -> {
                                         val videos = VaultManager.listChildren(currentDirId)
@@ -559,7 +623,7 @@ private fun VaultBrowserScreen(
                                 }
                             },
                             onRename = { renameNode = node },
-                            onMove = { moveNode = node },
+                            onMove = { moveNodes = listOf(node) },
                             onDelete = { deleteNode = node },
                             onJoinGroup = mediaType?.let { type ->
                                 {
@@ -811,11 +875,14 @@ private fun VaultBrowserScreen(
         )
     }
 
-    moveNode?.let { node ->
+    moveNodes.takeIf { it.isNotEmpty() }?.let { nodes ->
         VaultMoveDialog(
-            node = node,
-            onDismiss = { moveNode = null },
+            nodes = nodes,
+            onDismiss = { moveNodes = emptyList() },
             onMoved = { message ->
+                selectionMode = false
+                selectedIds = emptySet()
+                moveNodes = emptyList()
                 scope.launch { snackbarHostState.showSnackbar(message) }
             }
         )
@@ -842,11 +909,15 @@ private fun vaultNodeMediaType(node: VaultNode): String? {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VaultNodeRow(
     node: VaultNode,
     childCount: Int,
+    selectionMode: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onExport: () -> Unit,
     onRename: () -> Unit,
     onMove: () -> Unit,
@@ -857,7 +928,10 @@ private fun VaultNodeRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -883,41 +957,45 @@ private fun VaultNodeRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "更多")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (onJoinGroup != null) {
+        if (selectionMode) {
+            Checkbox(checked = selected, onCheckedChange = null)
+        } else {
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (onJoinGroup != null) {
+                        DropdownMenuItem(
+                            text = { Text("加入媒体库") },
+                            leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                onJoinGroup()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
-                        text = { Text("加入媒体库") },
+                        text = { Text("导出") },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        onClick = { menu = false; onExport() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移动到…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                        onClick = {
-                            menu = false
-                            onJoinGroup()
-                        }
+                        onClick = { menu = false; onMove() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("重命名") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = { menu = false; onRename() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除") },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        onClick = { menu = false; onDelete() }
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("导出") },
-                    leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                    onClick = { menu = false; onExport() }
-                )
-                DropdownMenuItem(
-                    text = { Text("移动到…") },
-                    leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                    onClick = { menu = false; onMove() }
-                )
-                DropdownMenuItem(
-                    text = { Text("重命名") },
-                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    onClick = { menu = false; onRename() }
-                )
-                DropdownMenuItem(
-                    text = { Text("删除") },
-                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                    onClick = { menu = false; onDelete() }
-                )
             }
         }
     }

@@ -39,6 +39,13 @@ enum class VaultRenameStatus { RENAMED, UNCHANGED, CONFLICT, INVALID, FAILED }
 
 data class VaultRenameResult(val status: VaultRenameStatus, val finalName: String)
 
+/** 批量移动结果：movedCount 成功项数，skipped 被跳过的条目名，failed=true 表示保存索引失败且整批已回滚。 */
+data class VaultMoveResult(
+    val movedCount: Int,
+    val skipped: List<String>,
+    val failed: Boolean = false
+)
+
 object VaultManager {
     private const val VAULT_DIR = "vault"
     private const val HEADER_FILE = "vault.json"
@@ -402,6 +409,71 @@ object VaultManager {
         }
         bump()
         true
+    }
+
+    /**
+     * 批量把节点移动到保险箱内的目标文件夹（targetParentId 为 null 表示根目录）。
+     * 整批只落盘一次：保存索引失败时用快照整体回滚，返回 failed=true。
+     * 跳过：节点不存在、本来就在目标文件夹、目标位于被选节点自身或其子目录；
+     * 若某个被选节点是另一个被选节点的祖先，则只移动祖先（子节点随祖先一起移动）。
+     * 目标位置重名时逐个自动追加编号。
+     */
+    fun moveMany(nodeIds: List<String>, targetParentId: String?): VaultMoveResult = synchronized(lock) {
+        val idx = index ?: return VaultMoveResult(0, emptyList(), failed = true)
+        val uniqueIds = nodeIds.distinct()
+        if (uniqueIds.isEmpty()) return VaultMoveResult(0, emptyList())
+        if (targetParentId != null) {
+            val target = idx.get(targetParentId)
+            if (target == null || !target.isDirectory) {
+                return VaultMoveResult(0, emptyList(), failed = true)
+            }
+        }
+        fun isInSubtree(targetId: String?, rootId: String): Boolean {
+            var current = targetId?.let { idx.get(it) }
+            while (current != null) {
+                if (current.id == rootId) return true
+                current = current.parentId?.let { idx.get(it) }
+            }
+            return false
+        }
+        val selectedSet = uniqueIds.toSet()
+        // 目标位于任一被选节点的子树内：整批拒绝（不修改任何数据）
+        if (targetParentId != null && selectedSet.any { isInSubtree(targetParentId, it) }) {
+            val names = uniqueIds.mapNotNull { idx.get(it)?.name }
+            return VaultMoveResult(0, names)
+        }
+        // 某个被选节点是另一个被选节点的祖先时，只移动祖先，子节点随之移动
+        val effective = uniqueIds.filter { id ->
+            idx.get(id) != null &&
+                !selectedSet.any { other -> other != id && isInSubtree(id, other) }
+        }
+        val snapshot = try {
+            VaultIndex.fromJson(idx.toJson())
+        } catch (e: Throwable) {
+            return VaultMoveResult(0, emptyList(), failed = true)
+        }
+        val skipped = mutableListOf<String>()
+        var moved = 0
+        for (id in effective) {
+            val node = idx.get(id)
+            if (node == null) continue
+            if (node.parentId == targetParentId) {
+                skipped += node.name
+                continue
+            }
+            val unique = idx.uniqueName(targetParentId, node.name)
+            idx.move(id, targetParentId, unique)
+            moved++
+        }
+        if (moved == 0) return VaultMoveResult(0, skipped)
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            index = snapshot
+            return VaultMoveResult(0, emptyList(), failed = true)
+        }
+        bump()
+        VaultMoveResult(moved, skipped)
     }
 
     fun delete(nodeId: String): Boolean = synchronized(lock) {

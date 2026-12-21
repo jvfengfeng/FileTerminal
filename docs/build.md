@@ -256,3 +256,22 @@
 - 保险箱 EPUB（9 MB 封面）正常显示 2 章；5001 页 zip 提示“无法打开：图片页数过多（超过 5000 页）”。
 - 10,000 文件目录导入：显示“正在统计文件…”→进度/速度/剩余时间，中途取消回滚完整。
 - 全程无 `com.files.explorer` 的 FATAL/ANR/OOM；测试后已 `pm clear`、删除 `/sdcard/Download/vt5`、`vt6` 等测试文件，应用重新启动到干净的文件列表。
+
+## 1.7.5 (40) — 保险箱批量多选移动 + 媒体库直接加入（不分组）
+
+### 保险箱内批量移动到文件夹（可多选）
+- `VaultActivity`：保险箱列表新增多选模式——长按任意条目进入多选（顶部显示“已选择 N 项”/“退出多选”/“全选”），点击条目切换选中，选中行高亮并显示复选框；顶栏“移动到…”对所选条目批量移动。单条 ⋮ 菜单的“移动到…”保持原有单文件流程。切换目录或列表变化（移动/删除）后自动清理失效选中项；返回键优先退出多选。
+- `VaultManager.moveMany(nodeIds, targetParentId): VaultMoveResult`：整批一次落盘，保存索引失败时用 `VaultIndex.fromJson(idx.toJson())` 快照整体回滚（`failed=true`）；自动跳过已在目标文件夹的条目并返回 `skipped`；目标位于任一被选节点自身/子树内时整批拒绝；若被选节点互为祖先（API 健壮性）只移动祖先；同级重名逐个由 `uniqueName` 追加编号。
+- `VaultMoveDialog`：参数改为 `nodes: List<VaultNode>`，支持单个/批量；目标文件夹列表排除所有被选节点及其整个子树（`blockedIds`），所有被选条目都在当前文件夹时禁用“移到这里”；成功提示“已将 N 项移动到「X」”（单条沿用“已移动到「X」”），有跳过项时追加“，跳过 M 项”。
+
+### 媒体库：不加入分组直接加入媒体库
+- `MediaLibrary`：新增 `libraryItems` 条目登记表（`library.json` 根字段 `items`，含 `key/type/title/addedAt`，旧版 JSON 自动从分组条目补登记）。新增 API：`addToLibrary(type, key, title)`、`addToLibrary(type, items)`、`removeFromLibrary(key)`（同时从所有分组移除）、`libraryItems(type, scope)`、`ungroupedItems(type, scope)`；`addToGroup/setGroupItems/setItemGroups` 在加入分组时同步登记到媒体库条目，`removeFromGroup` 仅移出分组、条目仍保留在媒体库“未分组”中。
+- `GroupPickerDialog`：提示“不勾选任何分组时，保存后仅加入媒体库（不进入分组）”，`setItemGroups` 即使未勾选分组也会登记条目；新增可选 `onSaved` 回调（文件管理器/保险箱“加入媒体库”入口保存后提示“已加入媒体库”）。
+- `AddToLibraryDialog`（`GroupPicker.kt`）：媒体库右上角新增“添加到媒体库”按钮，扫描当前作用域/分类的候选文件并勾选（已在媒体库中的预勾选），保存直接加入媒体库、不进入任何分组。
+- `MediaLibraryActivity`：总览新增“未分组（N）”书架区（封面+来源角标+标题），点击可打开，卡片 ⋮ 菜单提供“加入分组…”（复用 GroupPickerDialog，分组后自动从未分组移出）与“移出媒体库”；空状态与分组空提示文案同步更新。
+
+### 实测（MuMu Android 15，release 1.7.5）
+- 文件管理器 `Download/sample-novel.txt` → 行尾 ⋮ → “加入媒体库” → 分组对话框直接点“保存”（不勾选分组）→ 媒体库总览出现“未分组（1）”及该卡片，Snackbar“已加入媒体库”；`library.json` 写入 `items` 字段。
+- 媒体库右上角“添加到媒体库”→ 勾选 `test-novel.epub` → 加入媒体库 → “未分组（2）”，提示“已加入 2 项到媒体库”；卡片 ⋮ → 加入分组 → 新建 `GroupA` 并保存 → “未分组（1）”，`GroupA` 分组卡片出现。
+- 保险箱：移入 `sample-comic.zip` 与 `sample-novel.txt`，新建文件夹 `FolderA`；长按进入多选（“已选择 1 项”），再点选第二个（“已选择 2 项”）→“移动到…”→ 进入 `FolderA` →“移到这里”→ 提示“已将 2 项移动到「FolderA」”，根目录仅剩 `FolderA（2 项）`，进入后两个文件均在；被选文件在“移动到”对话框中不再列为目标，`FolderA` 内目标列表为空且原目录按钮禁用。
+- 全程无 `com.files.explorer` FATAL/ANR/OOM；测试后 `pm clear com.files.explorer`。

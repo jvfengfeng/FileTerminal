@@ -41,7 +41,8 @@ fun GroupPickerDialog(
     type: String,
     itemKey: String,
     itemTitle: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSaved: (() -> Unit)? = null
 ) {
     val scope = MediaLibrary.keyScope(itemKey)
     val version by MediaLibrary.version.collectAsStateWithLifecycle()
@@ -62,8 +63,14 @@ fun GroupPickerDialog(
                 Spacer(Modifier.height(8.dp))
                 if (groups.isEmpty()) {
                     Text(
-                        "还没有分组，可在下方新建。",
+                        "还没有分组，可在下方新建；也可以直接点“保存”，仅加入媒体库而不分组。",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "不勾选任何分组时，保存后仅加入媒体库（不进入分组）。",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -111,8 +118,119 @@ fun GroupPickerDialog(
         confirmButton = {
             TextButton(onClick = {
                 MediaLibrary.setItemGroups(type, itemKey, itemTitle, checked, scope)
+                onSaved?.invoke()
                 onDismiss()
             }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+/** 媒体库“添加到媒体库”：扫描当前作用域内同类型媒体文件，勾选后直接加入媒体库（不加入任何分组）。 */
+@Composable
+fun AddToLibraryDialog(
+    type: String,
+    scope: String,
+    onDismiss: () -> Unit,
+    onSaved: (Int) -> Unit
+) {
+    var loading by remember { mutableStateOf(true) }
+    var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
+    val existing = remember(type, scope) {
+        MediaLibrary.libraryItems(type, scope).associate { it.key to it.title }
+    }
+    var checked by remember(type, scope) { mutableStateOf(existing.keys) }
+
+    LaunchedEffect(type, scope) {
+        candidates = withContext(Dispatchers.IO) {
+            MediaScanner.scan(scope, type)
+        }
+        loading = false
+    }
+
+    val rows = remember(candidates, existing, type) {
+        val map = LinkedHashMap<String, Pair<String, String>>()
+        for ((key, title) in existing) map[key] = title to "已在媒体库中"
+        for (c in candidates) map.putIfAbsent(c.key, c.title to c.subtitle)
+        map.map { (key, v) -> MediaCandidate(key, type, v.first, v.second) }
+    }
+
+    val typeLabel = when (type) {
+        MediaLibrary.TYPE_NOVEL -> "小说"
+        MediaLibrary.TYPE_MANGA -> "漫画"
+        MediaLibrary.TYPE_VIDEO -> "视频"
+        else -> "媒体"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加到媒体库") },
+        text = {
+            if (loading) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在查找${typeLabel}文件…")
+                }
+            } else if (rows.isEmpty()) {
+                Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”。")
+            } else {
+                Column {
+                    Text(
+                        "勾选要加入媒体库的内容（不加入任何分组，之后可在“未分组”里再加入分组）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        rows.forEach { row ->
+                            val isChecked = row.key in checked
+                            val toggle = {
+                                checked = if (isChecked) checked - row.key else checked + row.key
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = toggle)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = isChecked, onCheckedChange = { toggle() })
+                                Spacer(Modifier.width(4.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        row.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !loading,
+                onClick = {
+                    val picked = rows.filter { it.key in checked }
+                        .map { it.key to (existing[it.key] ?: it.title) }
+                    MediaLibrary.addToLibrary(type, picked)
+                    onSaved(picked.size)
+                    onDismiss()
+                }
+            ) { Text("加入媒体库") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
