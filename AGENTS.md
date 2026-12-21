@@ -26,7 +26,10 @@
 4. **安全基线**：新增 Activity 一律 `exported="false"`；保险箱相关界面（保险箱、保险箱媒体库、所有打开保险箱文件的查看器）设 `FLAG_SECURE` 并接入 `VaultManager.onVaultUiStarted/Stopped` 会话计数。
 5. **写盘必须原子且可恢复**：`tmp + flush/fd.sync + rename`；修改内存索引前考虑快照/回滚；失败要给用户明确 Snackbar/Toast，不允许静默吞错后假装成功。
 6. **保险箱明文不落盘**（唯一例外：保险箱内 zip/cbz 与 rar/7z 阅读时的应用私有缓存，必须在 `lock()` / 删除节点时清理）。
-7. **每次用户可见的改动**：在 `docs/build.md` 末尾追加一节说明 → 递增 `versionCode`/`versionName` → 构建 release → 在模拟器实测 → 再向用户汇报。
+7. **每次用户可见的改动**：在 `docs/build.md` 末尾追加一节说明 → 递增 `versionCode`/`versionName` → 构建 release → 在模拟器实测 → 然后**立即提交并推送到 GitHub（`origin` 的 `master` 分支）**，再向用户汇报。**用户明确要求：以后每一次更改都要上传到 GitHub**，不要只留在本地。
+   - 提交前检查 `git status --short`，确保没有把 `keystore/`、`signing.properties`、`out/`、APK、日志等被忽略的文件加进来（`git add -A` 后可用 `git diff --cached --name-only | grep -iE "signing\\.properties|keystore|\\.apk$|\\.log$"` 复查）。
+   - 推送后确认远端已更新：`git status -sb` 不显示 ahead、`git ls-remote origin refs/heads/master` 与本地 `git rev-parse HEAD` 一致。
+   - 若 `git push` 报网络错误（本机环境变量里的代理端口可能已失效），用可用的本地代理：`git -c http.proxy=http://127.0.0.1:7897 push origin master`。
 
 ## 2. 源码地图（`app/src/main/java/me/zhanghai/android/files/`）
 
@@ -134,4 +137,4 @@ sha256sum out/FileManager-release.apk
 - [ ] `git log --oneline -5`、`git status` 确认工作区干净、分支为 `master`、`origin` 指向 `jvfengfeng/FileTerminal`、`upstream` 指向 `zhanghai/MaterialFiles`。
 - [ ] 确认 `signing.properties`、`keystore/release.keystore`、`out/FileManager-release.apk` 是否在本地（不在仓库里）。
 - [ ] 按用户新需求改代码 → 更新 `docs/build.md` → 递增版本 → 构建 release → 模拟器实测 → 汇报（含 APK 大小、SHA-256、版本号、实测项）。
-- [ ] 提交并推送：`git add -A && git commit -m "..." && git push`。不要提交任何被 `.gitignore` 忽略的文件（如确需改 `.gitignore` 规则先想清楚是否含机密）。
+- [ ] 提交并推送（**每次更改都必须推送到 GitHub，不得只留本地**）：`git add -A && git commit -m "..." && git push`。不要提交任何被 `.gitignore` 忽略的文件（如确需改 `.gitignore` 规则先想清楚是否含机密）。
