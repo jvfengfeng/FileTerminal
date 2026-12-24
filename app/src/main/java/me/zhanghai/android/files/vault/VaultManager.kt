@@ -8,6 +8,8 @@ package me.zhanghai.android.files.vault
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import me.zhanghai.android.files.core.cache.VaultCacheHooks
+import me.zhanghai.android.files.core.content.ContentStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,7 +48,7 @@ data class VaultMoveResult(
     val failed: Boolean = false
 )
 
-object VaultManager {
+object VaultManager : ContentStore {
     private const val VAULT_DIR = "vault"
     private const val HEADER_FILE = "vault.json"
     private const val INDEX_FILE = "index.bin"
@@ -67,7 +69,7 @@ object VaultManager {
     private val _hasVault = MutableStateFlow(false)
     val hasVault: StateFlow<Boolean> = _hasVault.asStateFlow()
     private val _unlocked = MutableStateFlow(false)
-    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+    override val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
     private val _progress = MutableStateFlow<IngestProgress?>(null)
@@ -104,7 +106,7 @@ object VaultManager {
             // 上一进程遗留的保险箱明文漫画缓存：进程重启后内存代次会归零，必须在解锁前全部清理，
             // 不能只依赖代次比较，否则旧进程的高代次目录会被永久跳过
             runCatching {
-                me.zhanghai.android.files.reader.MangaBooks.resetVaultCacheOnProcessStart(appContext)
+                VaultCacheHooks.onProcessStart(appContext)
             }
         }
         _hasVault.value = headerFile.exists()
@@ -117,7 +119,7 @@ object VaultManager {
     /** 保险箱界面（VaultActivity）的在屏计数：为 0 时开始 60 秒自动上锁倒计时。 */
     private var vaultUiCount = 0
 
-    fun onVaultUiStarted() {
+    override fun onVaultUiStarted() {
         synchronized(lock) {
             vaultUiCount++
             if (vaultUiCount == 1) {
@@ -128,7 +130,7 @@ object VaultManager {
         }
     }
 
-    fun onVaultUiStopped() {
+    override fun onVaultUiStopped() {
         synchronized(lock) {
             if (vaultUiCount > 0) vaultUiCount--
             if (vaultUiCount == 0) {
@@ -278,19 +280,10 @@ object VaultManager {
         masterKey?.fill(0)
         masterKey = null
         index = null
-        // 清掉内存里的保险箱封面缩略图
-        runCatching { me.zhanghai.android.files.library.MediaThumbnails.clearVault() }
-        // 持锁阶段同步递增缓存代次，再把新代次交给后台线程只清理旧代次目录：
+        // 由组合根注册的缓存处理器同步清内存并递增代次，再在后台线程清理旧代次磁盘缓存：
         // 避免“上锁后立即重新解锁并打开漫画”时，滞后的清理线程把新代次缓存误当旧缓存删除
-        val newGen = runCatching {
-            me.zhanghai.android.files.reader.MangaBooks.newVaultGeneration()
-        }.getOrNull()
-        if (newGen != null) {
-            runCatching {
-                cleanupCacheAsync {
-                    me.zhanghai.android.files.reader.MangaBooks.clearVaultCache(appContext, newGen)
-                }
-            }
+        runCatching {
+            VaultCacheHooks.onBeforeLock(appContext)?.let(::cleanupCacheAsync)
         }
         if (_unlocked.value) {
             _unlocked.value = false
@@ -304,7 +297,7 @@ object VaultManager {
 
     // ---- 查询 ----
 
-    fun listChildren(parentId: String?): List<VaultNode> = synchronized(lock) {
+    override fun listChildren(parentId: String?): List<VaultNode> = synchronized(lock) {
         index?.children(parentId) ?: emptyList()
     }
 
@@ -320,10 +313,10 @@ object VaultManager {
         result
     }
 
-    fun findNode(id: String): VaultNode? = synchronized(lock) { index?.get(id) }
+    override fun findNode(id: String): VaultNode? = synchronized(lock) { index?.get(id) }
 
     /** 当前索引内全部节点快照（供媒体库扫描媒体文件用）。 */
-    fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.allNodes() ?: emptyList() }
+    override fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.allNodes() ?: emptyList() }
 
     fun fileCount(): Int = synchronized(lock) { index?.fileCount() ?: 0 }
     fun folderCount(): Int = synchronized(lock) { index?.folderCount() ?: 0 }
@@ -497,11 +490,11 @@ object VaultManager {
                 runCatching { File(blobsDir, "${node.id}.bin").delete() }
             }
         }
-        // 清理被删节点在漫画阅读器缓存目录中的明文解包副本
+        // 清理被删节点在阅读器缓存目录中的明文解包副本
         if (removed.isNotEmpty()) {
             cleanupCacheAsync {
                 removed.forEach { node ->
-                    me.zhanghai.android.files.reader.MangaBooks.evictCache(appContext, "v:${node.id}")
+                    VaultCacheHooks.onVaultNodeDeleted(appContext, node.id)
                 }
             }
         }
@@ -823,7 +816,7 @@ object VaultManager {
 
     // ---- 读取 / 导出 ----
 
-    fun openReader(nodeId: String): VaultFileReader? = synchronized(lock) {
+    override fun openReader(nodeId: String): VaultFileReader? = synchronized(lock) {
         val idx = index ?: return null
         val mk = masterKey ?: return null
         val node = idx.get(nodeId) ?: return null

@@ -1,0 +1,1154 @@
+/*
+ * 媒体库界面：小说 / 漫画 / 视频 三个内置查看器共用的分组与最近记录（统一 Material 3 风格）。
+ */
+
+package me.zhanghai.android.files.ui.media
+
+import me.zhanghai.android.files.library.MediaProgress
+import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.MediaItem
+import me.zhanghai.android.files.library.MediaGroup
+import me.zhanghai.android.files.library.MediaCandidate
+import me.zhanghai.android.files.core.content.ContentStores
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import me.zhanghai.android.files.app.AppActivity
+import me.zhanghai.android.files.ui.reader.MangaReaderActivity
+import me.zhanghai.android.files.ui.reader.NovelReaderActivity
+import me.zhanghai.android.files.ui.player.PlayerActivity
+import me.zhanghai.android.files.core.ui.AppTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MediaLibraryActivity : AppActivity() {
+    companion object {
+        private const val EXTRA_TAB = "library_tab"
+        private const val EXTRA_SCOPE = "library_scope"
+        private const val EXTRA_ADD_KEY = "library_add_key"
+        private const val EXTRA_ADD_TITLE = "library_add_title"
+
+        fun createIntent(
+            context: Context,
+            type: String = MediaLibrary.TYPE_NOVEL,
+            scope: String = MediaLibrary.SCOPE_LOCAL,
+            addKey: String? = null,
+            addTitle: String? = null
+        ): Intent =
+            Intent(context, MediaLibraryActivity::class.java)
+                .putExtra(EXTRA_TAB, type)
+                .putExtra(EXTRA_SCOPE, scope)
+                .putExtra(EXTRA_ADD_KEY, addKey)
+                .putExtra(EXTRA_ADD_TITLE, addTitle)
+    }
+
+    private var vaultScope = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val tab = intent.getStringExtra(EXTRA_TAB) ?: MediaLibrary.TYPE_NOVEL
+        vaultScope = intent.getStringExtra(EXTRA_SCOPE) == MediaLibrary.SCOPE_VAULT
+        if (vaultScope) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        val addKey = intent.getStringExtra(EXTRA_ADD_KEY)
+        val addTitle = intent.getStringExtra(EXTRA_ADD_TITLE)
+        setContent {
+            AppTheme {
+                MediaLibraryRoot(
+                    initialType = tab,
+                    vaultScope = vaultScope,
+                    addKey = addKey,
+                    addTitle = addTitle,
+                    onExit = { finish() }
+                )
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (vaultScope) ContentStores.vault?.onVaultUiStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (vaultScope) ContentStores.vault?.onVaultUiStopped()
+    }
+}
+
+private val LIB_TYPES = listOf(
+    MediaLibrary.TYPE_NOVEL to "小说",
+    MediaLibrary.TYPE_MANGA to "漫画",
+    MediaLibrary.TYPE_VIDEO to "视频"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MediaLibraryRoot(
+    initialType: String,
+    vaultScope: Boolean,
+    addKey: String?,
+    addTitle: String?,
+    onExit: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val version by MediaLibrary.version.collectAsStateWithLifecycle()
+    val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
+    val dataScope = if (vaultScope) MediaLibrary.SCOPE_VAULT else MediaLibrary.SCOPE_LOCAL
+    if (vaultScope && !unlocked) {
+        LaunchedEffect(Unit) { onExit() }
+        return
+    }
+
+    var type by rememberSaveable { mutableStateOf(initialType) }
+    var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var showAddLibraryDialog by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
+    var deleteTarget by remember { mutableStateOf<MediaGroup?>(null) }
+    var menuGroupId by remember { mutableStateOf<String?>(null) }
+
+    fun visible(key: String): Boolean =
+        MediaLibrary.keyScope(key) == dataScope && (!vaultScope || unlocked)
+
+    fun notify(message: String) {
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    fun actualName(key: String, fallback: String): String =
+        if (key.startsWith("v:")) {
+            ContentStores.vaultOrThrow.findNode(key.removePrefix("v:"))?.name ?: fallback
+        } else {
+            java.io.File(key.removePrefix("f:")).name.ifEmpty { fallback }
+        }
+
+    fun openItem(key: String, title: String, itemType: String) {
+        val realName = actualName(key, title)
+        when {
+            key.startsWith("v:") && !unlocked -> notify("保险箱已上锁，请先在搜索框输入暗码")
+            itemType == MediaLibrary.TYPE_NOVEL -> {
+                val intent = if (key.startsWith("v:")) {
+                    NovelReaderActivity.createVaultIntent(context, key.removePrefix("v:"), realName)
+                } else {
+                    NovelReaderActivity.createLocalIntent(context, key.removePrefix("f:"), realName)
+                }
+                context.startActivity(intent)
+            }
+            itemType == MediaLibrary.TYPE_VIDEO -> {
+                if (key.startsWith("v:")) {
+                    val node = ContentStores.vaultOrThrow.findNode(key.removePrefix("v:"))
+                    if (node == null) {
+                        notify("视频已不在保险箱中")
+                    } else {
+                        context.startActivity(
+                            PlayerActivity.createVaultIntent(context, listOf(node), 0)
+                        )
+                    }
+                } else {
+                    context.startActivity(
+                        PlayerActivity.createLocalIntent(
+                            context, listOf(key.removePrefix("f:")), listOf(title), 0
+                        )
+                    )
+                }
+            }
+            itemType == MediaLibrary.TYPE_MANGA -> {
+                val intent = if (key.startsWith("v:")) {
+                    MangaReaderActivity.createVaultIntent(context, key.removePrefix("v:"), realName)
+                } else {
+                    MangaReaderActivity.createLocalIntent(context, key.removePrefix("f:"), realName)
+                }
+                context.startActivity(intent)
+            }
+            else -> notify("不支持的媒体类型")
+        }
+    }
+
+    fun openGroupPlaylist(groupId: String) {
+        val items = MediaLibrary.groupItems(groupId).filter { visible(it.key) }
+        if (items.isEmpty()) {
+            notify(if (vaultScope) "分组为空或内容已不在保险箱" else "分组为空")
+            return
+        }
+        when (type) {
+            MediaLibrary.TYPE_VIDEO -> {
+                if (vaultScope) {
+                    val nodes = items.mapNotNull { ContentStores.vaultOrThrow.findNode(it.key.removePrefix("v:")) }
+                    if (nodes.isEmpty()) {
+                        notify("视频已不在保险箱中")
+                    } else {
+                        context.startActivity(PlayerActivity.createVaultIntent(context, nodes, 0))
+                    }
+                } else {
+                    context.startActivity(
+                        PlayerActivity.createLocalIntent(
+                            context,
+                            items.map { it.key.removePrefix("f:") },
+                            items.map { it.title },
+                            0
+                        )
+                    )
+                }
+            }
+            else -> {
+                val first = items.firstOrNull() ?: return
+                openItem(first.key, first.title, type)
+            }
+        }
+    }
+
+    BackHandler {
+        if (selectedGroupId != null) {
+            selectedGroupId = null
+        } else {
+            onExit()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(if (vaultScope) "保险箱媒体库" else "媒体库") },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (selectedGroupId != null) selectedGroupId = null else onExit()
+                    }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (selectedGroupId == null) {
+                        IconButton(onClick = { showAddLibraryDialog = true }) {
+                            Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
+                        }
+                        IconButton(onClick = { showCreateDialog = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = "新建分组")
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            TabRow(selectedTabIndex = LIB_TYPES.indexOfFirst { it.first == type }.coerceAtLeast(0)) {
+                LIB_TYPES.forEach { (tabType, label) ->
+                    Tab(
+                        selected = type == tabType,
+                        onClick = {
+                            type = tabType
+                            selectedGroupId = null
+                        },
+                        text = { Text(label) }
+                    )
+                }
+            }
+
+            val currentGroupId = selectedGroupId
+            if (currentGroupId == null) {
+                GroupsOverview(
+                    type = type,
+                    version = version,
+                    scope = dataScope,
+                    vaultScope = vaultScope,
+                    onOpenGroup = { selectedGroupId = it.id },
+                    onOpenRecent = { progress -> openItem(progress.key, progress.title, progress.type) },
+                    onOpenLibraryItem = { item -> openItem(item.key, item.title, item.type) },
+                    onRemoveFromLibrary = { item ->
+                        if (MediaLibrary.removeFromLibrary(item.key)) notify("已移出媒体库")
+                    },
+                    onRename = { renameTarget = it },
+                    onDelete = { deleteTarget = it },
+                    menuGroupId = menuGroupId,
+                    onMenuGroupIdChange = { menuGroupId = it }
+                )
+            } else {
+                val group = remember(version, currentGroupId, type, dataScope) {
+                    MediaLibrary.groups(type, dataScope).firstOrNull { it.id == currentGroupId }
+                }
+                if (group == null) {
+                    selectedGroupId = null
+                } else {
+                    GroupDetail(
+                        group = group,
+                        version = version,
+                        scope = dataScope,
+                        onOpenItem = { item -> openItem(item.key, item.title, item.type) },
+                        onOpenAll = { openGroupPlaylist(group.id) },
+                        onRemoveItem = { item ->
+                            MediaLibrary.removeFromGroup(group.id, item.key)
+                            notify("已移出分组")
+                        },
+                        onRename = { renameTarget = group },
+                        onDelete = { deleteTarget = group }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        GroupNameDialog(
+            title = "新建分组",
+            initial = "",
+            confirmText = "创建",
+            onConfirm = { name ->
+                showCreateDialog = false
+                if (MediaLibrary.createGroup(type, name, dataScope) != null) notify("已创建分组")
+            },
+            onDismiss = { showCreateDialog = false }
+        )
+    }
+
+    // 从文件管理器“加入媒体库”进入：直接弹出分组选择框（勾选/新建分组并保存）
+    var addPickerKey by rememberSaveable { mutableStateOf(addKey) }
+    var addPickerTitle by rememberSaveable { mutableStateOf(addTitle ?: "") }
+    if (addPickerKey != null) {
+        GroupPickerDialog(
+            type = initialType,
+            itemKey = addPickerKey!!,
+            itemTitle = addPickerTitle,
+            onDismiss = { addPickerKey = null },
+            onSaved = { notify("已加入媒体库") }
+        )
+    }
+
+    if (showAddLibraryDialog) {
+        AddToLibraryDialog(
+            type = type,
+            scope = dataScope,
+            onDismiss = { showAddLibraryDialog = false },
+            onSaved = { result ->
+                when {
+                    result.added > 0 && result.alreadyPresent > 0 ->
+                        notify("已加入 ${result.added} 项，${result.alreadyPresent} 项已存在已跳过")
+                    result.added > 0 -> notify("已加入 ${result.added} 项到媒体库")
+                    result.alreadyPresent > 0 -> notify("所选项目均已在媒体库中，未重复添加")
+                }
+            }
+        )
+    }
+
+    renameTarget?.let { group ->
+        GroupNameDialog(
+            title = "重命名分组",
+            initial = group.name,
+            confirmText = "保存",
+            onConfirm = { name ->
+                renameTarget = null
+                if (MediaLibrary.renameGroup(group.id, name)) notify("已重命名")
+            },
+            onDismiss = { renameTarget = null }
+        )
+    }
+
+    deleteTarget?.let { group ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("删除分组") },
+            text = { Text("确定删除分组“${group.name}”吗？仅删除分组，不会删除文件本身。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteTarget = null
+                    if (selectedGroupId == group.id) selectedGroupId = null
+                    if (MediaLibrary.deleteGroup(group.id)) notify("已删除分组")
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun GroupsOverview(
+    type: String,
+    version: Int,
+    scope: String,
+    vaultScope: Boolean,
+    onOpenGroup: (MediaGroup) -> Unit,
+    onOpenRecent: (MediaProgress) -> Unit,
+    onOpenLibraryItem: (MediaItem) -> Unit,
+    onRemoveFromLibrary: (MediaItem) -> Unit,
+    onRename: (MediaGroup) -> Unit,
+    onDelete: (MediaGroup) -> Unit,
+    menuGroupId: String?,
+    onMenuGroupIdChange: (String?) -> Unit
+) {
+    val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
+    val recent = remember(version, type, scope) { MediaLibrary.recent(type, scope = scope) }
+    val ungrouped = remember(version, type, scope) { MediaLibrary.ungroupedItems(type, scope) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
+    val collapseKey = "recent_collapsed_${scope}_${type}"
+    var recentCollapsed by remember(type, scope) {
+        mutableStateOf(prefs.getBoolean(collapseKey, false))
+    }
+    var showClearDialog by remember { mutableStateOf(false) }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionTitle(if (recentCollapsed) "最近（${recent.size}）" else "最近")
+                Spacer(Modifier.weight(1f))
+                if (recent.isNotEmpty()) {
+                    TextButton(onClick = { showClearDialog = true }) {
+                        Text("清除", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        recentCollapsed = !recentCollapsed
+                        prefs.edit().putBoolean(collapseKey, recentCollapsed).apply()
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = if (recentCollapsed) Icons.Filled.KeyboardArrowDown
+                        else Icons.Filled.KeyboardArrowUp,
+                        contentDescription = if (recentCollapsed) "展开最近" else "收起最近"
+                    )
+                }
+            }
+        }
+        if (!recentCollapsed) {
+            if (recent.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyHint(
+                        if (vaultScope) "还没有记录。在保险箱内阅读小说、漫画或观看视频后会自动出现在这里。"
+                        else "还没有记录。阅读小说、观看视频后会自动出现在这里。"
+                    )
+                }
+            }
+            items(recent, key = { "r:" + it.key }) { progress ->
+                RecentCard(progress = progress, onClick = { onOpenRecent(progress) })
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.height(4.dp))
+            SectionTitle(if (ungrouped.isEmpty()) "未分组" else "未分组（${ungrouped.size}）")
+        }
+        if (ungrouped.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyHint(
+                    if (vaultScope) "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在保险箱“加入保险箱分组”对话框里不选分组直接保存。"
+                    else "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在文件管理器“加入媒体库”时不选分组直接保存。"
+                )
+            }
+        } else {
+            items(ungrouped, key = { "u:" + it.key }) { item ->
+                UngroupedItemCard(
+                    item = item,
+                    onClick = { onOpenLibraryItem(item) },
+                    onRemove = { onRemoveFromLibrary(item) }
+                )
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.height(4.dp))
+            SectionTitle("分组")
+        }
+        if (groups.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyHint(
+                    if (vaultScope) "还没有分组。点右上角 + 新建，或在保险箱内阅读/播放时点“加入保险箱分组”。"
+                    else "还没有分组。点右上角 + 新建，或点右上角“添加到媒体库”加入文件后再归入分组。"
+                )
+            }
+        }
+        items(groups, key = { "g:" + it.id }) { group ->
+            val groupItems = remember(version, group.id, scope) {
+                MediaLibrary.groupItems(group.id).filter { MediaLibrary.keyScope(it.key) == scope }
+            }
+            GroupFolderCard(
+                group = group,
+                collageItems = groupItems.take(4),
+                itemCount = groupItems.size,
+                onClick = { onOpenGroup(group) },
+                onRename = { onRename(group) },
+                onDelete = { onDelete(group) },
+                menuOpen = menuGroupId == group.id,
+                onMenuOpenChange = { open -> onMenuGroupIdChange(if (open) group.id else null) }
+            )
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("清除最近浏览") },
+            text = {
+                Text("确定清除“${libraryTypeLabel(type)}”的全部最近浏览记录吗？阅读/播放进度会一并清空，分组和文件本身不受影响。")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearDialog = false
+                    MediaLibrary.clearRecent(type, scope)
+                }) { Text("清除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun GroupDetail(
+    group: MediaGroup,
+    version: Int,
+    scope: String,
+    onOpenItem: (MediaItem) -> Unit,
+    onOpenAll: () -> Unit,
+    onRemoveItem: (MediaItem) -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val items = remember(version, group.id, scope) {
+        MediaLibrary.groupItems(group.id).filter { MediaLibrary.keyScope(it.key) == scope }
+    }
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var pickerItem by remember { mutableStateOf<MediaItem?>(null) }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "${group.name}（${items.size} 项）",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (group.type == MediaLibrary.TYPE_VIDEO && items.isNotEmpty()) {
+                        TextButton(onClick = onOpenAll) { Text("连播") }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    TextButton(onClick = { showAddDialog = true }) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text("添加内容")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onRename) { Text("重命名") }
+                    TextButton(onClick = onDelete) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            HorizontalDivider()
+        }
+        if (items.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyHint("分组为空。点上方“添加内容”勾选文件，或在查看器里点“加入分组”。")
+            }
+        }
+        items(items, key = { "i:" + it.key }) { item ->
+            GroupItemCard(
+                item = item,
+                onClick = { onOpenItem(item) },
+                onRemove = { onRemoveItem(item) },
+                onJoinGroups = { pickerItem = item },
+                menuOpen = menuKey == item.key,
+                onMenuOpenChange = { open -> menuKey = if (open) item.key else null }
+            )
+        }
+    }
+
+    if (showAddDialog) {
+        AddToGroupDialog(group = group, onDismiss = { showAddDialog = false })
+    }
+    pickerItem?.let { item ->
+        GroupPickerDialog(
+            type = group.type,
+            itemKey = item.key,
+            itemTitle = item.title,
+            onDismiss = { pickerItem = null }
+        )
+    }
+}
+
+/** 最近记录的书架卡片：封面 + 角标 + 书名（两行）+ 进度 + 更多菜单（加入分组）。 */
+@Composable
+private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var showGroupPicker by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        CoverWithBadge(
+            key = progress.key,
+            type = progress.type,
+            title = progress.title,
+            vault = progress.key.startsWith("v:"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(progress.title)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                progressSummary(progress),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("加入分组…") },
+                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            showGroupPicker = true
+                        }
+                    )
+                }
+            }
+        }
+    }
+    if (showGroupPicker) {
+        GroupPickerDialog(
+            type = progress.type,
+            itemKey = progress.key,
+            itemTitle = progress.title,
+            onDismiss = { showGroupPicker = false }
+        )
+    }
+}
+
+/** 未分组条目的书架卡片：封面 + 角标 + 标题 + 更多菜单（加入分组 / 移出媒体库）。 */
+@Composable
+private fun UngroupedItemCard(
+    item: MediaItem,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var showGroupPicker by remember { mutableStateOf(false) }
+    val vault = item.key.startsWith("v:")
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        CoverWithBadge(
+            key = item.key,
+            type = item.type,
+            title = item.title,
+            vault = vault,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(item.title)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (vault) "保险箱 · 未分组" else "本地 · 未分组",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("加入分组…") },
+                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            showGroupPicker = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移出媒体库", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onRemove()
+                        }
+                    )
+                }
+            }
+        }
+    }
+    if (showGroupPicker) {
+        GroupPickerDialog(
+            type = item.type,
+            itemKey = item.key,
+            itemTitle = item.title,
+            onDismiss = { showGroupPicker = false }
+        )
+    }
+}
+
+/** 分组卡片：多封面拼贴 + 分组名 + 共 N 本 + 更多菜单（重命名/删除）。 */
+@Composable
+private fun GroupFolderCard(
+    group: MediaGroup,
+    collageItems: List<MediaItem>,
+    itemCount: Int,
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit
+) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        GroupCollage(
+            items = collageItems,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(group.name)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "共${itemCount}本",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(
+                    onClick = { onMenuOpenChange(true) },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { onMenuOpenChange(false) }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("重命名") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onRename()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除分组") },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onDelete()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 分组详情里的条目卡片。 */
+@Composable
+private fun GroupItemCard(
+    item: MediaItem,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    onJoinGroups: () -> Unit,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit
+) {
+    val vault = item.key.startsWith("v:")
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        CoverWithBadge(
+            key = item.key,
+            type = item.type,
+            title = item.title,
+            vault = vault,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(item.title)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (vault) "保险箱" else "本地文件",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(
+                    onClick = { onMenuOpenChange(true) },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { onMenuOpenChange(false) }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("加入分组…") },
+                        leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onJoinGroups()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移出分组", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onRemove()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 封面 + 右上角来源角标（保险箱 / 本地）。 */
+@Composable
+private fun CoverWithBadge(
+    key: String,
+    type: String,
+    title: String,
+    vault: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        MediaThumbnail(
+            key = key,
+            type = type,
+            title = title,
+            cornerRadius = 8.dp,
+            modifier = Modifier.fillMaxSize()
+        )
+        Surface(
+            color = if (vault) Color(0xFFE8833A) else Color(0xFF3F9D5A),
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+        ) {
+            Text(
+                text = if (vault) "保险箱" else "本地",
+                color = Color.White,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CardTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 18.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/** 分组拼贴封面：1 个占满，2~4 个按 2x2 排列，空位用底色。 */
+@Composable
+private fun GroupCollage(items: List<MediaItem>, modifier: Modifier = Modifier) {
+    Box(modifier = modifier) {
+        when {
+            items.isEmpty() -> {
+                Text(
+                    "空分组",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+            items.size == 1 -> {
+                MediaThumbnail(
+                    key = items[0].key,
+                    type = items[0].type,
+                    title = items[0].title,
+                    cornerRadius = 0.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        CollageCell(items.getOrNull(0), Modifier.weight(1f).fillMaxHeight())
+                        CollageCell(items.getOrNull(1), Modifier.weight(1f).fillMaxHeight())
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        CollageCell(items.getOrNull(2), Modifier.weight(1f).fillMaxHeight())
+                        CollageCell(items.getOrNull(3), Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollageCell(item: MediaItem?, modifier: Modifier = Modifier) {
+    if (item == null) {
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    } else {
+        MediaThumbnail(
+            key = item.key,
+            type = item.type,
+            title = item.title,
+            cornerRadius = 0.dp,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun GroupNameDialog(
+    title: String,
+    initial: String,
+    confirmText: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("分组名称") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name) }) { Text(confirmText) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+private fun progressSummary(progress: MediaProgress): String = when (progress.type) {
+    MediaLibrary.TYPE_NOVEL -> "读到第 ${progress.value + 1} 章"
+    MediaLibrary.TYPE_VIDEO -> {
+        val ms = progress.value
+        val sec = ms / 1000
+        "看到 ${String.format(Locale.ROOT, "%02d:%02d", sec / 60, sec % 60)}"
+    }
+    else -> "上次阅读"
+}
+
+private fun formatTime(time: Long): String =
+    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+
+private fun libraryTypeLabel(type: String): String = when (type) {
+    MediaLibrary.TYPE_NOVEL -> "小说"
+    MediaLibrary.TYPE_MANGA -> "漫画"
+    MediaLibrary.TYPE_VIDEO -> "视频"
+    else -> type
+}

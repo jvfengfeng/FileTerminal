@@ -4,6 +4,7 @@
 
 package me.zhanghai.android.files.vault
 
+import me.zhanghai.android.files.core.content.ContentReader
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
@@ -12,15 +13,15 @@ import java.io.RandomAccessFile
 class VaultFileReader(
     private val blob: File,
     private val dek: ByteArray,
-    val size: Long,
+    override val size: Long,
     private val chunkSize: Int
-) : Closeable {
+) : Closeable, ContentReader {
     private val raf = RandomAccessFile(blob, "r")
     private var cachedIndex = -1L
     private var cachedPlain: ByteArray? = null
 
     @Synchronized
-    fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+    override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         if (position >= size) return -1
         if (length == 0) return 0
         var pos = position
@@ -66,7 +67,7 @@ class VaultFileReader(
         return plain
     }
 
-    fun inputStream(): InputStream = object : InputStream() {
+    override fun inputStream(): InputStream = object : InputStream() {
         private var position = 0L
 
         override fun read(): Int {

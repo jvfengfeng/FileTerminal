@@ -1,0 +1,574 @@
+/*
+ * 内置小说阅读器：支持 TXT / EPUB（本地文件或保险箱节点），滚动阅读 + 目录 + 字号/行距/字体/背景
+ * + 听书（系统 TTS）+ 分组 + 阅读进度记忆。
+ */
+
+package me.zhanghai.android.files.ui.reader
+
+import me.zhanghai.android.files.reader.BookLoader
+import me.zhanghai.android.files.reader.Book
+import me.zhanghai.android.files.core.content.ContentStores
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.app.AppActivity
+import me.zhanghai.android.files.ui.media.GroupPickerDialog
+import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.core.ui.AppTheme
+import java.util.Locale
+
+class NovelReaderActivity : AppActivity() {
+    companion object {
+        private const val EXTRA_KEY = "novel_key"
+        private const val EXTRA_NAME = "novel_name"
+
+        fun createVaultIntent(context: Context, nodeId: String, name: String): Intent =
+            Intent(context, NovelReaderActivity::class.java)
+                .putExtra(EXTRA_KEY, "v:$nodeId")
+                .putExtra(EXTRA_NAME, name)
+
+        fun createLocalIntent(context: Context, absolutePath: String, name: String): Intent =
+            Intent(context, NovelReaderActivity::class.java)
+                .putExtra(EXTRA_KEY, "f:$absolutePath")
+                .putExtra(EXTRA_NAME, name)
+    }
+
+    private var isVault = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val key = intent.getStringExtra(EXTRA_KEY) ?: run { finish(); return }
+        val name = intent.getStringExtra(EXTRA_NAME) ?: key.substringAfterLast('/')
+        isVault = key.startsWith("v:")
+        if (isVault) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        setContent {
+            AppTheme {
+                NovelReaderRoot(key = key, name = name, onExit = { finish() })
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isVault) ContentStores.vault?.onVaultUiStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isVault) ContentStores.vault?.onVaultUiStopped()
+    }
+}
+
+private class ReaderPalette(val background: Color, val text: Color, val title: Color)
+
+private val READER_THEMES = listOf(
+    "纸白" to ReaderPalette(Color(0xFFFAF7F2), Color(0xFF2B2B2B), Color(0xFF8A6A3B)),
+    "护眼" to ReaderPalette(Color(0xFFCCE8CF), Color(0xFF233325), Color(0xFF2F5A3A)),
+    "羊皮纸" to ReaderPalette(Color(0xFFF2E3C6), Color(0xFF4A3927), Color(0xFF8B5E34)),
+    "夜间" to ReaderPalette(Color(0xFF1E1E22), Color(0xFFC9C9CE), Color(0xFF8E8EA8)),
+    "纯黑" to ReaderPalette(Color(0xFF000000), Color(0xFFB8B8B8), Color(0xFF6E6E8A))
+)
+
+private val FONT_OPTIONS = listOf("默认" to FontFamily.Default, "衬线" to FontFamily.Serif, "无衬线" to FontFamily.SansSerif)
+
+@Composable
+private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
+    val context = LocalContext.current
+    val activity = context as Activity
+    val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
+    if (key.startsWith("v:") && !unlocked) {
+        LaunchedEffect(Unit) { onExit() }
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    var book by remember { mutableStateOf<Book?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var chapterIndex by remember { mutableStateOf(0) }
+    var restoring by remember { mutableStateOf(true) }
+
+    // 阅读设置（持久化在 reader_prefs）
+    val prefs = remember { context.applicationContext.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE) }
+    var fontSize by remember { mutableStateOf(prefs.getFloat("font_size", 18f)) }
+    var lineSpacing by remember { mutableStateOf(prefs.getFloat("line_spacing", 1.7f)) }
+    var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
+    var themeIndex by remember { mutableStateOf(prefs.getInt("theme", 0)) }
+    fun persistSettings() {
+        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing)
+            .putInt("font_option", fontOption).putInt("theme", themeIndex).apply()
+    }
+
+    var barsVisible by remember { mutableStateOf(true) }
+    var showCatalog by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showGroups by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
+
+    val scrollState = rememberScrollState()
+    val palette = READER_THEMES[themeIndex.coerceIn(0, READER_THEMES.size - 1)].second
+
+    // TTS
+    val ttsHolder = remember { arrayOfNulls<TextToSpeech>(1) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var lastUtteranceId by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) {
+        val engine = TextToSpeech(context.applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) ttsReady = true
+        }
+        ttsHolder[0] = engine
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == lastUtteranceId) {
+                    activity.runOnUiThread { speaking = false }
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                activity.runOnUiThread { speaking = false }
+            }
+        })
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+        }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            try {
+                ttsHolder[0]?.language = Locale.SIMPLIFIED_CHINESE
+            } catch (e: Exception) {
+                // 使用系统默认语言
+            }
+        }
+    }
+
+    fun stopSpeaking() {
+        ttsHolder[0]?.stop()
+        speaking = false
+        lastUtteranceId = null
+    }
+
+    fun speakCurrentChapter() {
+        val engine = ttsHolder[0] ?: return
+        val current = book ?: return
+        engine.stop()
+        val text = current.chapterText(chapterIndex)
+        val chunks = splitForTts(text, 2800)
+        if (chunks.isEmpty()) return
+        var started = false
+        chunks.forEachIndexed { i, chunk ->
+            val id = "novel-${chapterIndex}-${System.currentTimeMillis()}-$i"
+            if (i == chunks.size - 1) lastUtteranceId = id
+            val result = engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id)
+            if (i == 0) started = result == TextToSpeech.SUCCESS
+        }
+        speaking = started
+    }
+
+    // 加载书籍与初始进度
+    LaunchedEffect(key) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { BookLoader.loadKey(context, key, name) }
+            val progress = MediaLibrary.getProgress(key)
+            val startChapter = (progress?.value ?: 0L).toInt().coerceIn(0, loaded.chapterCount - 1)
+            chapterIndex = startChapter
+            book = loaded
+        } catch (e: Exception) {
+            errorText = "无法打开：${e.message ?: "文件已损坏"}"
+        }
+    }
+
+    fun saveProgress() {
+        val current = book ?: return
+        val max = scrollState.maxValue
+        val fraction = if (max > 0) scrollState.value.toFloat() / max else 0f
+        MediaLibrary.setProgress(
+            key, MediaLibrary.TYPE_NOVEL, current.title.takeIf { it.isNotBlank() } ?: name,
+            chapterIndex.toLong(), fraction.toString()
+        )
+    }
+
+    // 章节切换后定位滚动：恢复章节按保存的比例，翻章从顶部开始
+    LaunchedEffect(chapterIndex, book) {
+        val current = book ?: return@LaunchedEffect
+        if (chapterIndex !in 0 until current.chapterCount) return@LaunchedEffect
+        val restoreFraction = if (restoring) {
+            MediaLibrary.getProgress(key)?.extra?.toFloatOrNull() ?: 0f
+        } else 0f
+        delay(50)
+        val target = (scrollState.maxValue * restoreFraction.coerceIn(0f, 1f)).toInt()
+        scrollState.scrollTo(target)
+        restoring = false
+    }
+
+    // 滚动停止后保存进度
+    LaunchedEffect(book, chapterIndex) {
+        if (book == null) return@LaunchedEffect
+        snapshotFlow { scrollState.value to scrollState.maxValue }.collect {
+            delay(900)
+            saveProgress()
+        }
+    }
+
+    // 离开时保存
+    DisposableEffect(book) {
+        onDispose { saveProgress() }
+    }
+
+    BackHandler {
+        when {
+            showCatalog -> showCatalog = false
+            showSettings -> showSettings = false
+            showGroups -> showGroups = false
+            else -> {
+                saveProgress()
+                stopSpeaking()
+                onExit()
+            }
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = palette.background) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            when {
+                errorText != null -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(errorText!!, color = palette.text)
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(onClick = onExit) { Text("返回") }
+                    }
+                }
+                book == null -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                }
+                else -> {
+                    val current = book!!
+                    // 正文
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = {
+                                    barsVisible = !barsVisible
+                                    if (!barsVisible) showSettings = false
+                                })
+                            }
+                            .verticalScroll(scrollState)
+                            .padding(start = 22.dp, end = 22.dp, top = 64.dp, bottom = 72.dp)
+                    ) {
+                        Text(
+                            text = current.chapterTitle(chapterIndex),
+                            color = palette.title,
+                            fontSize = (fontSize + 4).sp,
+                            lineHeight = (fontSize + 10).sp,
+                            fontFamily = FONT_OPTIONS[fontOption.coerceIn(0, FONT_OPTIONS.size - 1)].second
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = current.chapterText(chapterIndex),
+                            color = palette.text,
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * lineSpacing).sp,
+                            fontFamily = FONT_OPTIONS[fontOption.coerceIn(0, FONT_OPTIONS.size - 1)].second
+                        )
+                    }
+
+                    // 顶部栏
+                    if (barsVisible) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(palette.background.copy(alpha = 0.96f))
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = {
+                                saveProgress()
+                                stopSpeaking()
+                                onExit()
+                            }) {
+                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    current.title, color = palette.text,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    current.chapterTitle(chapterIndex), color = palette.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = { showCatalog = true }) {
+                                Icon(Icons.Filled.List, contentDescription = "目录", tint = palette.text)
+                            }
+                            IconButton(onClick = {
+                                if (speaking) stopSpeaking() else speakCurrentChapter()
+                            }) {
+                                Icon(
+                                    Icons.Filled.VolumeUp, contentDescription = if (speaking) "停止朗读" else "听书",
+                                    tint = if (speaking) MaterialTheme.colorScheme.primary else palette.text
+                                )
+                            }
+                            IconButton(onClick = { showGroups = true }) {
+                                Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = palette.text)
+                            }
+                            IconButton(onClick = { showSettings = !showSettings }) {
+                                Icon(Icons.Filled.Settings, contentDescription = "阅读设置", tint = palette.text)
+                            }
+                        }
+                    }
+
+                    // 底部栏
+                    if (barsVisible) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(palette.background.copy(alpha = 0.96f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TextButton(
+                                enabled = chapterIndex > 0,
+                                onClick = {
+                                    stopSpeaking()
+                                    chapterIndex = (chapterIndex - 1).coerceAtLeast(0)
+                                    barsVisible = true
+                                }
+                            ) { Text("上一章", color = if (chapterIndex > 0) palette.text else palette.text.copy(alpha = 0.35f)) }
+                            Text(
+                                "${chapterIndex + 1} / ${current.chapterCount}",
+                                color = palette.text,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            TextButton(
+                                enabled = chapterIndex < current.chapterCount - 1,
+                                onClick = {
+                                    stopSpeaking()
+                                    chapterIndex = (chapterIndex + 1).coerceAtMost(current.chapterCount - 1)
+                                    barsVisible = true
+                                }
+                            ) { Text("下一章", color = if (chapterIndex < current.chapterCount - 1) palette.text else palette.text.copy(alpha = 0.35f)) }
+                        }
+                    }
+
+                    // 阅读设置面板
+                    if (showSettings && barsVisible) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(bottom = 64.dp)
+                                .background(palette.background.copy(alpha = 0.98f))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = {
+                                    fontSize = (fontSize - 1f).coerceIn(12f, 32f)
+                                    persistSettings()
+                                }) { Text("A-", color = palette.text) }
+                                Text("${fontSize.toInt()}", color = palette.text)
+                                TextButton(onClick = {
+                                    fontSize = (fontSize + 1f).coerceIn(12f, 32f)
+                                    persistSettings()
+                                }) { Text("A+", color = palette.text) }
+                                Spacer(Modifier.width(12.dp))
+                                Text("行距", color = palette.text)
+                                TextButton(onClick = {
+                                    lineSpacing = (lineSpacing - 0.1f).coerceIn(1.2f, 2.4f)
+                                    persistSettings()
+                                }) { Text("－", color = palette.text) }
+                                Text(String.format(Locale.ROOT, "%.1f", lineSpacing), color = palette.text)
+                                TextButton(onClick = {
+                                    lineSpacing = (lineSpacing + 0.1f).coerceIn(1.2f, 2.4f)
+                                    persistSettings()
+                                }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("字体", color = palette.text, modifier = Modifier.width(52.dp))
+                                FONT_OPTIONS.forEachIndexed { index, option ->
+                                    TextButton(onClick = {
+                                        fontOption = index
+                                        persistSettings()
+                                    }) {
+                                        Text(
+                                            option.first,
+                                            color = if (fontOption == index) MaterialTheme.colorScheme.primary else palette.text
+                                        )
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("背景", color = palette.text, modifier = Modifier.width(52.dp))
+                                READER_THEMES.forEachIndexed { index, (themeName, themePalette) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(end = 10.dp)
+                                            .size(30.dp)
+                                            .background(themePalette.background, CircleShape)
+                                            .border(
+                                                width = if (themeIndex == index) 2.dp else 1.dp,
+                                                color = if (themeIndex == index) MaterialTheme.colorScheme.primary
+                                                else palette.text.copy(alpha = 0.35f),
+                                                shape = CircleShape
+                                            )
+                                            .clickable {
+                                                themeIndex = index
+                                                persistSettings()
+                                            }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 目录
+    if (showCatalog && book != null) {
+        val current = book!!
+        val listState = rememberLazyListState()
+        LaunchedEffect(showCatalog) {
+            if (showCatalog) listState.scrollToItem(chapterIndex.coerceAtLeast(0))
+        }
+        AlertDialog(
+            onDismissRequest = { showCatalog = false },
+            title = { Text("目录（${current.chapterCount} 章）") },
+            text = {
+                LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
+                    items(current.chapterCount) { index ->
+                        Text(
+                            text = current.chapterTitle(index),
+                            color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    stopSpeaking()
+                                    chapterIndex = index
+                                    showCatalog = false
+                                }
+                                .padding(vertical = 12.dp, horizontal = 4.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCatalog = false }) { Text("关闭") }
+            }
+        )
+    }
+
+    if (showGroups && book != null) {
+        GroupPickerDialog(
+            type = MediaLibrary.TYPE_NOVEL,
+            itemKey = key,
+            itemTitle = book!!.title.ifBlank { name },
+            onDismiss = { showGroups = false }
+        )
+    }
+
+    // 可点击的水印式提示：设置面板打开时点击空白处关闭
+    if (showSettings) {
+        LaunchedEffect(Unit) { }
+    }
+}
+
+/** 按 2800 字左右切分，优先在换行处断开，供 TTS 队列朗读。 */
+private fun splitForTts(text: String, limit: Int): List<String> {
+    if (text.isEmpty()) return emptyList()
+    val chunks = ArrayList<String>()
+    var start = 0
+    while (start < text.length) {
+        var end = minOf(text.length, start + limit)
+        if (end < text.length) {
+            val newline = text.lastIndexOf('\n', end - 1)
+            if (newline > start + limit / 2) end = newline + 1
+        }
+        chunks.add(text.substring(start, end))
+        start = end
+    }
+    return chunks
+}

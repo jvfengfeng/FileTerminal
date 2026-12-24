@@ -34,6 +34,7 @@ private var lastVersionCode: Int
 
 fun upgradeApp() {
     upgradeAppFrom(lastVersionCode)
+    removeUnsupportedRemoteStorages()
     lastVersionCode = VERSION_CODE_LATEST
 }
 

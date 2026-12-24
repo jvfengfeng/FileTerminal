@@ -7,9 +7,9 @@
 package me.zhanghai.android.files.library
 
 import android.os.Environment
-import me.zhanghai.android.files.reader.BookLoader
-import me.zhanghai.android.files.reader.MangaBooks
-import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.core.media.MediaFileClassifier
+import me.zhanghai.android.files.core.media.MediaFileInspector
 import java.io.File
 import java.util.Locale
 
@@ -21,30 +21,26 @@ data class MediaCandidate(
 )
 
 object MediaScanner {
-    private val VIDEO_EXTS = setOf(
-        "mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "m4v", "ts", "3gp", "rmvb", "mpg", "mpeg", "ogv"
-    )
-    private val MANGA_ARCHIVE_EXTS = setOf("cbz", "cbr", "rar", "7z")
     private const val MAX_LOCAL_RESULTS = 500
     private const val MAX_LOCAL_DIRS = 30000
 
-    fun isVideoName(name: String): Boolean =
-        name.substringAfterLast('.', "").lowercase(Locale.ROOT) in VIDEO_EXTS
+    fun isVideoName(name: String): Boolean = MediaFileClassifier.isVideoName(name)
 
     /** 按作用域与分类扫描可加入分组的媒体文件。需在后台线程调用。 */
     fun scan(scope: String, type: String): List<MediaCandidate> =
         if (scope == MediaLibrary.SCOPE_VAULT) scanVault(type) else scanLocal(type)
 
     private fun scanVault(type: String): List<MediaCandidate> {
-        if (!VaultManager.unlocked.value) return emptyList()
-        val all = VaultManager.listAllNodes()
+        val vault = ContentStores.vault ?: return emptyList()
+        if (!vault.unlocked.value) return emptyList()
+        val all = vault.listAllNodes()
         val byParent = all.groupBy { it.parentId }
         val out = mutableListOf<MediaCandidate>()
         for (node in all) {
             if (node.isDirectory) {
                 if (type == MediaLibrary.TYPE_MANGA) {
                     val pages = byParent[node.id].orEmpty().count {
-                        !it.isDirectory && MangaBooks.isImageName(it.name) &&
+                        !it.isDirectory && MediaFileClassifier.isImageName(it.name) &&
                             !it.name.substringAfterLast('/').startsWith("._")
                     }
                     if (pages > 0) {
@@ -125,26 +121,20 @@ object MediaScanner {
     }
 
     private fun matchesName(type: String, name: String): Boolean = when (type) {
-        MediaLibrary.TYPE_NOVEL -> BookLoader.isNovelFile(name)
-        MediaLibrary.TYPE_MANGA -> MangaBooks.isMangaFile(name)
+        MediaLibrary.TYPE_NOVEL -> MediaFileClassifier.isNovelFile(name)
+        MediaLibrary.TYPE_MANGA -> MediaFileClassifier.isMangaFile(name)
         MediaLibrary.TYPE_VIDEO -> isVideoName(name)
         else -> false
     }
 
     private fun matchesLocalFile(type: String, file: File, name: String): Boolean = when (type) {
-        MediaLibrary.TYPE_NOVEL -> BookLoader.isNovelFile(name)
+        MediaLibrary.TYPE_NOVEL -> MediaFileClassifier.isNovelFile(name)
         MediaLibrary.TYPE_VIDEO -> isVideoName(name)
-        MediaLibrary.TYPE_MANGA -> {
-            val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            when {
-                ext in MANGA_ARCHIVE_EXTS -> true
-                ext == "zip" -> try {
-                    MangaBooks.zipContainsImages(file)
-                } catch (e: Exception) {
-                    false
-                }
-                else -> false
-            }
+        MediaLibrary.TYPE_MANGA -> when {
+            MediaFileClassifier.isMangaArchive(name) -> true
+            MediaFileClassifier.extensionOf(name) == "zip" ->
+                MediaFileInspector.zipContainsImages(file)
+            else -> false
         }
         else -> false
     }
@@ -163,7 +153,7 @@ object MediaScanner {
             if (name.startsWith(".")) continue
             if (c.isDirectory) {
                 others += 2
-            } else if (!name.startsWith("._") && MangaBooks.isImageName(name)) {
+            } else if (!name.startsWith("._") && MediaFileClassifier.isImageName(name)) {
                 images++
             } else {
                 others++

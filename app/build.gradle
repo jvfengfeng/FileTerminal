@@ -21,8 +21,8 @@ android {
         // Not supporting notification runtime permission yet.
         //noinspection OldTargetApi
         targetSdk 34
-        versionCode 41
-        versionName '1.7.6'
+        versionCode 42
+        versionName '1.7.7'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
         resValue 'string', 'app_provider_authority', applicationId + '.app_provider'
@@ -58,8 +58,7 @@ android {
         }
     }
     lint {
-        // For "Invalid package reference in library; not included in Android: javax.security.sasl.
-        // Referenced from org.apache.mina.proxy.ProxyAuthException."
+        // 保留上游的 InvalidPackage 忽略项；缺失翻译不阻断离线发布。
         warning 'InvalidPackage', 'MissingTranslation'
         // 离线环境无 lint-gradle 缓存，release 构建跳过 lintVital 检查
         checkReleaseBuilds false
@@ -96,9 +95,6 @@ repositories {
     }
 }
 dependencies {
-    implementation('com.github.zhanghai:dav4jvm:c317607') {
-        exclude group: 'org.ogce', module: 'xpp3'
-    }
     implementation 'com.github.chrisbanes:PhotoView:2.3.0'
     implementation 'com.github.topjohnwu.libsu:service:5.2.2'
 }
@@ -115,7 +111,11 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.3.1'
     // 漫画阅读器（Phase 4）：CBR(RAR) 用 junrar，7z 用 commons-compress；提前缓存在 Gradle 依赖里
     implementation 'com.github.junrar:junrar:7.5.5'
+    // junrar 通过 SLF4J 输出本地日志，使用 Android 绑定避免运行时缺少实现。
+    implementation 'org.slf4j:slf4j-android:1.7.36'
     implementation 'org.apache.commons:commons-compress:1.26.1'
+    // commons-compress 将 xz 声明为 optional，SevenZFile 运行时需要它解压 LZMA/LZMA2，必须显式声明。
+    implementation 'org.tukaani:xz:1.9'
     // PDF 查看器（Apache-2.0，Pdfium 原生渲染，AAR 自带 pdfium 原生库）
     implementation 'io.github.petretiandrea:android-pdf-viewer:4.0.0'
     implementation fileTree(dir: 'libs', include: ['*.jar'])
@@ -149,30 +149,13 @@ dependencies {
     implementation 'com.drakeet.drawer:drawer:1.0.3'
     implementation 'com.h6ah4i.android.materialshadowninepatch:materialshadowninepatch:1.0.0'
     implementation 'com.h6ah4i.android.widget.advrecyclerview:advrecyclerview:1.0.0'
-    implementation ('com.hierynomus:smbj:0.13.0') {
-        exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
-    }
-    // SSHJ 0.36.0 requires Java 8.
-    //noinspection GradleDependency
-    implementation ('com.hierynomus:sshj:0.35.0') {
-        exclude group: 'org.bouncycastle', module: 'bcprov-jdk15on'
-    }
     implementation 'com.jakewharton.threetenabp:threetenabp:1.4.6'
-    implementation 'com.leinardi.android:speed-dial:3.3.0'
-    implementation ('com.rapid7.client:dcerpc:0.12.1') {
-        // SMBJ-RPC depends on the JRE flavor of Guava which targets Java 8.
-        exclude group: 'com.google.guava', module: 'guava'
-        exclude group: 'org.bouncycastle', module: 'bcprov-jdk15on'
-        // This comes from the dependency on SMBJ.
-        exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
-    }
+    // media3-common transitively requests Guava; pin the cached Android flavor explicitly.
     implementation 'com.google.guava:guava:33.0.0-android'
-    // Guava conflicts with com.google.guava:listenablefuture:1.0 pulled in by AndroidX Core
+    // Guava conflicts with com.google.guava:listenablefuture:1.0 pulled in by AndroidX Core.
     implementation 'com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava'
+    implementation 'com.leinardi.android:speed-dial:3.3.0'
     implementation 'com.takisoft.preferencex:preferencex:1.1.0'
-    // Commons Net 3.9.0 started using java.time.Duration in FTPClient.
-    //noinspection GradleDependency
-    implementation 'commons-net:commons-net:3.8.0'
     // LicensesDialog 2.2.0 pulls in androidx.webkit and uses setForceDark() instead of correctly
     // setting colors.
     //noinspection GradleDependency
@@ -181,9 +164,6 @@ dependencies {
     implementation 'dev.chrisbanes:insetter-ktx:0.3.1'
     implementation 'dev.rikka.rikkax.preference:simplemenu-preference:1.0.3'
     implementation 'dev.rikka.shizuku:api:13.1.5'
-    implementation ('eu.agno3.jcifs:jcifs-ng:2.1.10') {
-        exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
-    }
     implementation 'org.bouncycastle:bcprov-jdk15to18:1.77'
     implementation platform('io.coil-kt:coil-bom:2.6.0')
     implementation 'io.coil-kt:coil'
@@ -198,16 +178,5 @@ dependencies {
     implementation 'me.zhanghai.android.retrofile:library:1.1.1'
     implementation 'me.zhanghai.android.systemuihelper:library:1.0.0'
     implementation 'net.sourceforge.streamsupport:android-retrostreams:1.7.4'
-    implementation 'org.apache.ftpserver:ftpserver-core:1.2.0'
-    // This is a dependency of org.apache.ftpserver:ftpserver-core but org.apache.mina:mina-core
-    // 2.1.3+ became incompatible before API 24 due to dependency on StandardSocketOptions
-    // (DIRMINA-1123) and NetworkChannel.supportedOptions() (DIRMINA-1130).
-    implementation ('org.apache.mina:mina-core') {
-        version {
-            strictly '2.1.3'
-        }
-    }
-    // Also a dependency of jCIFS-NG.
-    implementation 'org.slf4j:slf4j-android:1.7.36'
 
 }

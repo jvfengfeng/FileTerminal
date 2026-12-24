@@ -291,3 +291,48 @@
 - 保险箱媒体库页面：小说、漫画、视频各显示 1 个“未分组”条目。
 - 保险箱媒体库“添加到媒体库”对话框：已存在的 `batch-video.mp4` 标记“已在媒体库中”；再次确认后提示“所选项目均已在媒体库中，未重复添加”，`items` 仍为 3 条且 key 唯一。
 - 全程 `logcat` 无 `com.files.explorer` 的 FATAL/ANR/OOM；测试后已 `pm clear com.files.explorer` 并清理本次创建的测试文件与 UI dump。
+
+## 1.7.7 (42) — 依赖分层解构、远程存储裁剪与 7z 漫画修复
+
+产物：`out/FileManager-release.apk`（22,769,923 字节，SHA-256 `32C23E52C201F1FAD004F8534F1594AAF574A03544BC9B4F7AA718858C928189`），apksigner 校验通过（v1/v2 有效），0 网络权限，`versionCode 42 / versionName 1.7.7`。
+
+### 依赖分层解构
+- 新增核心契约层 `core`，领域层 `vault` / `library` / `reader` 只依赖 `core`，彼此之间没有引用，`core` 不反向依赖任何功能包：
+  - `core.content`：`ContentNode` / `ContentReader` / `ContentStore` / `ContentStores`；`VaultManager` 实现 `ContentStore`，`MediaScanner`、`BookLoader`、`MangaBooks`、`MediaThumbnails` 改为面向抽象。
+  - `core.cache`：`VaultCacheHandler` / `VaultCacheHooks`，解耦“上锁清理漫画缓存与缩略图”这一反向依赖。
+  - `core.media`：`MediaTypes` / `MediaFileClassifier` / `MediaFileInspector`，集中小说/图片/漫画/视频的扩展名与作用域规则。
+  - `core.ui`：`AppTheme`。
+- UI 上移：`library/GroupPicker.kt`、`library/MediaLibraryActivity.kt`、`library/MediaThumbnails.kt` → `ui.media`；`reader/{MangaReaderActivity,NovelReaderActivity,PdfReaderActivity}.kt` → `ui.reader`；`vault/PlayerActivity.kt` → `ui.player`；`vault/{VaultActivity,VaultMoveDialog}.kt` → `ui.vault`；`vault/ui/AppTheme.kt` → `core.ui.AppTheme`。AndroidManifest 中 6 个 Activity 类名同步更新，保持 `exported="false"`、`FLAG_SECURE` 与会话计数。
+- 组合根 `AppInitializers`：注册 `VaultCacheHooks` 处理器与 `ContentStores.vault`，再执行 `MediaLibrary.init` 与后台 `MangaBooks.pruneCache`；初始化顺序写入 `docs/architecture.md`。
+- 新增 `scripts/check_architecture.py` 静态守卫，当前输出：`core=5 个文件，vault=6，library=2，reader=2，ui=61`；`core 反向依赖: 0`；`vault/library/reader 循环依赖: 0`；`vault/library/reader 仅依赖 core（及自身）`。
+- 完整分层说明见 `docs/architecture.md`。
+
+### 远程存储裁剪
+- 删除 FTP/SFTP/SMB/WebDAV 的 provider、存储配置、FTP 服务器及相关设置/布局/资源（约 18,500 行删除）。
+- 移除依赖：`dav4jvm`、`smbj`、`sshj`、`dcerpc`、`commons-net`、`jcifs-ng`、`ftpserver-core`、`mina-core`。
+- 保留 `org.slf4j:slf4j-android:1.7.36`（junrar 本地日志需要，缺失时打开 RAR 会 `NoClassDefFoundError`）、`com.google.guava:guava:33.0.0-android` 与 `listenablefuture` 冲突规避项（Media3 传递依赖）。
+- Release APK 权限中无 `INTERNET` / `ACCESS_NETWORK_STATE`；现有权限为 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`MANAGE_EXTERNAL_STORAGE`、`POST_NOTIFICATIONS`、`QUERY_ALL_PACKAGES`、`REQUEST_INSTALL_PACKAGES`、`WAKE_LOCK`、`WRITE_EXTERNAL_STORAGE(maxSdk 32)`、`READ_EXTERNAL_STORAGE(maxSdk 32)`、`INSTALL_SHORTCUT` 与 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`。
+
+### 发现并修复：7z 漫画打开崩溃
+- 现象：MuMu 打开保险箱内 `batch-comic.7z` 崩溃，`java.lang.NoClassDefFoundError: Failed resolution of: Lorg/tukaani/xz/LZMA2Options`。
+- 根因：`commons-compress:1.26.1` 将 `org.tukaani:xz` 声明为 optional，不会传递引入；裁剪远程存储前该库由其它依赖间接带入，裁剪后缺失。
+- 修复：`app/build.gradle` 显式声明 `implementation 'org.tukaani:xz:1.9'`（纯本地解压库，不引入网络权限）。
+- 复测：重新 `:app:assembleRelease` 并覆盖安装，保险箱内 `batch-comic.7z` 正常进入 `MangaReaderActivity`，第 1 页、翻到第 2 页均正常，无崩溃。
+
+### 构建
+- `:app:assembleRelease`：BUILD SUCCESSFUL
+- `:app:assembleRelease --offline`：BUILD SUCCESSFUL（依赖已缓存，可离线复现）
+- `python scripts/check_architecture.py`：通过（见上）
+- `apksigner verify --print-certs`：Verifies，v1/v2 签名有效，证书 SHA-256 `f58db5b9129a6f7f815b30812ecb9e2a995fe0af603493ac826302306edc6cde`
+
+### 实测（MuMu Android 15，release 1.7.7）
+- 普通阅读器（修复前构建上验证；修复仅新增 xz 依赖，不涉及这些路径）：`batch-novel.txt` → 小说阅读器正文正常；`batch-comic.cbz` → 漫画 1/2 页并翻到 2/2；`batch.pdf` → PDF 1/1；`batch-video.mp4` → ExoPlayer 正常加载 00:01/00:01。
+- 保险箱：FileList 多选 → 全选 → 移入保险箱，暗码 `test1234`；`dumpsys window` 确认 `VaultActivity` 带 `SECURE`（FLAG_SECURE）。
+- 保险箱批量加入媒体库：长按 → 全选 → 加入媒体库，`library.json` 恰好 3 条 `v:` 条目（manga `batch-comic.cbz`、novel `batch-novel.txt`、video `batch-video.mp4`），`batch-note.bin`、`batch.pdf` 被跳过；再次同样选择提示“3 项已存在，未重复添加；跳过 2 项非媒体文件”，`library.json` 仍 3 条且 key 不变。
+- 保险箱媒体库（`ui.media.MediaLibraryActivity`）：小说/漫画/视频三个 tab 各 1 条“未分组（1）”，标“保险箱 · 未分组”；“添加到媒体库”对话框对 `batch-video.mp4` 标“已在媒体库中”并预勾选，再点“加入媒体库”提示“所选项目均已在媒体库中，未重复添加”。
+- 7z 回归：见上，修复后保险箱内 `batch-comic.7z` 打开与翻页正常。
+- 缓存代次与上锁清理：打开 7z 生成 `cache/manga/varc_0_*`、`x_v_0_*`；点“立即上锁”后 `cache/manga` 清空；重新解锁打开生成 `varc_1_*`、`x_v_1_*`；退出后等待 60 秒自动上锁触发并清掉增量代次，进程存活无崩溃；自动上锁后输入正确暗码 `test1234` 可重新解锁进入保险箱（6 个文件在）。
+- 错误暗码：自动上锁后输入 `wrongpass` 回车未进入 `VaultActivity`（停留在 FileList 执行普通搜索）。
+- 作用域隔离：从文件管理器“更多选项 → 媒体库”进入普通媒体库，未分组为空、看不到任何 `v:` 保险箱条目（“最近”区仅保留移动前本地路径的阅读进度）。普通媒体库“加入媒体库”（`local-test.txt` → 不选分组直接保存）工作正常：`library.json` 追加 `f:` 条目、普通媒体库显示“未分组（1）”，Snackbar“已加入媒体库”。
+- `logcat`：修复前 1 次 `FATAL EXCEPTION`（PID 2270，即上述 7z 崩溃）；覆盖安装后整个回归会话（PID 5052，21:02 起）无 `com.files.explorer` 的 FATAL/ANR/OOM。
+- 测试收尾：`pm clear com.files.explorer`，删除 `/sdcard/Download/FT177`、`/sdcard/window_dump.xml` 与本地临时测试目录。

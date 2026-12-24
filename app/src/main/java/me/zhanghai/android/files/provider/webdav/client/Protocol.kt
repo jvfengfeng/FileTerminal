@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.provider.webdav.client
 
+/** Legacy Parcelable enum retained only for preference deserialization. */
 enum class Protocol(val scheme: String, val httpScheme: String, val defaultPort: Int) {
     DAV("dav", "http", 80),
     DAVS("davs", "https", 443);

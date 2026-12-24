@@ -5,32 +5,26 @@
 
 package me.zhanghai.android.files.app
 
-import android.os.AsyncTask
+import android.content.Context
 import android.os.Build
 import android.webkit.WebView
 import com.jakewharton.threetenabp.AndroidThreeTen
-import jcifs.context.SingletonContext
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.coil.initializeCoil
+import me.zhanghai.android.files.core.cache.VaultCacheHandler
+import me.zhanghai.android.files.core.cache.VaultCacheHooks
+import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.filejob.fileJobNotificationTemplate
-import me.zhanghai.android.files.ftpserver.ftpServerServiceNotificationTemplate
 import me.zhanghai.android.files.hiddenapi.HiddenApi
-import me.zhanghai.android.files.provider.FileSystemProviders
-import me.zhanghai.android.files.settings.Settings
-import me.zhanghai.android.files.storage.FtpServerAuthenticator
 import me.zhanghai.android.files.library.MediaLibrary
-import me.zhanghai.android.files.vault.VaultManager
-import me.zhanghai.android.files.storage.SftpServerAuthenticator
-import me.zhanghai.android.files.storage.SmbServerAuthenticator
+import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
-import me.zhanghai.android.files.storage.WebDavServerAuthenticator
 import me.zhanghai.android.files.theme.custom.CustomThemeHelper
 import me.zhanghai.android.files.theme.night.NightModeHelper
-import java.util.Properties
-import me.zhanghai.android.files.provider.ftp.client.Client as FtpClient
-import me.zhanghai.android.files.provider.sftp.client.Client as SftpClient
-import me.zhanghai.android.files.provider.smb.client.Client as SmbClient
-import me.zhanghai.android.files.provider.webdav.client.Client as WebDavClient
+import me.zhanghai.android.files.ui.media.MediaThumbnails
+import me.zhanghai.android.files.vault.VaultManager
 
 val appInitializers = listOf(
     ::initializeCrashlytics, ::disableHiddenApiChecks, ::initializeThreeTen,
@@ -40,11 +34,30 @@ val appInitializers = listOf(
 )
 
 private fun initializeVault() {
+    // 组合根是唯一同时知道保险箱实现、阅读器缓存与媒体缩略图的生命周期位置。
+    // 必须在 VaultManager.init() 前注册，因为 init 会立即清理上一进程遗留的保险箱明文缓存。
+    VaultCacheHooks.install(object : VaultCacheHandler {
+        override fun onProcessStart(context: Context) {
+            MangaBooks.resetVaultCacheOnProcessStart(context)
+        }
+
+        override fun onBeforeLock(context: Context): (() -> Unit)? {
+            // 同步步骤：清缩略图并推进代次；后台步骤只清理小于新代次的旧缓存。
+            runCatching { MediaThumbnails.clearVault() }
+            val generation = MangaBooks.newVaultGeneration()
+            return { MangaBooks.clearVaultCache(context, generation) }
+        }
+
+        override fun onVaultNodeDeleted(context: Context, nodeId: String) {
+            MangaBooks.evictCache(context, "v:$nodeId")
+        }
+    })
     VaultManager.init(application)
+    ContentStores.vault = VaultManager
     MediaLibrary.init(application)
     // 启动时在后台清理过期的漫画解包/归档缓存（TTL + 容量上限）
     Thread({
-        runCatching { me.zhanghai.android.files.reader.MangaBooks.pruneCache(application) }
+        runCatching { MangaBooks.pruneCache(application) }
     }, "MangaCachePrune").apply { isDaemon = true }.start()
 }
 
@@ -68,19 +81,6 @@ private fun initializeWebViewDebugging() {
 private fun initializeFileSystemProviders() {
     FileSystemProviders.install()
     FileSystemProviders.overflowWatchEvents = true
-    // SingletonContext.init() calls NameServiceClientImpl.initCache() which connects to network.
-    AsyncTask.THREAD_POOL_EXECUTOR.execute {
-        SingletonContext.init(
-            Properties().apply {
-                setProperty("jcifs.netbios.cachePolicy", "0")
-                setProperty("jcifs.smb.client.maxVersion", "SMB1")
-            }
-        )
-    }
-    FtpClient.authenticator = FtpServerAuthenticator
-    SftpClient.authenticator = SftpServerAuthenticator
-    SmbClient.authenticator = SmbServerAuthenticator
-    WebDavClient.authenticator = WebDavServerAuthenticator
 }
 
 private fun initializeLiveDataObjects() {
@@ -102,8 +102,7 @@ private fun createNotificationChannels() {
         notificationManager.createNotificationChannels(
             listOf(
                 backgroundActivityStartNotificationTemplate.channelTemplate,
-                fileJobNotificationTemplate.channelTemplate,
-                ftpServerServiceNotificationTemplate.channelTemplate
+                fileJobNotificationTemplate.channelTemplate
             ).map { it.create(application) }
         )
     }

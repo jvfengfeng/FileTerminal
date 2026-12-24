@@ -1,0 +1,588 @@
+/*
+ * 内置漫画阅读器：支持图片文件夹、ZIP/CBZ、7z、CBR/RAR（本地或保险箱节点）。
+ * 单页 / 双页 / 条漫垂直滚动，阅读方向（左→右 / 日漫右→左），整页 / 适应宽度，翻页进度记忆与分组。
+ */
+
+package me.zhanghai.android.files.ui.reader
+
+import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.reader.MangaBook
+import me.zhanghai.android.files.core.content.ContentStores
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Bundle
+import android.util.LruCache
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.app.AppActivity
+import me.zhanghai.android.files.ui.media.GroupPickerDialog
+import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.core.ui.AppTheme
+import java.io.IOException
+
+class MangaReaderActivity : AppActivity() {
+    companion object {
+        private const val EXTRA_KEY = "manga_key"
+        private const val EXTRA_NAME = "manga_name"
+
+        fun createVaultIntent(context: Context, nodeId: String, name: String): Intent =
+            Intent(context, MangaReaderActivity::class.java)
+                .putExtra(EXTRA_KEY, "v:$nodeId")
+                .putExtra(EXTRA_NAME, name)
+
+        fun createLocalIntent(context: Context, absolutePath: String, name: String): Intent =
+            Intent(context, MangaReaderActivity::class.java)
+                .putExtra(EXTRA_KEY, "f:$absolutePath")
+                .putExtra(EXTRA_NAME, name)
+    }
+
+    private var isVault = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val key = intent.getStringExtra(EXTRA_KEY) ?: run { finish(); return }
+        val name = intent.getStringExtra(EXTRA_NAME) ?: key.substringAfterLast('/')
+        isVault = key.startsWith("v:")
+        if (isVault) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setContent {
+            AppTheme {
+                MangaReaderRoot(key = key, name = name, onExit = { finish() })
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (isVault) ContentStores.vault?.onVaultUiStarted()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isVault) ContentStores.vault?.onVaultUiStopped()
+    }
+}
+
+private class PageCache(maxBytes: Int) : LruCache<Int, Bitmap>(maxBytes) {
+    override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
+}
+
+private data class PageLoadResult(val bitmap: Bitmap?, val error: String?)
+
+private fun loadPageBitmap(book: MangaBook, cache: LruCache<Int, Bitmap>, index: Int): PageLoadResult {
+    cache.get(index)?.let { return PageLoadResult(it, null) }
+    return try {
+        val bytes = book.pageBytes(index)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+        if (maxDim <= 0) return PageLoadResult(null, "图片已损坏或格式不支持")
+        while (maxDim / sample > 2400) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            ?: return PageLoadResult(null, "图片已损坏或格式不支持")
+        cache.put(index, bitmap)
+        PageLoadResult(bitmap, null)
+    } catch (e: OutOfMemoryError) {
+        cache.evictAll()
+        PageLoadResult(null, "设备内存不足")
+    } catch (e: IOException) {
+        PageLoadResult(null, e.message ?: "读取失败")
+    } catch (e: Exception) {
+        PageLoadResult(null, "读取失败")
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
+    val context = LocalContext.current
+    val activity = context as Activity
+    val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
+    if (key.startsWith("v:") && !unlocked) {
+        LaunchedEffect(Unit) { onExit() }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.applicationContext.getSharedPreferences("manga_prefs", Context.MODE_PRIVATE) }
+
+    var book by remember { mutableStateOf<MangaBook?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var pageCount by remember { mutableStateOf(0) }
+    var currentPage by remember { mutableStateOf(0) }
+    var ready by remember { mutableStateOf(false) }
+
+    // 0 单页 / 1 双页 / 2 条漫
+    var mode by remember { mutableStateOf(prefs.getInt("mode", 0)) }
+    var rtl by remember { mutableStateOf(prefs.getBoolean("rtl", false)) }
+    var fitWidth by remember { mutableStateOf(prefs.getBoolean("fit_width", false)) }
+    var barsVisible by remember { mutableStateOf(true) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showGroups by remember { mutableStateOf(false) }
+
+    fun persist() {
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).apply()
+    }
+
+    val cache = remember {
+        val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(96L * 1024 * 1024).toInt()
+        PageCache(maxBytes)
+    }
+
+    fun saveProgress() {
+        val current = book ?: return
+        if (pageCount <= 0) return
+        MediaLibrary.setProgress(
+            key, MediaLibrary.TYPE_MANGA, current.title.ifBlank { name },
+            currentPage.toLong(), null
+        )
+    }
+
+    LaunchedEffect(key) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { MangaBooks.open(context, key, name) }
+            val saved = MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
+            pageCount = loaded.pageCount
+            currentPage = saved.coerceIn(0, (loaded.pageCount - 1).coerceAtLeast(0))
+            book = loaded
+            ready = true
+        } catch (e: IOException) {
+            errorText = "无法打开：${e.message ?: "不支持的格式"}"
+        } catch (e: Exception) {
+            errorText = "无法打开：${e.message ?: "文件已损坏"}"
+        }
+    }
+
+    DisposableEffect(book) {
+        onDispose { saveProgress() }
+    }
+    LaunchedEffect(currentPage, ready) {
+        if (!ready) return@LaunchedEffect
+        delay(700)
+        saveProgress()
+    }
+
+    BackHandler {
+        when {
+            showGroups -> showGroups = false
+            showSettings -> showSettings = false
+            else -> {
+                saveProgress()
+                onExit()
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        when {
+            errorText != null -> {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(errorText!!, color = Color.White)
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = onExit) { Text("返回") }
+                }
+            }
+            !ready || book == null -> {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color.White)
+            }
+            else -> {
+                val currentBook = book!!
+                val total = pageCount
+                val toggleBars = { barsVisible = !barsVisible; if (!barsVisible) showSettings = false }
+                when (mode) {
+                    2 -> {
+                        // 条漫：垂直滚动
+                        val listState = remember {
+                            androidx.compose.foundation.lazy.LazyListState(currentPage)
+                        }
+                        LaunchedEffect(Unit) { if (currentPage > 0) listState.scrollToItem(currentPage) }
+                        LaunchedEffect(listState) {
+                            snapshotFlow { listState.firstVisibleItemIndex }.collect {
+                                if (ready && it != currentPage) currentPage = it.coerceIn(0, total - 1)
+                            }
+                        }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) { detectTapGestures { toggleBars() } }
+                        ) {
+                            items(total) { index ->
+                                MangaPageImage(
+                                    book = currentBook, cache = cache, index = index,
+                                    fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        val perSpread = if (mode == 1) 2 else 1
+                        val spreadCount = (total + perSpread - 1) / perSpread
+                        val pagerState = rememberPagerState(
+                            initialPage = (currentPage / perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0)),
+                            pageCount = { spreadCount }
+                        )
+                        LaunchedEffect(pagerState) {
+                            snapshotFlow { pagerState.currentPage }.collect { spread ->
+                                val page = (spread * perSpread).coerceIn(0, (total - 1).coerceAtLeast(0))
+                                if (page != currentPage) currentPage = page
+                            }
+                        }
+                        LaunchedEffect(currentPage) {
+                            val target = (currentPage / perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0))
+                            if (pagerState.currentPage != target) pagerState.scrollToPage(target)
+                        }
+                        // 预加载相邻页
+                        LaunchedEffect(pagerState.currentPage, perSpread) {
+                            val cp = pagerState.currentPage
+                            withContext(Dispatchers.IO) {
+                                val base = cp * perSpread
+                                listOf(base + perSpread, base - 1).forEach { idx ->
+                                    if (idx in 0 until total) loadPageBitmap(currentBook, cache, idx)
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(mode, rtl, total) {
+                                    detectTapGestures { offset ->
+                                        val w = size.width
+                                        val goNext = if (rtl) offset.x < w * 0.3f else offset.x > w * 0.7f
+                                        val goPrev = if (rtl) offset.x > w * 0.7f else offset.x < w * 0.3f
+                                        when {
+                                            goNext && pagerState.currentPage < spreadCount - 1 ->
+                                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                            goPrev && pagerState.currentPage > 0 ->
+                                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                            else -> toggleBars()
+                                        }
+                                    }
+                                }
+                        ) {
+                            HorizontalPager(
+                                state = pagerState,
+                                reverseLayout = rtl,
+                                modifier = Modifier.fillMaxSize()
+                            ) { spread ->
+                                val a = spread * perSpread
+                                val b = a + 1
+                                if (perSpread == 1) {
+                                    MangaPageImage(
+                                        book = currentBook, cache = cache, index = a,
+                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    val left = if (rtl) b else a
+                                    val right = if (rtl) a else b
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize())
+                                        }
+                                        if (right < total) {
+                                            Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize())
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 顶部栏
+                if (barsVisible) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            saveProgress()
+                            onExit()
+                        }) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
+                        }
+                        Text(
+                            text = currentBook.title.ifBlank { name },
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { showGroups = true }) {
+                            Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
+                        }
+                        IconButton(onClick = { showSettings = !showSettings }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "阅读设置", tint = Color.White)
+                        }
+                    }
+                }
+
+                // 底部栏
+                if (barsVisible) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                    ) {
+                        Slider(
+                            value = (currentPage + 1).toFloat(),
+                            onValueChange = { value ->
+                                currentPage = (value.toInt() - 1).coerceIn(0, total - 1)
+                            },
+                            valueRange = 1f..total.coerceAtLeast(1).toFloat(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            IconButton(
+                                enabled = currentPage > 0,
+                                onClick = { currentPage = (currentPage - 1).coerceAtLeast(0) }
+                            ) {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页",
+                                    tint = if (currentPage > 0) Color.White else Color.Gray
+                                )
+                            }
+                            Text(
+                                "${currentPage + 1} / $total",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            IconButton(
+                                enabled = currentPage < total - 1,
+                                onClick = { currentPage = (currentPage + 1).coerceAtMost(total - 1) }
+                            ) {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowRight, contentDescription = "下一页",
+                                    tint = if (currentPage < total - 1) Color.White else Color.Gray
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 设置面板
+                if (showSettings && barsVisible) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = 110.dp)
+                            .background(Color(0xF0222222))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        SettingRow("翻页模式") {
+                            OptionButton("单页", mode == 0) { mode = 0; showSettings = false; persist() }
+                            OptionButton("双页", mode == 1) { mode = 1; showSettings = false; persist() }
+                            OptionButton("条漫", mode == 2) { mode = 2; showSettings = false; persist() }
+                        }
+                        SettingRow("阅读方向") {
+                            OptionButton("左→右", !rtl) { rtl = false; persist() }
+                            OptionButton("右→左（日漫）", rtl) { rtl = true; persist() }
+                        }
+                        SettingRow("页面适应") {
+                            OptionButton("整页", !fitWidth) { fitWidth = false; persist() }
+                            OptionButton("适应宽度", fitWidth) { fitWidth = true; persist() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showGroups && book != null) {
+        GroupPickerDialog(
+            type = MediaLibrary.TYPE_MANGA,
+            itemKey = key,
+            itemTitle = book!!.title.ifBlank { name },
+            onDismiss = { showGroups = false }
+        )
+    }
+}
+
+@Composable
+private fun SettingRow(label: String, content: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun OptionButton(text: String, selected: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(
+            if (selected) "● $text" else text,
+            color = if (selected) Color(0xFF8AB4F8) else Color.White
+        )
+    }
+}
+
+private data class PageImageState(val bitmap: Bitmap?, val failed: Boolean, val error: String? = null)
+
+@Composable
+private fun MangaPageImage(
+    book: MangaBook,
+    cache: LruCache<Int, Bitmap>,
+    index: Int,
+    fitWidth: Boolean,
+    modifier: Modifier = Modifier,
+    wrapScroll: Boolean = true
+) {
+    var attempt by remember(index, book) { mutableStateOf(0) }
+    val cached = cache.get(index)
+    val state by produceState<PageImageState>(
+        initialValue = if (cached != null) PageImageState(cached, false) else PageImageState(null, false),
+        key1 = index, key2 = book, key3 = attempt
+    ) {
+        val hit = cache.get(index)
+        value = if (hit != null) {
+            PageImageState(hit, false)
+        } else {
+            withContext(Dispatchers.IO) {
+                val result = loadPageBitmap(book, cache, index)
+                PageImageState(result.bitmap, result.bitmap == null, result.error)
+            }
+        }
+    }
+    val bmp = state.bitmap
+    if (bmp != null) {
+        if (fitWidth) {
+            if (wrapScroll) {
+                Column(
+                    modifier = modifier.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "第 ${index + 1} 页",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "第 ${index + 1} 页",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "第 ${index + 1} 页",
+                contentScale = ContentScale.Fit,
+                modifier = modifier
+            )
+        }
+    } else if (state.failed) {
+        Box(
+            modifier = if (fitWidth) Modifier.fillMaxWidth().aspectRatio(0.7f) else modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    state.error?.let { "第 ${index + 1} 页加载失败：$it" } ?: "第 ${index + 1} 页加载失败",
+                    color = Color.White
+                )
+                TextButton(onClick = { attempt++ }) {
+                    Text("重试", color = Color.White)
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = if (fitWidth) Modifier.fillMaxWidth().aspectRatio(0.7f) else modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
+        }
+    }
+}

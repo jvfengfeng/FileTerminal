@@ -6,7 +6,8 @@
 package me.zhanghai.android.files.reader
 
 import android.content.Context
-import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.core.media.MediaFileClassifier
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -35,12 +36,9 @@ interface Book {
 object BookLoader {
     private const val MAX_BOOK_BYTES = 128 * 1024 * 1024
 
-    fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    fun extensionOf(name: String): String = MediaFileClassifier.extensionOf(name)
 
-    fun isNovelFile(name: String): Boolean {
-        val ext = extensionOf(name)
-        return ext == "txt" || ext == "epub"
-    }
+    fun isNovelFile(name: String): Boolean = MediaFileClassifier.isNovelFile(name)
 
     fun titleFromFileName(name: String): String =
         name.substringBeforeLast('.').trim().ifEmpty { name }
@@ -86,7 +84,7 @@ object BookLoader {
     fun loadKey(context: Context, key: String, nameHint: String): Book {
         val bytes = if (key.startsWith("v:")) {
             val nodeId = key.substring(2)
-            val reader = VaultManager.openReader(nodeId)
+            val reader = ContentStores.vault?.openReader(nodeId)
                 ?: throw IllegalStateException("无法打开保险箱文件")
             reader.use { readAll(it.inputStream()) }
         } else {
@@ -95,7 +93,7 @@ object BookLoader {
         }
             // 优先用真实文件名（保险箱节点名 / 本地文件名），它们带扩展名
         val realFileName = if (key.startsWith("v:")) {
-            VaultManager.findNode(key.substring(2))?.name
+            ContentStores.vault?.findNode(key.substring(2))?.name
         } else {
             File(key.removePrefix("f:")).name
         }

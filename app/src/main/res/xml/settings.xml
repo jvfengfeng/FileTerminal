@@ -103,9 +103,5 @@
             android:summary="@string/settings_show_pdf_thumbnail_pre_28_summary"
             app:isPreferenceVisible="@bool/pref_visible_show_pdf_thumbnail_pre_28" />
 
-        <SwitchPreferenceCompat
-            android:key="@string/pref_key_read_remote_files_for_thumbnail"
-            android:title="@string/settings_read_remote_files_for_thumbnail_title"
-            android:defaultValue="@bool/pref_default_value_read_remote_files_for_thumbnail" />
     </PreferenceCategory>
 </PreferenceScreen>

@@ -25,7 +25,6 @@ import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
 import me.zhanghai.android.files.settings.StandardDirectoryListActivity
-import me.zhanghai.android.files.storage.AddStorageDialogActivity
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
@@ -46,7 +45,6 @@ val navigationItems: List<NavigationItem?>
                 // to avoid confusion.
                 addAll(storageVolumeItems)
             }
-            add(AddStorageItem())
             val standardDirectoryItems = standardDirectoryItems
             if (standardDirectoryItems.isNotEmpty()) {
                 add(null)
@@ -185,19 +183,6 @@ private fun getStorageSubtitle(linuxPath: String, context: Context): String? {
     )
 }
 
-private class AddStorageItem : NavigationItem() {
-    override val id: Long = R.string.navigation_add_storage.toLong()
-
-    @DrawableRes
-    override val iconRes: Int = R.drawable.add_icon_white_24dp
-
-    override fun getTitle(context: Context): String =
-        context.getString(R.string.navigation_add_storage)
-
-    override fun onClick(listener: Listener) {
-        listener.launchIntent(AddStorageDialogActivity::class.createIntent())
-    }
-}
 
 private val standardDirectoryItems: List<NavigationItem>
     @Size(min = 0)

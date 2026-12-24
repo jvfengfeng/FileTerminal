@@ -30,8 +30,6 @@ import me.zhanghai.android.files.provider.content.ContentFileSystem
 import me.zhanghai.android.files.provider.document.DocumentFileSystem
 import me.zhanghai.android.files.provider.linux.LinuxFileSystem
 import me.zhanghai.android.files.provider.root.RootStrategy
-import me.zhanghai.android.files.provider.sftp.SftpFileSystem
-import me.zhanghai.android.files.provider.smb.SmbFileSystem
 import me.zhanghai.android.files.storage.DocumentTree
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.PrimaryStorageVolume
@@ -41,6 +39,7 @@ import me.zhanghai.android.files.util.readParcelableListCompat
 import me.zhanghai.android.files.util.toBase64
 import me.zhanghai.android.files.util.toByteArray
 import me.zhanghai.android.files.util.use
+import me.zhanghai.android.files.util.valueCompat
 
 internal fun upgradeAppTo1_1_0() {
     // Migrate settings.
@@ -388,10 +387,6 @@ private fun migratePath1_4_0(oldParcel: Parcel, newParcel: Parcel) {
             newParcel.writeParcelable(oldParcel.readParcelable<LinuxFileSystem>(), 0)
             oldParcel.readBooleanCompat()
         }
-        "me.zhanghai.android.files.provider.sftp.SftpPath" ->
-            newParcel.writeParcelable(oldParcel.readParcelable<SftpFileSystem>(), 0)
-        "me.zhanghai.android.files.provider.smb.SmbPath" ->
-            newParcel.writeParcelable(oldParcel.readParcelable<SmbFileSystem>(), 0)
         else -> throw IllegalStateException(className)
     }
 }
@@ -539,5 +534,24 @@ private fun addViewTypePathSetting1_6_0() {
             continue
         }
         pathSharedPreferences.edit { putString(newKey, defaultViewType) }
+    }
+}
+
+
+/**
+ * Remote storages were removed from the offline build. Older releases could still have them
+ * persisted as Parcelables, so keep tiny compatibility DTOs for deserialization and prune them
+ * after every launch (the version gate alone cannot clean already-upgraded installs).
+ */
+internal fun removeUnsupportedRemoteStorages() {
+    val storages = me.zhanghai.android.files.settings.Settings.STORAGES.valueCompat
+    val localStorages = storages.filterNot {
+        it is me.zhanghai.android.files.storage.FtpServer ||
+            it is me.zhanghai.android.files.storage.SftpServer ||
+            it is me.zhanghai.android.files.storage.SmbServer ||
+            it is me.zhanghai.android.files.storage.WebDavServer
+    }
+    if (localStorages.size != storages.size) {
+        me.zhanghai.android.files.settings.Settings.STORAGES.putValue(localStorages)
     }
 }

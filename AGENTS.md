@@ -11,7 +11,7 @@
 |---|---|
 | 仓库 | `https://github.com/jvfengfeng/FileTerminal`（`master`）；上游保留为 `upstream` remote |
 | applicationId / 包名 | `com.files.explorer` / `me.zhanghai.android.files` |
-| 当前版本 | `versionName 1.7.6` / `versionCode 41`（`app/build.gradle`） |
+| 当前版本 | `versionName 1.7.7` / `versionCode 42`（`app/build.gradle`） |
 | SDK / 语言 | minSdk 21，target & compileSdk 34；Kotlin 1.9.22，Compose BOM 2024.02.02 + Material3 |
 | 主要依赖 | BouncyCastle 1.77（Argon2id）、Media3 ExoPlayer 1.3.1、commons-compress 1.26.1、junrar 7.5.5、`io.github.petretiandrea:android-pdf-viewer:4.0.0`（含 pdfium 4 ABI） |
 | 签名/产物 | 签名密钥与 APK **不在仓库**；本机 `out/FileManager-release.apk`，对外发布走 GitHub Releases |
@@ -41,36 +41,36 @@
 | `VaultIndex.kt` | 加密索引：节点树（id/parentId/name/isDirectory/size/mtime/wrappedDek）、`uniqueName`、`rename`、`move`、`remove`（返回被删子树）、`fromJson` 快照 |
 | `VaultManager.kt` | 单例状态机：`createVault`（事务：先写空索引、最后写 header 作提交点）、`unlock`（`lastUnlockError: VaultUnlockError`）、`lock`、`onVaultUiStarted/Stopped` 自动上锁（界面计数归零 60s 后在后台线程 `lock()`）、`ingest`（导入：加密/删原件在全局锁外，`ingestRunning` 保护主密钥，`lockAfterIngest`、`cancelIngest`、`IngestResult`）、`createDirectory/rename/move/moveMany/delete`（保存索引失败回滚；`rename` 返回 `VaultRenameResult(status, finalName)`；`moveMany` 整批一次落盘、快照回滚，返回 `VaultMoveResult(movedCount, skipped, failed)`）、`writeAtomically`、`export` |
 | `VaultReader.kt` | 随机访问解密 blob 的 `InputStream`/`Seekable`，缓存当前明文块，切换与 `close()` 时 `fill(0)` 清零 |
-| `VaultActivity.kt` | Compose 保险箱主界面：解锁/创建、浏览、长按多选（全选/批量移动到文件夹/批量加入保险箱媒体库/退出多选）、导入导出、进度全屏 `Dialog`（拦截穿透，含进度条/已处理字节/速度/预计剩余时间与“取消导入”按钮）、重命名/删除/移动/加入媒体库、文本/图片预览（采样解码、2MB 截断） |
-| `VaultMoveDialog.kt` | 保险箱内「移动到…」单个/批量对话框（面包屑、仅子文件夹、排除被选节点自身及整个子树、全部已在原目录时禁用） |
+| `ui/vault/VaultActivity.kt` | Compose 保险箱主界面：解锁/创建、浏览、长按多选（全选/批量移动到文件夹/批量加入保险箱媒体库/退出多选）、导入导出、进度全屏 `Dialog`（拦截穿透，含进度条/已处理字节/速度/预计剩余时间与“取消导入”按钮）、重命名/删除/移动/加入媒体库、文本/图片预览（采样解码、2MB 截断） |
+| `ui/vault/VaultMoveDialog.kt` | 保险箱内「移动到…」单个/批量对话框（面包屑、仅子文件夹、排除被选节点自身及整个子树、全部已在原目录时禁用） |
 | `VaultDataSource.kt` | Media3 `DataSource`（`vault://<nodeId>`），视频播放用 |
-| `PlayerActivity.kt` | Media3 播放器（本地与保险箱视频/音频），手势、倍速、连播、续播，进度写入 `MediaLibrary` |
+| `ui/player/PlayerActivity.kt` | Media3 播放器（本地与保险箱视频/音频），手势、倍速、连播、续播，进度写入 `MediaLibrary` |
 | `ui/` | 保险箱相关 Compose 小组件 |
 
 ### reader/ — 内置阅读器
 | 文件 | 职责 |
 |---|---|
 | `Books.kt` | `BookLoader`：TXT（BOM/UTF-8/GBK、正则分章）+ EPUB（container→OPF→spine→NCX，单条目 ≤8MiB、总量 ≤64MiB，超限返回明确提示单章）；`readAll` 超限抛 `IOException` |
-| `NovelReaderActivity.kt` | 小说阅读器（目录、翻章、设置、TTS、进度） |
+| `ui/reader/NovelReaderActivity.kt` | 小说阅读器（目录、翻章、设置、TTS、进度） |
 | `MangaBooks.kt` | 漫画书源：图片文件夹、ZIP/CBZ（本地 `ZipFile`；保险箱流式解密到缓存 `varc_<gen>_<hash>/archive.ext` 后 `ZipFile`）、RAR（junrar）/7z（commons-compress）解到 `x_v_<gen>_<hash>` / `x_l_<hash>`；`MAX_ENTRY_COUNT=5000`、单页 48MiB、解包总量 512MiB；缓存 TTL 7 天 + 总容量 512MiB；`vaultCacheGen` 代次防上锁清理误删新缓存（`newVaultGeneration()` 在 `lockLocked()` 持锁时同步递增，`clearVaultCache(context, gen)` 后台只删旧代次目录）；`evictCache/pruneCache` |
-| `MangaReaderActivity.kt` | 漫画阅读器（单页/双页/条漫、RTL、整页/适应宽度、失败重试、进度） |
-| `PdfReaderActivity.kt` | PDF 阅读器（AndroidPdfViewer/pdfium）：本地 `fromFile`，保险箱内存解密 `fromBytes`；竖向滚动、适应宽度、夜间、页码+Slider |
+| `ui/reader/MangaReaderActivity.kt` | 漫画阅读器（单页/双页/条漫、RTL、整页/适应宽度、失败重试、进度） |
+| `ui/reader/PdfReaderActivity.kt` | PDF 阅读器（AndroidPdfViewer/pdfium）：本地 `fromFile`，保险箱内存解密 `fromBytes`；竖向滚动、适应宽度、夜间、页码+Slider |
 
 ### library/ — 媒体库
 | 文件 | 职责 |
 |---|---|
 | `MediaLibrary.kt` | `files/library.json` + `.bak` + `.corrupt`：分组（`MediaGroup` 带 `scope = local/vault`）、媒体库条目登记表 `items`（`libraryItems`，可不属于任何分组；旧版 JSON 从分组自动补登记；`ungroupedItems` 取未分组条目）、最近/进度（key 形如 `f:<绝对路径>` 或 `v:<nodeId>`）、标题；`addToLibrary/removeFromLibrary`、`setItemGroups` 不选分组也登记为媒体库条目；批量 `addToLibrary` 按 key 去重并返回 `MediaLibraryAddResult(added, alreadyPresent)`，不重复登记；**单线程后台 writer**（dirty 合并、退避重试 500ms→30s、失败 Toast、`.bak` 原子轮换、`mainFileValid` 保护） |
-| `MediaLibraryActivity.kt` | 三列书架网格：最近（可折叠/清除）、未分组（直接加入媒体库但未分组的条目，可“加入分组…”/“移出媒体库”）、分组拼贴、分组详情（添加内容/重命名/删除/连播）；顶栏“添加到媒体库”扫描候选直接入库（不分组）；`EXTRA_SCOPE` 决定本地/保险箱（保险箱模式 `FLAG_SECURE` + 会话联动） |
-| `GroupPicker.kt` | `GroupPickerDialog`（加入分组/新建分组，按 key 前缀自动作用域；不勾选分组保存＝仅加入媒体库不分组，可选 `onSaved` 回调）、`AddToGroupDialog`（扫描候选 + 已选，保存 `MediaLibrary.setGroupItems`）、`AddToLibraryDialog`（扫描候选直接加入媒体库、不入分组；已存在项自动跳过并显示准确数量） |
+| `ui/media/MediaLibraryActivity.kt` | 三列书架网格：最近（可折叠/清除）、未分组（直接加入媒体库但未分组的条目，可“加入分组…”/“移出媒体库”）、分组拼贴、分组详情（添加内容/重命名/删除/连播）；顶栏“添加到媒体库”扫描候选直接入库（不分组）；`EXTRA_SCOPE` 决定本地/保险箱（保险箱模式 `FLAG_SECURE` + 会话联动） |
+| `ui/media/GroupPicker.kt` | `GroupPickerDialog`（加入分组/新建分组，按 key 前缀自动作用域；不勾选分组保存＝仅加入媒体库不分组，可选 `onSaved` 回调）、`AddToGroupDialog`（扫描候选 + 已选，保存 `MediaLibrary.setGroupItems`）、`AddToLibraryDialog`（扫描候选直接加入媒体库、不入分组；已存在项自动跳过并显示准确数量） |
 | `MediaScanner.kt` | `scan(scope, type)`：vault 遍历 `VaultManager.listAllNodes()`；local 从外部存储 DFS（跳过隐藏/Android，上限 30000 目录/500 结果，`isImageFolder` 图片占多数才认作漫画文件夹且继续下钻） |
-| `MediaThumbnails.kt` | 封面缩略图：24MB LruCache、最长边 420；漫画首页、视频首帧（保险箱用 `VaultMediaDataSource`）；失败 60 秒后可重试；`clearVault()` 上锁时清保险箱内存缓存 |
+| `ui/media/MediaThumbnails.kt` | 封面缩略图：24MB LruCache、最长边 420；漫画首页、视频首帧（保险箱用 `VaultMediaDataSource`）；失败 60 秒后可重试；`clearVault()` 上锁时清保险箱内存缓存 |
 
 ### 底座上的关键改动（非新增目录）
 - `filelist/FileListFragment.kt`：搜索框提交暗码解锁（`vaultUnlockInFlight` 防重，错误暗码当普通搜索）；`openFile` 拦截：图片→`ImageViewerActivity`、文本/代码→`TextEditorActivity`、音频→`PlayerActivity`、PDF→`PdfReaderActivity`、漫画→`MangaReaderActivity`、`.zip` 含图片→漫画阅读器；行内菜单「加入媒体库」「用漫画阅读器打开」。
 - `filelist/TrailData.kt`：`navigateUp()` 裁剪 trail（修复返回后面包屑残留）。
 - `navigation/NavigationItems.kt`、`AndroidManifest.xml`、`res/xml/shortcuts.xml`、`res/menu/file_item.xml`：移除 FTP 入口/组件，新增菜单。
 - `settings/` + `navigation/StandardDirectoryPaths.kt`：`Settings.STANDARD_DIRECTORY_PATHS`（key `key_standard_directory_paths`，每行 `key\t/path`），标准文件夹多地址与编辑对话框（含选择文件夹）。
-- `app/AppInitializers.kt`：`VaultManager.init`、`MediaLibrary.init`、漫画缓存 `pruneCache` 后台线程。
+- `app/AppInitializers.kt`：组合根；先后安装 `VaultCacheHooks`、初始化 `VaultManager` 并注册 `ContentStores.vault`、初始化 `MediaLibrary`，再后台执行漫画缓存 `pruneCache`。
 - 所有 `res/values*/strings.xml` 的 `app_name` 已改为「文件终端」。
 - `app/proguard-rules.pro`：BouncyCastle Argon2、junrar、commons-compress、pdfviewer/pdfium 的 keep 规则；`app/build.gradle` 中 `lint { checkReleaseBuilds false }`（离线环境缺 lint-gradle）。
 
@@ -130,7 +130,7 @@ sha256sum out/FileManager-release.apk
 5. 保险箱解锁后的缩略图/媒体库内存缓存、最近记录等按现有设计保留；上锁清理为异步（已用代次 + 同步递增防竞态）。
 6. `.zip` 漫画判定 `zipContainsImages` 会扫描整个条目表，超大 zip 可能有轻微延迟。
 7. 底座保留了 `QUERY_ALL_PACKAGES`、`REQUEST_INSTALL_PACKAGES`、`MANAGE_EXTERNAL_STORAGE`（文件管理器功能所需）；如要上架应用商店需评估政策。
-8. 上游 MaterialFiles 的其他网络存储（SFTP/SMB/WebDAV 等）代码仍在仓库中但已无入口/权限，可进一步裁剪瘦身。
+8. 远程存储（FTP/SFTP/SMB/WebDAV 与 FTP Server）Provider、界面和第三方依赖已裁剪；旧配置由 `AppUpgraders.removeUnsupportedRemoteStorages()` 兼容过滤。架构约束见 `docs/architecture.md`，改代码后运行 `python scripts/check_architecture.py`。
 9. 自动化测试缺失：目前只有手工模拟器实测；可补单元测试（VaultCrypto/VaultHeader/VaultIndex、MediaLibrary 持久化、Books/MangaBooks 解析）与 CI（`.github/workflows/android.yml` 仍是上游的 debug 构建配置）。
 
 ## 7. 交接检查清单

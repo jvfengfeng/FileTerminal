@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.provider.ftp.client
 
+/** Legacy Parcelable enum retained only for preference deserialization. */
 enum class Mode {
     ACTIVE,
     PASSIVE;

@@ -9,8 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
-import me.zhanghai.android.files.reader.BookLoader
-import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.core.media.MediaFileClassifier
+import me.zhanghai.android.files.core.media.MediaTypes
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -51,14 +51,14 @@ data class MediaLibraryAddResult(
 )
 
 object MediaLibrary {
-    const val TYPE_NOVEL = "novel"
-    const val TYPE_MANGA = "manga"
-    const val TYPE_VIDEO = "video"
+    const val TYPE_NOVEL = MediaTypes.TYPE_NOVEL
+    const val TYPE_MANGA = MediaTypes.TYPE_MANGA
+    const val TYPE_VIDEO = MediaTypes.TYPE_VIDEO
     /** 分组作用域：普通媒体库 / 保险箱媒体库（互相隔离，保险箱分组不会出现在普通媒体库里）。 */
-    const val SCOPE_LOCAL = "local"
-    const val SCOPE_VAULT = "vault"
+    const val SCOPE_LOCAL = MediaTypes.SCOPE_LOCAL
+    const val SCOPE_VAULT = MediaTypes.SCOPE_VAULT
 
-    fun keyScope(key: String): String = if (key.startsWith("v:")) SCOPE_VAULT else SCOPE_LOCAL
+    fun keyScope(key: String): String = MediaTypes.keyScope(key)
 
     private class GroupRecord(var group: MediaGroup) {
         val itemKeys = mutableListOf<String>()
@@ -706,9 +706,5 @@ object MediaLibrary {
 }
 
 /** 按文件名与 MIME 判断可加入媒体库的分类（小说/漫画/视频）；非媒体文件返回 null。 */
-fun mediaLibraryTypeOf(name: String, mime: String): String? {
-    if (mime.startsWith("video/")) return MediaLibrary.TYPE_VIDEO
-    if (BookLoader.isNovelFile(name)) return MediaLibrary.TYPE_NOVEL
-    if (MangaBooks.isMangaFile(name)) return MediaLibrary.TYPE_MANGA
-    return null
-}
+fun mediaLibraryTypeOf(name: String, mime: String): String? =
+    MediaFileClassifier.mediaLibraryTypeOf(name, mime)

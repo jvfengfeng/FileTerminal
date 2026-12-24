@@ -7,10 +7,9 @@ package me.zhanghai.android.files.provider.ftp.client
 
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
-import me.zhanghai.android.files.provider.common.UriAuthority
-import me.zhanghai.android.files.util.takeIfNotEmpty
 import java.nio.charset.StandardCharsets
 
+/** Legacy Parcelable DTO retained only for preference deserialization. */
 @Parcelize
 data class Authority(
     val protocol: Protocol,
@@ -20,16 +19,14 @@ data class Authority(
     val mode: Mode,
     val encoding: String
 ) : Parcelable {
-    fun toUriAuthority(): UriAuthority {
-        val userInfo = username.takeIfNotEmpty()
-        val uriPort = port.takeIf { it != protocol.defaultPort }
-        return UriAuthority(userInfo, host, uriPort)
+    override fun toString(): String {
+        val userInfo = if (username.isNotEmpty()) "$username@" else ""
+        val defaultPort = protocol.defaultPort
+        val portPart = if (port != defaultPort) ":$port" else ""
+        return "${protocol.scheme}://$userInfo$host$portPart"
     }
 
-    override fun toString(): String = toUriAuthority().toString()
-
     companion object {
-        // @see https://www.rfc-editor.org/rfc/rfc1635
         const val ANONYMOUS_USERNAME = "anonymous"
         const val ANONYMOUS_PASSWORD = "guest"
         val DEFAULT_MODE = Mode.PASSIVE

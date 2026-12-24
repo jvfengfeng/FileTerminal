@@ -7,7 +7,9 @@
 package me.zhanghai.android.files.reader
 
 import android.content.Context
-import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.core.media.MediaFileClassifier
+import me.zhanghai.android.files.core.media.MediaFileInspector
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import com.github.junrar.Archive
 import java.io.Closeable
@@ -42,35 +44,20 @@ interface MangaBook : Closeable {
 }
 
 object MangaBooks {
-    val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
-    private val MANGA_EXTS = setOf("cbz", "cbr", "rar", "7z")
+    val IMAGE_EXTS = MediaFileClassifier.IMAGE_EXTS
 
-    fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    fun extensionOf(name: String): String = MediaFileClassifier.extensionOf(name)
 
-    fun isImageName(name: String): Boolean = extensionOf(name) in IMAGE_EXTS
+    fun isImageName(name: String): Boolean = MediaFileClassifier.isImageName(name)
 
     /** 点击直接进入漫画阅读器的归档格式（zip 保持文件管理器原有“打开为文件夹”行为）。 */
-    fun isMangaArchive(name: String): Boolean = extensionOf(name) in MANGA_EXTS
+    fun isMangaArchive(name: String): Boolean = MediaFileClassifier.isMangaArchive(name)
 
     /** zip 内是否包含图片条目（供点击 .zip 时判断是漫画包还是普通压缩包）。 */
-    fun zipContainsImages(file: File): Boolean {
-        return try {
-            ZipFile(file).use { zip ->
-                zip.entries().asSequence().any {
-                    !it.isDirectory && isImageName(it.name) &&
-                        !it.name.startsWith("__MACOSX/") && !it.name.substringAfterLast('/').startsWith("._")
-                }
-            }
-        } catch (e: Exception) {
-            false
-        }
-    }
+    fun zipContainsImages(file: File): Boolean = MediaFileInspector.zipContainsImages(file)
 
     /** 任何可作为漫画打开的归档（含 zip，用于行内菜单与保险箱内）。 */
-    fun isMangaFile(name: String): Boolean {
-        val ext = extensionOf(name)
-        return ext in MANGA_EXTS || ext == "zip"
-    }
+    fun isMangaFile(name: String): Boolean = MediaFileClassifier.isMangaFile(name)
 
     fun titleFromName(name: String): String = name.substringBeforeLast('.').trim().ifEmpty { name }
 
@@ -80,9 +67,9 @@ object MangaBooks {
         val name = nameHint.ifBlank { key.substringAfterLast('/') }
         return if (key.startsWith("v:")) {
             val nodeId = key.substring(2)
-            val node = VaultManager.findNode(nodeId) ?: throw IOException("条目已不在保险箱中")
+            val node = ContentStores.vault?.findNode(nodeId) ?: throw IOException("条目已不在保险箱中")
             if (node.isDirectory) {
-                val pages = VaultManager.listChildren(nodeId)
+                val pages = ContentStores.vault?.listChildren(nodeId).orEmpty()
                     .filter { !it.isDirectory && isImageName(it.name) }
                     .sortedWith(compareBy(NaturalOrder) { it.name })
                     .map { it.id to it.name }
@@ -161,7 +148,7 @@ object MangaBooks {
         override val pageCount: Int get() = pages.size
         override fun pageBytes(index: Int): ByteArray {
             val id = pages[index].first
-            val reader = VaultManager.openReader(id) ?: throw IOException("无法解密第 ${index + 1} 页")
+            val reader = ContentStores.vault?.openReader(id) ?: throw IOException("无法解密第 ${index + 1} 页")
             return reader.use { BookLoader.readAll(it.inputStream(), MAX_PAGE_BYTES) }
         }
     }
@@ -245,7 +232,7 @@ object MangaBooks {
     }
 
     /**
-     * 进程启动清理（VaultManager.init 在应用启动、保险箱解锁前调用）：
+     * 进程启动清理（组合根在应用启动、保险箱解锁前调用）：
      * 上一进程可能遗留保险箱明文的解包/归档缓存（varc_* / x_v_*），此时本进程尚无新的保险箱缓存，
      * 直接全部删除；并把内存代次抬升到不低于现存目录的最大代次——即使个别目录本次删除失败，
      * 之后上锁时的清理（新代次更大）也会将其纳入范围。
@@ -287,7 +274,7 @@ object MangaBooks {
     }
 
     /**
-     * 递增保险箱缓存代次并返回新代次。必须在持锁（VaultManager.lockLocked）阶段同步调用，
+     * 递增保险箱缓存代次并返回新代次。必须在上锁流程持锁阶段同步调用，
      * 使后台清理线程运行前产生的新缓存就已经使用新代次，不会被清理线程误删。
      */
     fun newVaultGeneration(): Int = synchronized(cacheGenLock) {
@@ -400,7 +387,7 @@ object MangaBooks {
             return target
         }
         if (target.exists()) target.delete()
-        val reader = VaultManager.openReader(nodeId) ?: throw IOException("无法读取保险箱文件")
+        val reader = ContentStores.vault?.openReader(nodeId) ?: throw IOException("无法读取保险箱文件")
         reader.use { r ->
             val dir = target.parentFile!!
             if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建缓存目录")

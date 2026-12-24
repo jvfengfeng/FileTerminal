@@ -5,19 +5,20 @@
 package me.zhanghai.android.files.vault
 
 import android.util.Base64
+import me.zhanghai.android.files.core.content.ContentNode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
 class VaultNode(
-    val id: String,
-    var parentId: String?,
-    var name: String,
-    val isDirectory: Boolean,
-    val size: Long,
-    val lastModified: Long,
+    override val id: String,
+    override var parentId: String?,
+    override var name: String,
+    override val isDirectory: Boolean,
+    override val size: Long,
+    override val lastModified: Long,
     val wrappedKey: ByteArray?
-) {
+) : ContentNode {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("parentId", parentId ?: JSONObject.NULL)
