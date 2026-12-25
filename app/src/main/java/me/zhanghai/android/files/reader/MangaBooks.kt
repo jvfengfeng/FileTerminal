@@ -1,13 +1,16 @@
 /*
  * 漫画书源：图片文件夹（本地/保险箱）、ZIP/CBZ、7z、CBR/RAR 统一抽象为按页读取字节。
- * ZIP / 本地归档按需随机读取；保险箱内的压缩包先流式写入应用缓存再按需读取；
+ * ZIP / 本地归档按需随机读取；保险箱内的压缩包先用主密钥流式加密写入缓存再按需读取；
  * RAR / 7z 解包图片到 cacheDir 缓存目录（带单页大小、总量上限、TTL 与容量淘汰）。
+ * 保险箱缓存一律密文落盘（*.enc）：归档与解包页都用同一流式分块格式，阅读时解密到内存，
+ * 进程被杀/上锁后磁盘只剩密文；临时明文只在内存与短时 .tmp 中出现，用后立即删除。
  */
 
 package me.zhanghai.android.files.reader
 
 import android.content.Context
 import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import me.zhanghai.android.files.core.media.MediaFileClassifier
 import me.zhanghai.android.files.core.media.MediaFileInspector
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
@@ -85,17 +88,20 @@ object MangaBooks {
                 val cacheKey = "v:$nodeId"
                 when (extensionOf(realName)) {
                     "zip", "cbz" -> {
-                        // 流式落到缓存文件后用 ZipFile 按需读取，不再整包解压进内存
+                        // 密文归档解密到临时明文供 ZipFile 读取，关书时删除并清零临时明文
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "zip")
-                        ZipFileMangaBook(title, archive)
+                        val plain = encryptedVaultArchive(appContext, archive)
+                        try { CleanupZipMangaBook(title, plain) } catch (e: Exception) { deletePlainTemp(plain); throw e }
                     }
                     "cbr", "rar" -> {
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "rar")
-                        extractRarBook(appContext, title, cacheKey, archive)
+                        val plain = encryptedVaultArchive(appContext, archive)
+                        try { extractRarBook(appContext, title, cacheKey, plain) } finally { deletePlainTemp(plain) }
                     }
                     "7z" -> {
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "7z")
-                        extract7zBook(appContext, title, cacheKey, archive)
+                        val plain = encryptedVaultArchive(appContext, archive)
+                        try { extract7zBook(appContext, title, cacheKey, plain) } finally { deletePlainTemp(plain) }
                     }
                     else -> throw IOException("不支持的漫画格式")
                 }
@@ -185,6 +191,15 @@ object MangaBooks {
         }
     }
 
+    /** 保险箱 ZIP：打开临时明文的 ZipFile，关书时删除并清零临时明文。 */
+    private class CleanupZipMangaBook(title: String, private val plain: File) : MangaBook {
+        private val delegate = ZipFileMangaBook(title, plain)
+        override val title: String get() = delegate.title
+        override val pageCount: Int get() = delegate.pageCount
+        override fun pageBytes(index: Int): ByteArray = delegate.pageBytes(index)
+        override fun close() { try { delegate.close() } finally { deletePlainTemp(plain) } }
+    }
+
     // ---- 缓存目录管理 ----
 
     private fun cacheRoot(context: Context): File = File(context.cacheDir, "manga")
@@ -217,9 +232,44 @@ object MangaBooks {
         }
     }
 
-    /** 保险箱压缩包流式落盘后的缓存文件（varc_<gen>_<hash>/archive.<ext>）。 */
+    /** 保险箱压缩包密文缓存文件（varc_<gen>_<hash>/archive.<ext>.enc），内容为流式分块密文。 */
     private fun vaultArchiveFile(context: Context, key: String, ext: String, gen: Int): File =
-        File(File(cacheRoot(context), "varc_${gen}_${hashKey(key)}"), "archive.$ext")
+        File(File(cacheRoot(context), "varc_${gen}_${hashKey(key)}"), "archive.${ext}.enc")
+
+    /**
+     * 把密文归档缓存解密到同目录的临时明文文件供 ZipFile/解压库读取，用完调用方必须删除。
+     * 临时文件命名 *.tmp，进程启动/上锁清理与 pruneCache 都会一并删除；正常路径由调用方 finally 删除并清零内容。
+     */
+    private fun encryptedVaultArchive(context: Context, encFile: File): File {
+        if (!encFile.isEncryptedCacheFile()) return encFile
+        val plain = File(encFile.parentFile, "decrypted.tmp")
+        FileOutputStream(plain).use { out ->
+            FileInputStream(encFile).use { input ->
+                VaultMetadataCiphers.openStream(input) { bytes, off, len ->
+                    if (off != 0 || len != bytes.size) out.write(bytes, off, len) else out.write(bytes)
+                }
+            }
+            out.flush(); out.fd.sync()
+        }
+        return plain
+    }
+
+    private fun File.isEncryptedCacheFile(): Boolean = name.endsWith(".enc")
+
+    /** 删除解密临时明文并覆写清零（尽力；失败也删除文件）。 */
+    private fun deletePlainTemp(file: File) {
+        runCatching {
+            if (file.exists() && file.length() in 1..(512L * 1024 * 1024)) {
+                val zeros = ByteArray(64 * 1024)
+                java.util.RandomAccessFile(file, "rw").use { raf ->
+                    var remaining = raf.length(); raf.seek(0)
+                    while (remaining > 0) { val n = minOf(remaining, zeros.size.toLong()).toInt(); raf.write(zeros, 0, n); remaining -= n }
+                    raf.fd.sync()
+                }
+            }
+        }
+        runCatching { file.delete() }
+    }
 
     /** 删除缓存目录；失败时不抛异常，但保留目录并记录日志（后续清理会再次尝试）。 */
     private fun deleteCacheDir(dir: File, reason: String): Boolean {
@@ -352,22 +402,6 @@ object MangaBooks {
         }
     }
 
-    /** 把输入流复制到文件，超过 [limit] 字节立即中止并抛 IOException（用于限制保险箱归档缓存大小）。 */
-    private fun copyToFileLimited(input: InputStream, file: File, limit: Long) {
-        FileOutputStream(file).use { out ->
-            val buffer = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                total += n
-                if (total > limit) {
-                    throw IOException("文件过大（超过 ${limit / (1024 * 1024)} MB）")
-                }
-                out.write(buffer, 0, n)
-            }
-        }
-    }
 
     /**
      * 把保险箱内的压缩包流式解密到缓存文件（按节点 id + 当前代次缓存，内容不可变可复用）。
@@ -393,7 +427,22 @@ object MangaBooks {
             if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建缓存目录")
             val tmp = File.createTempFile("archive", ".tmp", dir)
             try {
-                r.inputStream().use { input -> copyToFileLimited(input, tmp, CACHE_MAX_BYTES) }
+                r.inputStream().use { input ->
+                    var plainTotal = 0L
+                    FileOutputStream(tmp).use { out ->
+                        var cipherWritten = 0L
+                        val written = VaultMetadataCiphers.sealStream(input) { bytes, off, len ->
+                            // 写回调中途统计密文量，超上限立即中止（sealStream 会把异常转 -1 并删临时文件）
+                            cipherWritten += len
+                            if (cipherWritten > CACHE_MAX_BYTES + 16L * 1024 * 1024) throw IOException("文件过大（超过 ${CACHE_MAX_BYTES / (1024 * 1024)} MB）")
+                            out.write(bytes, off, len)
+                        }
+                        if (written < 0) throw IOException("无法写入加密缓存")
+                        plainTotal = written
+                        if (plainTotal > CACHE_MAX_BYTES) throw IOException("文件过大（超过 ${CACHE_MAX_BYTES / (1024 * 1024)} MB）")
+                        out.flush(); out.fd.sync()
+                    }
+                }
                 if (!tmp.renameTo(target)) throw IOException("无法写入缓存文件")
             } catch (e: Exception) {
                 runCatching { tmp.delete() }
@@ -443,6 +492,39 @@ object MangaBooks {
         else "图片过大（超过 $MAX_PAGE_MB MB）"
     }
 
+    /** 把解包页明文文件逐页加密为 *.enc（原明文文件随即删除），返回密文文件（保持顺序）。 */
+    private fun encryptPageFiles(files: List<File>): List<File> {
+        val outFiles = ArrayList<File>(files.size)
+        for (f in files) {
+            val enc = File(f.parentFile, f.name + ".enc")
+            FileInputStream(f).use { input ->
+                FileOutputStream(enc).use { out ->
+                    val written = VaultMetadataCiphers.sealStream(input) { bytes, off, len -> out.write(bytes, off, len) }
+                    if (written < 0) { runCatching { enc.delete() }; throw IOException("无法加密缓存页") }
+                    out.flush(); out.fd.sync()
+                }
+            }
+            deletePlainTemp(f)
+            outFiles.add(enc)
+        }
+        return outFiles
+    }
+
+    /** 保险箱解包页书源：页面只以密文落盘，读取时解密到内存（单页上限保护）。 */
+    private class EncryptedPagesMangaBook(override val title: String, private val files: List<File>) : MangaBook {
+        override val pageCount: Int get() = files.size
+        override fun pageBytes(index: Int): ByteArray {
+            val baos = java.io.ByteArrayOutputStream()
+            FileInputStream(files[index]).use { input ->
+                VaultMetadataCiphers.openStream(input) { bytes, off, len ->
+                    if (baos.size() + len > MAX_PAGE_BYTES) throw IOException("图片过大")
+                    baos.write(bytes, off, len)
+                }
+            }
+            return baos.toByteArray()
+        }
+    }
+
     private fun extractRarBook(
         context: Context,
         title: String,
@@ -477,7 +559,8 @@ object MangaBooks {
             if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
             extracted.sortWith(compareBy(NaturalOrder) { it.first })
             dir.setLastModified(System.currentTimeMillis())
-            return FileListMangaBook(title, extracted.map { it.second })
+            val files = extracted.map { it.second }
+            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, encryptPageFiles(files)) else FileListMangaBook(title, files)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw if (e is IOException) e else IOException(e.message ?: "解压失败", e)
@@ -524,7 +607,8 @@ object MangaBooks {
             if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
             extracted.sortWith(compareBy(NaturalOrder) { it.first })
             dir.setLastModified(System.currentTimeMillis())
-            return FileListMangaBook(title, extracted.map { it.second })
+            val files = extracted.map { it.second }
+            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, encryptPageFiles(files)) else FileListMangaBook(title, files)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw if (e is IOException) e else IOException(e.message ?: "解压失败", e)

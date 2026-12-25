@@ -23,7 +23,8 @@ data class MediaLibraryStats(
     val finished: Int,
     val favorites: Int,
     val percentKnown: Int,
-    val avgPercent: Int
+    val avgPercent: Int,
+    val totalSpentMs: Long = 0L
 )
 
 /** 媒体条目 + 其进度视图片段（查询的输入单位）。 */
@@ -57,6 +58,18 @@ data class MediaEntry(
 }
 
 object MediaLibraryQuery {
+    /** 累计时长格式化：<1分钟显示秒，<1小时显示分，≥1小时显示时:分。 */
+    fun formatSpent(ms: Long): String {
+        val sec = (ms.coerceAtLeast(0L) / 1000L)
+        return when {
+            sec < 60 -> "${sec}秒"
+            sec < 3600 -> "${sec / 60}分钟"
+            else -> "${sec / 3600}小时${(sec % 3600) / 60}分"
+        }
+    }
+
+    /** 单次时长增量钳制：负数→0，超过上限按上限计（防止挂机/切后台未暂停刷爆）。 */
+    fun clampSpentDelta(deltaMs: Long, maxMs: Long = 60_000L): Long = deltaMs.coerceIn(0L, maxMs.coerceAtLeast(0L))
 
     /** 批量组装条目与对应进度（按 key 关联），保持条目原顺序。 */
     fun entries(items: List<MediaItem>, progresses: List<MediaProgress>): List<MediaEntry> {
@@ -142,6 +155,7 @@ object MediaLibraryQuery {
             e.percent?.let { percentKnown++; percentSum += it }
         }
         val avg = if (percentKnown > 0) percentSum / percentKnown else 0
-        return MediaLibraryStats(entries.size, unread, reading, finished, favorites, percentKnown, avg)
+        val totalSpent = entries.sumOf { it.item.spentMs.coerceAtLeast(0L) }
+        return MediaLibraryStats(entries.size, unread, reading, finished, favorites, percentKnown, avg, totalSpent)
     }
 }

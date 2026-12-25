@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.core.content.ContentStores
 import android.content.Context
@@ -120,6 +121,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var dataReady by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    ViewerForegroundTime(key)
     var pageCount by remember { mutableStateOf(0) }
     var currentPage by remember { mutableStateOf(
         MediaLibrary.getProgress(key)?.value?.toInt() ?: 0

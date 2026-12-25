@@ -20,6 +20,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -102,7 +108,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.reader.MangaReaderActivity
 import me.zhanghai.android.files.ui.reader.NovelReaderActivity
@@ -532,6 +540,7 @@ private fun GroupsOverview(
     var selectedKeys by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
     var showBatchRemoveConfirm by remember { mutableStateOf(false) }
     var showBatchGroupPicker by remember { mutableStateOf(false) }
+    var coverEditItem by remember { mutableStateOf<MediaItem?>(null) }
     var tagEditItem by remember { mutableStateOf<MediaItem?>(null) }
     fun toggleSelection(key: String) {
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
@@ -563,7 +572,8 @@ private fun GroupsOverview(
                 query = queryText,
                 onQueryChange = { queryText = it },
                 statsText = "共 ${stats.total} 项 · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
-                    if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "",
+                    if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "" +
+                    if (stats.totalSpentMs > 0) " · 累计时长 ${MediaLibraryQuery.formatSpent(stats.totalSpentMs)}" else "",
                 filter = stateFilter,
                 onFilterChange = { stateFilter = it },
                 sortOrder = sortOrder,
@@ -680,7 +690,8 @@ private fun GroupsOverview(
                     onClick = { if (multiSelectMode) toggleSelection(item.key) else onOpenLibraryItem(item) },
                     onLongPress = { toggleSelection(item.key) },
                     onRemove = { onRemoveFromLibrary(item) },
-                    onEditTags = { tagEditItem = item }
+                    onEditTags = { tagEditItem = item },
+                    onEditCover = { coverEditItem = item }
                 )
             }
         }
@@ -733,6 +744,7 @@ private fun GroupsOverview(
         BatchGroupPickerDialog(type = type, scope = scope, keys = selectedKeys, onDismiss = { showBatchGroupPicker = false }, onSaved = { exitMultiSelect() })
     }
     tagEditItem?.let { item -> TagEditDialog(item = item, onDismiss = { tagEditItem = null }) }
+    coverEditItem?.let { item -> CustomCoverDialog(item = item, onDismiss = { coverEditItem = null }) }
 
     if (showClearDialog) {
         AlertDialog(
@@ -893,6 +905,21 @@ private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
                     onDismissRequest = { menuOpen = false }
                 ) {
                     DropdownMenuItem(
+                        text = { Text("自定义封面…") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = { menuOpen = false; onEditCover() }
+                    )
+                    if (item.customCover != null) {
+                        DropdownMenuItem(
+                            text = { Text("恢复自动封面") },
+                            onClick = {
+                                menuOpen = false
+                                MediaLibrary.setCustomCover(item.key, null)
+                                MediaThumbnails.invalidate(item.key, item.type)
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         onClick = {
@@ -925,7 +952,8 @@ private fun UngroupedItemCard(
     onClick: () -> Unit,
     onLongPress: () -> Unit = {},
     onRemove: () -> Unit,
-    onEditTags: () -> Unit = {}
+    onEditTags: () -> Unit = {},
+    onEditCover: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
@@ -955,7 +983,7 @@ private fun UngroupedItemCard(
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (item.favorite) "★ 收藏 · " + if (vault) "保险箱" else "本地" else if (vault) "保险箱 · 未分组" else "本地 · 未分组",
+                (if (item.favorite) "★ 收藏 · " + if (vault) "保险箱" else "本地" else if (vault) "保险箱 · 未分组" else "本地 · 未分组") + if (item.spentMs > 0) " · 累计 " + MediaLibraryQuery.formatSpent(item.spentMs) else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1508,6 +1536,45 @@ private fun BatchActionBar(
             TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
         }
     }
+}
+
+/** 自定义封面对话框：从系统相册/文件选一张图，压缩后落盘（保险箱条目加密）。 */
+@Composable
+private fun CustomCoverDialog(item: MediaItem, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var errorText by remember { mutableStateOf<String?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("无法读取图片")
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw Exception("不是有效的图片")
+                val baos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                val ok = MediaLibrary.setCustomCover(item.key, baos.toByteArray())
+                withContext(Dispatchers.Main) {
+                    if (ok) { MediaThumbnails.invalidate(item.key, item.type); onDismiss() } else errorText = "保存封面失败"
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { errorText = e.message ?: "选择图片失败" }
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("自定义封面") },
+        text = {
+            Column {
+                Text(item.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Text(if (item.key.startsWith("v:")) "所选图片会加密后保存在保险箱媒体库中，不会明文暴露。" else "所选图片会压缩后作为该条目的封面。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                errorText?.let { Spacer(Modifier.height(6.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { launcher.launch("image/*") }) { Text("选择图片") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }
 
 /** 标签编辑对话框：逗号分隔输入，保存时规范化。 */

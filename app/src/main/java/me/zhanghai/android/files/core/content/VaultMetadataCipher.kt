@@ -21,6 +21,22 @@ interface VaultMetadataCipher {
 
     /** 解密 Base64 密文；密文损坏/主密钥不可用时返回 null。 */
     fun open(encoded: String): String?
+
+    /**
+     * 流式分块加密（保险箱漫画缓存 / 自定义封面等大文件落盘）：明文分块加密写入 [write]，
+     * 返回密文总字节数；主密钥不可用或失败时返回 -1（调用方应删除已写出的密文文件）。
+     * 密文格式自带 nonce 以便解密，但不要求与保险箱 blob 分块格式一致。
+     */
+    fun sealStream(input: java.io.InputStream, write: (ByteArray, Int, Int) -> Unit): Long
+
+    /** 流式分块解密；主密钥不可用或密文损坏时抛异常（调用方不得把半成品当作可用明文）。 */
+    fun openStream(input: java.io.InputStream, write: (ByteArray, Int, Int) -> Unit)
+
+    /** 单块加密（nonce+密文+tag）；主密钥不可用返回 null。 */
+    fun sealChunk(data: ByteArray, offset: Int, length: Int): ByteArray?
+
+    /** 单块解密；失败抛异常。 */
+    fun openChunk(sealed: ByteArray): ByteArray
 }
 
 /**
@@ -34,6 +50,24 @@ object VaultMetadataCiphers {
     fun seal(plaintext: String): String? = cipher?.seal(plaintext)
 
     fun open(encoded: String): String? = cipher?.open(encoded)
+
+    fun sealStream(input: java.io.InputStream, write: (ByteArray, Int, Int) -> Unit): Long {
+        val c = cipher ?: return -1L
+        return try { c.sealStream(input, write) } catch (e: Exception) { -1L }
+    }
+
+    fun openStream(input: java.io.InputStream, write: (ByteArray, Int, Int) -> Unit) {
+        val c = cipher ?: throw IllegalStateException("Vault metadata cipher not available")
+        c.openStream(input, write)
+    }
+
+    fun sealChunk(data: ByteArray, offset: Int, length: Int): ByteArray? =
+        cipher?.sealChunk(data, offset, length)
+
+    fun openChunk(sealed: ByteArray): ByteArray {
+        val c = cipher ?: throw IllegalStateException("Vault metadata cipher not available")
+        return c.openChunk(sealed)
+    }
 
     fun isAvailable(): Boolean = cipher != null
 

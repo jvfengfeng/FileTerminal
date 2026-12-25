@@ -346,3 +346,32 @@
 - 文档漂移修正：核对 `AGENTS.md` 与 `app/build.gradle` 一致（minSdk 21 / target & compileSdk 34），暗码下限保持 6 位、解锁节流保留（见 `VaultManager.MIN_PASSCODE_LENGTH` 与 `UnlockThrottle`）。
 - PDF 扫描/分组/封面：`MediaScanner`（本地+保险箱）、`GroupPicker` 两处类型标签、`MediaThumbnails` 占位封面、`VaultActivity.vaultNodeMediaType` 均补 PDF 分支，`.pdf` 可从文件管理器/保险箱/扫描直接加入媒体库；`extensionOf` 改为无点名返回空串，避免名为 `pdf` 的无扩展文件误判。
 - 新增纯逻辑单测 `MediaFileClassifierTest`（PDF 大小写/无扩展名/video MIME 优先级/未知类型）。
+
+## 1.7.8 (43) — 保险箱漫画缓存密文化、封面自定义、时长统计、ZIP 滑条修复
+
+### ZIP 漫画进度条拖动无效（根因与修复）
+- 条漫模式：滑条只改 `currentPage`，列表从不滚动 → 拖动看似不动。新增 `LaunchedEffect(currentPage)` 调用 `scrollToItem` 真正跳转，并以 `barJumping` 守卫避免回写抖动。
+- 分页模式：`scrollToPage` 动画途经的中间 spread 会通过 `snapshotFlow` 把 `currentPage` 拉回，动画被取消、大跨度跳转失败。改为程序化跳转守卫（`programmaticTargetPage` + `MangaPaging.shouldAcceptPagerReport`）：只采纳最终落点回写，中间页忽略。
+- 页码换算抽为纯逻辑 `MangaPaging`（滑条钳制/单双页 spread 换算/回写采纳判定），滑条松手时立即保存进度。
+- 新增单测 `MangaPagingTest` 覆盖滑条钳制、spread 换算与跳转期回写判定。
+
+### 保险箱漫画缓存密文化
+- 保险箱 ZIP/CBZ/RAR/7z 归档与解包页一律密文落盘（`*.enc`，长度前缀分块 AES-256-GCM，AAD `vault-cache-v1`）；本地漫画缓存保持明文不变。
+- ZIP 阅读时临时解密明文只在书打开期间存在（同目录 `decrypted.tmp`），`close()` 后删文件并清零；RAR/7z 解包页逐页加密，读取时解密到内存（单页 48 MiB 上限）。
+- 解密长度头做上限校验防异常分配；加密过程不长时间持保险箱锁（密钥副本用后清零）；归档密文量中途统计，超 512 MiB 上限立即中止。
+- 临时明文与 pruneCache 同锁清理；上锁/进程启动清理沿用既有代次机制，磁盘残留只剩密文。
+
+### 自定义封面
+- 媒体库条目长按菜单新增「自定义封面…/恢复自动封面」：系统选图 → JPEG 82 质量压缩 → 落盘到 `filesDir/library_covers/`。
+- 本地条目为 `.jpg`；保险箱条目经流加密为 `.enc`（不落明文），缩略图加载器优先显示自定义封面并解密到内存，锁定后清除保险箱封面缓存。
+- 移出媒体库时删除对应封面文件；条目未登记时不残留孤儿封面。`library.json` 新增 `customCover` 字段（旧文件兼容）。
+
+### 阅读/观看时长统计
+- 媒体库条目与进度新增累积 `spentMs`（旧文件兼容）：小说/漫画/PDF 按前台在屏计时（每 10 秒落一笔，离开补尾差，单次钳 60 秒防挂机）；视频仅播放中按播放位移累计，切集按集分别记账。
+- 媒体库卡片显示累计时长，顶部统计显示总时长；格式化（秒/分钟/时分）与钳制逻辑抽纯函数 `MediaLibraryQuery.formatSpent/clampSpentDelta`，总时长进 `MediaLibraryStats.totalSpentMs`。
+- 新增单测 `MediaSpentAndCoverTest`（格式/钳制/统计求和/封面文件名净化）。
+
+### 校验
+- `python3 scripts/check_architecture.py`：通过。
+- `git diff --check`：通过。
+- `:app:testDebugUnitTest` 与 release 构建、模拟器实测：云构建环境拉取 Gradle 失败（SSL Broken pipe），未能在本轮跑通，待本地/本机补测后提交。

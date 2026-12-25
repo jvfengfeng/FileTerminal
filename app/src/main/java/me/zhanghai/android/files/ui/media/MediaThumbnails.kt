@@ -68,7 +68,14 @@ object MediaThumbnails {
 
     private fun cacheKey(key: String, type: String) = "$type|$key"
 
-    fun cached(key: String, type: String): Bitmap? = cache.get(cacheKey(key, type))
+    fun cached(key: String, type: String): Bitmap? =
+        cache.get(cacheKey(key, type) + "|custom") ?: cache.get(cacheKey(key, type))
+
+    fun invalidate(key: String, type: String) {
+        cache.remove(cacheKey(key, type))
+        cache.remove(cacheKey(key, type) + "|custom")
+        failedAt.remove(cacheKey(key, type))
+    }
 
     /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
     fun clearVault() {
@@ -84,6 +91,12 @@ object MediaThumbnails {
      * 失败返回 null，并在 [FAILED_RETRY_MS]（60 秒）后允许重试。
      */
     fun load(context: Context, key: String, type: String, title: String): Bitmap? {
+        // 自定义封面优先（本地明文 jpg / 保险箱密文 .enc 解密后解码）
+        val customCacheKey = cacheKey(key, type) + "|custom"
+        cache.get(customCacheKey)?.let { return it }
+        loadCustomCover(key)?.let { bmp ->
+            cache.put(customCacheKey, bmp); return bmp
+        }
         if (type != MediaLibrary.TYPE_MANGA && type != MediaLibrary.TYPE_VIDEO) return null
         val ck = cacheKey(key, type)
         cache.get(ck)?.let { return it }
@@ -110,6 +123,23 @@ object MediaThumbnails {
             failedAt[ck] = System.currentTimeMillis()
         }
         return bitmap
+    }
+
+    private fun loadCustomCover(key: String): Bitmap? {
+        val file = MediaLibrary.customCoverFile(key) ?: return null
+        val vault = key.startsWith("v:")
+        if (vault && me.zhanghai.android.files.core.content.ContentStores.vault?.unlocked?.value != true) return null
+        return try {
+            val bytes = if (vault) {
+                val enc = file.readBytes()
+                if (enc.size > 16 * 1024 * 1024) return null
+                me.zhanghai.android.files.core.content.VaultMetadataCiphers.openChunk(enc)
+            } else {
+                if (file.length() > 16 * 1024 * 1024) return null
+                file.readBytes()
+            }
+            decodeImageThumb(bytes, MAX_DIMEN)
+        } catch (e: Exception) { null }
     }
 
     private fun sourceSize(key: String): Long = if (key.startsWith("v:")) {

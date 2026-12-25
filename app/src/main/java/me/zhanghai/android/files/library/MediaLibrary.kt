@@ -39,7 +39,11 @@ data class MediaItem(
     /** 手动已读状态：true=已读完、false=未读、null=按进度自动判定；旧文件无此字段时为 null。 */
     val readOverride: Boolean? = null,
     /** 用户标签（自由文本，已规范化：小写、去重、限长）；旧文件无此字段时为空。 */
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    /** 自定义封面文件名（相对 filesDir/library_covers/ 的文件名，无路径）；旧文件无此字段时为 null（用自动封面）。 */
+    val customCover: String? = null,
+    /** 累计阅读/观看时长（毫秒）；旧文件无此字段时为 0。 */
+    val spentMs: Long = 0L
 )
 
 data class MediaProgress(
@@ -50,7 +54,9 @@ data class MediaProgress(
     val extra: String?,
     val updatedAt: Long,
     /** 进度总量（小说=总章节、漫画=总页数、视频=总时长 ms）；旧记录/未知时为 0（百分比不可用）。 */
-    val total: Long = 0
+    val total: Long = 0,
+    /** 累计阅读/观看时长（毫秒，冗余自条目 spentMs 便于最近列表直接展示）；旧记录为 0。 */
+    val spentMs: Long = 0L
 )
 
 /** 批量加入媒体库的结果：只统计实际新增与已存在的唯一条目。 */
@@ -112,6 +118,8 @@ object MediaLibrary {
     // 非预期异常（Throwable）的连续失败次数，用于指数退避与停止重试
     private var unexpectedWriterFailures = 0
     private const val MAX_UNEXPECTED_WRITER_FAILURES = 8
+    const val MAX_SPENT_DELTA_MS = 60_000L
+    const val MAX_SPENT_MS = 365L * 24 * 60 * 60 * 1000L
     @Volatile
     private var mainFileValid = false
     @Volatile
@@ -134,6 +142,73 @@ object MediaLibrary {
         }
         load()
     }
+
+    // ---- 自定义封面与时长 ----
+
+    /** 封面目录：filesDir/library_covers/（自定义封面以文件落盘，保险箱条目加密）。 */
+    fun coversDir(): File? = appContext?.let { File(it.filesDir, "library_covers").apply { if (!exists()) mkdirs() } }
+
+    fun coverFileName(key: String): String {
+        val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val vault = key.startsWith("v:")
+        return "cover_$safe" + if (vault) ".enc" else ".jpg"
+    }
+
+    /**
+     * 设置/清除自定义封面：[bytes] 为 null 表示清除（恢复自动封面）；非 null 时落盘
+     * （本地明文 jpeg，保险箱加密）。调用方负责在 IO 线程调用；失败返回 false 且不改记录。
+     */
+    fun setCustomCover(key: String, bytes: ByteArray?): Boolean {
+        val dir = coversDir() ?: return false
+        val name = coverFileName(key)
+        val target = File(dir, name)
+        if (bytes == null) {
+            runCatching { target.delete() }
+            return synchronized(lock) {
+                val old = libraryItems[key] ?: return false
+                if (old.customCover == null) return true
+                libraryItems[key] = old.copy(customCover = null)
+                scheduleSaveLocked(); bump(); true
+            }
+        }
+        val tmp = File(dir, name + ".tmp")
+        try {
+            if (isVaultKey(key)) {
+                val sealed = VaultMetadataCiphers.sealChunk(bytes, 0, bytes.size) ?: return false
+                FileOutputStream(tmp).use { out -> out.write(sealed); out.flush(); out.fd.sync() }
+            } else {
+                FileOutputStream(tmp).use { out -> out.write(bytes); out.flush(); out.fd.sync() }
+            }
+            if (!tmp.renameTo(target)) { tmp.delete(); return false }
+        } catch (e: Exception) { runCatching { tmp.delete() }; return false }
+        return synchronized(lock) {
+            val old = libraryItems[key] ?: run { target.delete(); return false }
+            if (old.customCover == name) return true
+            libraryItems[key] = old.copy(customCover = name)
+            scheduleSaveLocked(); bump(); true
+        }
+    }
+
+    fun customCoverFile(key: String): File? {
+        val name = synchronized(lock) { libraryItems[key]?.customCover } ?: return null
+        val dir = coversDir() ?: return null
+        val f = File(dir, name.substringAfterLast('/'))
+        return if (f.exists()) f else null
+    }
+
+    /** 累计时长：查看器前台/播放时调用（已做下限与单次上限保护）。 */
+    fun addSpentMs(key: String, deltaMs: Long): Long = synchronized(lock) {
+        val clamped = deltaMs.coerceIn(0L, MAX_SPENT_DELTA_MS)
+        if (clamped <= 0L) return (libraryItems[key]?.spentMs ?: 0L)
+        val old = libraryItems[key]
+        val newTotal = ((old?.spentMs ?: 0L) + clamped).coerceAtMost(MAX_SPENT_MS)
+        if (old != null) libraryItems[key] = old.copy(spentMs = newTotal)
+        progress[key]?.let { progress[key] = it.copy(spentMs = newTotal) }
+        if (old != null) { scheduleSaveLocked(); bump() }
+        newTotal
+    }
+
+    fun spentMsOf(key: String): Long = synchronized(lock) { libraryItems[key]?.spentMs ?: 0L }
 
     // ---- 分组 ----
 
@@ -298,6 +373,7 @@ object MediaLibrary {
     /** 把条目移出媒体库：同时从所有分组中移除。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
         vaultTitleCipher.remove(key)
+        runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
         var changed = libraryItems.remove(key) != null
         for (record in groups.values) {
             if (record.itemKeys.remove(key)) {
@@ -413,7 +489,10 @@ object MediaLibrary {
                     title = titles[key] ?: key.substringAfterLast('/'),
                     addedAt = record.itemAddedAt[key] ?: 0L,
                     favorite = libraryItems[key]?.favorite ?: false,
-                    readOverride = libraryItems[key]?.readOverride
+                    readOverride = libraryItems[key]?.readOverride,
+                    tags = libraryItems[key]?.tags ?: emptyList(),
+                    customCover = libraryItems[key]?.customCover,
+                    spentMs = libraryItems[key]?.spentMs ?: 0L
                 )
             }
         }
@@ -449,7 +528,10 @@ object MediaLibrary {
                 title = titles[key] ?: key.substringAfterLast('/'),
                 addedAt = record.itemAddedAt[key] ?: 0L,
                 favorite = libraryItems[key]?.favorite ?: false,
-                readOverride = libraryItems[key]?.readOverride
+                readOverride = libraryItems[key]?.readOverride,
+                tags = libraryItems[key]?.tags ?: emptyList(),
+                customCover = libraryItems[key]?.customCover,
+                spentMs = libraryItems[key]?.spentMs ?: 0L
             )
         }
     }
@@ -535,6 +617,7 @@ object MediaLibrary {
         var changed = false
         for (key in keys) {
             vaultTitleCipher.remove(key)
+            runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
                 if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); changed = true }
@@ -720,7 +803,9 @@ object MediaLibrary {
                     addedAt = item.optLong("addedAt"),
                     favorite = item.optBoolean("favorite", false),
                     readOverride = if (item.isNull("read")) null else item.optBoolean("read"),
-                    tags = tags
+                    tags = tags,
+                    customCover = item.optString("customCover").ifEmpty { null },
+                    spentMs = item.optLong("spentMs", 0L)
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -769,7 +854,8 @@ object MediaLibrary {
                     value = obj.optLong("value"),
                     extra = if (obj.isNull("extra")) null else obj.optString("extra"),
                     updatedAt = obj.optLong("updatedAt"),
-                    total = obj.optLong("total", 0L)
+                    total = obj.optLong("total", 0L),
+                    spentMs = obj.optLong("spentMs", 0L)
                 )
             }
             groups.clear(); groups.putAll(newGroups)
@@ -821,6 +907,8 @@ object MediaLibrary {
             if (item.favorite) obj.put("favorite", true)
             item.readOverride?.let { obj.put("read", it) }
             if (item.tags.isNotEmpty()) obj.put("tags", JSONArray(item.tags))
+            item.customCover?.let { if (it.isNotEmpty()) obj.put("customCover", it) }
+            if (item.spentMs > 0) obj.put("spentMs", item.spentMs)
             itemsArray.put(obj)
         }
         root.put("items", itemsArray)
@@ -844,7 +932,7 @@ object MediaLibrary {
             val pObj = JSONObject().put("type", p.type)
                 .put("value", p.value).put("extra", p.extra ?: JSONObject.NULL)
                 .put("updatedAt", p.updatedAt)
-                .put("total", p.total)
+                .put("total", p.total).put("spentMs", p.spentMs)
             if (isVaultKey(key)) {
                 val fresh = VaultMetadataCiphers.seal(p.title)
                 if (fresh != null) vaultTitleCipher[key] = fresh

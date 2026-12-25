@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.reader.MangaBooks
 import me.zhanghai.android.files.reader.MangaBook
+import me.zhanghai.android.files.reader.MangaPaging
 import me.zhanghai.android.files.core.content.ContentStores
 import android.app.Activity
 import android.content.Context
@@ -79,6 +80,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.io.IOException
 
@@ -191,6 +193,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         PageCache(maxBytes)
     }
 
+    ViewerForegroundTime(key)
+
     fun saveProgress() {
         val current = book ?: return
         if (pageCount <= 0) return
@@ -264,10 +268,19 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         val listState = remember {
                             androidx.compose.foundation.lazy.LazyListState(currentPage)
                         }
+                        var barJumping by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { if (currentPage > 0) listState.scrollToItem(currentPage) }
                         LaunchedEffect(listState) {
                             snapshotFlow { listState.firstVisibleItemIndex }.collect {
-                                if (ready && it != currentPage) currentPage = it.coerceIn(0, total - 1)
+                                if (ready && !barJumping && it != currentPage) currentPage = it.coerceIn(0, total - 1)
+                            }
+                        }
+                        // 滑条/按钮改变 currentPage 后真正滚动（此前条漫从不滚动，故拖动无效）
+                        LaunchedEffect(currentPage) {
+                            if (barJumping) return@LaunchedEffect
+                            if (listState.firstVisibleItemIndex != currentPage) {
+                                barJumping = true
+                                try { listState.scrollToItem(currentPage.coerceIn(0, (total - 1).coerceAtLeast(0))) } finally { barJumping = false }
                             }
                         }
                         LazyColumn(
@@ -291,15 +304,27 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             initialPage = (currentPage / perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0)),
                             pageCount = { spreadCount }
                         )
+                        var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
                         LaunchedEffect(pagerState) {
                             snapshotFlow { pagerState.currentPage }.collect { spread ->
-                                val page = (spread * perSpread).coerceIn(0, (total - 1).coerceAtLeast(0))
-                                if (page != currentPage) currentPage = page
+                                val page = MangaPaging.firstPageOfSpread(spread, perSpread, total)
+                                val target = programmaticTargetPage
+                                if (MangaPaging.shouldAcceptPagerReport(currentPage, page, target)) {
+                                    currentPage = page
+                                    if (target != null && page == target) programmaticTargetPage = null
+                                } else if (target != null && page == target) {
+                                    programmaticTargetPage = null
+                                }
                             }
                         }
                         LaunchedEffect(currentPage) {
-                            val target = (currentPage / perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0))
-                            if (pagerState.currentPage != target) pagerState.scrollToPage(target)
+                            val targetSpread = MangaPaging.spreadOfPage(currentPage, perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0))
+                            if (pagerState.currentPage != targetSpread) {
+                                programmaticTargetPage = MangaPaging.firstPageOfSpread(targetSpread, perSpread, total)
+                                try { pagerState.scrollToPage(targetSpread) } finally {
+                                    if (pagerState.currentPage == targetSpread) programmaticTargetPage = null
+                                }
+                            }
                         }
                         // 预加载相邻页
                         LaunchedEffect(pagerState.currentPage, perSpread) {
@@ -407,8 +432,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Slider(
                             value = (currentPage + 1).toFloat(),
                             onValueChange = { value ->
-                                currentPage = (value.toInt() - 1).coerceIn(0, total - 1)
+                                currentPage = MangaPaging.pageFromSlider(value, total)
                             },
+                            onValueChangeFinished = { saveProgress() },
                             valueRange = 1f..total.coerceAtLeast(1).toFloat(),
                             modifier = Modifier.fillMaxWidth()
                         )

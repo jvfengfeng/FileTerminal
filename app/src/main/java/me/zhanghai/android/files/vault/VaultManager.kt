@@ -147,6 +147,74 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
     }
 
+    private val CACHE_AAD = "vault-cache-v1".toByteArray()
+
+    /** 流式/分块缓存加密需要跨越多次调用持有密钥副本：锁内复制、用后清零副本，
+     * 避免长时间持 [lock] 阻塞其它操作；副本生命周期仅限本次调用，锁仓清零原密钥不影响副本数组。 */
+    private fun masterKeyCopyLocked(): ByteArray? = masterKey?.copyOf()
+
+    private fun readFully(input: InputStream, buf: ByteArray, len: Int): Int {
+        var off = 0
+        while (off < len) {
+            val n = input.read(buf, off, len - off)
+            if (n < 0) break
+            off += n
+        }
+        return off
+    }
+
+    override fun sealStream(input: InputStream, write: (ByteArray, Int, Int) -> Unit): Long {
+        val mk = synchronized(lock) { masterKeyCopyLocked() } ?: return -1L
+        try {
+            var total = 0L
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                val sealed = VaultCrypto.seal(mk, buffer.copyOf(n), CACHE_AAD)
+                val header = ByteArray(4)
+                header[0] = (sealed.size ushr 24).toByte(); header[1] = (sealed.size ushr 16).toByte()
+                header[2] = (sealed.size ushr 8).toByte(); header[3] = sealed.size.toByte()
+                write(header, 0, 4)
+                write(sealed, 0, sealed.size)
+                total += n
+                sealed.fill(0)
+            }
+            total
+        } catch (e: Exception) { -1L } finally { mk.fill(0) }
+    }
+
+    override fun openStream(input: InputStream, write: (ByteArray, Int, Int) -> Unit) {
+        val mk = synchronized(lock) { masterKeyCopyLocked() } ?: throw IOException("Vault is locked")
+        try {
+            while (true) {
+                val header = ByteArray(4)
+                val hn = readFully(input, header, 4)
+                if (hn == 0) break
+                if (hn < 4) throw IOException("Truncated encrypted cache")
+                val len = ((header[0].toInt() and 0xFF) shl 24) or ((header[1].toInt() and 0xFF) shl 16) or
+                    ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
+                if (len < 0 || len > 80 * 1024) throw IOException("Invalid encrypted cache")
+                val sealed = ByteArray(len)
+                if (readFully(input, sealed, len) < len) throw IOException("Truncated encrypted cache")
+                val plain = VaultCrypto.open(mk, sealed, CACHE_AAD)
+                write(plain, 0, plain.size)
+                plain.fill(0); sealed.fill(0)
+            }
+        } finally { mk.fill(0) }
+    }
+
+    override fun sealChunk(data: ByteArray, offset: Int, length: Int): ByteArray? {
+        val mk = synchronized(lock) { masterKeyCopyLocked() } ?: return null
+        return try { VaultCrypto.seal(mk, data.copyOfRange(offset, offset + length), CACHE_AAD) }
+        catch (e: Exception) { null } finally { mk.fill(0) }
+    }
+
+    override fun openChunk(sealed: ByteArray): ByteArray {
+        val mk = synchronized(lock) { masterKeyCopyLocked() } ?: throw IOException("Vault is locked")
+        return try { VaultCrypto.open(mk, sealed, CACHE_AAD) } finally { mk.fill(0) }
+    }
+
     // ---- 解锁失败节流（持久化，见 UnlockThrottle） ----
 
     private val throttleFile: File get() = File(vaultDir, THROTTLE_FILE)

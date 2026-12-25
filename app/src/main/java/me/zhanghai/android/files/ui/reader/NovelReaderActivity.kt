@@ -80,6 +80,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.util.Locale
 
@@ -246,6 +247,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             errorText = "无法打开：${e.message ?: "文件已损坏"}"
         }
     }
+
+    ViewerForegroundTime(key)
 
     fun saveProgress() {
         val current = book ?: return

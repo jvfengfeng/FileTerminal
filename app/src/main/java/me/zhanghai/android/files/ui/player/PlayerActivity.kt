@@ -304,6 +304,25 @@ private fun PlayerRoot(
         onDispose { player.removeListener(listener) }
     }
 
+    // 观看时长：仅播放中累计（每秒增量），切集后按 mediaId 分别记账
+    LaunchedEffect(player) {
+        var lastKey: String? = null
+        var lastPos = 0L
+        while (true) {
+            val playing = player.isPlaying
+            val curKey = player.currentMediaItem?.mediaId
+            val curPos = player.currentPosition.coerceAtLeast(0L)
+            if (playing && curKey != null) {
+                if (curKey == lastKey) {
+                    val delta = curPos - lastPos
+                    if (delta in 1..2000) MediaLibrary.addSpentMs(curKey, delta)
+                }
+            }
+            lastKey = curKey; lastPos = curPos
+            delay(1000)
+        }
+    }
+
     // 进度轮询 + 定期保存续播位置
     LaunchedEffect(player) {
         var saveCounter = 0
