@@ -119,7 +119,15 @@ class MediaLibraryEncryptionTest {
         cipher.lock()
         VaultMetadataCiphers.notifyLocked()
         MediaLibrary.setFavorite("v:n2", true)
-        Thread.sleep(1200)
+        // 等上锁后的那次落盘真正完成（文件出现 favorite 字段）再断言，避免读到上锁前的旧文件
+        run {
+            val deadline = System.currentTimeMillis() + 5000
+            while (System.currentTimeMillis() < deadline) {
+                val txt = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
+                if (txt.contains("\"favorite\"")) break
+                Thread.sleep(100)
+            }
+        }
         waitForSave()
         val text = file.readText(Charsets.UTF_8)
         assertFalse(text.contains("另一个秘密"))

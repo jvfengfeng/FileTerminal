@@ -63,8 +63,15 @@ class MediaLibraryCompatTest {
         assertTrue(MediaLibrary.setFavorite("v:n2", true))
         assertTrue(MediaLibrary.setReadOverride("v:n2", true))
         MediaLibrary.setProgress("v:n2", MediaLibrary.TYPE_NOVEL, "新漫画", 3, null, 9)
-        // setProgress 同步写盘是后台合并的；等待一小段时间确保落盘（或直接读内存状态）
-        Thread.sleep(800)
+        // setProgress 同步写盘是后台合并的；轮询等落盘（CI 慢机固定 sleep 易 flaky）：等文件出现新字段再重 init
+        run {
+            val deadline = System.currentTimeMillis() + 5000
+            while (System.currentTimeMillis() < deadline) {
+                val txt = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
+                if (txt.contains("\"favorite\"") && txt.contains("\"read\"") && txt.contains("新漫画")) break
+                Thread.sleep(100)
+            }
+        }
         val items = MediaLibrary.libraryItems(MediaLibrary.TYPE_NOVEL, MediaLibrary.SCOPE_VAULT)
         val n2 = items.first { it.key == "v:n2" }
         assertTrue(n2.favorite)

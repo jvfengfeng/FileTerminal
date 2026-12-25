@@ -17,7 +17,67 @@ jobs:
         run: python3 scripts/check_architecture.py
       - name: Unit tests
         id: unit-tests
-        run: ./gradlew :app:testDebugUnitTest --console=plain
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest --console=plain 2>&1 | tee /tmp/unit-test-output.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "gradle_exit=$rc" >> "$GITHUB_OUTPUT"
+          exit $rc
+      - name: Annotate unit test failures
+        if: failure() && steps.unit-tests.outcome == 'failure'
+        run: |
+          python3 - <<'PYEOF'
+          import glob, os, re, sys
+          import xml.etree.ElementTree as ET
+
+          def esc(s):
+              # GitHub workflow command escaping for data portion
+              return s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+
+          def prop_esc(s):
+              # Property values additionally escape ':' and ','
+              return esc(s).replace(':', '%3A').replace(',', '%2C')
+
+          annotations = 0
+          xml_files = sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml'))
+          for xf in xml_files:
+              try:
+                  root = ET.parse(xf).getroot()
+              except Exception as e:
+                  print(f'::warning title=Unparseable test report::' + esc(f'{xf}: {e}'))
+                  continue
+              for tc in root.iter('testcase'):
+                  for kind in ('failure', 'error'):
+                      for node in tc.findall(kind):
+                          cls = tc.get('classname', '?')
+                          name = tc.get('name', '?')
+                          msg = (node.get('message') or '').strip()
+                          text = (node.text or '').strip()
+                          detail = msg or text.splitlines()[0] if text else ''
+                          first_lines = '\n'.join((text or msg).splitlines()[:5])
+                          title = f'{cls}#{name}'
+                          body = esc(f'{kind}: {first_lines}' if first_lines else kind)
+                          if body == esc(kind):
+                              body = esc(detail or kind)
+                          print(f'::error title={prop_esc(title)}::{body}')
+                          annotations += 1
+          if annotations == 0:
+              # No XML failures: most likely a compile failure. Emit the tail of the gradle output.
+              log = '/tmp/unit-test-output.log'
+              tail = ''
+              if os.path.exists(log):
+                  lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
+                  # Prefer lines mentioning errors/failures/'What went wrong', else last 40 lines
+                  interesting = [l for l in lines if re.search(r'(^e:|error:|FAILURE|What went wrong|Could not|Unresolved|e\\.g\\.|> Task.*FAILED|Compilation failed)', l)]
+                  tail_lines = (interesting + lines[-15:]) if interesting else lines[-40:]
+                  tail = '\n'.join(tail_lines[-40:])
+              title = 'Unit tests failed without test-report XML (likely compile failure)'
+              body = esc(tail) if tail.strip() else 'No failure details found in gradle output or test reports'
+              print(f'::error title={prop_esc(title)}::{body}')
+              annotations += 1
+          print(f'Emitted {annotations} annotation(s)')
+          PYEOF
       - name: Print unit test failures
         if: failure() && steps.unit-tests.outcome == 'failure'
         run: |
@@ -32,9 +92,8 @@ jobs:
             fi
           done
           if [ "$found" = "0" ]; then
-            echo 'No <failure>/<error> in test-results XML (compile failure likely); printing HTML report index and any XML:'
-            ls -R app/build/test-results app/build/reports/tests 2>/dev/null || true
-            cat app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 300 || true
+            echo 'No <failure>/<error> in test-results XML (compile failure likely); gradle output tail:'
+            tail -n 120 /tmp/unit-test-output.log 2>/dev/null || true
           fi
       - name: Upload unit test reports
         if: failure()
