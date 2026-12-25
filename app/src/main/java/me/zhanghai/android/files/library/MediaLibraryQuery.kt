@@ -91,6 +91,34 @@ object MediaLibraryQuery {
         MediaSortOrder.PROGRESS_PERCENT -> entries.sortedByDescending { it.percent ?: -1 }
     }
 
+    /** 「最近添加」专区：按加入媒体库时间（addedAt）倒序取前 [limit]。 */
+    fun recentAdded(entries: List<MediaEntry>, limit: Int = 12): List<MediaEntry> =
+        entries.sortedByDescending { it.item.addedAt }.take(limit.coerceAtLeast(0))
+
+    /** 全部标签（去重、按条目出现计数倒序、同频按名称）；供筛选条展示。 */
+    fun allTags(entries: List<MediaEntry>): List<Pair<String, Int>> {
+        val counts = HashMap<String, Int>()
+        for (e in entries) for (t in e.item.tags) counts[t] = (counts[t] ?: 0) + 1
+        return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key to it.value }
+    }
+
+    /** 按单个标签筛选（标签已规范化为小写，比较前同样规范化）。 */
+    fun filterByTag(entries: List<MediaEntry>, tag: String): List<MediaEntry> {
+        val n = tag.trim().lowercase(Locale.ROOT)
+        if (n.isEmpty()) return entries
+        return entries.filter { n in it.item.tags }
+    }
+
+    /**
+     * 「随便看看」随机推荐：从未读完条目里随机抽 [count] 个（不足则有多少抽多少）；
+     * 全部已读完时退回全量随机。[random] 注入便于单测。
+     */
+    fun pickRandom(entries: List<MediaEntry>, count: Int = 1, random: kotlin.random.Random = kotlin.random.Random.Default): List<MediaEntry> {
+        val pool = entries.filter { it.readState != MediaReadState.FINISHED }.ifEmpty { entries }
+        if (pool.isEmpty() || count <= 0) return emptyList()
+        return pool.shuffled(random).take(count.coerceAtMost(pool.size))
+    }
+
     /**
      * 「继续观看/阅读」专区：有进度且未读完的条目，按最近更新时间倒序取前 [limit]。
      * 手动标记已读完的条目不入选；无百分比但看过中间进度的也入选。

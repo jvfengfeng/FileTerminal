@@ -14,6 +14,7 @@ import me.zhanghai.android.files.coil.initializeCoil
 import me.zhanghai.android.files.core.cache.VaultCacheHandler
 import me.zhanghai.android.files.core.cache.VaultCacheHooks
 import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import me.zhanghai.android.files.filejob.fileJobNotificationTemplate
 import me.zhanghai.android.files.hiddenapi.HiddenApi
 import me.zhanghai.android.files.library.MediaLibrary
@@ -54,6 +55,10 @@ private fun initializeVault() {
     })
     VaultManager.init(application)
     ContentStores.vault = VaultManager
+    // 保险箱元数据加密桥：先注入实现与回调，媒体库 init 时才能解密/加密保险箱条目。
+    VaultMetadataCiphers.cipher = VaultManager
+    VaultMetadataCiphers.onUnlocked = { MediaLibrary.onVaultUnlocked() }
+    VaultMetadataCiphers.onLocked = { MediaLibrary.onVaultLocked() }
     MediaLibrary.init(application)
     // 启动时在后台清理过期的漫画解包/归档缓存（TTL + 容量上限）
     Thread({

@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import me.zhanghai.android.files.core.cache.VaultCacheHooks
 import me.zhanghai.android.files.core.content.ContentStore
+import me.zhanghai.android.files.core.content.VaultMetadataCipher
+import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.Locale
+import android.util.Base64
 
 data class IngestProgress(
     val index: Int,
@@ -48,7 +51,9 @@ data class VaultMoveResult(
     val failed: Boolean = false
 )
 
-object VaultManager : ContentStore {
+object VaultManager : ContentStore, VaultMetadataCipher {
+    /** 保险箱元数据加密 AAD：绑定用途，密文被挪到其他字段时解密会失败。 */
+    private val META_AAD = "library-meta-v1".toByteArray()
     private const val VAULT_DIR = "vault"
     private const val HEADER_FILE = "vault.json"
     private const val INDEX_FILE = "index.bin"
@@ -117,6 +122,30 @@ object VaultManager : ContentStore {
     }
 
     fun isValidPasscode(passcode: String): Boolean = passcode.length >= MIN_PASSCODE_LENGTH
+
+    // ---- 保险箱元数据加密桥（供媒体库加密 library.json 中的保险箱条目标题/进度） ----
+
+    override fun seal(plaintext: String): String? = synchronized(lock) {
+        val mk = masterKey ?: return null
+        try {
+            android.util.Base64.encodeToString(
+                VaultCrypto.seal(mk, plaintext.toByteArray(Charsets.UTF_8), META_AAD),
+                android.util.Base64.NO_WRAP
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    override fun open(encoded: String): String? = synchronized(lock) {
+        val mk = masterKey ?: return null
+        try {
+            val bytes = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
+            String(VaultCrypto.open(mk, bytes, META_AAD), Charsets.UTF_8)
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     // ---- 解锁失败节流（持久化，见 UnlockThrottle） ----
 
@@ -247,6 +276,7 @@ object VaultManager : ContentStore {
             _unlocked.value = true
             mainHandler.removeCallbacks(lockRunnable)
             bump()
+            VaultMetadataCiphers.notifyUnlocked()
             true
         } catch (e: VaultUnsupportedException) {
             rollback()
@@ -325,6 +355,7 @@ object VaultManager : ContentStore {
         _unlocked.value = true
         mainHandler.removeCallbacks(lockRunnable)
         bump()
+        VaultMetadataCiphers.notifyUnlocked()
         true
     }
 
@@ -354,6 +385,7 @@ object VaultManager : ContentStore {
         if (_unlocked.value) {
             _unlocked.value = false
             bump()
+            VaultMetadataCiphers.notifyLocked()
         }
     }
 

@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
+import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import me.zhanghai.android.files.core.media.MediaFileClassifier
 import me.zhanghai.android.files.core.media.MediaTypes
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,9 @@ data class MediaItem(
     /** 用户手动收藏标记（与分组独立）；旧 library.json 无此字段时为 false。 */
     val favorite: Boolean = false,
     /** 手动已读状态：true=已读完、false=未读、null=按进度自动判定；旧文件无此字段时为 null。 */
-    val readOverride: Boolean? = null
+    val readOverride: Boolean? = null,
+    /** 用户标签（自由文本，已规范化：小写、去重、限长）；旧文件无此字段时为空。 */
+    val tags: List<String> = emptyList()
 )
 
 data class MediaProgress(
@@ -65,6 +68,29 @@ object MediaLibrary {
     const val SCOPE_VAULT = MediaTypes.SCOPE_VAULT
 
     fun keyScope(key: String): String = MediaTypes.keyScope(key)
+
+    /**
+     * library.json 格式版本：
+     * 1 = 历史格式（保险箱条目标题明文）；2 = 保险箱条目 title 加密写入 titleEnc
+     *（主密钥不可用时只保留密文、绝不写明文；解锁后解密到内存供界面显示）。
+     * 读取时两者都支持，写入时统一写 2；旧版程序读 v2 文件会忽略新字段、title 走默认回退（不崩）。
+     */
+    const val FORMAT_VERSION = 2
+    private const val TITLE_ENC_FIELD = "titleEnc"
+
+    /** 保险箱条目在内存中保留「标题密文」（上锁时用，避免明文残留内存）。key -> Base64 密文。 */
+    private val vaultTitleCipher = HashMap<String, String>()
+    private fun isVaultKey(key: String): Boolean = key.startsWith("v:")
+
+    /**
+     * 保险箱条目上锁时在内存中保留的占位标题（不含任何真实文件名信息）：
+     * 界面在保险箱作用域下不会显示上锁条目，占位只用于内存状态不抛错。
+     */
+    private const val VAULT_LOCKED_TITLE = "保险箱文件"
+
+    /** 当前内存标题是否可对外显示（保险箱条目须已解密）。 */
+    private fun titleVisibleLocked(key: String): Boolean =
+        !isVaultKey(key) || !vaultTitleCipher.containsKey(key)
 
     private class GroupRecord(var group: MediaGroup) {
         val itemKeys = mutableListOf<String>()
@@ -186,14 +212,32 @@ object MediaLibrary {
         true
     }
 
+    /**
+     * 保险箱条目标题写入内存：主密钥可用时顺带刷新密文缓存（供上锁保留、后续落盘复用）；
+     * 主密钥不可用时不保存明文标题，只保留既有密文（没有密文则条目以占位标题登记）。
+     */
+    private fun rememberTitleLocked(key: String, title: String) {
+        if (isVaultKey(key)) {
+            if (VaultMetadataCiphers.isUnlocked()) {
+                VaultMetadataCiphers.seal(title)?.let { vaultTitleCipher[key] = it }
+                titles[key] = title
+            }
+            // 未解锁：不把标题放入 titles 明文表；已有密文保持不变
+        } else {
+            titles[key] = title
+        }
+    }
+
     /** 登记到“媒体库条目”（可由分组、最近或其他入口调用，调用方负责保存与 bump）。 */
     private fun registerLibraryItemLocked(type: String, key: String, title: String) {
-        titles[key] = title
+        rememberTitleLocked(key, title)
+        // 保险箱且未解锁时内存标题用占位（明文不入内存），解锁后 onVaultUnlocked 会回填真实标题
+        val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
         val old = libraryItems[key]
         libraryItems[key] = if (old == null) {
-            MediaItem(key, type, title, System.currentTimeMillis())
+            MediaItem(key, type, memTitle, System.currentTimeMillis())
         } else {
-            old.copy(type = type, title = title)
+            old.copy(type = type, title = memTitle)
         }
     }
 
@@ -252,6 +296,7 @@ object MediaLibrary {
 
     /** 把条目移出媒体库：同时从所有分组中移除。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
+        vaultTitleCipher.remove(key)
         var changed = libraryItems.remove(key) != null
         for (record in groups.values) {
             if (record.itemKeys.remove(key)) {
@@ -264,6 +309,88 @@ object MediaLibrary {
             bump()
         }
         changed
+    }
+
+    /** 规范化标签：小写、trim、去重、单标签 ≤24 字符、最多 8 个（纯逻辑，单测覆盖）。 */
+    fun normalizeTags(raw: Collection<String>): List<String> {
+        val out = ArrayList<String>()
+        for (t in raw) {
+            val n = t.trim().lowercase(java.util.Locale.ROOT).take(24)
+            if (n.isEmpty()) continue
+            if (n !in out) out.add(n)
+            if (out.size >= 8) break
+        }
+        return out
+    }
+
+    /** 批量收藏/取消收藏（只作用于已登记条目），返回实际变更数。 */
+    fun setFavorite(keys: Collection<String>, favorite: Boolean): Int = synchronized(lock) {
+        var changed = 0
+        for (key in keys) {
+            val old = libraryItems[key] ?: continue
+            if (old.favorite != favorite) { libraryItems[key] = old.copy(favorite = favorite); changed++ }
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
+    /** 批量设置手动已读标记（true/false/null），返回实际变更数。 */
+    fun setReadOverride(keys: Collection<String>, read: Boolean?): Int = synchronized(lock) {
+        var changed = 0
+        for (key in keys) {
+            val old = libraryItems[key] ?: continue
+            if (old.readOverride != read) { libraryItems[key] = old.copy(readOverride = read); changed++ }
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
+    /** 批量设置标签（覆盖式）。 */
+    fun setTags(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
+        val normalized = normalizeTags(tags)
+        var changed = 0
+        for (key in keys) {
+            val old = libraryItems[key] ?: continue
+            if (old.tags != normalized) { libraryItems[key] = old.copy(tags = normalized); changed++ }
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
+    /** 批量加入分组（含已加入的幂等）。返回真正新增到该分组的条目数。 */
+    fun addToGroup(groupId: String, keys: Collection<String>): Int = synchronized(lock) {
+        val record = groups[groupId] ?: return 0
+        var added = 0
+        var nowDirty = false
+        for (key in keys) {
+            val title = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) "" else (libraryItems[key]?.title ?: titles[key] ?: key.substringAfterLast('/'))
+            registerLibraryItemLocked(record.group.type, key, title)
+            if (!record.itemKeys.contains(key)) {
+                record.itemKeys.add(key)
+                record.itemAddedAt[key] = System.currentTimeMillis()
+                added++
+            }
+            nowDirty = true
+        }
+        if (nowDirty) { scheduleSaveLocked(); bump() }
+        added
+    }
+
+    /** 批量从分组移出（条目仍保留在媒体库）。返回实际移除数。 */
+    fun removeFromGroup(groupId: String, keys: Collection<String>): Int = synchronized(lock) {
+        val record = groups[groupId] ?: return 0
+        var removed = 0
+        for (key in keys) {
+            if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); removed++ }
+        }
+        if (removed > 0) { scheduleSaveLocked(); bump() }
+        removed
+    }
+
+    /** 当前内存中的标题（保险箱上锁时返回占位标题，不泄露真实文件名）。 */
+    fun displayTitle(key: String, fallback: String): String = synchronized(lock) {
+        val t = titles[key]
+        if (t != null && titleVisibleLocked(key)) t else libraryItems[key]?.title ?: fallback
     }
 
     /**
@@ -371,10 +498,11 @@ object MediaLibrary {
 
     fun setProgress(key: String, type: String, title: String, value: Long, extra: String? = null, total: Long = 0) {
         synchronized(lock) {
-            titles[key] = title
+            rememberTitleLocked(key, title)
             // total<=0 时保留此前已知总量，避免旧调用方（未传总量）把总量清零
             val resolvedTotal = if (total > 0) total else (progress[key]?.total ?: 0L)
-            progress[key] = MediaProgress(key, type, title, value, extra, System.currentTimeMillis(), resolvedTotal)
+            val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
+            progress[key] = MediaProgress(key, type, memTitle, value, extra, System.currentTimeMillis(), resolvedTotal)
             scheduleSaveLocked()
             bump()
         }
@@ -405,6 +533,7 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
+            vaultTitleCipher.remove(key)
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
                 if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); changed = true }
@@ -433,7 +562,10 @@ object MediaLibrary {
         progress.values.filter { it.type == type && keyScope(it.key) == scope }
     }
 
-    fun titleOf(key: String): String = synchronized(lock) { titles[key] ?: key.substringAfterLast('/') }
+    fun titleOf(key: String): String = synchronized(lock) {
+        val t = titles[key]
+        if (t != null && titleVisibleLocked(key)) t else libraryItems[key]?.title ?: key.substringAfterLast('/')
+    }
 
     /** 清除指定分类与作用域下的全部最近浏览记录（阅读/播放进度随之清空），返回清除条数。 */
     fun clearRecent(type: String, scope: String = SCOPE_LOCAL): Int = synchronized(lock) {
@@ -445,6 +577,60 @@ object MediaLibrary {
         scheduleSaveLocked()
         bump()
         keys.size
+    }
+
+    /**
+     * 保险箱解锁回调：把磁盘上的保险箱条目标题密文解密到内存（titles/条目/进度标题），
+     * 并立即落盘一次，把旧格式（v1 明文）迁移成 v2 密文格式。
+     */
+    fun onVaultUnlocked() {
+        synchronized(lock) {
+            if (!VaultMetadataCiphers.isUnlocked()) return
+            var changed = false
+            for ((key, enc) in vaultTitleCipher) {
+                val plain = VaultMetadataCiphers.open(enc) ?: continue
+                titles[key] = plain
+                libraryItems[key]?.let { libraryItems[key] = it.copy(title = plain) }
+                progress[key]?.let { progress[key] = it.copy(title = plain) }
+                changed = true
+            }
+            // v1 老文件：标题在明文字段里，内存已有明文则补加密缓存并立即迁移落盘
+            for ((key, item) in libraryItems) {
+                if (isVaultKey(key) && !vaultTitleCipher.containsKey(key) && item.title != VAULT_LOCKED_TITLE) {
+                    VaultMetadataCiphers.seal(item.title)?.let { vaultTitleCipher[key] = it }
+                    titles[key] = item.title
+                }
+            }
+            if (changed || vaultTitleCipher.isNotEmpty()) { scheduleSaveLocked() }
+            bump()
+        }
+    }
+
+    /**
+     * 保险箱上锁回调：先把现有保险箱标题补加密（主密钥还可用时），再清内存明文（→占位），只保留密文。
+     * 之后任何落盘都不会写出保险箱明文标题。
+     */
+    fun onVaultLocked() {
+        synchronized(lock) {
+            // 上锁瞬间主密钥即将清零：先把内存里有明文的保险箱条目补上密文缓存
+            for ((key, item) in libraryItems) {
+                if (isVaultKey(key) && item.title != VAULT_LOCKED_TITLE && !vaultTitleCipher.containsKey(key)) {
+                    VaultMetadataCiphers.seal(item.title)?.let { vaultTitleCipher[key] = it }
+                }
+            }
+            for ((key, p) in progress) {
+                if (isVaultKey(key) && p.title != VAULT_LOCKED_TITLE && !vaultTitleCipher.containsKey(key)) {
+                    VaultMetadataCiphers.seal(p.title)?.let { vaultTitleCipher[key] = it }
+                }
+            }
+            for (key in vaultTitleCipher.keys.toList()) {
+                // 确保密文齐全（上锁前已加密缓存）；没有密文的条目无法恢复明文，只能用占位
+                titles.remove(key)
+                libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }
+                progress[key]?.let { progress[key] = it.copy(title = VAULT_LOCKED_TITLE) }
+            }
+            bump()
+        }
     }
 
     // ---- 持久化 ----
@@ -494,6 +680,7 @@ object MediaLibrary {
         return try {
             val root = JSONObject(source.readText(Charsets.UTF_8))
             val newGroups = LinkedHashMap<String, GroupRecord>()
+            val newVaultCipher = HashMap<String, String>()
             val groupsArray = root.optJSONArray("groups") ?: JSONArray()
             for (i in 0 until groupsArray.length()) {
                 val obj = groupsArray.getJSONObject(i)
@@ -519,13 +706,20 @@ object MediaLibrary {
                 val key = item.optString("key")
                 val itemType = item.optString("type")
                 if (key.isEmpty() || itemType.isEmpty()) continue
+                val tagsArray = item.optJSONArray("tags")
+                val tags = if (tagsArray == null) emptyList() else (0 until tagsArray.length()).map { tagsArray.optString(it) }.filter { it.isNotEmpty() }
+                val encTitle = item.optString(TITLE_ENC_FIELD)
+                if (encTitle.isNotEmpty()) newVaultCipher[key] = encTitle
+                val plainTitle = VaultMetadataCiphers.open(encTitle)
+                val resolvedTitle = plainTitle ?: if (isVaultKey(key) && encTitle.isNotEmpty()) VAULT_LOCKED_TITLE else item.optString("title").ifEmpty { key.substringAfterLast('/') }
                 newLibraryItems[key] = MediaItem(
                     key = key,
                     type = itemType,
-                    title = item.optString("title").ifEmpty { key.substringAfterLast('/') },
+                    title = resolvedTitle,
                     addedAt = item.optLong("addedAt"),
                     favorite = item.optBoolean("favorite", false),
-                    readOverride = if (item.isNull("read")) null else item.optBoolean("read")
+                    readOverride = if (item.isNull("read")) null else item.optBoolean("read"),
+                    tags = tags
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -546,16 +740,31 @@ object MediaLibrary {
             val newTitles = HashMap<String, String>()
             val titlesObj = root.optJSONObject("titles") ?: JSONObject()
             for (key in titlesObj.keys()) {
-                newTitles[key] = titlesObj.getString(key)
+                // v2：保险箱条目的 titles 值是密文（普通条目仍是明文）；非保险箱 key 一律按明文
+                if (isVaultKey(key)) {
+                    val v = titlesObj.optString(key)
+                    if (v.isNotEmpty()) {
+                        newVaultCipher[key] = v
+                        // 进程启动时保险箱必为上锁态：先解密尝试（桥不可用则留密文、内存用占位）
+                        val plain = VaultMetadataCiphers.open(v)
+                        if (plain != null) newTitles[key] = plain
+                    }
+                } else {
+                    newTitles[key] = titlesObj.getString(key)
+                }
             }
             val newProgress = LinkedHashMap<String, MediaProgress>()
             val progressObj = root.optJSONObject("progress") ?: JSONObject()
             for (key in progressObj.keys()) {
                 val obj = progressObj.getJSONObject(key)
+                val pTitle = obj.optString("title")
+                val pEnc = obj.optString(TITLE_ENC_FIELD)
+                if (isVaultKey(key) && pEnc.isNotEmpty()) newVaultCipher[key] = pEnc
+                val pResolved = VaultMetadataCiphers.open(pEnc) ?: if (isVaultKey(key) && pEnc.isNotEmpty()) VAULT_LOCKED_TITLE else pTitle
                 newProgress[key] = MediaProgress(
                     key = key,
                     type = obj.getString("type"),
-                    title = obj.optString("title"),
+                    title = pResolved,
                     value = obj.optLong("value"),
                     extra = if (obj.isNull("extra")) null else obj.optString("extra"),
                     updatedAt = obj.optLong("updatedAt"),
@@ -565,6 +774,7 @@ object MediaLibrary {
             groups.clear(); groups.putAll(newGroups)
             libraryItems.clear(); libraryItems.putAll(newLibraryItems)
             titles.clear(); titles.putAll(newTitles)
+            vaultTitleCipher.clear(); vaultTitleCipher.putAll(newVaultCipher)
             progress.clear(); progress.putAll(newProgress)
             true
         } catch (e: Exception) {
@@ -594,27 +804,59 @@ object MediaLibrary {
         val itemsArray = JSONArray()
         for (item in libraryItems.values) {
             val obj = JSONObject().put("key", item.key).put("type", item.type)
-                .put("title", item.title).put("addedAt", item.addedAt)
+                .put("addedAt", item.addedAt)
+            if (isVaultKey(item.key)) {
+                // 保险箱条目：只写密文标题。主密钥可用时刷新密文；不可用时沿用已有密文，
+                // 两者皆无则 title 留空（读取回退占位），绝不写明文。
+                val fresh = VaultMetadataCiphers.seal(item.title)
+                if (fresh != null) vaultTitleCipher[item.key] = fresh
+                val enc = vaultTitleCipher[item.key]
+                if (enc != null) obj.put(TITLE_ENC_FIELD, enc)
+                obj.put("title", "")
+            } else {
+                obj.put("title", item.title)
+            }
             // 仅在非默认值时写入：旧版本不识这些字段会自动忽略，新版本缺字段时按默认值读
             if (item.favorite) obj.put("favorite", true)
             item.readOverride?.let { obj.put("read", it) }
+            if (item.tags.isNotEmpty()) obj.put("tags", JSONArray(item.tags))
             itemsArray.put(obj)
         }
         root.put("items", itemsArray)
         val titlesObj = JSONObject()
-        for ((key, title) in titles) titlesObj.put(key, title)
+        for ((key, title) in titles) {
+            if (isVaultKey(key)) {
+                // 保险箱 titles 同样只写密文；无密文时直接跳过（不写明文）
+                val enc = VaultMetadataCiphers.seal(title) ?: vaultTitleCipher[key]
+                if (enc != null) titlesObj.put(key, enc)
+            } else {
+                titlesObj.put(key, title)
+            }
+        }
+        // 补上“只有密文没有内存明文”的保险箱 titles（上锁后内存无明文，密文仍需保留落盘）
+        for ((key, enc) in vaultTitleCipher) {
+            if (!titlesObj.has(key)) titlesObj.put(key, enc)
+        }
         root.put("titles", titlesObj)
         val progressObj = JSONObject()
         for ((key, p) in progress) {
-            progressObj.put(
-                key,
-                JSONObject().put("type", p.type).put("title", p.title)
-                    .put("value", p.value).put("extra", p.extra ?: JSONObject.NULL)
-                    .put("updatedAt", p.updatedAt)
-                    .put("total", p.total)
-            )
+            val pObj = JSONObject().put("type", p.type)
+                .put("value", p.value).put("extra", p.extra ?: JSONObject.NULL)
+                .put("updatedAt", p.updatedAt)
+                .put("total", p.total)
+            if (isVaultKey(key)) {
+                val fresh = VaultMetadataCiphers.seal(p.title)
+                if (fresh != null) vaultTitleCipher[key] = fresh
+                val enc = vaultTitleCipher[key]
+                if (enc != null) pObj.put(TITLE_ENC_FIELD, enc)
+                pObj.put("title", "")
+            } else {
+                pObj.put("title", p.title)
+            }
+            progressObj.put(key, pObj)
         }
         root.put("progress", progressObj)
+        root.put("metaVersion", FORMAT_VERSION)
         return root.toString()
     }
 

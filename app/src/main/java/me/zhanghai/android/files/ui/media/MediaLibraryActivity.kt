@@ -22,7 +22,11 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,9 +56,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -189,6 +196,7 @@ private fun MediaLibraryRoot(
 
     var type by rememberSaveable { mutableStateOf(initialType) }
     var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddLibraryDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
@@ -354,6 +362,8 @@ private fun MediaLibraryRoot(
                     },
                     onRename = { renameTarget = it },
                     onDelete = { deleteTarget = it },
+                    groupFilterId = rootGroupFilterId,
+                    onGroupFilterChange = { rootGroupFilterId = it },
                     menuGroupId = menuGroupId,
                     onMenuGroupIdChange = { menuGroupId = it }
                 )
@@ -468,6 +478,9 @@ private fun GroupsOverview(
     onRemoveFromLibrary: (MediaItem) -> Unit,
     onRename: (MediaGroup) -> Unit,
     onDelete: (MediaGroup) -> Unit,
+    onFilterByGroup: (MediaGroup) -> Unit = {},
+    groupFilterId: String? = null,
+    onGroupFilterChange: (String?) -> Unit = {},
     menuGroupId: String?,
     onMenuGroupIdChange: (String?) -> Unit
 ) {
@@ -483,6 +496,8 @@ private fun GroupsOverview(
     }
     val stats = remember(allEntries) { MediaLibraryQuery.stats(allEntries) }
     val continuing = remember(allEntries) { MediaLibraryQuery.continueWatching(allEntries) }
+    val recentAdded = remember(allEntries) { MediaLibraryQuery.recentAdded(allEntries) }
+    val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     val collapseKey = "recent_collapsed_${scope}_${type}"
@@ -498,13 +513,34 @@ private fun GroupsOverview(
     }
     var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
     var showSortMenu by remember { mutableStateOf(false) }
-    // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
-    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, version) {
-        val base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
-        MediaLibraryQuery.sort(MediaLibraryQuery.filterByState(MediaLibraryQuery.search(base, queryText), stateFilter), sortOrder)
-            .map { it.item }
+    var selectedTag by remember(type, scope) { mutableStateOf<String?>(null) }
+    // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
+    var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
+    LaunchedEffect(groupFilterId) { groupFilterIdState = groupFilterId }
+    val groupFilterIdEffective = groupFilterIdState
+    // 多选（批量操作）：非空即进入多选模式，长按卡片进入
+    var selectedKeys by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchRemoveConfirm by remember { mutableStateOf(false) }
+    var showBatchGroupPicker by remember { mutableStateOf(false) }
+    var tagEditItem by remember { mutableStateOf<MediaItem?>(null) }
+    fun toggleSelection(key: String) {
+        selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
-    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL
+    // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
+    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTag, groupFilterIdEffective, version) {
+        var base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
+        base = MediaLibraryQuery.search(base, queryText)
+        base = MediaLibraryQuery.filterByState(base, stateFilter)
+        selectedTag?.let { base = MediaLibraryQuery.filterByTag(base, it) }
+        groupFilterIdEffective?.let { gid ->
+            val inGroup = MediaLibrary.groupItems(gid).map { it.key }.toSet()
+            base = base.filter { it.item.key in inGroup }
+        }
+        MediaLibraryQuery.sort(base, sortOrder).map { it.item }
+    }
+    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTag != null || groupFilterIdEffective != null
+    val multiSelectMode = selectedKeys.isNotEmpty()
+    fun exitMultiSelect() { selectedKeys = emptySet() }
     LazyVerticalGrid(
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.fillMaxSize(),
@@ -525,12 +561,41 @@ private fun GroupsOverview(
                 columns = gridColumns,
                 onColumnsChange = { gridColumns = it; prefs.edit().putInt("cols_${scope}_$type", it).apply() },
                 showSortMenu = showSortMenu,
-                onShowSortMenuChange = { showSortMenu = it }
+                onShowSortMenuChange = { showSortMenu = it },
+                tagFilters = allTags,
+                selectedTag = selectedTag,
+                onTagChange = { selectedTag = it },
+                groupFilterId = groupFilterIdEffective,
+                groupFilterName = groupFilterIdEffective?.let { gid -> groups.firstOrNull { it.id == gid }?.name },
+                onGroupFilterChange = { groupFilterIdState = it; onGroupFilterChange(it) },
+                onPickRandom = {
+                    val picked = MediaLibraryQuery.pickRandom(allEntries, 1).firstOrNull()?.item ?: allEntries.firstOrNull()?.item
+                    if (picked != null) onOpenLibraryItem(picked)
+                }
             )
+            if (multiSelectMode) {
+                BatchActionBar(
+                    count = selectedKeys.size,
+                    onClose = { exitMultiSelect() },
+                    onFavorite = { MediaLibrary.setFavorite(selectedKeys, true) },
+                    onUnfavorite = { MediaLibrary.setFavorite(selectedKeys, false) },
+                    onMarkRead = { MediaLibrary.setReadOverride(selectedKeys, true) },
+                    onMarkUnread = { MediaLibrary.setReadOverride(selectedKeys, false) },
+                    onClearReadMark = { MediaLibrary.setReadOverride(selectedKeys, null) },
+                    onAddToGroup = { showBatchGroupPicker = true },
+                    onRemove = { showBatchRemoveConfirm = true }
+                )
+            }
         }
         if (!hasActiveFilter && continuing.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("继续观看/阅读（${continuing.size}）") }
             items(continuing, key = { "c:" + it.item.key }) { entry ->
+                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) })
+            }
+        }
+        if (!hasActiveFilter && recentAdded.isNotEmpty() && !multiSelectMode) {
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("最近添加（" + recentAdded.size + "）") }
+            items(recentAdded, key = { "a:" + it.item.key }) { entry ->
                 ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) })
             }
         }
@@ -600,8 +665,12 @@ private fun GroupsOverview(
                 UngroupedItemCard(
                     item = item,
                     progress = entryProgress,
-                    onClick = { onOpenLibraryItem(item) },
-                    onRemove = { onRemoveFromLibrary(item) }
+                    selected = item.key in selectedKeys,
+                    multiSelectMode = multiSelectMode,
+                    onClick = { if (multiSelectMode) toggleSelection(item.key) else onOpenLibraryItem(item) },
+                    onLongPress = { toggleSelection(item.key) },
+                    onRemove = { onRemoveFromLibrary(item) },
+                    onEditTags = { tagEditItem = item }
                 )
             }
         }
@@ -628,11 +697,32 @@ private fun GroupsOverview(
                 onClick = { onOpenGroup(group) },
                 onRename = { onRename(group) },
                 onDelete = { onDelete(group) },
+                onFilterByGroup = { onFilterByGroup(group) },
                 menuOpen = menuGroupId == group.id,
                 onMenuOpenChange = { open -> onMenuGroupIdChange(if (open) group.id else null) }
             )
         }
     }
+
+    if (showBatchRemoveConfirm && selectedKeys.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showBatchRemoveConfirm = false },
+            title = { Text("移出媒体库") },
+            text = { Text("确定把已选的 " + selectedKeys.size + " 项移出媒体库吗？将同时从所有分组中移除，进度记录会保留。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatchRemoveConfirm = false
+                    val n = MediaLibrary.removeFromLibrary(selectedKeys)
+                    exitMultiSelect()
+                }) { Text("移出", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showBatchRemoveConfirm = false }) { Text("取消") } }
+        )
+    }
+    if (showBatchGroupPicker && selectedKeys.isNotEmpty()) {
+        BatchGroupPickerDialog(type = type, scope = scope, keys = selectedKeys, onDismiss = { showBatchGroupPicker = false }, onSaved = { exitMultiSelect() })
+    }
+    tagEditItem?.let { item -> TagEditDialog(item = item, onDismiss = { tagEditItem = null }) }
 
     if (showClearDialog) {
         AlertDialog(
@@ -815,28 +905,42 @@ private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
 }
 
 /** 未分组条目的书架卡片：封面 + 角标 + 标题 + 更多菜单（加入分组 / 移出媒体库）。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun UngroupedItemCard(
     item: MediaItem,
     progress: MediaProgress? = null,
+    selected: Boolean = false,
+    multiSelectMode: Boolean = false,
     onClick: () -> Unit,
-    onRemove: () -> Unit
+    onLongPress: () -> Unit = {},
+    onRemove: () -> Unit,
+    onEditTags: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     val vault = item.key.startsWith("v:")
-    Column(modifier = Modifier.clickable(onClick = onClick)) {
+    Column(
+        modifier = Modifier
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .padding(4.dp)
+    ) {
         CoverWithBadge(
             key = item.key,
             type = item.type,
             title = item.title,
             vault = vault,
+            selected = selected,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.7f)
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
+        if (item.tags.isNotEmpty()) {
+            Text(item.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         ProgressLine(progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -887,6 +991,14 @@ private fun UngroupedItemCard(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("编辑标签") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onEditTags()
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         onClick = {
@@ -931,6 +1043,7 @@ private fun GroupFolderCard(
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onFilterByGroup: () -> Unit = {},
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit
 ) {
@@ -974,6 +1087,14 @@ private fun GroupFolderCard(
                         onClick = {
                             onMenuOpenChange(false)
                             onRename()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("按此分组筛选条目") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onFilterByGroup()
                         }
                     )
                     DropdownMenuItem(
@@ -1071,6 +1192,7 @@ private fun CoverWithBadge(
     type: String,
     title: String,
     vault: Boolean,
+    selected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
@@ -1081,6 +1203,9 @@ private fun CoverWithBadge(
             cornerRadius = 8.dp,
             modifier = Modifier.fillMaxSize()
         )
+        if (selected) {
+            Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
+        }
         Surface(
             color = if (vault) Color(0xFFE8833A) else Color(0xFF3F9D5A),
             shape = RoundedCornerShape(4.dp),
@@ -1263,7 +1388,14 @@ private fun LibraryToolsBar(
     columns: Int,
     onColumnsChange: (Int) -> Unit,
     showSortMenu: Boolean,
-    onShowSortMenuChange: (Boolean) -> Unit
+    onShowSortMenuChange: (Boolean) -> Unit,
+    tagFilters: List<String> = emptyList(),
+    selectedTag: String? = null,
+    onTagChange: (String?) -> Unit = {},
+    groupFilterId: String? = null,
+    groupFilterName: String? = null,
+    onGroupFilterChange: (String?) -> Unit = {},
+    onPickRandom: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
         OutlinedTextField(
@@ -1307,12 +1439,137 @@ private fun LibraryToolsBar(
             TextButton(onClick = { onColumnsChange(if (columns >= 4) 2 else columns + 1) }) {
                 Text("密度 $columns 列", style = MaterialTheme.typography.labelMedium)
             }
+            TextButton(onClick = onPickRandom) { Text("随便看看", style = MaterialTheme.typography.labelMedium) }
+        }
+        if (tagFilters.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = selectedTag == null, onClick = { onTagChange(null) }, label = { Text("全部标签", style = MaterialTheme.typography.labelMedium) })
+                tagFilters.forEach { t ->
+                    FilterChip(selected = selectedTag == t, onClick = { onTagChange(if (selectedTag == t) null else t) }, label = { Text("# $t", style = MaterialTheme.typography.labelMedium) })
+                }
+            }
+        }
+        if (groupFilterName != null) {
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("分组筛选：${groupFilterName}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onGroupFilterChange(null) }) { Text("清除", style = MaterialTheme.typography.labelMedium) }
+            }
         }
         if (statsText.isNotBlank()) {
             Text(statsText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
         }
     }
 }
+
+/** 多选批量条：收藏/取消、标记已读/未读/清除标记、加入分组、移出媒体库（带确认）。 */
+@Composable
+private fun BatchActionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onFavorite: () -> Unit,
+    onUnfavorite: () -> Unit,
+    onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
+    onClearReadMark: () -> Unit,
+    onAddToGroup: () -> Unit,
+    onRemove: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "退出多选") }
+            Text("已选 $count 项", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = onFavorite) { Text("收藏") }
+            TextButton(onClick = onUnfavorite) { Text("取消收藏") }
+            Box {
+                TextButton(onClick = { menuOpen = true }) {
+                    Text("已读")
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("标记已读完") }, onClick = { menuOpen = false; onMarkRead() })
+                    DropdownMenuItem(text = { Text("标记未读") }, onClick = { menuOpen = false; onMarkUnread() })
+                    DropdownMenuItem(text = { Text("清除手动标记") }, onClick = { menuOpen = false; onClearReadMark() })
+                }
+            }
+            TextButton(onClick = onAddToGroup) { Text("加入分组") }
+            TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+/** 标签编辑对话框：逗号分隔输入，保存时规范化。 */
+@Composable
+private fun TagEditDialog(item: MediaItem, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(item.tags.joinToString(",")) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑标签") },
+        text = {
+            Column {
+                Text(item.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("标签（逗号分隔）") }, singleLine = false, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Text("最多 8 个，单标签 ≤24 字符；留空则清空。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val parsed = text.split(",", "，", "、", " ").filter { it.isNotBlank() }
+                MediaLibrary.setTags(listOf(item.key), parsed)
+                onDismiss()
+            }) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/** 批量加入分组对话框：勾选分组（多选），保存后批量加入（不移除原有分组）。 */
+@Composable
+private fun BatchGroupPickerDialog(
+    type: String,
+    scope: String,
+    keys: Set<String>,
+    onDismiss: () -> Unit,
+    onSaved: (Int) -> Unit
+) {
+    val version by MediaLibrary.version.collectAsStateWithLifecycle()
+    var checked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量加入分组（已选 ${keys.size} 项）") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (groups.isEmpty()) {
+                    Text("还没有分组，请先在媒体库新建分组。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    groups.forEach { g ->
+                        val isChecked = g.id in checked
+                        Row(modifier = Modifier.fillMaxWidth().clickable { checked = if (isChecked) checked - g.id else checked + g.id }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = isChecked, onCheckedChange = { checked = if (isChecked) checked - g.id else checked + g.id })
+                            Spacer(Modifier.width(4.dp))
+                            Text(g.name)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = checked.isNotEmpty(), onClick = {
+                var total = 0
+                for (gid in checked) total += MediaLibrary.addToGroup(gid, keys)
+                onSaved(total)
+                onDismiss()
+            }) { Text("加入") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
 
 private fun filterLabel(f: MediaStateFilter): String = when (f) {
     MediaStateFilter.ALL -> "全部"
