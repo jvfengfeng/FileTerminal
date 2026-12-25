@@ -16,7 +16,36 @@ jobs:
       - name: Architecture guard
         run: python3 scripts/check_architecture.py
       - name: Unit tests
+        id: unit-tests
         run: ./gradlew :app:testDebugUnitTest --console=plain
+      - name: Print unit test failures
+        if: failure() && steps.unit-tests.outcome == 'failure'
+        run: |
+          echo '===== Unit test reports (failures) ====='
+          found=0
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            [ -f "$f" ] || continue
+            if grep -q '<failure' "$f" || grep -q '<error' "$f"; then
+              found=1
+              echo "----- $f -----"
+              grep -A 30 -E '<testcase[^>]*>|<failure|<error' "$f" | head -n 200
+            fi
+          done
+          if [ "$found" = "0" ]; then
+            echo 'No <failure>/<error> in test-results XML (compile failure likely); printing HTML report index and any XML:'
+            ls -R app/build/test-results app/build/reports/tests 2>/dev/null || true
+            cat app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 300 || true
+          fi
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+          retention-days: 10
+          if-no-files-found: ignore
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
       - name: Upload artifact

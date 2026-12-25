@@ -186,4 +186,6 @@ dependencies {
     // JVM 单元测试（最小集）：纯逻辑用 JUnit，涉及 Android Base64/JSON 的用 Robolectric。
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.12.2'
+    // ApplicationProvider 位于 androidx.test:core（Robolectric 只传递 monitor，不含 core），缺它测试编译报 unresolved reference
+    testImplementation 'androidx.test:core:1.6.1'
 }

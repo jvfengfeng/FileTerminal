@@ -8,6 +8,7 @@ import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,9 +51,15 @@ class MediaLibraryEncryptionTest {
                 String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
             } catch (e: Exception) { null }
         }
+        override fun sealStream(input: java.io.InputStream, write: (ByteArray, Int, Int) -> Unit): Long { val b=input.readBytes(); val s=seal(String(b, Charsets.UTF_8)) ?: return -1L; val raw=java.util.Base64.getDecoder().decode(s); write(raw,0,raw.size); return b.size.toLong() }
+        override fun openStream(input: java.io.InputStream, write: (ByteArray, Int, Int) -> Unit) { val raw=input.readBytes(); val plain=open(java.util.Base64.getEncoder().encodeToString(raw)) ?: throw java.io.IOException("locked"); val b=plain.toByteArray(Charsets.UTF_8); write(b,0,b.size) }
+        override fun sealChunk(data: ByteArray, offset: Int, length: Int): ByteArray? { if (!unlocked.value) return null; val nonce=ByteArray(12){(it+1).toByte()}; val c=Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key,"AES"), GCMParameterSpec(128,nonce)); c.updateAAD(aad); return nonce + c.doFinal(data,offset,length) }
+        override fun openChunk(sealed: ByteArray): ByteArray { if (!unlocked.value) throw java.io.IOException("locked"); val c=Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key,"AES"), GCMParameterSpec(128,sealed,0,12)); c.updateAAD(aad); return c.doFinal(sealed,12,sealed.size-12) }
         fun lock() { unlocked.value = false }
         fun unlock() { unlocked.value = true }
     }
+
+    @After fun tearDown() { VaultMetadataCiphers.cipher = null; VaultMetadataCiphers.onUnlocked = null; VaultMetadataCiphers.onLocked = null }
 
     private lateinit var context: Context
     private lateinit var file: File

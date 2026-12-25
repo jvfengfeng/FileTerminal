@@ -125,7 +125,9 @@ object MediaLibrary {
     @Volatile
     private var saveFailureNotified = false
     private var appContext: Context? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
+    // 懒初始化：纯 JVM 单测（无 Robolectric）触碰本单例的纯逻辑方法时不应因 Looper Stub 失败；
+    // 正式运行中首次写盘失败时才创建 Handler，语义不变。
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val writerExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "MediaLibraryWriter").apply { isDaemon = true }
     }

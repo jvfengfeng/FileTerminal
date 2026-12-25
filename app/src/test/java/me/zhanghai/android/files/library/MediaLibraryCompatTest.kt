@@ -26,6 +26,10 @@ class MediaLibraryCompatTest {
     private lateinit var file: File
 
     @Before fun setUp() {
+        // 隔离：清除其他测试类注入的加密桥，避免静态状态串扰（本类按明文 v1 语义验证）
+        me.zhanghai.android.files.core.content.VaultMetadataCiphers.cipher = null
+        me.zhanghai.android.files.core.content.VaultMetadataCiphers.onUnlocked = null
+        me.zhanghai.android.files.core.content.VaultMetadataCiphers.onLocked = null
         context = ApplicationProvider.getApplicationContext()
         context.filesDir?.let { it.deleteRecursively() }
         file = File(context.filesDir, "library.json")
@@ -34,13 +38,7 @@ class MediaLibraryCompatTest {
 
     private fun writeOldJson() {
         file.writeText(
-            """{"groups":[{"id":"g1","type":"novel","name":"组","createdAt":1,"scope":"vault",""" +
-                """"items":[{"key":"v:n1","addedAt":10}]}]}""" +
-                "\"}" +
-                ",\"items\":[{\"key\":\"v:n1\",\"type\":\"novel\",\"title\":\"旧小说\",\"addedAt\":10}]," +
-                "\"titles\":{\"v:n1\":\"旧小说\"}," +
-                "\"progress\":{\"v:n1\":{\"type\":\"novel\",\"title\":\"旧小说\",\"value\":5,\"extra\":null,\"updatedAt\":100}}" +
-                "}"
+            """{"groups":[{"id":"g1","type":"novel","name":"组","createdAt":1,"scope":"vault","items":[{"key":"v:n1","addedAt":10}]}],"items":[{"key":"v:n1","type":"novel","title":"旧小说","addedAt":10}],"titles":{"v:n1":"旧小说"},"progress":{"v:n1":{"type":"novel","title":"旧小说","value":5,"extra":null,"updatedAt":100}}}"""
         )
     }
 
