@@ -283,7 +283,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         )
         Text("设置保险箱暗码", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置至少 8 位、只有你知道的字符；纯数字暗码容易被快速破解，尽量混入字母或符号。",
+            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置至少 6 位、只有你知道的字符；纯数字暗码容易被快速破解，尽量混入字母或符号。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

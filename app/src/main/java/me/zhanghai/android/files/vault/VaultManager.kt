@@ -56,7 +56,7 @@ object VaultManager : ContentStore {
     private const val AUTO_LOCK_DELAY_MS = 60_000L
     private val INDEX_AAD = "vault-index".toByteArray()
     private const val DEK_AAD_PREFIX = "dek:"
-    private const val MIN_PASSCODE_LENGTH = 8
+    private const val MIN_PASSCODE_LENGTH = 6
     // 解锁失败节流状态（连续失败次数 + 下次允许尝试时间）：明文落盘在应用私有目录仅用于节流，
     // 不含暗码/密钥；进程重启后仍生效，防止重启清零后继续快速试错。
     private const val THROTTLE_FILE = "throttle.json"
