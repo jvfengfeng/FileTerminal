@@ -219,6 +219,6 @@ python scripts/check_architecture.py
 ## 8. 后续演进建议
 
 1. `VaultManager.kt` 目前仍是约 940 行的对外门面，承担状态机、导入、导出和索引持久化。本次为降低行为回归风险没有拆分内部类；后续可在保持 `ContentStore` API 不变的前提下抽出 `VaultIndexStore`、`VaultImportService`。
-2. 当前没有 JVM 单元测试目录（`app/src/test` 不存在）。优先补 `VaultCrypto`、`VaultHeader`、`VaultIndex`、`MediaFileClassifier`、`MediaLibrary` 去重逻辑的测试。
+2. JVM 单元测试最小集已落地（`app/src/test`，见第 1 项）：`VaultCryptoTest`（纯 JVM）、`VaultHeaderAndIndexTest`（Robolectric 34）、`UnlockThrottleTest`、`NaturalOrderTest`（纯 JVM）。后续可继续补 `MediaFileClassifier`、`MediaLibrary` 去重逻辑的测试。
 3. `MediaThumbnails` 仍在 `ui.media`，其加密随机读取只依赖 `ContentReader`/`ContentStores`；若未来需要被非 UI 模块调用，可将纯缓存接口进一步下沉到 `core.media`。
-4. 上游遗留的文件系统 Provider 仍较多。远程存储已裁剪为离线实现；后续如需继续瘦身，应逐个删除 Provider 前先确认旧配置迁移和 `AppUpgraders` 的兼容过滤。
+4. 上游遗留的文件系统 Provider 仍较多。远程存储已裁剪为离线实现；后续如需继续瘦身，应逐个删除 Provider 前先确认旧配置迁移和 `AppUpgraders` 的兼容过滤。注意：`storage/FtpServer.kt`、`SftpServer.kt`、`SmbServer.kt`、`WebDavServer.kt` 及 `provider/ftp|sftp|smb|webdav/client/` 下的 DTO **不是死代码**——它们是旧偏好反序列化/清理的兼容层（类名与字段布局须与已发布版本一致），删除将破坏 `removeUnsupportedRemoteStorages()` 的升级路径。`provider/remote/`（约 1,900 行 RPC 层）也被 `provider/root/` 使用，同样不可删。

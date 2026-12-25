@@ -231,10 +231,4 @@
         <license>GNU General Public License 2.0</license>
     </notice>
 
-    <notice>
-        <name>Apache FtpServer</name>
-        <url>https://mina.apache.org/ftpserver-project/index.html</url>
-        <copyright>Copyright 2003 The Apache Software Foundation</copyright>
-        <license>Apache Software License 2.0</license>
-    </notice>
 </notices>
