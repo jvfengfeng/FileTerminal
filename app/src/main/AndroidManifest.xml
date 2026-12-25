@@ -201,6 +201,7 @@
 
         <activity
             android:name="me.zhanghai.android.files.filelist.EditFileActivity"
+            android:exported="false"
             android:autoRemoveFromRecents="true"
             android:icon="@drawable/edit_icon"
             android:label="@string/file_edit_title"
@@ -208,6 +209,7 @@
 
         <activity
             android:name="me.zhanghai.android.files.filelist.OpenFileAsDialogActivity"
+            android:exported="false"
             android:autoRemoveFromRecents="true"
             android:icon="@drawable/open_as_icon"
             android:label="@string/file_open_as_title"
@@ -215,31 +217,37 @@
 
         <activity
             android:name="me.zhanghai.android.files.storage.AddStorageDialogActivity"
+            android:exported="false"
             android:label="@string/storage_add_storage_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.storage.EditDeviceStorageDialogActivity"
+            android:exported="false"
             android:label="@string/storage_edit_device_storage_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.storage.AddDocumentManagerShortcutActivity"
+            android:exported="false"
             android:label="@string/storage_add_document_manager_shortcut_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.storage.EditDocumentManagerShortcutDialogActivity"
+            android:exported="false"
             android:label="@string/storage_edit_document_manager_shortcut_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.storage.AddDocumentTreeActivity"
+            android:exported="false"
             android:label="@string/storage_add_document_tree_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.storage.EditDocumentTreeDialogActivity"
+            android:exported="false"
             android:label="@string/storage_edit_document_tree_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
@@ -250,6 +258,7 @@
 
         <activity
             android:name="me.zhanghai.android.files.navigation.EditBookmarkDirectoryDialogActivity"
+            android:exported="false"
             android:label="@string/navigation_edit_bookmark_directory_title"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
@@ -268,40 +277,47 @@
 
         <activity
             android:name="me.zhanghai.android.files.storage.StorageListActivity"
+            android:exported="false"
             android:label="@string/storage_list_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
             android:name="me.zhanghai.android.files.settings.StandardDirectoryListActivity"
+            android:exported="false"
             android:label="@string/settings_standard_directory_list_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
             android:name="me.zhanghai.android.files.settings.BookmarkDirectoryListActivity"
+            android:exported="false"
             android:label="@string/settings_bookmark_directory_list_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
             android:name="me.zhanghai.android.files.about.AboutActivity"
+            android:exported="false"
             android:label="@string/about_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
             android:name="me.zhanghai.android.files.fileaction.ArchivePasswordDialogActivity"
+            android:exported="false"
             android:autoRemoveFromRecents="true"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.filejob.FileJobErrorDialogActivity"
+            android:exported="false"
             android:autoRemoveFromRecents="true"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
         <activity
             android:name="me.zhanghai.android.files.filejob.FileJobConflictDialogActivity"
+            android:exported="false"
             android:autoRemoveFromRecents="true"
             android:theme="@style/Theme.MaterialFiles.Translucent" />
 
@@ -338,6 +354,7 @@
 
         <service
             android:name="me.zhanghai.android.files.filejob.FileJobService"
+            android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <service
@@ -360,7 +377,9 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <receiver android:name="me.zhanghai.android.files.filejob.FileJobReceiver" />
+        <receiver
+            android:name="me.zhanghai.android.files.filejob.FileJobReceiver"
+            android:exported="false" />
 
     </application>
 </manifest>

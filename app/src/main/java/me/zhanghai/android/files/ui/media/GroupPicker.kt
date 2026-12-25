@@ -166,6 +166,7 @@ fun AddToLibraryDialog(
         MediaLibrary.TYPE_NOVEL -> "小说"
         MediaLibrary.TYPE_MANGA -> "漫画"
         MediaLibrary.TYPE_VIDEO -> "视频"
+        MediaLibrary.TYPE_PDF -> "PDF"
         else -> "媒体"
     }
 
@@ -274,6 +275,7 @@ fun AddToGroupDialog(
         MediaLibrary.TYPE_NOVEL -> "小说"
         MediaLibrary.TYPE_MANGA -> "漫画"
         MediaLibrary.TYPE_VIDEO -> "视频"
+        MediaLibrary.TYPE_PDF -> "PDF"
         else -> "媒体"
     }
 

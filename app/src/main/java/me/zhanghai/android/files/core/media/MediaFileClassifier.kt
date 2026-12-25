@@ -11,6 +11,7 @@ import java.util.zip.ZipFile
 
 object MediaFileClassifier {
     private val NOVEL_EXTS = setOf("txt", "epub")
+    private val PDF_EXTS = setOf("pdf")
     private val MANGA_ARCHIVE_EXTS = setOf("cbz", "cbr", "rar", "7z")
     private val MANGA_EXTS = MANGA_ARCHIVE_EXTS + "zip"
 
@@ -19,10 +20,15 @@ object MediaFileClassifier {
         "mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "m4v", "ts", "3gp", "rmvb", "mpg", "mpeg", "ogv"
     )
 
-    fun extensionOf(name: String): String =
-        name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    fun extensionOf(name: String): String {
+        val dot = name.lastIndexOf('.')
+        if (dot < 0) return ""
+        return name.substring(dot + 1).lowercase(Locale.ROOT)
+    }
 
     fun isNovelFile(name: String): Boolean = extensionOf(name) in NOVEL_EXTS
+
+    fun isPdfFile(name: String): Boolean = extensionOf(name) in PDF_EXTS
 
     fun isImageName(name: String): Boolean = extensionOf(name) in IMAGE_EXTS
 
@@ -38,6 +44,7 @@ object MediaFileClassifier {
         MediaTypes.TYPE_NOVEL -> mime.startsWith("video/").not() && isNovelFile(name)
         MediaTypes.TYPE_MANGA -> mime.startsWith("video/").not() && isMangaFile(name)
         MediaTypes.TYPE_VIDEO -> mime.startsWith("video/") || isVideoName(name)
+        MediaTypes.TYPE_PDF -> mime.startsWith("video/").not() && isPdfFile(name)
         else -> false
     }
 
@@ -46,6 +53,7 @@ object MediaFileClassifier {
         if (isNovelFile(name)) return MediaTypes.TYPE_NOVEL
         if (isMangaFile(name)) return MediaTypes.TYPE_MANGA
         if (isVideoName(name)) return MediaTypes.TYPE_VIDEO
+        if (isPdfFile(name)) return MediaTypes.TYPE_PDF
         return null
     }
 }

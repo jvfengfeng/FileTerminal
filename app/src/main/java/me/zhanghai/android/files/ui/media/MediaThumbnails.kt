@@ -282,7 +282,12 @@ private fun PlaceholderCover(type: String, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = if (type == MediaLibrary.TYPE_MANGA) "漫" else "视频",
+            text = when (type) {
+                MediaLibrary.TYPE_MANGA -> "漫"
+                MediaLibrary.TYPE_PDF -> "PDF"
+                MediaLibrary.TYPE_VIDEO -> "视频"
+                else -> "媒体"
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 11.sp
         )

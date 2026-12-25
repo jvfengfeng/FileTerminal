@@ -8,6 +8,7 @@ object MediaTypes {
     const val TYPE_NOVEL = "novel"
     const val TYPE_MANGA = "manga"
     const val TYPE_VIDEO = "video"
+    const val TYPE_PDF = "pdf"
 
     /** 分组作用域：普通媒体库 / 保险箱媒体库互相隔离。 */
     const val SCOPE_LOCAL = "local"

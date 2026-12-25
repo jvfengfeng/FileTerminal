@@ -63,6 +63,7 @@ object MediaLibrary {
     const val TYPE_NOVEL = MediaTypes.TYPE_NOVEL
     const val TYPE_MANGA = MediaTypes.TYPE_MANGA
     const val TYPE_VIDEO = MediaTypes.TYPE_VIDEO
+    const val TYPE_PDF = MediaTypes.TYPE_PDF
     /** 分组作用域：普通媒体库 / 保险箱媒体库（互相隔离，保险箱分组不会出现在普通媒体库里）。 */
     const val SCOPE_LOCAL = MediaTypes.SCOPE_LOCAL
     const val SCOPE_VAULT = MediaTypes.SCOPE_VAULT

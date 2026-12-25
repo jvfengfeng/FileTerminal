@@ -124,12 +124,14 @@ object MediaScanner {
         MediaLibrary.TYPE_NOVEL -> MediaFileClassifier.isNovelFile(name)
         MediaLibrary.TYPE_MANGA -> MediaFileClassifier.isMangaFile(name)
         MediaLibrary.TYPE_VIDEO -> isVideoName(name)
+        MediaLibrary.TYPE_PDF -> MediaFileClassifier.isPdfFile(name)
         else -> false
     }
 
     private fun matchesLocalFile(type: String, file: File, name: String): Boolean = when (type) {
         MediaLibrary.TYPE_NOVEL -> MediaFileClassifier.isNovelFile(name)
         MediaLibrary.TYPE_VIDEO -> isVideoName(name)
+        MediaLibrary.TYPE_PDF -> MediaFileClassifier.isPdfFile(name)
         MediaLibrary.TYPE_MANGA -> when {
             MediaFileClassifier.isMangaArchive(name) -> true
             MediaFileClassifier.extensionOf(name) == "zip" ->

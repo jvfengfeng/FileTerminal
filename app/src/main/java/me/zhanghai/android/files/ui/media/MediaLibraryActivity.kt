@@ -107,6 +107,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.reader.MangaReaderActivity
 import me.zhanghai.android.files.ui.reader.NovelReaderActivity
 import me.zhanghai.android.files.ui.player.PlayerActivity
+import me.zhanghai.android.files.ui.reader.PdfReaderActivity
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -171,7 +172,8 @@ class MediaLibraryActivity : AppActivity() {
 private val LIB_TYPES = listOf(
     MediaLibrary.TYPE_NOVEL to "小说",
     MediaLibrary.TYPE_MANGA to "漫画",
-    MediaLibrary.TYPE_VIDEO to "视频"
+    MediaLibrary.TYPE_VIDEO to "视频",
+    MediaLibrary.TYPE_PDF to "PDF"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -252,6 +254,14 @@ private fun MediaLibraryRoot(
                     MangaReaderActivity.createVaultIntent(context, key.removePrefix("v:"), realName)
                 } else {
                     MangaReaderActivity.createLocalIntent(context, key.removePrefix("f:"), realName)
+                }
+                context.startActivity(intent)
+            }
+            itemType == MediaLibrary.TYPE_PDF -> {
+                val intent = if (key.startsWith("v:")) {
+                    PdfReaderActivity.createVaultIntent(context, key.removePrefix("v:"), realName)
+                } else {
+                    PdfReaderActivity.createLocalIntent(context, key.removePrefix("f:"), realName)
                 }
                 context.startActivity(intent)
             }
@@ -1638,6 +1648,7 @@ private fun ContinueCard(
 
 private fun progressSummary(progress: MediaProgress): String = when (progress.type) {
     MediaLibrary.TYPE_NOVEL -> "读到第 ${progress.value + 1} 章"
+    MediaLibrary.TYPE_PDF -> if (progress.total > 0) "第 ${progress.value + 1} / ${progress.total} 页" else "第 ${progress.value + 1} 页"
     MediaLibrary.TYPE_VIDEO -> {
         val ms = progress.value
         val sec = ms / 1000
@@ -1653,5 +1664,6 @@ private fun libraryTypeLabel(type: String): String = when (type) {
     MediaLibrary.TYPE_NOVEL -> "小说"
     MediaLibrary.TYPE_MANGA -> "漫画"
     MediaLibrary.TYPE_VIDEO -> "视频"
+    MediaLibrary.TYPE_PDF -> "PDF"
     else -> type
 }

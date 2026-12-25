@@ -13,6 +13,7 @@ import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
+import me.zhanghai.android.files.core.media.MediaFileClassifier
 import me.zhanghai.android.files.ui.player.PlayerActivity
 import android.app.Activity
 import android.content.Context
@@ -920,7 +921,7 @@ private fun VaultBrowserScreen(
 /** 在当前索引中按 id 查节点（预览用）。 */
 private fun findNode(id: String): VaultNode? = VaultManager.findNode(id)
 
-/** 保险箱节点对应的媒体库分类（小说/漫画/视频）；非媒体返回 null。 */
+/** 保险箱节点对应的媒体库分类（小说/漫画/视频/PDF）；非媒体返回 null。 */
 private fun vaultNodeMediaType(node: VaultNode): String? {
     if (node.isDirectory) {
         return if (VaultManager.listChildren(node.id).any {
@@ -933,6 +934,7 @@ private fun vaultNodeMediaType(node: VaultNode): String? {
         MediaScanner.isVideoName(name) -> MediaLibrary.TYPE_VIDEO
         BookLoader.isNovelFile(name) -> MediaLibrary.TYPE_NOVEL
         MangaBooks.isMangaFile(name) -> MediaLibrary.TYPE_MANGA
+        MediaFileClassifier.isPdfFile(name) -> MediaLibrary.TYPE_PDF
         else -> null
     }
 }
@@ -944,7 +946,7 @@ private data class VaultMediaAddSummary(
 ) {
     fun message(): String {
         if (added == 0 && alreadyPresent == 0) {
-            return if (unsupported > 0) "所选项目中没有可加入媒体库的小说、漫画或视频文件"
+            return if (unsupported > 0) "所选项目中没有可加入媒体库的小说、漫画、视频或 PDF 文件"
             else "请先选择要加入媒体库的文件"
         }
         val parts = mutableListOf<String>()

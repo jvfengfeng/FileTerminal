@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.ui.reader
 
+import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.core.content.ContentStores
 import android.content.Context
@@ -120,7 +121,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var errorText by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var pageCount by remember { mutableStateOf(0) }
-    var currentPage by remember { mutableStateOf(0) }
+    var currentPage by remember { mutableStateOf(
+        MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
+    ) }
+    var lastSavedPage by remember { mutableStateOf(currentPage) }
     var pdfView by remember { mutableStateOf<PDFView?>(null) }
 
     // 读取文件内容（保险箱文件在内存中解密，不落地明文）
@@ -172,6 +176,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 .onPageChange(object : OnPageChangeListener {
                     override fun onPageChanged(page: Int, pageCount: Int) {
                         currentPage = page
+                        // 与小说/漫画一致：翻页写媒体库进度（带在页码之后的总页数，便于继续阅读与百分比）
+                        val total = pageCount.toLong()
+                        MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, page.toLong(), null, total)
+                        lastSavedPage = page
                     }
                 })
                 .onError(object : OnErrorListener {
@@ -187,6 +195,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     DisposableEffect(Unit) {
         onDispose {
+            // 退出时补保存一次当前页（与最后一页回调去重，写盘由媒体库后台合并）
+            if (currentPage != lastSavedPage || pageCount == 0) {
+                MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
+            }
             pdfView?.recycle()
         }
     }

@@ -336,3 +336,13 @@
 - 作用域隔离：从文件管理器“更多选项 → 媒体库”进入普通媒体库，未分组为空、看不到任何 `v:` 保险箱条目（“最近”区仅保留移动前本地路径的阅读进度）。普通媒体库“加入媒体库”（`local-test.txt` → 不选分组直接保存）工作正常：`library.json` 追加 `f:` 条目、普通媒体库显示“未分组（1）”，Snackbar“已加入媒体库”。
 - `logcat`：修复前 1 次 `FATAL EXCEPTION`（PID 2270，即上述 7z 崩溃）；覆盖安装后整个回归会话（PID 5052，21:02 起）无 `com.files.explorer` 的 FATAL/ANR/OOM。
 - 测试收尾：`pm clear com.files.explorer`，删除 `/sdcard/Download/FT177`、`/sdcard/window_dump.xml` 与本地临时测试目录。
+
+### BME 迭代：PDF 进度、Manifest 收紧、构建与文档修正
+
+- PDF 阅读器接入媒体库：新增 `TYPE_PDF`，PDF 页码翻页时写进度（带总页数）、打开时恢复上次页码；媒体库新增 PDF 页签与打开入口，进度摘要显示页码。小说/漫画/视频的进度逻辑不变。
+- Manifest 组件面收紧：32 个组件全部显式声明 `exported`，应用内启动的 Dialog/设置页与 `FileJobService`/`FileJobReceiver` 设为 `false`；仅启动器、OPEN_FILE、文本/图片查看器、设置入口保持 `true`（系统/其他应用的合理入口）。
+- 构建：删除根 `build.gradle` 中已停服的 `jcenter()`（依赖已在 mavenCentral/google），保留 google/mavenCentral。
+- 压缩栈结论：zip 图片判断已统一在 `core.media.MediaFileInspector`；RAR（junrar）与 7z（commons-compress+xz）为不同格式的必要实现，保持不动。
+- 文档漂移修正：核对 `AGENTS.md` 与 `app/build.gradle` 一致（minSdk 21 / target & compileSdk 34），暗码下限保持 6 位、解锁节流保留（见 `VaultManager.MIN_PASSCODE_LENGTH` 与 `UnlockThrottle`）。
+- PDF 扫描/分组/封面：`MediaScanner`（本地+保险箱）、`GroupPicker` 两处类型标签、`MediaThumbnails` 占位封面、`VaultActivity.vaultNodeMediaType` 均补 PDF 分支，`.pdf` 可从文件管理器/保险箱/扫描直接加入媒体库；`extensionOf` 改为无点名返回空串，避免名为 `pdf` 的无扩展文件误判。
+- 新增纯逻辑单测 `MediaFileClassifierTest`（PDF 大小写/无扩展名/video MIME 优先级/未知类型）。
