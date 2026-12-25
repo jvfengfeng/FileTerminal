@@ -63,6 +63,10 @@ android {
         // 离线环境无 lint-gradle 缓存，release 构建跳过 lintVital 检查
         checkReleaseBuilds false
     }
+    testOptions {
+        // Robolectric 需要在 JVM 单元测试中访问 Android 资源。
+        unitTests.includeAndroidResources = true
+    }
     buildTypes {
         release {
             minifyEnabled true
@@ -179,4 +183,7 @@ dependencies {
     implementation 'me.zhanghai.android.systemuihelper:library:1.0.0'
     implementation 'net.sourceforge.streamsupport:android-retrostreams:1.7.4'
 
+    // JVM 单元测试（最小集）：纯逻辑用 JUnit，涉及 Android Base64/JSON 的用 Robolectric。
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.12.2'
 }
