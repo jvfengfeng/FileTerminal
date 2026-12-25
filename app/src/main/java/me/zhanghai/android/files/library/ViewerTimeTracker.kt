@@ -8,7 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
+// lifecycle 2.7.0 中 LocalLifecycleOwner 仍在 ui.platform 包（2.8 才迁到 lifecycle.compose），与项目锁定的 2.7.0 对齐
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 
 /**

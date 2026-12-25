@@ -656,7 +656,7 @@ private fun GroupsOverview(
                 }
             }
             items(recent, key = { "r:" + it.key }) { progress ->
-                RecentCard(progress = progress, onClick = { onOpenRecent(progress) })
+                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -863,7 +863,7 @@ private fun GroupDetail(
 
 /** 最近记录的书架卡片：封面 + 角标 + 书名（两行）+ 进度 + 更多菜单（加入分组）。 */
 @Composable
-private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
+private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     Column(modifier = Modifier.clickable(onClick = onClick)) {
@@ -909,13 +909,13 @@ private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = { menuOpen = false; onEditCover() }
                     )
-                    if (item.customCover != null) {
+                    if (item?.customCover != null) {
                         DropdownMenuItem(
                             text = { Text("恢复自动封面") },
                             onClick = {
                                 menuOpen = false
-                                MediaLibrary.setCustomCover(item.key, null)
-                                MediaThumbnails.invalidate(item.key, item.type)
+                                MediaLibrary.setCustomCover(progress.key, null)
+                                MediaThumbnails.invalidate(progress.key, progress.type)
                             }
                         )
                     }

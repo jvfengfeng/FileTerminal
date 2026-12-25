@@ -165,7 +165,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     override fun sealStream(input: InputStream, write: (ByteArray, Int, Int) -> Unit): Long {
         val mk = synchronized(lock) { masterKeyCopyLocked() } ?: return -1L
-        try {
+        return try {
             var total = 0L
             val buffer = ByteArray(64 * 1024)
             while (true) {

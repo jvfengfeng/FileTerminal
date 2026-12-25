@@ -22,6 +22,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -261,7 +262,7 @@ object MangaBooks {
         runCatching {
             if (file.exists() && file.length() in 1..(512L * 1024 * 1024)) {
                 val zeros = ByteArray(64 * 1024)
-                java.util.RandomAccessFile(file, "rw").use { raf ->
+                RandomAccessFile(file, "rw").use { raf ->
                     var remaining = raf.length(); raf.seek(0)
                     while (remaining > 0) { val n = minOf(remaining, zeros.size.toLong()).toInt(); raf.write(zeros, 0, n); remaining -= n }
                     raf.fd.sync()
