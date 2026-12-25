@@ -238,6 +238,8 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
                                     VaultUnlockError.UNSUPPORTED -> "保险箱版本或加密参数不受支持"
                                     VaultUnlockError.OUT_OF_MEMORY -> "设备可用内存不足，无法解锁保险箱"
                                     VaultUnlockError.CORRUPTED -> "保险箱数据损坏或版本不支持"
+                                    VaultUnlockError.TOO_MANY_ATTEMPTS ->
+                                        "尝试次数过多，请稍后再试（连续失败 ${VaultManager.unlockFailureCount} 次）"
                                     else -> "暗码不正确"
                                 }
                             }
@@ -281,7 +283,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         )
         Text("设置保险箱暗码", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置 6 位以上、只有你知道的字符。",
+            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置至少 8 位、只有你知道的字符；纯数字暗码容易被快速破解，尽量混入字母或符号。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
