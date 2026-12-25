@@ -224,7 +224,7 @@ private fun PlayerRoot(
             MediaLibrary.setProgress(
                 key, MediaLibrary.TYPE_VIDEO,
                 names.getOrNull(player.currentMediaItemIndex) ?: key.substringAfterLast('/'),
-                pos, null
+                pos, null, if (hasDuration) dur else 0L
             )
         }
     }
@@ -284,7 +284,7 @@ private fun PlayerRoot(
                         MediaLibrary.setProgress(
                             key, MediaLibrary.TYPE_VIDEO,
                             names.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
-                            dur, null
+                            dur, null, dur
                         )
                     }
                 }
@@ -323,7 +323,7 @@ private fun PlayerRoot(
                         MediaLibrary.setProgress(
                             key, MediaLibrary.TYPE_VIDEO,
                             names.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
-                            pos, null
+                            pos, null, dur
                         )
                     }
                 }

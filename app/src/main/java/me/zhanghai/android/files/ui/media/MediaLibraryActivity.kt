@@ -5,6 +5,11 @@
 package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaProgress
+import me.zhanghai.android.files.library.MediaEntry
+import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.MediaReadState
+import me.zhanghai.android.files.library.MediaSortOrder
+import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MediaItem
 import me.zhanghai.android.files.library.MediaGroup
@@ -47,6 +52,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
@@ -463,6 +474,15 @@ private fun GroupsOverview(
     val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
     val recent = remember(version, type, scope) { MediaLibrary.recent(type, scope = scope) }
     val ungrouped = remember(version, type, scope) { MediaLibrary.ungroupedItems(type, scope) }
+    // 本范围全部条目与进度（供搜索/筛选/排序/继续观看/统计复用）
+    val allEntries = remember(version, type, scope) {
+        MediaLibraryQuery.entries(
+            MediaLibrary.libraryItems(type, scope),
+            MediaLibrary.progresses(type, scope)
+        )
+    }
+    val stats = remember(allEntries) { MediaLibraryQuery.stats(allEntries) }
+    val continuing = remember(allEntries) { MediaLibraryQuery.continueWatching(allEntries) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     val collapseKey = "recent_collapsed_${scope}_${type}"
@@ -470,13 +490,50 @@ private fun GroupsOverview(
         mutableStateOf(prefs.getBoolean(collapseKey, false))
     }
     var showClearDialog by remember { mutableStateOf(false) }
+    // 搜索/筛选/排序状态（按类型分别记忆；排序与密度持久化）
+    var queryText by remember(type, scope) { mutableStateOf("") }
+    var stateFilter by remember(type, scope) { mutableStateOf(MediaStateFilter.ALL) }
+    var sortOrder by remember(type, scope) {
+        mutableStateOf(runCatching { MediaSortOrder.valueOf(prefs.getString("sort_${scope}_$type", null) ?: "") }.getOrDefault(MediaSortOrder.ADDED_DESC))
+    }
+    var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
+    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, version) {
+        val base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
+        MediaLibraryQuery.sort(MediaLibraryQuery.filterByState(MediaLibraryQuery.search(base, queryText), stateFilter), sortOrder)
+            .map { it.item }
+    }
+    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            LibraryToolsBar(
+                query = queryText,
+                onQueryChange = { queryText = it },
+                statsText = "共 ${stats.total} 项 · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
+                    if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "",
+                filter = stateFilter,
+                onFilterChange = { stateFilter = it },
+                sortOrder = sortOrder,
+                onSortChange = { sortOrder = it; prefs.edit().putString("sort_${scope}_$type", it.name).apply() },
+                columns = gridColumns,
+                onColumnsChange = { gridColumns = it; prefs.edit().putInt("cols_${scope}_$type", it).apply() },
+                showSortMenu = showSortMenu,
+                onShowSortMenuChange = { showSortMenu = it }
+            )
+        }
+        if (!hasActiveFilter && continuing.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("继续观看/阅读（${continuing.size}）") }
+            items(continuing, key = { "c:" + it.item.key }) { entry ->
+                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) })
+            }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -519,19 +576,30 @@ private fun GroupsOverview(
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Spacer(Modifier.height(4.dp))
-            SectionTitle(if (ungrouped.isEmpty()) "未分组" else "未分组（${ungrouped.size}）")
+            SectionTitle(
+                when {
+                    hasActiveFilter -> "筛选结果（${filteredUngrouped.size}）"
+                    ungrouped.isEmpty() -> "未分组"
+                    else -> "未分组（${ungrouped.size}）"
+                }
+            )
         }
-        if (ungrouped.isEmpty()) {
+        if (filteredUngrouped.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyHint(
-                    if (vaultScope) "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在保险箱“加入保险箱分组”对话框里不选分组直接保存。"
-                    else "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在文件管理器“加入媒体库”时不选分组直接保存。"
+                    when {
+                        hasActiveFilter -> "没有符合条件的条目。清空搜索或切换筛选项试试。"
+                        vaultScope -> "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在保险箱“加入保险箱分组”对话框里不选分组直接保存。"
+                        else -> "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在文件管理器“加入媒体库”时不选分组直接保存。"
+                    }
                 )
             }
         } else {
-            items(ungrouped, key = { "u:" + it.key }) { item ->
+            items(filteredUngrouped, key = { "u:" + it.key }) { item ->
+                val entryProgress = remember(version, item.key) { MediaLibrary.getProgress(item.key) }
                 UngroupedItemCard(
                     item = item,
+                    progress = entryProgress,
                     onClick = { onOpenLibraryItem(item) },
                     onRemove = { onRemoveFromLibrary(item) }
                 )
@@ -698,6 +766,7 @@ private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(progress.title)
+        ProgressLine(progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -749,6 +818,7 @@ private fun RecentCard(progress: MediaProgress, onClick: () -> Unit) {
 @Composable
 private fun UngroupedItemCard(
     item: MediaItem,
+    progress: MediaProgress? = null,
     onClick: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -767,10 +837,11 @@ private fun UngroupedItemCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
+        ProgressLine(progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (vault) "保险箱 · 未分组" else "本地 · 未分组",
+                if (item.favorite) "★ 收藏 · " + if (vault) "保险箱" else "本地" else if (vault) "保险箱 · 未分组" else "本地 · 未分组",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -792,6 +863,29 @@ private fun UngroupedItemCard(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text(if (item.favorite) "取消收藏" else "收藏") },
+                        leadingIcon = { Icon(if (item.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            MediaLibrary.setFavorite(item.key, !item.favorite)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                when (MediaEntry(item, progress).readState) {
+                                    MediaReadState.FINISHED -> "标记未读"
+                                    else -> "标记已读完"
+                                }
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            val finished = MediaEntry(item, progress).readState == MediaReadState.FINISHED
+                            MediaLibrary.setReadOverride(item.key, if (finished) false else true)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
@@ -1131,6 +1225,158 @@ private fun GroupNameDialog(
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
+}
+
+/** 进度百分比文本（总量未知时返回 null，卡片不显示条）。 */
+private fun percentOf(p: MediaProgress?): Int? {
+    if (p == null || p.total <= 0) return null
+    return (p.value * 100L / p.total).toInt().coerceIn(0, 100)
+}
+
+/** 卡片底部进度条（总量已知时）：显示百分比与“已读完”状态。 */
+@Composable
+private fun ProgressLine(progress: MediaProgress?) {
+    val pct = percentOf(progress) ?: return
+    Spacer(Modifier.height(4.dp))
+    LinearProgressIndicator(
+        progress = { pct / 100f },
+        modifier = Modifier.fillMaxWidth().height(4.dp)
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        if (pct >= 100) "已读完 100%" else "进度 $pct%",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/** 顶部工具条：搜索框 + 状态筛选 + 排序菜单 + 密度切换 + 统计行。 */
+@Composable
+private fun LibraryToolsBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    statsText: String,
+    filter: MediaStateFilter,
+    onFilterChange: (MediaStateFilter) -> Unit,
+    sortOrder: MediaSortOrder,
+    onSortChange: (MediaSortOrder) -> Unit,
+    columns: Int,
+    onColumnsChange: (Int) -> Unit,
+    showSortMenu: Boolean,
+    onShowSortMenuChange: (Boolean) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text("搜索标题…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "搜索") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp),
+            colors = OutlinedTextFieldDefaults.colors()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            MediaStateFilter.values().forEach { f ->
+                FilterChip(
+                    selected = filter == f,
+                    onClick = { onFilterChange(f) },
+                    label = { Text(filterLabel(f), style = MaterialTheme.typography.labelMedium) }
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Box {
+                TextButton(onClick = { onShowSortMenuChange(true) }) {
+                    Text(sortLabel(sortOrder), style = MaterialTheme.typography.labelMedium)
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "排序", modifier = Modifier.size(16.dp))
+                }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenuChange(false) }) {
+                    MediaSortOrder.values().forEach { order ->
+                        DropdownMenuItem(
+                            text = { Text(sortLabel(order) + if (order == sortOrder) "  ✓" else "") },
+                            onClick = { onShowSortMenuChange(false); onSortChange(order) }
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = { onColumnsChange(if (columns >= 4) 2 else columns + 1) }) {
+                Text("密度 $columns 列", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (statsText.isNotBlank()) {
+            Text(statsText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+}
+
+private fun filterLabel(f: MediaStateFilter): String = when (f) {
+    MediaStateFilter.ALL -> "全部"
+    MediaStateFilter.UNREAD -> "未开始"
+    MediaStateFilter.READING -> "进行中"
+    MediaStateFilter.FINISHED -> "已读完"
+    MediaStateFilter.FAVORITES -> "收藏"
+}
+
+private fun sortLabel(o: MediaSortOrder): String = when (o) {
+    MediaSortOrder.ADDED_DESC -> "最近加入"
+    MediaSortOrder.TITLE_ASC -> "标题"
+    MediaSortOrder.PROGRESS_RECENT -> "最近进度"
+    MediaSortOrder.PROGRESS_PERCENT -> "进度%"
+}
+
+/** 「继续观看/阅读」卡片：封面 + 标题 + 进度条 + 摘要 + 菜单（收藏/标记已读完）。 */
+@Composable
+private fun ContinueCard(
+    entry: MediaEntry,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onMarkRead: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val item = entry.item
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        CoverWithBadge(
+            key = item.key,
+            type = item.type,
+            title = item.title,
+            vault = item.key.startsWith("v:"),
+            modifier = Modifier.fillMaxWidth().aspectRatio(0.7f)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(item.title)
+        ProgressLine(entry.progress)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                entry.progress?.let { progressSummary(it) } ?: "未开始",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (item.favorite) "取消收藏" else "收藏") },
+                        leadingIcon = { Icon(if (item.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null) },
+                        onClick = { menuOpen = false; onToggleFavorite() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("标记已读完") },
+                        onClick = { menuOpen = false; onMarkRead() }
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun progressSummary(progress: MediaProgress): String = when (progress.type) {

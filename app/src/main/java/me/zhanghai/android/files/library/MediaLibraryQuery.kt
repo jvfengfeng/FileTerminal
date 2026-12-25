@@ -1,0 +1,119 @@
+/*
+ * 媒体库查询逻辑（纯逻辑，无 Android 依赖）：搜索、状态筛选、排序、继续观看与统计。
+ * 数据来源由 MediaLibrary 提供（条目 + 进度），本文件只做内存内筛选/排序，
+ * 不新增任何落盘字段，也不改变 library.json 格式。
+ */
+
+package me.zhanghai.android.files.library
+
+import java.util.Locale
+
+/** 条目已读状态：手动标记优先，否则按进度是否读完判定。 */
+enum class MediaReadState { UNREAD, READING, FINISHED }
+
+/** 状态筛选：全部 / 未开始 / 进行中 / 已读完 / 已收藏（收藏与状态正交，误选收藏时只按 favorite 过滤）。 */
+enum class MediaStateFilter { ALL, UNREAD, READING, FINISHED, FAVORITES }
+
+enum class MediaSortOrder { ADDED_DESC, TITLE_ASC, PROGRESS_RECENT, PROGRESS_PERCENT }
+
+data class MediaLibraryStats(
+    val total: Int,
+    val unread: Int,
+    val reading: Int,
+    val finished: Int,
+    val favorites: Int,
+    val percentKnown: Int,
+    val avgPercent: Int
+)
+
+/** 媒体条目 + 其进度视图片段（查询的输入单位）。 */
+data class MediaEntry(
+    val item: MediaItem,
+    val progress: MediaProgress?
+) {
+    /** 进度百分比 0..100；总量未知（total<=0）或无进度时返回 null。 */
+    val percent: Int? get() {
+        val p = progress ?: return null
+        if (p.total <= 0) return null
+        val pct = (p.value * 100L / p.total).toInt()
+        return pct.coerceIn(0, 100)
+    }
+
+    /** 已读状态：手动标记优先（true→已读完、false→未开始），否则按百分比/进度判定。 */
+    val readState: MediaReadState get() {
+        item.readOverride?.let { return if (it) MediaReadState.FINISHED else MediaReadState.UNREAD }
+        val p = progress ?: return MediaReadState.UNREAD
+        val pct = percent
+        return when {
+            pct != null && pct >= 100 -> MediaReadState.FINISHED
+            // 视频播完时调用方写入 value==total（见 PlayerActivity 的 STATE_ENDED 分支）；漫画读到最后一页同样
+            p.value > 0 -> MediaReadState.READING
+            else -> MediaReadState.UNREAD
+        }
+    }
+
+    /** 是否已产生进度（继续观看专区的入选条件之一）。 */
+    val hasProgress: Boolean get() = progress != null && progress.value > 0
+}
+
+object MediaLibraryQuery {
+
+    /** 批量组装条目与对应进度（按 key 关联），保持条目原顺序。 */
+    fun entries(items: List<MediaItem>, progresses: List<MediaProgress>): List<MediaEntry> {
+        val byKey = progresses.associateBy { it.key }
+        return items.map { MediaEntry(it, byKey[it.key]) }
+    }
+
+    /** 标题关键词搜索（不区分大小写、忽略空白切分多词 AND）；空查询返回原列表。 */
+    fun search(entries: List<MediaEntry>, query: String): List<MediaEntry> {
+        val tokens = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return entries
+        return entries.filter { e ->
+            val title = e.item.title.lowercase(Locale.ROOT)
+            tokens.all { it in title }
+        }
+    }
+
+    /** 按已读状态/收藏筛选。 */
+    fun filterByState(entries: List<MediaEntry>, filter: MediaStateFilter): List<MediaEntry> = when (filter) {
+        MediaStateFilter.ALL -> entries
+        MediaStateFilter.UNREAD -> entries.filter { it.readState == MediaReadState.UNREAD }
+        MediaStateFilter.READING -> entries.filter { it.readState == MediaReadState.READING }
+        MediaStateFilter.FINISHED -> entries.filter { it.readState == MediaReadState.FINISHED }
+        MediaStateFilter.FAVORITES -> entries.filter { it.item.favorite }
+    }
+
+    /** 排序：加入时间倒序（默认）/ 标题升序 / 最近进度 / 进度百分比倒序（无百分比排最后）。 */
+    fun sort(entries: List<MediaEntry>, order: MediaSortOrder): List<MediaEntry> = when (order) {
+        MediaSortOrder.ADDED_DESC -> entries.sortedByDescending { it.item.addedAt }
+        MediaSortOrder.TITLE_ASC -> entries.sortedBy { it.item.title.lowercase(Locale.ROOT) }
+        MediaSortOrder.PROGRESS_RECENT -> entries.sortedByDescending { it.progress?.updatedAt ?: 0L }
+        MediaSortOrder.PROGRESS_PERCENT -> entries.sortedByDescending { it.percent ?: -1 }
+    }
+
+    /**
+     * 「继续观看/阅读」专区：有进度且未读完的条目，按最近更新时间倒序取前 [limit]。
+     * 手动标记已读完的条目不入选；无百分比但看过中间进度的也入选。
+     */
+    fun continueWatching(entries: List<MediaEntry>, limit: Int = 12): List<MediaEntry> =
+        entries.filter { it.hasProgress && it.readState == MediaReadState.READING }
+            .sortedByDescending { it.progress?.updatedAt ?: 0L }
+            .take(limit.coerceAtLeast(0))
+
+    /** 统计：总数、各状态计数、收藏数、百分比已知条目数与平均百分比（无已知百分比时为 0）。 */
+    fun stats(entries: List<MediaEntry>): MediaLibraryStats {
+        var unread = 0; var reading = 0; var finished = 0; var favorites = 0
+        var percentKnown = 0; var percentSum = 0
+        for (e in entries) {
+            when (e.readState) {
+                MediaReadState.UNREAD -> unread++
+                MediaReadState.READING -> reading++
+                MediaReadState.FINISHED -> finished++
+            }
+            if (e.item.favorite) favorites++
+            e.percent?.let { percentKnown++; percentSum += it }
+        }
+        val avg = if (percentKnown > 0) percentSum / percentKnown else 0
+        return MediaLibraryStats(entries.size, unread, reading, finished, favorites, percentKnown, avg)
+    }
+}

@@ -196,7 +196,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         if (pageCount <= 0) return
         MediaLibrary.setProgress(
             key, MediaLibrary.TYPE_MANGA, current.title.ifBlank { name },
-            currentPage.toLong(), null
+            currentPage.toLong(), null, current.pageCount.toLong()
         )
     }
 

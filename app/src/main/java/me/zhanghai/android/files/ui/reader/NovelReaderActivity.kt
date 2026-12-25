@@ -253,7 +253,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val fraction = if (max > 0) scrollState.value.toFloat() / max else 0f
         MediaLibrary.setProgress(
             key, MediaLibrary.TYPE_NOVEL, current.title.takeIf { it.isNotBlank() } ?: name,
-            chapterIndex.toLong(), fraction.toString()
+            chapterIndex.toLong(), fraction.toString(), current.chapterCount.toLong()
         )
     }
 

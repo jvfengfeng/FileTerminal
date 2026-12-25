@@ -32,7 +32,11 @@ data class MediaItem(
     val key: String,
     val type: String,
     val title: String,
-    val addedAt: Long
+    val addedAt: Long,
+    /** 用户手动收藏标记（与分组独立）；旧 library.json 无此字段时为 false。 */
+    val favorite: Boolean = false,
+    /** 手动已读状态：true=已读完、false=未读、null=按进度自动判定；旧文件无此字段时为 null。 */
+    val readOverride: Boolean? = null
 )
 
 data class MediaProgress(
@@ -41,7 +45,9 @@ data class MediaProgress(
     val title: String,
     val value: Long,
     val extra: String?,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** 进度总量（小说=总章节、漫画=总页数、视频=总时长 ms）；旧记录/未知时为 0（百分比不可用）。 */
+    val total: Long = 0
 )
 
 /** 批量加入媒体库的结果：只统计实际新增与已存在的唯一条目。 */
@@ -200,7 +206,7 @@ object MediaLibrary {
         val now = old?.addedAt ?: System.currentTimeMillis()
         registerLibraryItemLocked(type, key, title)
         if (old == null || old.type != type || old.title != title) {
-            libraryItems[key] = MediaItem(key, type, title, now)
+            libraryItems[key] = (old ?: MediaItem(key, type, title, now)).copy(type = type, title = title)
             scheduleSaveLocked()
             bump()
         }
@@ -277,7 +283,9 @@ object MediaLibrary {
                     key = key,
                     type = type,
                     title = titles[key] ?: key.substringAfterLast('/'),
-                    addedAt = record.itemAddedAt[key] ?: 0L
+                    addedAt = record.itemAddedAt[key] ?: 0L,
+                    favorite = libraryItems[key]?.favorite ?: false,
+                    readOverride = libraryItems[key]?.readOverride
                 )
             }
         }
@@ -311,7 +319,9 @@ object MediaLibrary {
                 key = key,
                 type = record.group.type,
                 title = titles[key] ?: key.substringAfterLast('/'),
-                addedAt = record.itemAddedAt[key] ?: 0L
+                addedAt = record.itemAddedAt[key] ?: 0L,
+                favorite = libraryItems[key]?.favorite ?: false,
+                readOverride = libraryItems[key]?.readOverride
             )
         }
     }
@@ -359,13 +369,49 @@ object MediaLibrary {
 
     fun getProgress(key: String): MediaProgress? = synchronized(lock) { progress[key] }
 
-    fun setProgress(key: String, type: String, title: String, value: Long, extra: String? = null) {
+    fun setProgress(key: String, type: String, title: String, value: Long, extra: String? = null, total: Long = 0) {
         synchronized(lock) {
             titles[key] = title
-            progress[key] = MediaProgress(key, type, title, value, extra, System.currentTimeMillis())
+            // total<=0 时保留此前已知总量，避免旧调用方（未传总量）把总量清零
+            val resolvedTotal = if (total > 0) total else (progress[key]?.total ?: 0L)
+            progress[key] = MediaProgress(key, type, title, value, extra, System.currentTimeMillis(), resolvedTotal)
             scheduleSaveLocked()
             bump()
         }
+    }
+
+    /** 切换收藏标记（仅对已登记的媒体条目生效；未登记条目返回 false）。 */
+    fun setFavorite(key: String, favorite: Boolean): Boolean = synchronized(lock) {
+        val old = libraryItems[key] ?: return false
+        if (old.favorite == favorite) return true
+        libraryItems[key] = old.copy(favorite = favorite)
+        scheduleSaveLocked()
+        bump()
+        true
+    }
+
+    /** 设置手动已读标记：true=已读完、false=未读、null=清除手动标记改按进度自动判定。 */
+    fun setReadOverride(key: String, read: Boolean?): Boolean = synchronized(lock) {
+        val old = libraryItems[key] ?: return false
+        if (old.readOverride == read) return true
+        libraryItems[key] = old.copy(readOverride = read)
+        scheduleSaveLocked()
+        bump()
+        true
+    }
+
+    /** 批量移出媒体库（同时从所有分组移除），返回实际移除数。 */
+    fun removeFromLibrary(keys: Collection<String>): Int = synchronized(lock) {
+        var removed = 0
+        var changed = false
+        for (key in keys) {
+            if (libraryItems.remove(key) != null) { removed++; changed = true }
+            for (record in groups.values) {
+                if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); changed = true }
+            }
+        }
+        if (changed) { scheduleSaveLocked(); bump() }
+        removed
     }
 
     fun recent(
@@ -377,6 +423,14 @@ object MediaLibrary {
             .filter { it.type == type && keyScope(it.key) == scope }
             .sortedByDescending { it.updatedAt }
             .take(limit)
+    }
+
+    /** 指定类型与作用域下的全部进度记录（供继续观看/百分比展示批量关联）。 */
+    fun progresses(
+        type: String,
+        scope: String = SCOPE_LOCAL
+    ): List<MediaProgress> = synchronized(lock) {
+        progress.values.filter { it.type == type && keyScope(it.key) == scope }
     }
 
     fun titleOf(key: String): String = synchronized(lock) { titles[key] ?: key.substringAfterLast('/') }
@@ -469,7 +523,9 @@ object MediaLibrary {
                     key = key,
                     type = itemType,
                     title = item.optString("title").ifEmpty { key.substringAfterLast('/') },
-                    addedAt = item.optLong("addedAt")
+                    addedAt = item.optLong("addedAt"),
+                    favorite = item.optBoolean("favorite", false),
+                    readOverride = if (item.isNull("read")) null else item.optBoolean("read")
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -480,7 +536,9 @@ object MediaLibrary {
                             key = key,
                             type = record.group.type,
                             title = key.substringAfterLast('/'),
-                            addedAt = record.itemAddedAt[key] ?: 0L
+                            addedAt = record.itemAddedAt[key] ?: 0L,
+                            favorite = newLibraryItems[key]?.favorite ?: false,
+                            readOverride = newLibraryItems[key]?.readOverride
                         )
                     }
                 }
@@ -500,7 +558,8 @@ object MediaLibrary {
                     title = obj.optString("title"),
                     value = obj.optLong("value"),
                     extra = if (obj.isNull("extra")) null else obj.optString("extra"),
-                    updatedAt = obj.optLong("updatedAt")
+                    updatedAt = obj.optLong("updatedAt"),
+                    total = obj.optLong("total", 0L)
                 )
             }
             groups.clear(); groups.putAll(newGroups)
@@ -534,10 +593,12 @@ object MediaLibrary {
         root.put("groups", groupsArray)
         val itemsArray = JSONArray()
         for (item in libraryItems.values) {
-            itemsArray.put(
-                JSONObject().put("key", item.key).put("type", item.type)
-                    .put("title", item.title).put("addedAt", item.addedAt)
-            )
+            val obj = JSONObject().put("key", item.key).put("type", item.type)
+                .put("title", item.title).put("addedAt", item.addedAt)
+            // 仅在非默认值时写入：旧版本不识这些字段会自动忽略，新版本缺字段时按默认值读
+            if (item.favorite) obj.put("favorite", true)
+            item.readOverride?.let { obj.put("read", it) }
+            itemsArray.put(obj)
         }
         root.put("items", itemsArray)
         val titlesObj = JSONObject()
@@ -550,6 +611,7 @@ object MediaLibrary {
                 JSONObject().put("type", p.type).put("title", p.title)
                     .put("value", p.value).put("extra", p.extra ?: JSONObject.NULL)
                     .put("updatedAt", p.updatedAt)
+                    .put("total", p.total)
             )
         }
         root.put("progress", progressObj)
