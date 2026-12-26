@@ -10,8 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
-import androidx.material3.Text
-import androidx.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.delay
 
 /** 阅读休息提醒的纯逻辑：档位为关闭 / 30 / 60 分钟（阈值毫秒），非法存量回退默认 30 分钟。
