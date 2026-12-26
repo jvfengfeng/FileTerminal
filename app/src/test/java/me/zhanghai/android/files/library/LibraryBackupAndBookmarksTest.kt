@@ -6,7 +6,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// Robolectric：本类经 LibraryBackupJson 使用 android org.json，纯 JVM 下 org.json 为空桩（put/optString 抛 Stub RuntimeException）。
+// 与 MediaLibraryCompatTest 一致用 Robolectric 提供真实实现，无需新增 org.json testImplementation 依赖。
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class LibraryBackupAndBookmarksTest {
     private fun item(key: String, title: String, rating: Int = 0, spent: Long = 0, added: Long = 1) =
         MediaItem(key = key, type = MediaLibrary.TYPE_NOVEL, title = title, addedAt = added, rating = rating, spentMs = spent)
@@ -53,9 +60,9 @@ class LibraryBackupAndBookmarksTest {
         assertTrue(NovelBookmarks.contains(list, b2))
         list = NovelBookmarks.add(list, b2)
         assertEquals(1, list.size)
-        list = NovelBookmarks.add(list, NovelBookmark(3, 0.1f, 0, 300, "  多\\n空白  摘录 "))
+        list = NovelBookmarks.add(list, NovelBookmark(3, 0.1f, 0, 300, "  多\n空白  摘录 "))
         assertEquals(2, list.size)
-        assertEquals("多 白 摘录", list[1].excerpt)
+        assertEquals("多 空白 摘录", list[1].excerpt)
         assertEquals(1, NovelBookmarks.remove(list, b1).size)
     }
 }
