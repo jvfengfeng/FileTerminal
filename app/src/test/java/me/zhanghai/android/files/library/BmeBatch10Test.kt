@@ -88,7 +88,8 @@ class BmeBatch10Test {
         assertEquals(1.25f, c.effectiveSpeed, 0.0001f)
         assertEquals(2.0f, c.onPress(), 0.0001f)
         assertTrue(c.pressed)
-        assertEquals(2.0f, c.onBaseSpeedChanged(3.0f), 0.0001f)
+        // 按住期间改档到 3.0：新档成为原倍速，有效倍速取 max(3.0, 2.0)=3.0（不降速），松开仍为 3.0
+        assertEquals(3.0f, c.onBaseSpeedChanged(3.0f), 0.0001f)
         assertEquals(3.0f, c.onRelease(), 0.0001f)
         assertFalse(c.pressed)
         assertEquals(3.0f, c.baseSpeed, 0.0001f)
