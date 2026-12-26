@@ -14,6 +14,7 @@ import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.GroupNameValidation
 import me.zhanghai.android.files.library.DisplayNameValidation
+import me.zhanghai.android.files.library.RecentOpenedFormat
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -1003,6 +1004,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
         Spacer(Modifier.height(6.dp))
         CardTitle(progress.title)
         if (item != null) { NoteSummaryText(item); SizeText(item) }
+        RecentOpenedText(progress.updatedAt)
         ProgressLine(progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1096,6 +1098,14 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
 private fun RatingStars(rating: Int) {
     if (rating <= 0) return
     Text("★".repeat(rating.coerceIn(1,5)) + "☆".repeat((5-rating).coerceIn(0,5)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+}
+
+@Composable
+private fun RecentOpenedText(atMs: Long) {
+    val text = RecentOpenedFormat.format(atMs, System.currentTimeMillis())
+    if (text.isNotEmpty()) {
+        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
 }
 
 @Composable
@@ -1204,6 +1214,7 @@ private fun UngroupedItemCard(
         CardTitle(item.title)
         NoteSummaryText(item)
         SizeText(item)
+        RecentOpenedText(progress?.updatedAt ?: item.lastOpenedAt)
         RatingStars(item.rating)
         if (item.tags.isNotEmpty()) {
             Text(item.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1426,6 +1437,7 @@ private fun GroupItemCard(
         CardTitle(item.title)
         NoteSummaryText(item)
         SizeText(item)
+        RecentOpenedText(item.lastOpenedAt)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

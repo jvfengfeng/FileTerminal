@@ -51,7 +51,9 @@ data class MediaItem(
     val note: String = "",
     /** 文件大小字节数（本地文件长度 / 保险箱节点明文大小）；未知时为 -1。旧文件无此字段时为 -1。
      *  仅存大小数字，不含标题等内容。 */
-    val sizeBytes: Long = -1L
+    val sizeBytes: Long = -1L,
+    /** 最近打开时间戳（毫秒，与进度 updatedAt 同步刷新）；从未打开为 0，仅存数字。旧文件无此字段时为 0。 */
+    val lastOpenedAt: Long = 0L
 )
 
 data class MediaProgress(
@@ -674,7 +676,9 @@ object MediaLibrary {
             // total<=0 时保留此前已知总量，避免旧调用方（未传总量）把总量清零
             val resolvedTotal = if (total > 0) total else (progress[key]?.total ?: 0L)
             val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
-            progress[key] = MediaProgress(key, type, memTitle, value, extra, System.currentTimeMillis(), resolvedTotal)
+            val nowMs = System.currentTimeMillis()
+            progress[key] = MediaProgress(key, type, memTitle, value, extra, nowMs, resolvedTotal)
+            libraryItems[key]?.let { libraryItems[key] = it.copy(lastOpenedAt = nowMs) }
             scheduleSaveLocked()
             bump()
         }
@@ -1057,7 +1061,8 @@ object MediaLibrary {
                     spentMs = item.optLong("spentMs", 0L),
                     rating = item.optInt("rating", 0).coerceIn(0, 5),
                     note = resolvedNote,
-                    sizeBytes = MediaSize.normalize(item.optLong("sizeBytes", MediaSize.UNKNOWN))
+                    sizeBytes = MediaSize.normalize(item.optLong("sizeBytes", MediaSize.UNKNOWN)),
+                    lastOpenedAt = item.optLong("lastOpenedAt", 0L)
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -1207,6 +1212,7 @@ object MediaLibrary {
             if (item.tags.isNotEmpty()) obj.put("tags", JSONArray(item.tags))
             item.customCover?.let { if (it.isNotEmpty()) obj.put("customCover", it) }
             if (item.spentMs > 0) obj.put("spentMs", item.spentMs)
+            if (item.lastOpenedAt > 0) obj.put("lastOpenedAt", item.lastOpenedAt)
             if (item.rating in 1..5) obj.put("rating", item.rating)
             if (isVaultKey(item.key)) {
                 // 保险箱备注只写密文：主密钥可用时刷新密文缓存，不可用沿用已有密文，绝不写明文

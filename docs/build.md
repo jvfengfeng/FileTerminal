@@ -645,3 +645,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱小说不把明文写入剪贴板、显示名加密存储。
 - 数据兼容：仅新增可选键 zoom_lock，旧数据默认关闭；改名仅改媒体库记录。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 git diff 无截断。
+
+## 1.8.11 (56) — PDF夜间反色设置、视频画面三档比例、媒体库最近打开时间
+
+### 任务 1：PDF 文字复制核查 + 夜间反色持久化
+- 核查结论：当前 `android-pdf-viewer:4.0.0`（AAR 实查，经 Maven Central 下载后 `javap PdfiumCore/PdfFile/PDFView`）仅暴露页面渲染、大纲书签、页面链接、元数据与坐标映射，无页面文本提取/选区 API（底层 `PdfiumCore` 无 getPageText 类方法），且本地文件通过 `fromFile`、保险箱经内存 `fromBytes` 渲染，均无可选文字层可挂接；强行新引入 PdfRenderer 文本 API 会与现有渲染/缩放状态重复且在 Android<11 不可用。故按任务备选：记录此限制，并保留纯逻辑 `PdfTextCopy`（空白折叠规范化、保险箱恒禁止、空文本拒绝，供后续库升级接入时复用）。
+- 既有 `nightMode`/`pdf_prefs` 的 `night` 键已持久化但设置面板无入口：现补「夜间反色 开/关」行（与顶栏按钮共用同一状态与 `persistPdfSettings()`），重启恢复；设置说明同步标注上述库限制。
+
+### 任务 2：视频画面比例三档切换并记忆
+- 核查：播放器此前已有未记忆的三档循环（适应/裁剪/铺满），无单测。本批新建纯逻辑 `VideoResizeMode`：`MODE_FIT` 适应（`RESIZE_MODE_FIT`）、`MODE_FILL_CROP` 填充（`RESIZE_MODE_ZOOM`，覆盖裁剪）、`MODE_STRETCH` 拉伸（`RESIZE_MODE_FILL`，填满可能变形）；`restore/next/toMedia3/label/displaySize` 钳制与计算，非法值回退适应。
+- 接入：`PlayerActivity` 底栏按钮循环三档并写入 `player_progress` 的 `__resize_mode__` 新键（与倍速同一存储口径），启动时 `restore` 恢复，`update` 块按 `toMedia3` 应用；按钮文案改用三档名（适应/填充/拉伸）。
+
+### 任务 3：媒体库最近打开时间显示
+- 纯逻辑 `RecentOpenedFormat`：以本地自然日为口径（`Calendar` 当日起点相减），0/未知返回空串（不显示），未来时间按今天；文案为 今天打开 / 昨天打开 / N天前打开（2–6 天）/ 一周前打开（7–29 天）/ `yyyy-MM-dd 打开`（更早）。
+- 数据：`MediaItem` 新增可选字段 `lastOpenedAt`（默认 0），`setProgress` 时与进度 `updatedAt` 同步刷新（仅数字时间戳）；`library.json` 仅在 >0 时写入 `lastOpenedAt`，旧文件缺字段读 0，向后兼容。
+- 界面：最近卡用 `progress.updatedAt`，未分组卡用 `progress?.updatedAt ?: item.lastOpenedAt`，分组卡用 `item.lastOpenedAt`，均经共用 `RecentOpenedText` 小组件在标题/大小行下显示（未知不占位）。
+
+### 单测与约束核对
+- 新增 `BmeBatch12Test`：PDF 文本规范化与保险箱门禁、画面比例恢复/循环/Media3 映射/三档显示尺寸（含无效输入）、相对时间自然日边界（深夜昨天/未来归今天/一周与日期回退）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱时间戳仅数字、不含标题内容，PDF 不新增文本落盘路径。
+- 数据兼容：仅新增可选键 `__resize_mode__`、可选字段 `lastOpenedAt`（旧数据默认适应/0），PDF 夜间键不变；`MediaItem` 既有调用方默认参数不受影响。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

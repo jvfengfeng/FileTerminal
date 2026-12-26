@@ -293,7 +293,7 @@ private fun PlayerRoot(
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
-    var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var videoResizeMode by remember { mutableStateOf(VideoResizeMode.restore(progressStore.prefs.getInt(VideoResizeMode.PREF_KEY, VideoResizeMode.MODE_FIT))) }
     var speedMenu by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var userSeeking by remember { mutableStateOf(false) }
@@ -544,7 +544,7 @@ private fun PlayerRoot(
                 }
             },
             update = { view ->
-                view.resizeMode = resizeMode
+                view.resizeMode = VideoResizeMode.toMedia3(videoResizeMode)
                 if (view.player !== player) {
                     view.player = player
                 }
@@ -837,21 +837,11 @@ private fun PlayerRoot(
                             }
                         }
                         TextButton(onClick = {
-                            resizeMode = when (resizeMode) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
+                            videoResizeMode = VideoResizeMode.next(videoResizeMode)
+                            progressStore.prefs.edit().putInt(VideoResizeMode.PREF_KEY, videoResizeMode).apply()
                             touch()
                         }) {
-                            Text(
-                                when (resizeMode) {
-                                    AspectRatioFrameLayout.RESIZE_MODE_FIT -> "适应"
-                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "裁剪"
-                                    else -> "铺满"
-                                },
-                                color = Color.White
-                            )
+                            Text(VideoResizeMode.label(videoResizeMode), color = Color.White)
                         }
                     }
                 }

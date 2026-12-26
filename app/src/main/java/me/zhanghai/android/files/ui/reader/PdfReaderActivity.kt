@@ -388,7 +388,11 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                         }
-                        Text("夜间模式在顶栏切换，缩放仍可双指/双击。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("夜间反色", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { nightMode = !nightMode; persistPdfSettings() }) { Text(if (nightMode) "开" else "关") }
+                        }
+                        Text("夜间模式在顶栏切换，缩放仍可双指/双击。所用 PDF 库无页面文本提取 API，本地 PDF 暂不支持可选文字复制（见 docs/build.md 1.8.11 核查）。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
             }
