@@ -34,7 +34,8 @@ class BmeBatch13Test {
         assertEquals(20, ChapterProgress.percent(2, 10))
         assertEquals(90, ChapterProgress.percent(9, 10))
         assertEquals(0, ChapterProgress.percent(0, 0))
-        assertEquals(99, ChapterProgress.percent(99, 5).coerceAtMost(100))
+        // 越界 current 钳到最后一章(4)：4*100/5=80（当前章不计入已读，与 percent(9,10)=90 同口径）
+        assertEquals(80, ChapterProgress.percent(99, 5))
         assertTrue(ChapterProgress.percent(99, 5) in 0..100)
     }
 
