@@ -550,7 +550,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.align(Alignment.Horizontal.CenterHorizontally).padding(bottom = 48.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp)
                             )
                         }
                     }

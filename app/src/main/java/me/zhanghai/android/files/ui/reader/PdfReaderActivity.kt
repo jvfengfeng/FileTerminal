@@ -211,7 +211,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         fun toNode(b: PdfDocument.Bookmark): OutlineNode =
                             OutlineNode(b.title, b.pageIdx.toInt(), if (b.hasChildren()) b.children.map { toNode(it) } else emptyList())
                         pdfOutline = try {
-                            val tree = view.pdfFile.bookmarks ?: emptyList()
+                            val tree = view.pdfFile?.bookmarks ?: emptyList()
                             PdfOutline.flatten(tree.map { toNode(it) }, nbPages)
                         } catch (e: Exception) {
                             emptyList()
