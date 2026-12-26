@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -976,6 +977,14 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = { menuOpen = false; onEditCover() }
                     )
+                    DropdownMenuItem(
+                        text = { Text("刷新封面") },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            MediaThumbnails.refresh(progress.key, progress.type)
+                        }
+                    )
                     if (item?.customCover != null) {
                         DropdownMenuItem(
                             text = { Text("恢复自动封面") },
@@ -1171,6 +1180,14 @@ private fun UngroupedItemCard(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("刷新封面") },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            MediaThumbnails.refresh(item.key, item.type)
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("移出媒体库", color = MaterialTheme.colorScheme.error) },
                         leadingIcon = {
                             Icon(
@@ -1339,6 +1356,14 @@ private fun GroupItemCard(
                         onClick = {
                             onMenuOpenChange(false)
                             showNoteForGroup = item
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("刷新封面") },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            MediaThumbnails.refresh(item.key, item.type)
                         }
                     )
                     DropdownMenuItem(

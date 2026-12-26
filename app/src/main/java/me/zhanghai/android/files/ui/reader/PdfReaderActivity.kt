@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.barteksc.pdfviewer.PDFView
+import com.github.barteksc.pdfviewer.PdfDocument
+import androidx.compose.material.icons.filled.List
 import com.github.barteksc.pdfviewer.listener.OnErrorListener
 import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
 import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
@@ -158,7 +160,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var lastSavedPage by remember { mutableStateOf(currentPage) }
     var pdfView by remember { mutableStateOf<PDFView?>(null) }
     var showPdfBookmarks by remember { mutableStateOf(false) }
+    var showPdfOutline by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    var pdfOutline by remember { mutableStateOf<List<OutlineEntry>>(emptyList()) }
 
     // 读取文件内容（保险箱文件在内存中解密，不落地明文）
     LaunchedEffect(key) {
@@ -204,6 +208,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     override fun loadComplete(nbPages: Int) {
                         pageCount = nbPages
                         loaded = true
+                        fun toNode(b: PdfDocument.Bookmark): OutlineNode =
+                            OutlineNode(b.title, b.pageIdx, if (b.hasChildren()) b.children.map { toNode(it) } else emptyList())
+                        pdfOutline = try {
+                            val tree = view.tableOfContents ?: emptyList()
+                            PdfOutline.flatten(tree.map { toNode(it) }, nbPages)
+                        } catch (e: Exception) {
+                            emptyList()
+                        }
                     }
                 })
                 .onPageChange(object : OnPageChangeListener {
@@ -239,6 +251,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     BackHandler {
         when {
             showPdfSettings -> showPdfSettings = false
+            showPdfOutline -> showPdfOutline = false
             showPdfBookmarks -> showPdfBookmarks = false
             else -> onExit()
         }
@@ -313,6 +326,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 IconButton(onClick = { showPdfBookmarks = true }) {
                     Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
                 }
+                IconButton(onClick = { showPdfOutline = true }) {
+                    Icon(Icons.Filled.List, contentDescription = "PDF 大纲/目录", tint = Color.White)
+                }
                 IconButton(onClick = { showPdfSettings = true }) {
                     Icon(Icons.Filled.Settings, contentDescription = "PDF 显示设置", tint = Color.White)
                 }
@@ -359,6 +375,28 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Text("夜间模式在顶栏切换，缩放仍可双指/双击。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
+            }
+
+            if (showPdfOutline) {
+                AlertDialog(onDismissRequest = { showPdfOutline = false }, title = { Text("大纲/目录" + if (pdfOutline.isNotEmpty()) "（" + pdfOutline.size + "）" else "") }, text = {
+                    if (pdfOutline.isEmpty()) {
+                        Text("这份 PDF 没有大纲/书签目录。可使用下方滑条或点「添加书签」记录页码。", color = Color.Gray)
+                    } else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                        items(pdfOutline, key = { entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { entry ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                                val target = entry.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                                currentPage = target
+                                pdfView?.jumpTo(target, false)
+                                showPdfOutline = false
+                            }.layoutPadding(start = (8 + entry.depth * 16).dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.title, style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("第 " + (entry.pageIndex + 1) + " 页", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                }
+                            }
+                        }
+                    }
+                }, confirmButton = { TextButton(onClick = { showPdfOutline = false }) { Text("关闭") } })
             }
 
             if (showPdfBookmarks) {

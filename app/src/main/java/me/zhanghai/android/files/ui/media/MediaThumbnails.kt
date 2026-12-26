@@ -66,15 +66,30 @@ object MediaThumbnails {
     }
     private val failedAt: MutableMap<String, Long> = Collections.synchronizedMap(HashMap())
 
-    private fun cacheKey(key: String, type: String) = "$type|$key"
+    /** 封面版本号：刷新/恢复自动封面后递增，使已显示的 [MediaThumbnail] 重新加载。 */
+    var coverVersion by mutableStateOf(0)
+        private set
+
+    private fun cacheKey(key: String, type: String) = CoverCacheKeys.autoKey(key, type)
 
     fun cached(key: String, type: String): Bitmap? =
-        cache.get(cacheKey(key, type) + "|custom") ?: cache.get(cacheKey(key, type))
+        cache.get(CoverCacheKeys.customKey(key, type)) ?: cache.get(cacheKey(key, type))
 
     fun invalidate(key: String, type: String) {
         cache.remove(cacheKey(key, type))
-        cache.remove(cacheKey(key, type) + "|custom")
+        cache.remove(CoverCacheKeys.customKey(key, type))
         failedAt.remove(cacheKey(key, type))
+        coverVersion++
+    }
+
+    /** 手动「刷新封面」：只清除该条目的自动封面缓存与失败标记并触发重新生成；
+     *  自定义封面（本地明文 / 保险箱密文）缓存与文件均不受影响。 */
+    fun refresh(key: String, type: String) {
+        for (ck in CoverCacheKeys.keysToInvalidateOnRefresh(key, type)) {
+            cache.remove(ck)
+            failedAt.remove(ck)
+        }
+        coverVersion++
     }
 
     /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
@@ -92,7 +107,7 @@ object MediaThumbnails {
      */
     fun load(context: Context, key: String, type: String, title: String): Bitmap? {
         // 自定义封面优先（本地明文 jpg / 保险箱密文 .enc 解密后解码）
-        val customCacheKey = cacheKey(key, type) + "|custom"
+        val customCacheKey = CoverCacheKeys.customKey(key, type)
         cache.get(customCacheKey)?.let { return it }
         loadCustomCover(key)?.let { bmp ->
             cache.put(customCacheKey, bmp); return bmp
@@ -235,8 +250,11 @@ fun MediaThumbnail(
     cornerRadius: Dp = 8.dp
 ) {
     val context = LocalContext.current
-    var bitmap by remember(key, type) { mutableStateOf(MediaThumbnails.cached(key, type)) }
-    LaunchedEffect(key, type) {
+    val coverVersion = MediaThumbnails.coverVersion
+    var bitmap by remember(key, type, coverVersion) { mutableStateOf(MediaThumbnails.cached(key, type)) }
+    LaunchedEffect(key, type, coverVersion) {
+        // 先取当前缓存（含自定义封面）展示；无缓存则后台重新生成（刷新封面后强制重新生成）
+        bitmap = MediaThumbnails.cached(key, type)
         if (bitmap == null) {
             bitmap = withContext(Dispatchers.IO) {
                 MediaThumbnails.load(context.applicationContext, key, type, title)

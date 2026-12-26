@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +58,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -173,10 +176,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
     var ttsPitch by remember { mutableStateOf(TtsSettings.restorePitch(prefs.getFloat(TtsSettings.PREF_PITCH, TtsSettings.DEFAULT_PITCH))) }
+    // 自动滚动：开关与速度持久化在 reader_prefs，下次打开自动恢复（非法速度经 AutoScrollSettings 恢复到合法档位）
+    var autoScrollEnabled by remember { mutableStateOf(prefs.getBoolean(AutoScrollSettings.PREF_ENABLED, false)) }
+    var autoScrollSpeed by remember { mutableStateOf(AutoScrollSettings.restoreSpeed(prefs.getInt(AutoScrollSettings.PREF_SPEED, AutoScrollSettings.DEFAULT_SPEED_PX_PER_SEC))) }
+    var autoScrollPaused by remember { mutableStateOf(false) }
     fun persistSettings() {
         prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing)
             .putInt("font_option", fontOption).putInt("theme", themeIndex)
-            .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch).apply()
+            .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
+            .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
+            .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed).apply()
     }
 
 
@@ -317,6 +326,40 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         restoring = false
     }
 
+    // 自动滚动：开启且未暂停（点按/拖动暂停，工具栏按钮或点按正文恢复）时以设定速度下滚；
+    // 到章末自动进下一章，最后一章到底则停下并暂停
+    LaunchedEffect(autoScrollEnabled, autoScrollPaused, autoScrollSpeed, book, chapterIndex) {
+        val current = book ?: return@LaunchedEffect
+        if (!autoScrollEnabled || autoScrollPaused) return@LaunchedEffect
+        while (true) {
+            delay(16)
+            if (!autoScrollEnabled || autoScrollPaused) break
+            val max = scrollState.maxValue
+            if (max <= 0) break
+            val target = (scrollState.value + AutoScrollSettings.stepPxPerFrame(autoScrollSpeed))
+                .coerceAtMost(max)
+            scrollState.scrollTo(target)
+            if (target >= max) {
+                if (chapterIndex < current.chapterCount - 1) {
+                    stopSpeaking()
+                    chapterIndex += 1
+                } else {
+                    autoScrollPaused = true
+                }
+                break
+            }
+        }
+    }
+
+    // 手指拖动开始时暂停自动滚动（程序化 scrollTo 不产生 DragInteraction，不会误暂停）
+    LaunchedEffect(book) {
+        scrollState.interactionSource.collect { interaction ->
+            if (interaction is DragInteraction.Start && autoScrollEnabled) {
+                autoScrollPaused = true
+            }
+        }
+    }
+
     // 滚动停止后保存进度
     LaunchedEffect(book, chapterIndex) {
         if (book == null) return@LaunchedEffect
@@ -370,10 +413,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             .fillMaxSize()
                             .pointerInput(Unit) {
                                 detectTapGestures(onTap = {
-                                    barsVisible = !barsVisible
-                                    if (!barsVisible) showSettings = false
+                                    // 已开启自动滚动时，点按正文先恢复滚动；再点按切换工具栏
+                                    if (autoScrollEnabled && autoScrollPaused) {
+                                        autoScrollPaused = false
+                                    } else {
+                                        barsVisible = !barsVisible
+                                        if (!barsVisible) showSettings = false
+                                    }
                                 })
                             }
+                            // 手指拖动由 verticalScroll 处理；在全屏滚动手势开始时暂停（见下方 interactionSource 收集）
                             .verticalScroll(scrollState)
                             .padding(start = 22.dp, end = 22.dp, top = 64.dp, bottom = 72.dp)
                     ) {
@@ -438,6 +487,22 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     tint = if (speaking) MaterialTheme.colorScheme.primary else palette.text
                                 )
                             }
+                            IconButton(onClick = {
+                                if (autoScrollEnabled) {
+                                    autoScrollEnabled = false
+                                    autoScrollPaused = false
+                                } else {
+                                    autoScrollEnabled = true
+                                    autoScrollPaused = false
+                                }
+                                persistSettings()
+                            }) {
+                                Icon(
+                                    if (autoScrollEnabled && !autoScrollPaused) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (autoScrollEnabled && !autoScrollPaused) "暂停自动滚动" else "开启自动滚动",
+                                    tint = if (autoScrollEnabled && !autoScrollPaused) MaterialTheme.colorScheme.primary else palette.text
+                                )
+                            }
                             IconButton(onClick = { showGroups = true }) {
                                 Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = palette.text)
                             }
@@ -479,6 +544,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     barsVisible = true
                                 }
                             ) { Text("下一章", color = if (chapterIndex < current.chapterCount - 1) palette.text else palette.text.copy(alpha = 0.35f)) }
+                        }
+                        if (autoScrollEnabled) {
+                            Text(
+                                if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
+                                color = palette.text.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 48.dp)
+                            )
                         }
                     }
 
@@ -529,6 +602,30 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         )
                                     }
                                 }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("自动滚动", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = {
+                                    autoScrollSpeed = AutoScrollSettings.restoreSpeed(
+                                        AutoScrollSettings.SPEEDS_PX_PER_SEC.lastOrNull { it < autoScrollSpeed }
+                                            ?: AutoScrollSettings.SPEEDS_PX_PER_SEC.last()
+                                    )
+                                    persistSettings()
+                                }) { Text("慢", color = palette.text) }
+                                Text(String.format(Locale.ROOT, "%dpx/s", autoScrollSpeed), color = palette.text)
+                                TextButton(onClick = {
+                                    autoScrollSpeed = AutoScrollSettings.restoreSpeed(
+                                        AutoScrollSettings.SPEEDS_PX_PER_SEC.firstOrNull { it > autoScrollSpeed }
+                                            ?: AutoScrollSettings.SPEEDS_PX_PER_SEC.first()
+                                    )
+                                    persistSettings()
+                                }) { Text("快", color = palette.text) }
+                                Spacer(Modifier.width(12.dp))
+                                TextButton(onClick = {
+                                    autoScrollEnabled = !autoScrollEnabled
+                                    if (autoScrollEnabled) autoScrollPaused = false
+                                    persistSettings()
+                                }) { Text(if (autoScrollEnabled) "开启" else "关闭", color = if (autoScrollEnabled) MaterialTheme.colorScheme.primary else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("语速", color = palette.text, modifier = Modifier.width(52.dp))

@@ -515,3 +515,26 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文（全文片段只在内存、保险箱漫画拒绝导出明文页）。
 - 数据兼容：PDF 新偏好均为可选键，旧值缺失走默认（宽度适应/不横向/间距 8），夜间键不变；导出用系统 MediaStore，不改 library.json 结构。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.5 (50) — 小说自动滚动、媒体库封面手动刷新、PDF 大纲跳转
+
+### 任务 1：小说自动滚动
+- 新增纯逻辑 `AutoScrollSettings`（`ui/reader/AutoScrollSettings.kt`）：速度档位 20/40/60/90/120/180/240/300 px/s，非法存量恢复到最近档位（超界钳端点、非正数回退默认 60），每帧步进下限 1px；偏好键 `auto_scroll_enabled` / `auto_scroll_speed` 存 `reader_prefs`，与既有字号/行距/TTS 设置同处持久化。
+- `NovelReaderActivity`：顶栏新增播放/暂停图标一键开启/暂停；设置面板新增「自动滚动」行（慢/快切换速度档位 + 开关），任一变化即持久化，下次打开自动恢复；以约 16ms 步进下滚，到章末自动进下一章，最后一章到底自动暂停。
+- 暂停/恢复：手指拖动正文（`scrollState.interactionSource` 的 DragInteraction.Start，程序化 scrollTo 不误触发）自动暂停；已开启且暂停时点按正文优先恢复滚动、不切换工具栏，非暂停状态点按仍切换工具栏；底部栏显示「自动滚动中/已暂停（点按正文恢复）」提示。
+- 本地与保险箱小说共用同一阅读器，逻辑一致；不改变进度保存与定位路径。
+
+### 任务 2：媒体库封面手动刷新
+- 新增纯逻辑 `CoverCacheKeys`（`ui/media/CoverCacheKeys.kt`）：自动封面键 `$type|$key`、自定义封面键加 `|custom` 后缀；刷新失效列表只含自动封面键，自定义封面键（本地明文 / 保险箱密文存储）不在失效范围内。
+- `MediaThumbnails`：新增 `refresh(key, type)`——只清除该条目自动封面缓存与失败标记（失败 60s 重试限制一并清掉），并递增 `coverVersion`；`MediaThumbnail` 监听该版本，刷新后强制重新走 `load()` 重新生成（自定义封面优先逻辑不变，仍走既有解密路径，保险箱封面仍密文不落盘明文）；原 `invalidate()`（恢复自动封面时清自动+自定义）行为不变。
+- `MediaLibraryActivity`：最近记录卡、未分组条目卡、分组内条目卡三处菜单均新增「刷新封面」项（Refresh 图标），点击只调 `MediaThumbnails.refresh(item.key, item.type)`；条目带自定义封面时刷新不清除自定义封面（仍显示自定义封面），「恢复自动封面」仍为独立入口。
+
+### 任务 3：PDF 大纲跳转
+- 新增纯逻辑 `PdfOutline` / `OutlineNode` / `OutlineEntry`（`ui/reader/PdfOutline.kt`）：与 AndroidPdfViewer 的 `PdfDocument.Bookmark`（`getTitle()/getPageIdx()/hasChildren()/getChildren()`，0 基页索引）解耦；深度优先扁平化、标题空值兜底「未命名」、页码钳制到 [0, 总页数-1]（总页数未知钳到 0）。
+- `PdfReaderActivity`：文档加载完成后经 `pdfView.tableOfContents` 展开大纲并缓存；顶栏新增目录（List）图标，弹窗按层级缩进列出大纲行（标题 + 页码），点击经既有 `jumpTo(page, false)` 跳转并关闭弹窗；无大纲时为空状态提示「这份 PDF 没有大纲/书签目录…」，不影响滑条/书签入口。保险箱 PDF 同样在内存字节上读取，加载后随 `recycle()` 释放，不落盘大纲明文。
+
+### 单测与约束核对
+- 新增 `BmeBatch6Test`：自动滚动速度钳制/恢复最近档位/每帧步进下限；封面缓存键组合、刷新只失效自动键、自定义键保留、保险箱/本地键隔离；PDF 大纲深度优先展开、层级、页码钳制、标题兜底与空树。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（封面刷新不改密文存储、PDF 大纲只在内存、自动滚动无新增落盘内容）。
+- 数据兼容：自动滚动偏好为新增可选键（默认关闭、60px/s）；封面刷新只失效内存缓存不改 library.json 结构；PDF 大纲不落盘。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
