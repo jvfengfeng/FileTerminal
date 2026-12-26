@@ -220,19 +220,19 @@ private fun PlayerRoot(
         val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
         val builder = MediaItem.Builder().setUri(uri).setMediaId(keyOf(id))
         if (!isVault && id == withSubtitlesFor) {
-            subtitleByVideo[id].orEmpty().forEach { subPath ->
+            // Media3 1.3.1 的 MediaItem.Builder 无 addSubtitleConfiguration，字幕配置经 setSubtitleConfigurations(List) 一次设置
+            val subtitleConfigs = subtitleByVideo[id].orEmpty().map { subPath ->
                 val subName = subPath.substringAfterLast('/')
                 val lang = VideoSubtitles.languageOf(id, subName)
                 val mime = VideoSubtitles.mimeTypeFor(subName) ?: MimeTypes.TEXT_VTT
-                builder.addSubtitleConfiguration(
-                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(subPath)))
-                        .setMimeType(mime)
-                        .setLabel(subName)
-                        .setLanguage(lang.ifEmpty { null })
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                        .build()
-                )
+                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(subPath)))
+                    .setMimeType(mime)
+                    .setLabel(subName)
+                    .setLanguage(lang.ifEmpty { null })
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
             }
+            if (subtitleConfigs.isNotEmpty()) builder.setSubtitleConfigurations(subtitleConfigs)
         }
         builder.build()
     }
