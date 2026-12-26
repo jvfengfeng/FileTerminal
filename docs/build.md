@@ -687,3 +687,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱条目标签仅改媒体库记录（既有标题加密口径不变，不落明文）。
 - 数据兼容：无新增持久化字段或存储键（标记/跳转/批量标签均为内存计算或既有 tags 字段更新），旧数据默认行为不变。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.13 (58) — 播放器手势档位记忆、小说字间距、媒体库收藏置顶
+
+### 任务 1：视频音量/亮度手势记忆（核查补齐）
+- 核查结论：竖滑手势已存在（左半亮度、右半音量，`detectVerticalDragGestures`），但无记忆、重进恢复系统默认。本批新建纯逻辑 `GestureLevels`：音量钳 [0,1]（非有限回退 0.7）、亮度钳 [0.01,1]（非有限回退 0.5），`restoreVolume/restoreBrightness` 无记录用默认、有记录按百分比换算，`afterDrag/toPercent/percentText` 统一拖动与文案口径。
+- 接入：拖动结束持续写入 `player_progress` 的 `__gesture_volume_percent__` / `__gesture_brightness_percent__`（可选新键）；播放器构建时恢复音量、`LaunchedEffect` 恢复窗口亮度；提示文案改用 `percentText`。
+
+### 任务 2：小说字间距调节
+- 纯逻辑 `LetterSpacing`：6 档 em（0 / 0.02 / 0.05 / 0.1 / 0.15 / 0.2），默认序号 1（小）；`restoreIndex/emOf/step/nearestIndex/clampEm/label` 钳制与就近恢复，非法存量回退默认。
+- 界面：阅读设置面板行距旁新增「字间距 －/档位名/＋」行，持久化 `reader_prefs` 的 `letter_spacing` 新键（可选，旧数据默认小档）；章节标题与正文 `Text` 同步应用 `letterSpacing = em`。
+
+### 任务 3：媒体库收藏置顶开关
+- 纯逻辑：`MediaLibraryQuery.sortFavoriteFirst(entries, order, favoriteFirst)` 先按原 `sort` 稳定排序，开关开时收藏组提前、组内保持原序；全收藏/全不收藏/关时与原排序一致。记忆键 `favoriteFirstKey(scope,type)` 按作用域+类型区分。
+- 界面：工具条在「只看 4 星以上」旁新增「收藏置顶」Chip，状态按 `fav_first_<scope>_<type>` 持久化（新可选键，默认关），未分组列表的过滤计算纳入该开关，关时行为与旧版一致。
+
+### 单测与约束核对
+- 新增 `BmeBatch14Test`：手势钳制/记忆恢复/拖动增量（含非有限数）、字间距档位恢复/步进/就近匹配、收藏置顶排序（开/关、全收藏、全不收藏、其他排序、键区分）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱条目沿用既有进度/收藏记录口径，不新增明文落盘。
+- 数据兼容：仅新增可选键 `__gesture_volume_percent__`、`__gesture_brightness_percent__`、`letter_spacing`、`fav_first_*`（旧数据均回退默认），无字段删除或类型变更。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

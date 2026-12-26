@@ -249,6 +249,7 @@ private fun PlayerRoot(
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build().apply {
                 setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))
+                volume = GestureLevels.restoreVolume(progressStore.prefs.getInt(GestureLevels.PREF_VOLUME_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_VOLUME_PERCENT))
                 val startPosition = progressStore.get(keyOf(ids[startIndex]))
                 setMediaItems(mediaItems, startIndex, 0L)
                 prepare()
@@ -272,6 +273,12 @@ private fun PlayerRoot(
                 pos, null, if (hasDuration) dur else 0L
             )
         }
+    }
+
+    LaunchedEffect(player) {
+        val attrs = activity.window.attributes
+        attrs.screenBrightness = GestureLevels.restoreBrightness(progressStore.prefs.getInt(GestureLevels.PREF_BRIGHTNESS_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_BRIGHTNESS_PERCENT))
+        activity.window.attributes = attrs
     }
 
     DisposableEffect(player) {
@@ -632,15 +639,17 @@ private fun PlayerRoot(
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
                             val ratio = -dragAmount / size.height * 1.5f
-                            currentValue = (currentValue + ratio).coerceIn(0f, 1f)
+                            currentValue = GestureLevels.afterDrag(currentValue, ratio, isLeft)
                             if (isLeft) {
                                 val attrs = activity.window.attributes
-                                attrs.screenBrightness = currentValue.coerceIn(0.01f, 1f)
+                                attrs.screenBrightness = GestureLevels.clampBrightness(currentValue)
                                 activity.window.attributes = attrs
-                                hint = "亮度 ${(currentValue * 100).toInt()}%"
+                                progressStore.prefs.edit().putInt(GestureLevels.PREF_BRIGHTNESS_PERCENT, GestureLevels.toPercent(currentValue, true)).apply()
+                                hint = "亮度 " + GestureLevels.percentText(currentValue, true)
                             } else {
-                                player.volume = currentValue
-                                hint = "音量 ${(currentValue * 100).toInt()}%"
+                                player.volume = GestureLevels.clampVolume(currentValue)
+                                progressStore.prefs.edit().putInt(GestureLevels.PREF_VOLUME_PERCENT, GestureLevels.toPercent(currentValue, false)).apply()
+                                hint = "音量 " + GestureLevels.percentText(currentValue, false)
                             }
                         },
                         onDragEnd = { hint = null },

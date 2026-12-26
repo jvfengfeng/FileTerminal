@@ -650,6 +650,7 @@ private fun GroupsOverview(
     }
     var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var favoriteFirst by remember(type, scope) { mutableStateOf(prefs.getBoolean(MediaLibraryQuery.favoriteFirstKey(scope, type), false)) }
     var selectedTags by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
     var onlyHighRating by remember(type, scope) { mutableStateOf(false) }
     // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
@@ -667,7 +668,7 @@ private fun GroupsOverview(
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
     // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
-    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTags, onlyHighRating, groupFilterIdEffective, version) {
+    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTags, onlyHighRating, favoriteFirst, groupFilterIdEffective, version) {
         var base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
         base = MediaLibraryQuery.search(base, queryText)
         base = MediaLibraryQuery.filterByState(base, stateFilter)
@@ -677,7 +678,7 @@ private fun GroupsOverview(
             val inGroup = MediaLibrary.groupItems(gid).map { it.key }.toSet()
             base = base.filter { it.item.key in inGroup }
         }
-        MediaLibraryQuery.sort(base, sortOrder).map { it.item }
+        MediaLibraryQuery.sortFavoriteFirst(base, sortOrder, favoriteFirst).map { it.item }
     }
     val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTags.isNotEmpty() || onlyHighRating || groupFilterIdEffective != null
     val multiSelectMode = selectedKeys.isNotEmpty()
@@ -710,6 +711,8 @@ private fun GroupsOverview(
                 onClearTags = { selectedTags = emptySet() },
                 onlyHighRating = onlyHighRating,
                 onOnlyHighRatingChange = { onlyHighRating = it },
+                favoriteFirst = favoriteFirst,
+                onFavoriteFirstChange = { favoriteFirst = it; prefs.edit().putBoolean(MediaLibraryQuery.favoriteFirstKey(scope, type), it).apply() },
                 groupFilterId = groupFilterIdEffective,
                 groupFilterName = groupFilterIdEffective?.let { gid -> groups.firstOrNull { it.id == gid }?.name },
                 onGroupFilterChange = { groupFilterIdState = it; onGroupFilterChange(it) },
@@ -1746,6 +1749,8 @@ private fun LibraryToolsBar(
     onClearTags: () -> Unit = {},
     onlyHighRating: Boolean = false,
     onOnlyHighRatingChange: (Boolean) -> Unit = {},
+    favoriteFirst: Boolean = false,
+    onFavoriteFirstChange: (Boolean) -> Unit = {},
     groupFilterId: String? = null,
     groupFilterName: String? = null,
     onGroupFilterChange: (String?) -> Unit = {},
@@ -1797,6 +1802,7 @@ private fun LibraryToolsBar(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = onlyHighRating, onClick = { onOnlyHighRatingChange(!onlyHighRating) }, label = { Text("只看 4 星以上", style = MaterialTheme.typography.labelMedium) })
+            FilterChip(selected = favoriteFirst, onClick = { onFavoriteFirstChange(!favoriteFirst) }, label = { Text("收藏置顶", style = MaterialTheme.typography.labelMedium) })
         }
         if (tagFilters.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))

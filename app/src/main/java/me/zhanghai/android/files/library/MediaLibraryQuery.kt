@@ -96,6 +96,19 @@ object MediaLibraryQuery {
         MediaStateFilter.FAVORITES -> entries.filter { it.item.favorite }
     }
 
+    /** 收藏置顶开关键（按作用域+类型分别记忆，见 UI 层调用）。 */
+    fun favoriteFirstKey(scope: String, type: String): String = "fav_first_${scope}_$type"
+
+    /** 收藏置顶排序：先收藏组，再按原排序规则；开关关时与原 sort 完全一致。稳定排序保证同组内次序不变。 */
+    fun sortFavoriteFirst(entries: List<MediaEntry>, order: MediaSortOrder, favoriteFirst: Boolean): List<MediaEntry> {
+        val sorted = sort(entries, order)
+        if (!favoriteFirst) return sorted
+        val favs = sorted.filter { it.item.favorite }
+        if (favs.isEmpty() || favs.size == sorted.size) return sorted
+        val rest = sorted.filter { !it.item.favorite }
+        return favs + rest
+    }
+
     /** 排序：加入时间倒序（默认）/ 标题升序 / 最近进度 / 进度百分比倒序（无百分比排最后）。 */
     fun sort(entries: List<MediaEntry>, order: MediaSortOrder): List<MediaEntry> = when (order) {
         MediaSortOrder.ADDED_DESC -> entries.sortedByDescending { it.item.addedAt }

@@ -177,6 +177,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val prefs = remember { context.applicationContext.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE) }
     var fontSize by remember { mutableStateOf(prefs.getFloat("font_size", 18f)) }
     var lineSpacing by remember { mutableStateOf(prefs.getFloat("line_spacing", 1.7f)) }
+    var letterSpacingIndex by remember { mutableStateOf(LetterSpacing.restoreIndex(prefs.getInt(LetterSpacing.PREF_KEY, LetterSpacing.DEFAULT_INDEX))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
@@ -189,7 +190,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     fun persistSettings() {
-        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing)
+        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
@@ -456,6 +457,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             color = palette.title,
                             fontSize = (fontSize + 4).sp,
                             lineHeight = (fontSize + 10).sp,
+                            letterSpacing = LetterSpacing.emOf(letterSpacingIndex).em,
                             fontFamily = FONT_OPTIONS[fontOption.coerceIn(0, FONT_OPTIONS.size - 1)].second
                         )
                         Spacer(Modifier.height(16.dp))
@@ -464,6 +466,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             color = palette.text,
                             fontSize = fontSize.sp,
                             lineHeight = (fontSize * lineSpacing).sp,
+                            letterSpacing = LetterSpacing.emOf(letterSpacingIndex).em,
                             fontFamily = FONT_OPTIONS[fontOption.coerceIn(0, FONT_OPTIONS.size - 1)].second
                         )
                     }
@@ -620,6 +623,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     lineSpacing = (lineSpacing + 0.1f).coerceIn(1.2f, 2.4f)
                                     persistSettings()
                                 }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("字间距", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { letterSpacingIndex = LetterSpacing.step(letterSpacingIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(LetterSpacing.label(letterSpacingIndex), color = palette.text)
+                                TextButton(onClick = { letterSpacingIndex = LetterSpacing.step(letterSpacingIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("字体", color = palette.text, modifier = Modifier.width(52.dp))
