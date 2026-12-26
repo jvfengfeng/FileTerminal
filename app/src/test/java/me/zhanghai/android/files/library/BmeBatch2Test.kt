@@ -33,7 +33,7 @@ class BmeBatch2Test {
         for (i in 0 until 205) list = PdfBookmarks.add(list, PdfBookmark(i, 300, i.toLong()))
         assertEquals(PdfBookmarks.MAX_BOOKMARKS, list.size)
         assertEquals(5, list.first().pageIndex)
-        assertEquals(200, list.last().pageIndex)
+        assertEquals(204, list.last().pageIndex) // 共添加 0..204 页，截断后保留最大的 200 条（5..204）
     }
 
     // ---- 任务2 条目备注纯逻辑 ----
