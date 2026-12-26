@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.reader.ChapterFilter
+import me.zhanghai.android.files.reader.ChapterProgress
 import me.zhanghai.android.files.reader.FullTextSearch
 import me.zhanghai.android.files.reader.Book
 import me.zhanghai.android.files.core.content.ContentStores
