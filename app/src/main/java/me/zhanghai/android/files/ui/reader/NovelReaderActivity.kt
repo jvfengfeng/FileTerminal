@@ -353,7 +353,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     // 手指拖动开始时暂停自动滚动（程序化 scrollTo 不产生 DragInteraction，不会误暂停）
     LaunchedEffect(book) {
-        scrollState.interactionSource.collect { interaction ->
+        scrollState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start && autoScrollEnabled) {
                 autoScrollPaused = true
             }
@@ -550,7 +550,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 48.dp)
+                                modifier = Modifier.align(Alignment.Horizontal.CenterHorizontally).padding(bottom = 48.dp)
                             )
                         }
                     }

@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.barteksc.pdfviewer.PDFView
-import com.github.barteksc.pdfviewer.PdfDocument
+import io.github.petretiandrea.pdfium.PdfDocument
 import androidx.compose.material.icons.filled.List
 import com.github.barteksc.pdfviewer.listener.OnErrorListener
 import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
@@ -209,9 +209,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         pageCount = nbPages
                         loaded = true
                         fun toNode(b: PdfDocument.Bookmark): OutlineNode =
-                            OutlineNode(b.title, b.pageIdx, if (b.hasChildren()) b.children.map { toNode(it) } else emptyList())
+                            OutlineNode(b.title, b.pageIdx.toInt(), if (b.hasChildren()) b.children.map { toNode(it) } else emptyList())
                         pdfOutline = try {
-                            val tree = view.tableOfContents ?: emptyList()
+                            val tree = view.pdfFile.bookmarks ?: emptyList()
                             PdfOutline.flatten(tree.map { toNode(it) }, nbPages)
                         } catch (e: Exception) {
                             emptyList()
