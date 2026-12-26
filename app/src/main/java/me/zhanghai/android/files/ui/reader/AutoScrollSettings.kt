@@ -1,5 +1,7 @@
 package me.zhanghai.android.files.ui.reader
 
+import kotlin.math.roundToInt
+
 /** 小说自动滚动的持久化纯逻辑：速度档位（px/s）钳制，避免非法存量值导致滚动异常。 */
 object AutoScrollSettings {
     const val PREF_ENABLED = "auto_scroll_enabled"
@@ -23,7 +25,7 @@ object AutoScrollSettings {
 
     fun isValidSpeed(v: Int): Boolean = SPEEDS_PX_PER_SEC.contains(v)
 
-    /** 每帧步进（px）：按 16ms 帧率估算，下限 1px 保证最低速也能动。 */
+    /** 每帧步进（px）：按 16ms 帧率四舍五入（60px/s→1px、120px/s→2px），下限 1px 保证最低速也能动。 */
     fun stepPxPerFrame(speedPxPerSec: Int): Int =
-        ((normalize(speedPxPerSec) / 1000f) * 16f).toInt().coerceAtLeast(1)
+        ((normalize(speedPxPerSec) / 1000f) * 16f).roundToInt().coerceAtLeast(1)
 }
