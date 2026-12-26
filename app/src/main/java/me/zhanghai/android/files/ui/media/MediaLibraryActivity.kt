@@ -1044,6 +1044,7 @@ private fun NoteEditDialog(item: MediaItem, onDismiss: () -> Unit) {
     })
 }
 
+@Composable
 private fun RatingDialog(item: MediaItem, onDismiss: () -> Unit) {
     var current by remember(item.key) { mutableStateOf(item.rating) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("评分") }, text = {
