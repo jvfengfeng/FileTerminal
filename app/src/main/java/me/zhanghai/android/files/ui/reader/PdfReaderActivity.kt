@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
+import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -126,7 +127,24 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val prefs = remember {
         context.applicationContext.getSharedPreferences("pdf_prefs", Context.MODE_PRIVATE)
     }
-    var nightMode by remember { mutableStateOf(prefs.getBoolean("night", false)) }
+    // PDF 设置：夜间键沿用既有 "night"，其余为本批新增可选键，下次打开自动恢复
+    var nightMode by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_NIGHT, false)) }
+    var fitPolicyIndex by remember { mutableStateOf(PdfReaderPrefsLogic.restore(PdfReaderSettings(fitPolicy = prefs.getInt(PdfReaderPrefsLogic.KEY_FIT_POLICY, 0))).fitPolicy) }
+    var fitEachPage by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_FIT_EACH_PAGE, true)) }
+    var swipeHorizontal by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, false)) }
+    var pageSnap by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_PAGE_SNAP, false)) }
+    var pageSpacing by remember { mutableStateOf(PdfReaderPrefsLogic.restore(PdfReaderSettings(spacing = prefs.getInt(PdfReaderPrefsLogic.KEY_SPACING, 8))).spacing) }
+    var showPdfSettings by remember { mutableStateOf(false) }
+    fun persistPdfSettings() {
+        prefs.edit()
+            .putBoolean(PdfReaderPrefsLogic.KEY_NIGHT, nightMode)
+            .putInt(PdfReaderPrefsLogic.KEY_FIT_POLICY, fitPolicyIndex)
+            .putBoolean(PdfReaderPrefsLogic.KEY_FIT_EACH_PAGE, fitEachPage)
+            .putBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, swipeHorizontal)
+            .putBoolean(PdfReaderPrefsLogic.KEY_PAGE_SNAP, pageSnap)
+            .putInt(PdfReaderPrefsLogic.KEY_SPACING, pageSpacing)
+            .apply()
+    }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     var localPath by remember { mutableStateOf<String?>(null) }
     var dataReady by remember { mutableStateOf(false) }
@@ -163,8 +181,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
-    // 交给 PDFView 渲染（夜间模式切换时用当前页重新加载）
-    LaunchedEffect(pdfView, dataReady, nightMode) {
+    // 交给 PDFView 渲染（任一显示设置变化时用当前页重新加载）
+    LaunchedEffect(pdfView, dataReady, nightMode, fitPolicyIndex, fitEachPage, swipeHorizontal, pageSnap, pageSpacing) {
         val view = pdfView ?: return@LaunchedEffect
         if (!dataReady) return@LaunchedEffect
         val bytes = pdfBytes
@@ -172,14 +190,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         try {
             val configurator = (if (bytes != null) view.fromBytes(bytes) else view.fromFile(File(path!!)))
                 .enableSwipe(true)
-                .swipeHorizontal(false)
+                .swipeHorizontal(swipeHorizontal)
                 .enableDoubletap(true)
                 .enableAntialiasing(true)
-                .pageFitPolicy(FitPolicy.WIDTH)
-                .fitEachPage(true)
-                .pageSnap(false)
-                .autoSpacing(false)
-                .spacing(8)
+                .pageFitPolicy(when (fitPolicyIndex) { 1 -> FitPolicy.HEIGHT; 2 -> FitPolicy.BOTH; else -> FitPolicy.WIDTH })
+                .fitEachPage(fitEachPage)
+                .pageSnap(pageSnap)
+                .autoSpacing(pageSnap)
+                .spacing(pageSpacing)
                 .nightMode(nightMode)
                 .defaultPage(currentPage)
                 .onLoad(object : OnLoadCompleteListener {
@@ -219,7 +237,11 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     BackHandler {
-        if (showPdfBookmarks) showPdfBookmarks = false else onExit()
+        when {
+            showPdfSettings -> showPdfSettings = false
+            showPdfBookmarks -> showPdfBookmarks = false
+            else -> onExit()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -291,15 +313,52 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 IconButton(onClick = { showPdfBookmarks = true }) {
                     Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
                 }
+                IconButton(onClick = { showPdfSettings = true }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "PDF 显示设置", tint = Color.White)
+                }
                 TextButton(onClick = {
                     nightMode = !nightMode
-                    prefs.edit().putBoolean("night", nightMode).apply()
+                    persistPdfSettings()
                 }) {
                     Text(
                         if (nightMode) "日间" else "夜间",
                         color = if (nightMode) Color(0xFF8AB4F8) else Color.White
                     )
                 }
+            }
+
+            if (showPdfSettings) {
+                AlertDialog(onDismissRequest = { showPdfSettings = false }, title = { Text("PDF 显示设置") }, text = {
+                    Column {
+                        Text("页面适应", style = MaterialTheme.typography.labelLarge)
+                        Row {
+                            listOf("适应宽度", "适应高度", "适应页面").forEachIndexed { idx, label ->
+                                TextButton(onClick = { fitPolicyIndex = idx; persistPdfSettings() }) {
+                                    Text(if (fitPolicyIndex == idx) "● $label" else label, color = if (fitPolicyIndex == idx) MaterialTheme.colorScheme.primary else Color.White)
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("每页单独适应", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { fitEachPage = !fitEachPage; persistPdfSettings() }) { Text(if (fitEachPage) "开" else "关") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("横向翻页", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { swipeHorizontal = !swipeHorizontal; persistPdfSettings() }) { Text(if (swipeHorizontal) "开" else "关") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("分页吸附", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { pageSnap = !pageSnap; persistPdfSettings() }) { Text(if (pageSnap) "开" else "关") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("页间距", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing - 2)).spacing; persistPdfSettings() }) { Text("－") }
+                            Text("$pageSpacing")
+                            TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing + 2)).spacing; persistPdfSettings() }) { Text("＋") }
+                        }
+                        Text("夜间模式在顶栏切换，缩放仍可双指/双击。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    }
+                }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
             }
 
             if (showPdfBookmarks) {

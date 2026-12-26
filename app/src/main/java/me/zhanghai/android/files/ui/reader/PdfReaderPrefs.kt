@@ -1,0 +1,32 @@
+package me.zhanghai.android.files.ui.reader
+
+/** PDF 阅读器设置的纯逻辑与持久化键（存 pdf_prefs；夜间键沿用既有 "night" 保持向后兼容）。 */
+data class PdfReaderSettings(
+    val night: Boolean = false,
+    /** 页面适应：0=适应宽度 1=适应高度 2=适应页面（对应 AndroidPdfViewer FitPolicy）。 */
+    val fitPolicy: Int = 0,
+    val fitEachPage: Boolean = true,
+    val swipeHorizontal: Boolean = false,
+    val pageSnap: Boolean = false,
+    /** 页间距（dp 语义的像素值），钳制到 0..32。 */
+    val spacing: Int = 8
+)
+
+object PdfReaderPrefsLogic {
+    const val KEY_NIGHT = "night"
+    const val KEY_FIT_POLICY = "fit_policy"
+    const val KEY_FIT_EACH_PAGE = "fit_each_page"
+    const val KEY_SWIPE_HORIZONTAL = "swipe_horizontal"
+    const val KEY_PAGE_SNAP = "page_snap"
+    const val KEY_SPACING = "spacing"
+
+    const val MIN_SPACING = 0
+    const val MAX_SPACING = 32
+
+    fun normalize(s: PdfReaderSettings): PdfReaderSettings = s.copy(
+        fitPolicy = s.fitPolicy.coerceIn(0, 2),
+        spacing = s.spacing.coerceIn(MIN_SPACING, MAX_SPACING)
+    )
+
+    fun restore(stored: PdfReaderSettings?): PdfReaderSettings = normalize(stored ?: PdfReaderSettings())
+}

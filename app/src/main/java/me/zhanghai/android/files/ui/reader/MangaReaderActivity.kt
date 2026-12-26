@@ -85,6 +85,10 @@ import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MangaBookmark
 import me.zhanghai.android.files.library.MangaItemPrefs
 import me.zhanghai.android.files.library.MangaItemPrefsLogic
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.AlertDialog
@@ -199,6 +203,48 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showGroups by remember { mutableStateOf(false) }
     var showMangaBookmarks by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    var exportBusy by remember { mutableStateOf(false) }
+    var showExportVaultTip by remember { mutableStateOf(false) }
+
+    // 本地漫画单页导出：原始页字节写入系统相册（MediaStore，无需存储权限）；保险箱漫画禁止导出明文页，只提示
+    fun exportCurrentPage(book: MangaBook) {
+        if (!MangaPageExport.canExport(key)) { showExportVaultTip = true; return }
+        if (exportBusy || pageCount <= 0) return
+        exportBusy = true
+        val page = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        scope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = book.pageBytes(page)
+                    val mime = MangaPageExport.sniffMime(bytes)
+                    val ext = MangaPageExport.extensionForMime(mime)
+                    val display = MangaPageExport.displayName(book.title.ifBlank { name }, page, ext)
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, display)
+                        put(MediaStore.Images.Media.MIME_TYPE, mime)
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FileTerminal")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: return@withContext "保存失败：无法创建相册文件"
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("无法打开输出流")
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        context.contentResolver.update(uri, values, null, null)
+                        "已保存到相册 Pictures/FileTerminal/$display"
+                    } catch (e: Exception) {
+                        runCatching { context.contentResolver.delete(uri, null, null) }
+                        "保存失败：${e.message ?: "写入失败"}"
+                    }
+                } catch (e: Exception) {
+                    "保存失败：${e.message ?: "读取当前页失败"}"
+                }
+            }
+            exportBusy = false
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }
+    }
 
     fun persist() {
         prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).apply()
@@ -437,6 +483,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         IconButton(onClick = { showMangaBookmarks = true }) {
                             Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
                         }
+                        IconButton(onClick = { exportCurrentPage(currentBook) }, enabled = !exportBusy) {
+                            Icon(Icons.Filled.Share, contentDescription = if (MangaPageExport.canExport(key)) "导出本页到相册" else "保险箱漫画禁止导出", tint = Color.White)
+                        }
                         IconButton(onClick = { showGroups = true }) {
                             Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
                         }
@@ -543,6 +592,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
             }
         }, confirmButton = { TextButton(onClick = { showMangaBookmarks = false }) { Text("关闭") } })
+    }
+
+    if (showExportVaultTip) {
+        AlertDialog(onDismissRequest = { showExportVaultTip = false }, title = { Text("保险箱漫画") }, text = { Text("为保护保险箱内容，只有本地漫画才可导出单页到相册；保险箱中的漫画不能导出明文图片（可使用保险箱的导出功能导出整个文件）。") }, confirmButton = { TextButton(onClick = { showExportVaultTip = false }) { Text("知道了") } })
     }
 
     if (showGroups && book != null) {

@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.reader.ChapterFilter
+import me.zhanghai.android.files.reader.FullTextSearch
 import me.zhanghai.android.files.reader.Book
 import me.zhanghai.android.files.core.content.ContentStores
 import android.app.Activity
@@ -55,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -180,6 +182,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     var barsVisible by remember { mutableStateOf(true) }
     var showCatalog by remember { mutableStateOf(false) }
+    var showFullTextSearch by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
@@ -330,6 +333,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     BackHandler {
         when {
+            showFullTextSearch -> showFullTextSearch = false
             showBookmarks -> showBookmarks = false
             showCatalog -> showCatalog = false
             showSettings -> showSettings = false
@@ -420,6 +424,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
                             IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
+                            IconButton(onClick = { showFullTextSearch = true }) {
+                                Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)
+                            }
                             IconButton(onClick = { showCatalog = true }) {
                                 Icon(Icons.Filled.List, contentDescription = "目录", tint = palette.text)
                             }
@@ -590,6 +597,58 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
             }
         }, confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("关闭") } })
+    }
+
+    // 全文搜索：仅对内存中的章节文本搜索，结果片段不落盘（保险箱小说同样只在内存进行）
+    if (showFullTextSearch && book != null) {
+        val current = book!!
+        var searchQuery by remember(current.title) { mutableStateOf("") }
+        val result = remember(current, searchQuery) {
+            if (FullTextSearch.normalizeKeyword(searchQuery).isEmpty()) null
+            else FullTextSearch.search(current.chapterCount, searchQuery) { i -> current.chapterTitle(i) to current.chapterText(i) }
+        }
+        AlertDialog(
+            onDismissRequest = { showFullTextSearch = false },
+            title = { Text("全文搜索") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("搜索正文关键词") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (result == null) {
+                        Text("输入关键词，在全部章节正文中搜索", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (result.hits.isEmpty()) {
+                        Text("没有找到「${FullTextSearch.normalizeKeyword(searchQuery)}」", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text(
+                            "找到 ${result.hits.size} 项" + if (result.truncated) "（已达上限 ${FullTextSearch.MAX_RESULTS} 条，仅显示前 ${FullTextSearch.MAX_RESULTS} 条）" else "",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                            items(result.hits, key = { hit -> "${hit.chapterIndex}:${hit.charOffset}" }) { hit ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        stopSpeaking()
+                                        pendingFraction = hit.fraction
+                                        chapterIndex = hit.chapterIndex.coerceIn(0, (current.chapterCount - 1).coerceAtLeast(0))
+                                        showFullTextSearch = false
+                                    }.padding(vertical = 8.dp)
+                                ) {
+                                    Text(hit.chapterTitle, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(hit.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showFullTextSearch = false }) { Text("关闭") } }
+        )
     }
 
     // 目录

@@ -494,3 +494,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文（统计只用内存索引与密文文件长度，目录搜索只查内存标题）。
 - 数据兼容：三项均为新增界面与纯逻辑，不改 `library.json` 或偏好结构；续播仍走既有 `player_progress` 存储，选择“从头播放”写入 0 与此前播完清零一致。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.4 (49) — 小说全文搜索、PDF 阅读设置记忆、本地漫画单页导出
+
+### 任务 1：小说全文搜索
+- 新增纯逻辑 `FullTextSearch`（`reader/FullTextSearch.kt`）：内存中按章节遍历，大小写不敏感包含匹配、片段上下文 24 字（空白折叠）、章节比例 fraction 定位；上限 200 条，超限标记 truncated，空关键词返回空。
+- `NovelReaderActivity` 顶栏新增全文搜索图标，弹窗输入即搜：结果行显示章节标题与片段、总数提示（截断时提示“已达上限 200 条，仅显示前 200 条”），点击按 fraction 跳转到对应章节位置（复用 pendingFraction 定位路径）；搜索只对内存章节文本进行，片段不写盘，保险箱小说同样只在内存搜索。本地与保险箱小说共用同一阅读器。
+
+### 任务 2：PDF 阅读设置记忆
+- 新增纯逻辑 `PdfReaderSettings`/`PdfReaderPrefsLogic`（`ui/reader/PdfReaderPrefs.kt`）：夜间、适应方式（宽度/高度/页面）、每页单独适应、横向翻页、分页吸附、页间距（0..32）与钳制/恢复；夜间键沿用既有 "night"，其余为新增可选键。
+- `PdfReaderActivity`：打开时从 `pdf_prefs` 恢复全部设置，任一变化即持久化并以当前页重新加载（夜间切换行为与原来一致）；顶栏新增设置图标，弹窗内可调适应方式、每页适应、横向翻页、吸附与页间距，UI 配置改用恢复后的值（fitEachPage/pageSnap/autoSpacing/spacing）。缩放仍靠双指/双击。
+
+### 任务 3：本地漫画单页导出
+- 新增纯逻辑 `MangaPageExport`（`ui/reader/MangaPageExport.kt`）：仅本地条目（非 v: 前缀）可导出；按页魔数嗅探 MIME 并保扩展名；文件名净化与 <书名>_p<页码> 命名。
+- `MangaReaderActivity`：顶栏分享图标点击后把当前页原始字节写入系统相册 Pictures/FileTerminal/（MediaStore IS_PENDING 两段式，失败删除半成品并 Toast）；保险箱漫画入口点击只弹明确提示“保险箱中的漫画不能导出明文图片”，不执行任何导出动作，避免泄露。
+- 导出走 MediaStore 系统保存方式，无需新增存储权限。
+
+### 单测与约束核对
+- 新增 `BmeBatch5Test`：全文搜索跨章大小写命中、空关键词/无匹配、200 上限与截断标记、片段空白折叠；PDF 设置钳制与夜间键兼容；漫画导出仅本地可导、MIME 嗅探与文件名规则。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文（全文片段只在内存、保险箱漫画拒绝导出明文页）。
+- 数据兼容：PDF 新偏好均为可选键，旧值缺失走默认（宽度适应/不横向/间距 8），夜间键不变；导出用系统 MediaStore，不改 library.json 结构。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
