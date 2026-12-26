@@ -69,6 +69,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -202,12 +203,40 @@ private fun PlayerRoot(
     val progressStore = remember { PlayerProgress(activity) }
     fun keyOf(id: String): String = (if (isVault) "v:" else "f:") + id
 
-    val mediaItems = remember(ids) {
-        ids.map { id ->
-            val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
-            MediaItem.Builder().setUri(uri).setMediaId(keyOf(id)).build()
-        }
+    // 本地视频：只在同目录文件名层面逐集匹配外挂字幕（.srt/.vtt），不读取正文；保险箱视频不扫描明文字幕。
+    // player 在 remember 中以初始 mediaItems 构建，故扫描须在构建 mediaItems 前同步完成（同目录 list 很快）；
+    // 发现候选时弹提示，用户确认后以候选字幕重新 setMediaItems（保留当前索引/位置）。
+    val subtitleByVideo: Map<String, List<String>> = remember(ids, isVault) {
+        if (isVault) emptyMap() else ids.associateWith { id ->
+            val parent = File(id).parentFile
+            val siblings = parent?.list()?.toList().orEmpty()
+            VideoSubtitles.candidatesFor(id, siblings, isVault = false)
+                .map { subName -> (parent?.absolutePath ?: "") + "/" + subName }
+        }.filterValues { it.isNotEmpty() }
     }
+    var subtitlePromptVideo by remember { mutableStateOf<String?>(null) }
+    var subtitlePromptedVideos by remember { mutableStateOf<Set<String>>(emptySet()) }
+    fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = ids.map { id ->
+        val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
+        val builder = MediaItem.Builder().setUri(uri).setMediaId(keyOf(id))
+        if (!isVault && id == withSubtitlesFor) {
+            subtitleByVideo[id].orEmpty().forEach { subPath ->
+                val subName = subPath.substringAfterLast('/')
+                val lang = VideoSubtitles.languageOf(id, subName)
+                val mime = VideoSubtitles.mimeTypeFor(subName) ?: MimeTypes.TEXT_VTT
+                builder.addSubtitleConfiguration(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(subPath)))
+                        .setMimeType(mime)
+                        .setLabel(subName)
+                        .setLanguage(lang.ifEmpty { null })
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                )
+            }
+        }
+        builder.build()
+    }
+    val mediaItems = remember(ids) { buildMediaItems(null) }
 
     // 续播选择：保存位置与目标总时长在“继续播放/从头播放”弹窗出现前均为已知值（见下方 STATE_READY 监听），
     // 判定口径见 ResumePrompt（位置 <=1s 或距结尾 <1s 或总长未知均不提示）；本地与保险箱视频共用同一逻辑
@@ -362,6 +391,12 @@ private fun PlayerRoot(
                         // 不提示时仍按既有续播位置播放（进度为 0 的条目该值为 0，无变化）
                         player.seekTo(startIndex, ResumePrompt.resumePosition(saved, dur))
                     }
+                    // 首集字幕提示兜底：若过渡监听未触发（如起始集直接就绪），在此补一次（同一集只提示一次）
+                    val firstId = ids.getOrNull(startIndex)
+                    if (!isVault && firstId != null && subtitlePromptVideo == null && resumePromptPosition == null && subtitleByVideo.containsKey(firstId) && firstId !in subtitlePromptedVideos) {
+                        subtitlePromptedVideos = subtitlePromptedVideos + firstId
+                        subtitlePromptVideo = firstId
+                    }
                 }
                 if (state == Player.STATE_ENDED) {
                     player.currentMediaItem?.mediaId?.let { key ->
@@ -379,6 +414,12 @@ private fun PlayerRoot(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
                 interactionTick++
+                // 切到本地视频且同目录有同名字幕、尚未提示过该集时，提示可加载（确认后才真正加载）
+                val videoId = ids.getOrNull(player.currentMediaItemIndex)
+                if (!isVault && videoId != null && subtitleByVideo.containsKey(videoId) && videoId !in subtitlePromptedVideos) {
+                    subtitlePromptedVideos = subtitlePromptedVideos + videoId
+                    subtitlePromptVideo = videoId
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -792,6 +833,27 @@ private fun PlayerRoot(
                 }
             }
         }
+    }
+
+    if (subtitlePromptVideo != null) {
+        val videoId = subtitlePromptVideo!!
+        val candidates = subtitleByVideo[videoId].orEmpty()
+        AlertDialog(
+            onDismissRequest = { subtitlePromptVideo = null },
+            title = { Text("发现同名字幕") },
+            text = { Text("同目录发现 " + candidates.size + " 个同名字幕文件（.srt/.vtt），是否加载？\n\n" + candidates.joinToString("\n") { it.substringAfterLast('/') }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    subtitlePromptVideo = null
+                    val pos = player.currentPosition
+                    val index = player.currentMediaItemIndex
+                    player.setMediaItems(buildMediaItems(videoId), index, pos)
+                    player.prepare()
+                    player.play()
+                }) { Text("加载字幕") }
+            },
+            dismissButton = { TextButton(onClick = { subtitlePromptVideo = null }) { Text("不加载") } }
+        )
     }
 
     if (showScreenshotVaultTip) {

@@ -581,3 +581,25 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（大小仅数字、未解锁不读节点信息、PDF 跳转不改存储）。
 - 数据兼容：`coverAlone`/`sizeBytes` 均为可选新字段（旧数据默认 false/-1），PDF 跳转无新存储键。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.8 (53) — 小说书签摘录搜索、本地视频同名字幕关联、媒体库分组重命名校验
+
+### 任务 1：小说段落书签摘录搜索
+- 纯逻辑 `NovelBookmarks.filterByExcerpt/normalizeQuery/matches`（追加于既有 `NovelBookmarks.kt`）：关键词 trim + 小写归一化，空关键词返回全部；大小写不敏感子串匹配摘录，并可按「第 N 章/第 N 段」位置文案命中。
+- `NovelReaderActivity` 书签列表对话框顶部新增搜索框，列表按过滤结果渲染并显示计数；摘录仅在内存中过滤（保险箱条目摘录仍只在内存明文、落盘密文），搜索词不落盘；删除、跳转行为不变。
+
+### 任务 2：视频字幕文件关联
+- 核查结论：播放器此前无外挂字幕支持（仅内嵌轨道自动选择），故补齐同目录同名字幕识别与加载。
+- 新增纯逻辑 `VideoSubtitles`（`ui/player/VideoSubtitles.kt`）：支持 `.srt`/`.vtt`，同名或 `stem.<lang>.ext` 单段语言后缀形式（大小写不敏感），MIME 分别为 `application/x-subrip`/`text/vtt`；保险箱恒返回空。
+- `PlayerActivity`：本地视频构建条目时同步扫描同目录（仅文件名层面匹配，不读正文），切到带候选字幕的集且未提示过时弹窗「发现同名字幕」；点「加载字幕」以 `SubtitleConfiguration`（标签=字幕文件名、语言后缀=language、默认选择标志）重建条目并保留当前索引/位置后播放；保险箱视频不扫描、不提示。
+
+### 任务 3：媒体库分组重命名
+- 核查结论：分组重命名入口与 `MediaLibrary.renameGroup` 此前已存在，但仅判空、无重名校验；现补齐。
+- 新增纯逻辑 `GroupNameValidation`（`library/GroupNameValidation.kt`）：trim 归一化、空名判 `EMPTY`、同类型同作用域异组重名（大小写不敏感）判 `DUPLICATE`；`MediaLibrary.createGroup/renameGroup` 改用该校验，重命名排除自身 id（原名/仅改大小写合法）。
+- 重命名仅更新分组记录的 name 字段（条目经分组 id 引用，批量生效），不触及任何条目标题；保险箱分组同理只改分组数字段（作用域内校验）。`MediaLibraryActivity` 重命名对话框校验失败时保留对话框并提示原因（原为直接关闭且无提示）。
+
+### 单测与约束核对
+- 新增 `BmeBatch9Test`：书签摘录过滤（空查询/中文/大小写/位置文案/无命中）、字幕候选（同名/语言后缀/不支持扩展名/保险箱恒空/MIME/语言提取）、分组名校验（空/重名/大小写与 trim/排除自身）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（摘录只内存过滤、字幕不扫描保险箱、重命名不触标题）。
+- 数据兼容：无新增持久化字段或存储键（书签过滤/字幕匹配/校验均为内存计算），既有分组重命名行为向后兼容（仅收紧重名校验）。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

@@ -680,9 +680,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     if (showBookmarks && book != null) {
         val list = remember(bookmarkSeq, showBookmarks) { MediaLibrary.bookmarksOf(key) }
-        AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
-            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
-                items(list, key = { it.positionKey }) { b ->
+        var bookmarkQuery by remember(key) { mutableStateOf("") }
+        val filteredBookmarks = remember(list, bookmarkQuery) { NovelBookmarks.filterByExcerpt(list, bookmarkQuery) }
+        AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${filteredBookmarks.size}/${list.size}）") }, text = {
+            Column {
+                OutlinedTextField(value = bookmarkQuery, onValueChange = { bookmarkQuery = it }, label = { Text("按摘录搜索书签") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(filteredBookmarks, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, (book?.chapterCount ?: 1) - 1); showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
@@ -691,6 +696,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }
                     }
+                }
                 }
             }
         }, confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("关闭") } })

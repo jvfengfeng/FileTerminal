@@ -1,0 +1,27 @@
+package me.zhanghai.android.files.library
+
+import java.util.Locale
+
+/** 分组名校验的纯逻辑：归一化（trim）后判空、与同类型同作用域既有分组名重名（大小写不敏感）。
+ *  校验只处理分组名本身，不触及任何条目标题；重命名时排除自身 id，允许仅改大小写或原名保存。 */
+object GroupNameValidation {
+    enum class Status { OK, EMPTY, DUPLICATE }
+
+    data class Result(val status: Status, val normalizedName: String = "")
+
+    fun normalize(rawName: String?): String = rawName?.trim().orEmpty()
+
+    fun isDuplicate(normalizedName: String, existingNames: Collection<String>): Boolean {
+        if (normalizedName.isEmpty()) return false
+        val target = normalizedName.lowercase(Locale.ROOT)
+        return existingNames.any { it.trim().lowercase(Locale.ROOT) == target }
+    }
+
+    /** [existingNames] 应已排除当前分组自身（重命名场景）。 */
+    fun validate(rawName: String?, existingNames: Collection<String>): Result {
+        val normalized = normalize(rawName)
+        if (normalized.isEmpty()) return Result(Status.EMPTY)
+        if (isDuplicate(normalized, existingNames)) return Result(Status.DUPLICATE, normalized)
+        return Result(Status.OK, normalized)
+    }
+}

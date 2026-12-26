@@ -12,8 +12,10 @@ import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
 import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
-import me.zhanghai.android.files.library.TagFilter
+import me.zhanghai.android.files.library.GroupNameValidation
 import me.zhanghai.android.files.library.MediaSize
+import me.zhanghai.android.files.library.TagFilter
+
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
 import me.zhanghai.android.files.library.MediaItem
@@ -522,8 +524,14 @@ private fun MediaLibraryRoot(
             initial = group.name,
             confirmText = "保存",
             onConfirm = { name ->
-                renameTarget = null
-                if (MediaLibrary.renameGroup(group.id, name)) notify("已重命名")
+                // 校验失败（空名/与同类型同作用域异组重名）时保留对话框并提示原因，不关闭
+                val result = renameGroupWithValidation(group, name, type, dataScope)
+                if (result == null) {
+                    notify("重命名失败：名称为空或与已有分组重名")
+                } else {
+                    renameTarget = null
+                    notify("已重命名")
+                }
             },
             onDismiss = { renameTarget = null }
         )
@@ -1541,6 +1549,17 @@ private fun EmptyHint(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
     )
+}
+
+/** 分组重命名（带校验）：校验通过才调用 MediaLibrary.renameGroup；失败返回 null 并保留对话框由调用方提示。
+ *  校验在同类型同作用域内进行并排除自身，故原名保存/仅改大小写合法；保险箱条目仅改分组名（按 id 引用），不触及标题。 */
+private fun renameGroupWithValidation(group: MediaGroup, rawName: String, type: String, scope: String): String? {
+    val others = MediaLibrary.groups(type, scope)
+        .filter { it.id != group.id }
+        .map { it.name }
+    val validation = GroupNameValidation.validate(rawName, others)
+    if (validation.status != GroupNameValidation.Status.OK) return null
+    return if (MediaLibrary.renameGroup(group.id, validation.normalizedName)) validation.normalizedName else null
 }
 
 @Composable

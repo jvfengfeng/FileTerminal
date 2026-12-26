@@ -255,8 +255,10 @@ object MediaLibrary {
         rawName: String,
         scope: String = SCOPE_LOCAL
     ): MediaGroup? = synchronized(lock) {
-        val name = rawName.trim()
-        if (name.isEmpty()) return null
+        val existingNames = groups.values.filter { it.group.type == type && it.group.scope == scope }.map { it.group.name }
+        val validation = GroupNameValidation.validate(rawName, existingNames)
+        val name = validation.normalizedName
+        if (validation.status != GroupNameValidation.Status.OK || name.isEmpty()) return null
         val group = MediaGroup(
             UUID.randomUUID().toString(), type, name, System.currentTimeMillis(), scope
         )
@@ -267,9 +269,13 @@ object MediaLibrary {
     }
 
     fun renameGroup(groupId: String, rawName: String): Boolean = synchronized(lock) {
-        val name = rawName.trim()
         val record = groups[groupId] ?: return false
-        if (name.isEmpty()) return false
+        // 校验纯逻辑见 GroupNameValidation：trim 后非空、同类型同作用域内不与异组重名（排除自身，允许原名/仅改大小写）。
+        // 只改分组记录的 name 字段（分组名按 id 索引，条目分组关系不变，保险箱条目标题等内容不触及）。
+        val others = groups.values.filter { it.group.id != groupId && it.group.type == record.group.type && it.group.scope == record.group.scope }.map { it.group.name }
+        val validation = GroupNameValidation.validate(rawName, others)
+        val name = validation.normalizedName
+        if (validation.status != GroupNameValidation.Status.OK || name.isEmpty()) return false
         val old = record.group
         record.group = MediaGroup(old.id, old.type, name, old.createdAt, old.scope)
         scheduleSaveLocked()
