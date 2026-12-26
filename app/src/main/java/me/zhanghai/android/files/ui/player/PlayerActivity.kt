@@ -160,7 +160,7 @@ class PlayerActivity : AppActivity() {
 
 /** 续播进度存储（SharedPreferences）。 */
 private class PlayerProgress(context: Context) {
-    private val prefs = context.applicationContext
+    val prefs = context.applicationContext
         .getSharedPreferences("player_progress", Context.MODE_PRIVATE)
 
     fun get(key: String): Long = prefs.getLong(key, 0L)
@@ -170,7 +170,7 @@ private class PlayerProgress(context: Context) {
     }
 }
 
-private val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
+private val SPEEDS = PlaybackSpeed.SPEEDS
 
 @UnstableApi
 @Composable
@@ -204,6 +204,7 @@ private fun PlayerRoot(
         ExoPlayer.Builder(activity)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build().apply {
+                setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))
                 val startPosition = progressStore.get(keyOf(ids[startIndex]))
                 setMediaItems(mediaItems, startIndex, startPosition.coerceAtLeast(0L))
                 prepare()
@@ -244,7 +245,7 @@ private fun PlayerRoot(
     var duration by remember { mutableStateOf(0L) }
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
-    var speed by remember { mutableStateOf(1.0f) }
+    var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
     var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var speedMenu by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
@@ -645,6 +646,7 @@ private fun PlayerRoot(
                                         },
                                         onClick = {
                                             speed = value
+                                            progressStore.prefs.edit().putFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.restore(value)).apply()
                                             player.setPlaybackSpeed(value)
                                             speedMenu = false
                                             touch()

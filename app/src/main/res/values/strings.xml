@@ -734,6 +734,13 @@
     <string name="settings_black_night_mode">Black night mode</string>
     <string name="settings_file_list_animation_title">File list animation</string>
     <string name="settings_file_name_ellipsize_title">Display long file name</string>
+    <string name="settings_vault_auto_lock_delay_title">保险箱自动上锁延迟</string>
+    <string-array name="settings_vault_auto_lock_delay_entries">
+        <item>1 分钟（默认）</item>
+        <item>5 分钟</item>
+        <item>15 分钟</item>
+        <item>不自动上锁</item>
+    </string-array>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>Ellipsize the beginning</item>
         <item>Ellipsize the middle</item>

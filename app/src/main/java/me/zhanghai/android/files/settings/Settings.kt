@@ -144,6 +144,13 @@ object Settings {
             OpenApkDefaultAction::class.java
         )
 
+    /** 保险箱自动上锁延迟（秒的字符串）：60 默认 / 300 / 900 / 0=不自动上锁。VaultManager 经 VaultAutoLock 钳制读取。 */
+    val VAULT_AUTO_LOCK_DELAY_SEC: SettingLiveData<String> =
+        StringSettingLiveData(
+            R.string.pref_key_vault_auto_lock_delay,
+            R.string.pref_default_value_vault_auto_lock_delay
+        )
+
     val SHOW_PDF_THUMBNAIL_PRE_28: SettingLiveData<Boolean> = BooleanSettingLiveData(
         R.string.pref_key_show_pdf_thumbnail_pre_28,
         R.bool.pref_default_value_show_pdf_thumbnail_pre_28

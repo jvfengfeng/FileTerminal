@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.media
 import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
 import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
@@ -72,6 +73,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -212,6 +214,7 @@ private fun MediaLibraryRoot(
     var type by rememberSaveable { mutableStateOf(initialType) }
     var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showOverview by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddLibraryDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
@@ -360,6 +363,9 @@ private fun MediaLibraryRoot(
                     if (selectedGroupId == null) {
                         IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
                         IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
+                        IconButton(onClick = { showOverview = true }) {
+                            Icon(Icons.Filled.Assessment, contentDescription = "统计总览")
+                        }
                         IconButton(onClick = { showAddLibraryDialog = true }) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
                         }
@@ -437,6 +443,31 @@ private fun MediaLibraryRoot(
                 }
             }
         }
+    }
+
+    if (showOverview) {
+        val overview = remember(version, dataScope, unlocked) {
+            val entries = LIB_TYPES.flatMap { (tp, _) ->
+                MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope))
+            }
+            if (vaultScope && !unlocked) null else MediaLibraryOverviewCalc.compute(entries)
+        }
+        AlertDialog(
+            onDismissRequest = { showOverview = false },
+            title = { Text(if (vaultScope) "保险箱媒体库统计" else "媒体库统计总览") },
+            text = {
+                if (overview == null) Text("保险箱已锁定，无法查看统计。") else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
+                        overview.byType.forEach { s ->
+                            val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
+                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showOverview = false }) { Text("关闭") } }
+        )
     }
 
     if (showCreateDialog) {

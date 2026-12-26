@@ -400,3 +400,29 @@
 
 ### 约束核对
 - master 未动，未 commit/push（本轮在 BME 分支待核对后提交）；保险箱暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文；旧 `library.json` 向后兼容（新字段均为可选）。
+
+## 1.8.0 (45) — 漫画页码书签、自动上锁时长、倍速记忆、媒体库统计总览
+
+### 任务 1：漫画页码书签
+- 新增 `MangaBookmark`/`MangaBookmarks`（`library/MangaBookmarks.kt`，纯逻辑）：只含页码、总页数、添加时间；按页码去重、按页码排序、负值钳制、上限 200。
+- `MediaLibrary` 新增 `mangaBookmarks` 内存表与 `mangaBookmarksOf/addMangaBookmark/removeMangaBookmark/clearMangaBookmarks`；落盘到 `library.json` 新增可选字段 `mangaBookmarks`（`{key:[{page,total,createdAt}]}`），旧文件缺字段兼容、解析经 `MangaBookmarks.add` 再次去重钳制。移出媒体库时一并删除该条目书签。
+- 隐私：本地与保险箱条目写入格式相同，只有数字——不存任何明文标题或摘录，故无需密文；`onVaultLocked()` 清空保险箱条目的内存漫画书签，`onVaultUnlocked()` 从磁盘重解析该段恢复。
+- 漫画阅读器顶栏新增「添加书签」（当前页，重复页不重复添加）和「书签列表」（查看页码/总页数/时间、点击跳转、删除），返回键优先关闭列表。
+
+### 任务 2：保险箱自动上锁时长可设置
+- 新增纯逻辑 `VaultAutoLock`（`vault/VaultAutoLock.kt`）：档位秒数 60（默认，保持既有 60 秒行为）/300/900/0（不自动上锁），非法存量值回退 60，`delayMsFor` 返回毫秒或 null。
+- 设置页新增「保险箱自动上锁延迟」`SimpleMenuPreference`（行为分类；`Settings.VAULT_AUTO_LOCK_DELAY_SEC`，key `key_vault_auto_lock_delay_sec`，默认 `"60"`，四档：1 分钟/5 分钟/15 分钟/不自动上锁），持久化在默认 SharedPreferences。
+- `VaultManager.scheduleLockLocked()` 改为读偏好（兼容字符串/数字存量，按类型读避免 ClassCast）经 `VaultAutoLock` 钳制后安排；0 时不安排。界面计数归零触发、导入进行中不上锁（包括 `ingestRunning`/`lockAfterIngest` 既有路径与结束时 `scheduleLockLocked()`）的语义不变；偏好变更时经 `SharedPreferences` 监听调 `rescheduleAutoLock()` 重新安排/撤销。暗码下限 6 位与解锁节流未改。
+
+### 任务 3：视频播放倍速记忆
+- 新增纯逻辑 `PlaybackSpeed`（`ui/player/PlaybackSpeed.kt`）：档位保持既有 0.5/0.75/1.0/1.25/1.5/2.0/3.0，`restore()` 把任意存量钳到最近合法档位（非有限数回退 1.0、超范围钳端点）、`isValid()` 校验。
+- 播放器在 `player_progress` 偏好中以 `__playback_speed__` 存上次倍速：创建播放器时即 `setPlaybackSpeed(restore(...))`，界面倍速初值同源恢复；用户点选倍速时同步写入。本地与保险箱视频共用同一恢复路径。
+
+### 任务 4：媒体库统计总览
+- 新增纯函数 `MediaLibraryOverviewCalc.compute`（`library/MediaLibraryOverview.kt`）：按类型（视频/小说/漫画/PDF）统计条目数、已读完数（沿用 `MediaEntry.readState`：手动标记优先、否则进度判定）、累计 `spentMs`、平均评分（仅计 rating 1..5，并给出已评分项数），另有四类总计；无评分时平均分 0.0、不展示。
+- 媒体库顶栏（分组概览、未进分组详情时）新增「统计总览」图标（Assessment），弹窗展示总计行与四类明细。作用域隔离：按当前 `dataScope` 分别聚合本地或保险箱条目（`libraryItems(tp, dataScope)` + `progresses(tp, dataScope)`），本地媒体库永不含保险箱数据；保险箱作用域锁定时根组件已提前退出、弹窗内亦显式判空提示「保险箱已锁定，无法查看统计」，不泄露保险箱标题或计数。
+
+### 单测与约束核对
+- 新增 `BmeBatchTest`：漫画书签去重/排序/钳制/200 上限、自动上锁档位与非法值回退、倍速恢复钳制（含 NaN/Inf/端点/最近档）、统计总览按类型与总计/空集。
+- 约束：master 未动、未 commit/push（BME 分支待提交）；未新增网络权限；保险箱不落明文（漫画书签只有数字、自动上锁仅秒数偏好）；`library.json` 与偏好新字段向后兼容（缺失/非法值均走默认值）。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机补测。

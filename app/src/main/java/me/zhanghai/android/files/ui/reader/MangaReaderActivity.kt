@@ -80,6 +80,12 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.MangaBookmark
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.io.IOException
@@ -183,6 +189,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
+    var showMangaBookmarks by remember { mutableStateOf(false) }
+    var bookmarkSeq by remember { mutableStateOf(0) }
 
     fun persist() {
         prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).apply()
@@ -230,6 +238,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     BackHandler {
         when {
+            showMangaBookmarks -> showMangaBookmarks = false
             showGroups -> showGroups = false
             showSettings -> showSettings = false
             else -> {
@@ -411,6 +420,14 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        IconButton(onClick = {
+                            if (pageCount > 0) { MediaLibrary.addMangaBookmark(key, MangaBookmark(currentPage, pageCount, System.currentTimeMillis())); bookmarkSeq++ }
+                        }) {
+                            Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = Color.White)
+                        }
+                        IconButton(onClick = { showMangaBookmarks = true }) {
+                            Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
+                        }
                         IconButton(onClick = { showGroups = true }) {
                             Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
                         }
@@ -498,6 +515,25 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showMangaBookmarks && book != null) {
+        val list = remember(bookmarkSeq, showMangaBookmarks) { MediaLibrary.mangaBookmarksOf(key) }
+        AlertDialog(onDismissRequest = { showMangaBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
+            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(list, key = { it.pageIndex }) { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                        currentPage = b.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)); showMangaBookmarks = false
+                    }.padding(vertical = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.FontWeight.Bold))
+                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        }
+                        TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showMangaBookmarks = false }) { Text("关闭") } })
     }
 
     if (showGroups && book != null) {

@@ -114,6 +114,8 @@ object MediaLibrary {
     private val titles = HashMap<String, String>()
     // 小说书签：key -> 书签列表（保险箱条目的摘录只在内存保留明文，落盘只写 excerptEnc 密文）
     private val bookmarks = LinkedHashMap<String, List<NovelBookmark>>()
+    // 漫画书签：只存页码/总页数/时间，无标题/摘录；保险箱条目上锁时内存清空（见 onVaultLocked），解锁时从磁盘恢复
+    private val mangaBookmarks = LinkedHashMap<String, List<MangaBookmark>>()
     private val lock = Any()
     // 后台单线程写盘：合并高频更新，避免在 UI 线程做 JSON 序列化 + fsync
     private val writerLock = Any()
@@ -389,7 +391,7 @@ object MediaLibrary {
 
     /** 把条目移出媒体库：同时从所有分组中移除。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
-        vaultTitleCipher.remove(key)
+        vaultTitleCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key)
         runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
         var changed = libraryItems.remove(key) != null
         for (record in groups.values) {
@@ -635,7 +637,7 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
-            vaultTitleCipher.remove(key)
+            vaultTitleCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
@@ -708,6 +710,23 @@ object MediaLibrary {
     }
     fun clearBookmarks(key: String) { synchronized(lock) { if (bookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
 
+    // ---- 漫画书签 ----
+    fun mangaBookmarksOf(key: String): List<MangaBookmark> = synchronized(lock) { mangaBookmarks[key] ?: emptyList() }
+    fun addMangaBookmark(key: String, bookmark: MangaBookmark): Boolean = synchronized(lock) {
+        val list = mangaBookmarks[key] ?: emptyList()
+        if (MangaBookmarks.contains(list, bookmark)) return false
+        mangaBookmarks[key] = MangaBookmarks.add(list, bookmark)
+        scheduleSaveLocked(); bump(); true
+    }
+    fun removeMangaBookmark(key: String, bookmark: MangaBookmark): Boolean = synchronized(lock) {
+        val list = mangaBookmarks[key] ?: return false
+        val next = MangaBookmarks.remove(list, bookmark)
+        if (next.size == list.size) return false
+        if (next.isEmpty()) mangaBookmarks.remove(key) else mangaBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
+    fun clearMangaBookmarks(key: String) { synchronized(lock) { if (mangaBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+
     /** 当前全部状态快照（供备份导出/导入合并）。保险箱条目在导出层再做脱敏。 */
     fun backupSnapshot(): LibraryBackupData = synchronized(lock) {
         LibraryBackupData(
@@ -755,6 +774,23 @@ object MediaLibrary {
                     titles[key] = item.title
                 }
             }
+            // 上锁时清空的保险箱漫画书签内存从磁盘重解析恢复（只含页码数字）
+            runCatching {
+                if (::file.isInitialized && file.exists()) {
+                    val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+                    val mbObj = root.optJSONObject("mangaBookmarks") ?: org.json.JSONObject()
+                    for (key in mbObj.keys()) {
+                        if (!isVaultKey(key) || mangaBookmarks.containsKey(key)) continue
+                        val arr = mbObj.optJSONArray(key) ?: continue
+                        var list: List<MangaBookmark> = emptyList()
+                        for (j in 0 until arr.length()) {
+                            val o = arr.optJSONObject(j) ?: continue
+                            list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt")))
+                        }
+                        if (list.isNotEmpty()) mangaBookmarks[key] = list
+                    }
+                }
+            }
             if (changed || vaultTitleCipher.isNotEmpty()) { scheduleSaveLocked() }
             bump()
         }
@@ -786,6 +822,8 @@ object MediaLibrary {
                 progress[key]?.let { progress[key] = it.copy(title = VAULT_LOCKED_TITLE) }
             }
             for ((k, list) in bookmarks) if (isVaultKey(k)) bookmarks[k] = list.map { it.copy(excerpt = "") }
+            // 漫画书签只含数字，但上锁时清空保险箱相关内存数据；磁盘数字保留，解锁时重解析恢复
+            mangaBookmarks.keys.retainAll { !isVaultKey(it) }
             bump()
         }
     }
@@ -803,6 +841,7 @@ object MediaLibrary {
             progress.clear()
             titles.clear()
             bookmarks.clear()
+            mangaBookmarks.clear()
             // 解析失败/备份/空库路径都不能残留上一例的保险箱标题密文
             vaultTitleCipher.clear()
             mainFileValid = false
@@ -948,12 +987,24 @@ object MediaLibrary {
                 }
                 if (list.isNotEmpty()) newBookmarks[key] = list
             }
+            val newMangaBookmarks = LinkedHashMap<String, List<MangaBookmark>>()
+            val mbObj = root.optJSONObject("mangaBookmarks") ?: JSONObject()
+            for (key in mbObj.keys()) {
+                val arr = mbObj.optJSONArray(key) ?: JSONArray()
+                var list: List<MangaBookmark> = emptyList()
+                for (j in 0 until arr.length()) {
+                    val o = arr.optJSONObject(j) ?: continue
+                    list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt")))
+                }
+                if (list.isNotEmpty()) newMangaBookmarks[key] = list
+            }
             groups.clear(); groups.putAll(newGroups)
             libraryItems.clear(); libraryItems.putAll(newLibraryItems)
             titles.clear(); titles.putAll(newTitles)
             vaultTitleCipher.clear(); vaultTitleCipher.putAll(newVaultCipher)
             progress.clear(); progress.putAll(newProgress)
             bookmarks.clear(); bookmarks.putAll(newBookmarks)
+            mangaBookmarks.clear(); mangaBookmarks.putAll(newMangaBookmarks)
             true
         } catch (e: Exception) {
             false
@@ -1054,6 +1105,16 @@ object MediaLibrary {
             if (arr.length() > 0) bmObj.put(key, arr)
         }
         root.put("bookmarks", bmObj)
+        val mbObj = JSONObject()
+        for ((key, list) in mangaBookmarks) {
+            val arr = JSONArray()
+            for (b in list) {
+                // 漫画书签只有数字字段：本地与保险箱条目写入格式相同，绝不写标题/摘录
+                arr.put(JSONObject().put("page", b.pageIndex).put("total", b.totalPages).put("createdAt", b.createdAt))
+            }
+            if (arr.length() > 0) mbObj.put(key, arr)
+        }
+        root.put("mangaBookmarks", mbObj)
         root.put("metaVersion", FORMAT_VERSION)
         return root.toString()
     }

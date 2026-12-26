@@ -59,6 +59,30 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     private const val INDEX_FILE = "index.bin"
     private const val BLOBS_DIR = "b"
     private const val AUTO_LOCK_DELAY_MS = 60_000L
+    /** 可选自动上锁延迟秒数由设置持久化（VaultAutoLock 纯逻辑）；这里读存量并钳制，0=不自动上锁。 */
+    private fun autoLockDelayMs(): Long? {
+        if (!::appContext.isInitialized) return AUTO_LOCK_DELAY_MS
+        val raw = runCatching {
+            val prefs = appContext.getSharedPreferences(android.preference.PreferenceManager.getDefaultSharedPreferencesName(appContext), android.content.Context.MODE_PRIVATE)
+            // SimpleMenuPreference 存字符串；按类型读避免 ClassCastException
+            when (val v = prefs.all[VaultAutoLock.PREF_KEY]) {
+                is String -> v.toLongOrNull() ?: VaultAutoLock.DEFAULT_SEC
+                is Number -> v.toLong()
+                else -> VaultAutoLock.DEFAULT_SEC
+            }
+        }.getOrDefault(VaultAutoLock.DEFAULT_SEC)
+        return VaultAutoLock.delayMsFor(raw)
+    }
+    /** 设置变更后若保险箱已解锁且无界面在屏，重新按新延迟安排（或取消不自动上锁）。 */
+    fun rescheduleAutoLock() {
+        synchronized(lock) {
+            mainHandler.removeCallbacks(lockRunnable)
+            val d = autoLockDelayMs()
+            if (d != null && _unlocked.value && !ingestRunning && vaultUiCount == 0) {
+                mainHandler.postDelayed(lockRunnable, d)
+            }
+        }
+    }
     private val INDEX_AAD = "vault-index".toByteArray()
     private const val DEK_AAD_PREFIX = "dek:"
     private const val MIN_PASSCODE_LENGTH = 6
@@ -114,6 +138,11 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             // 上一进程遗留的保险箱明文漫画缓存：进程重启后内存代次会归零，必须在解锁前全部清理，
             // 不能只依赖代次比较，否则旧进程的高代次目录会被永久跳过
             synchronized(lock) { loadThrottleLocked() }
+            // 自动上锁延迟设置变更时重新安排倒计时（存的是字符串秒数）
+            runCatching {
+                appContext.getSharedPreferences(android.preference.PreferenceManager.getDefaultSharedPreferencesName(appContext), android.content.Context.MODE_PRIVATE)
+                    .registerOnSharedPreferenceChangeListener { _, key -> if (key == VaultAutoLock.PREF_KEY) rescheduleAutoLock() }
+            }
             runCatching {
                 VaultCacheHooks.onProcessStart(appContext)
             }
@@ -295,7 +324,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         // 仅当保险箱界面都不在屏且没有导入进行中时才启动自动上锁倒计时
         if (_unlocked.value && !ingestRunning && vaultUiCount == 0) {
             mainHandler.removeCallbacks(lockRunnable)
-            mainHandler.postDelayed(lockRunnable, AUTO_LOCK_DELAY_MS)
+            autoLockDelayMs()?.let { mainHandler.postDelayed(lockRunnable, it) }
         }
     }
 

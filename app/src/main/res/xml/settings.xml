@@ -96,6 +96,14 @@
             android:entryValues="@array/pref_entry_values_open_apk_default_action"
             app:useSimpleSummaryProvider="true" />
 
+        <rikka.preference.SimpleMenuPreference
+            android:key="@string/pref_key_vault_auto_lock_delay"
+            android:title="@string/settings_vault_auto_lock_delay_title"
+            android:defaultValue="@string/pref_default_value_vault_auto_lock_delay"
+            android:entries="@array/settings_vault_auto_lock_delay_entries"
+            android:entryValues="@array/pref_entry_values_vault_auto_lock_delay"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             android:key="@string/pref_key_show_pdf_thumbnail_pre_28"
             android:title="@string/settings_show_pdf_thumbnail_pre_28_title"
