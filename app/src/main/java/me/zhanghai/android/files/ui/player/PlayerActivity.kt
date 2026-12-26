@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -198,6 +199,10 @@ private fun PlayerRoot(
         }
     }
 
+    // 续播选择：保存位置与目标总时长在“继续播放/从头播放”弹窗出现前均为已知值（见下方 STATE_READY 监听），
+    // 判定口径见 ResumePrompt（位置 <=1s 或距结尾 <1s 或总长未知均不提示）；本地与保险箱视频共用同一逻辑
+    var resumePromptPosition by remember { mutableStateOf<Long?>(null) }
+    var resumePromptShownFor by remember { mutableStateOf<String?>(null) }
     val player = remember {
         val dataSourceFactory: DataSource.Factory =
             if (isVault) VaultDataSourceFactory() else DefaultDataSource.Factory(activity)
@@ -206,7 +211,7 @@ private fun PlayerRoot(
             .build().apply {
                 setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))
                 val startPosition = progressStore.get(keyOf(ids[startIndex]))
-                setMediaItems(mediaItems, startIndex, startPosition.coerceAtLeast(0L))
+                setMediaItems(mediaItems, startIndex, 0L)
                 prepare()
                 playWhenReady = true
             }
@@ -278,6 +283,20 @@ private fun PlayerRoot(
 
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
+                if (state == Player.STATE_READY && resumePromptShownFor == null) {
+                    // 首个条目就绪后判断是否弹窗询问续播（只问一次，后续切集沿用各自保存位置自动续播）
+                    val startId = ids.getOrNull(startIndex)
+                    val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                    val saved = if (startId != null) progressStore.get(keyOf(startId)) else 0L
+                    resumePromptShownFor = startId ?: ""
+                    if (startId != null && ResumePrompt.shouldPrompt(saved, dur)) {
+                        resumePromptPosition = ResumePrompt.resumePosition(saved, dur)
+                        player.pause()
+                    } else if (saved > 0L) {
+                        // 不提示时仍按既有续播位置播放（进度为 0 的条目该值为 0，无变化）
+                        player.seekTo(startIndex, ResumePrompt.resumePosition(saved, dur))
+                    }
+                }
                 if (state == Player.STATE_ENDED) {
                     player.currentMediaItem?.mediaId?.let { key ->
                         progressStore.put(key, 0L)
@@ -370,6 +389,34 @@ private fun PlayerRoot(
         player.seekTo(next, saved.coerceAtLeast(0L))
         player.play()
         touch()
+    }
+
+    if (resumePromptPosition != null) {
+        val pos = resumePromptPosition!!
+        AlertDialog(
+            onDismissRequest = {
+                // 点外部关闭 = 继续播放（默认续播，不丢失进度）
+                player.seekTo(startIndex, pos)
+                player.play()
+                resumePromptPosition = null
+            },
+            title = { Text("继续播放？") },
+            text = { Text("上次播放到 ${formatPlayTime(pos)}，是否继续上次位置？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    player.seekTo(startIndex, pos)
+                    player.play()
+                    resumePromptPosition = null
+                }) { Text("继续播放") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    player.seekTo(startIndex, ResumePrompt.RESTART_POSITION_MS)
+                    player.play()
+                    resumePromptPosition = null
+                }) { Text("从头播放") }
+            }
+        )
     }
 
     Box(

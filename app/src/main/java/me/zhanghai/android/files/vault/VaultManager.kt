@@ -517,6 +517,27 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun folderCount(): Int = synchronized(lock) { index?.folderCount() ?: 0 }
     fun totalSize(): Long = synchronized(lock) { index?.totalSize() ?: 0L }
 
+    /**
+     * 保险箱容量统计（口径见 VaultStatsCalc）：明文大小为节点 size 之和；
+     * 密文体积为 b/ 目录下实际 .bin 文件长度之和（枚举通常很快）。
+     * 锁定/无索引时返回 null，界面据此不展示任何数字。
+     */
+    fun stats(): VaultStats? = synchronized(lock) {
+        val idx = index ?: return null
+        val nodes = idx.allNodes()
+        val referenced = nodes.filter { !it.isDirectory }.map { it.id }.toSet()
+        val lengths = HashMap<String, Long>()
+        runCatching {
+            blobsDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".bin")) {
+                    val id = f.name.removeSuffix(".bin")
+                    if (id in referenced) lengths[id] = f.length()
+                }
+            }
+        }
+        VaultStatsCalc.compute(nodes, VaultStatsCalc.ciphertextFromLengths(lengths))
+    }
+
     // ---- 修改 ----
 
     fun createDirectory(parentId: String?, rawName: String): Boolean = synchronized(lock) {

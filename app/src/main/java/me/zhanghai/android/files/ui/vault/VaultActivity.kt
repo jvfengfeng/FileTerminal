@@ -481,9 +481,11 @@ private fun VaultBrowserScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!selectionMode && currentDirId == null) {
+                        // 容量统计只在解锁后的浏览器界面计算（VaultManager.stats 对锁定/无索引返回 null，界面不显数字）
+                        val stats = remember(version) { VaultManager.stats() }
+                        if (!selectionMode && currentDirId == null && stats != null) {
                             Text(
-                                "${VaultManager.folderCount()} 个文件夹，${VaultManager.fileCount()} 个文件 · ${formatSize(VaultManager.totalSize())}",
+                                "${stats.folderCount} 个文件夹，${stats.fileCount} 个文件 · 明文 ${formatSize(stats.plaintextBytes)} · 密文 ${formatSize(stats.ciphertextBytes)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

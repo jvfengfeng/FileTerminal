@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.reader.BookLoader
+import me.zhanghai.android.files.reader.ChapterFilter
 import me.zhanghai.android.files.reader.Book
 import me.zhanghai.android.files.core.content.ContentStores
 import android.app.Activity
@@ -53,6 +54,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -593,31 +595,52 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // 目录
     if (showCatalog && book != null) {
         val current = book!!
+        var catalogQuery by remember(current.title) { mutableStateOf("") }
         val listState = rememberLazyListState()
         LaunchedEffect(showCatalog) {
             if (showCatalog) listState.scrollToItem(chapterIndex.coerceAtLeast(0))
         }
+        val titles = remember(current) { (0 until current.chapterCount).map { current.chapterTitle(it) } }
+        val visibleIndices = remember(titles, catalogQuery) { ChapterFilter.filteredIndices(titles, catalogQuery) }
         AlertDialog(
             onDismissRequest = { showCatalog = false },
             title = { Text("目录（${current.chapterCount} 章）") },
             text = {
-                LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
-                    items(current.chapterCount) { index ->
+                Column {
+                    OutlinedTextField(
+                        value = catalogQuery,
+                        onValueChange = { catalogQuery = it },
+                        label = { Text("按章节标题搜索") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (visibleIndices.isEmpty()) {
                         Text(
-                            text = current.chapterTitle(index),
-                            color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    stopSpeaking()
-                                    chapterIndex = index
-                                    showCatalog = false
-                                }
-                                .padding(vertical = 12.dp, horizontal = 4.dp)
+                            "没有匹配「${ChapterFilter.normalizeKeyword(catalogQuery)}」的章节",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    } else {
+                        LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
+                            items(visibleIndices, key = { it }) { index ->
+                                Text(
+                                    text = current.chapterTitle(index),
+                                    color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            stopSpeaking()
+                                            chapterIndex = index
+                                            showCatalog = false
+                                        }
+                                        .padding(vertical = 12.dp, horizontal = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
             },
