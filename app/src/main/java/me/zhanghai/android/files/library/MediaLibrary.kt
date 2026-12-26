@@ -520,6 +520,26 @@ object MediaLibrary {
         removed
     }
 
+    /**
+     * 重命名条目显示名（不改源文件）：本地写入 titles 明文；保险箱条目仅解锁时经主密钥加密
+     * （rememberTitleLocked 同步刷新 vaultTitleCipher）后落盘 titleEnc，未解锁拒绝改名。
+     * 校验见 DisplayNameValidation；未登记条目不可改，成功后同步 libraryItems 与最近记录标题。
+     */
+    fun renameDisplayName(key: String, rawName: String?): Boolean = synchronized(lock) {
+        val old = libraryItems[key]
+        val prog = progress[key]
+        if (old == null && prog == null && !titles.containsKey(key)) return false
+        val vault = isVaultKey(key)
+        if (!DisplayNameValidation.canRename(entryExists = true, isVaultKey = vault, vaultUnlocked = VaultMetadataCiphers.isUnlocked(), rawName = rawName)) return false
+        val name = DisplayNameValidation.normalize(rawName)
+        rememberTitleLocked(key, name)
+        if (old != null) libraryItems[key] = old.copy(title = name)
+        if (prog != null) progress[key] = prog.copy(title = name)
+        scheduleSaveLocked()
+        bump()
+        true
+    }
+
     /** 当前内存中的标题（保险箱上锁时返回占位标题，不泄露真实文件名）。 */
     fun displayTitle(key: String, fallback: String): String = synchronized(lock) {
         val t = titles[key]

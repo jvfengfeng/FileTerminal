@@ -76,7 +76,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,6 +164,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     val scope = rememberCoroutineScope()
+    val clipboardManager = LocalClipboardManager.current
+    var hintText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(hintText) { if (hintText != null) { delay(2500); hintText = null } }
     var book by remember { mutableStateOf<Book?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var chapterIndex by remember { mutableStateOf(0) }
@@ -418,15 +423,28 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(Unit) {
-                                detectTapGestures(onTap = {
-                                    // 已开启自动滚动时，点按正文先恢复滚动；再点按切换工具栏
-                                    if (autoScrollEnabled && autoScrollPaused) {
-                                        autoScrollPaused = false
-                                    } else {
-                                        barsVisible = !barsVisible
-                                        if (!barsVisible) showSettings = false
+                                detectTapGestures(
+                                    onTap = {
+                                        // 已开启自动滚动时，点按正文先恢复滚动；再点按切换工具栏
+                                        if (autoScrollEnabled && autoScrollPaused) {
+                                            autoScrollPaused = false
+                                        } else {
+                                            barsVisible = !barsVisible
+                                            if (!barsVisible) showSettings = false
+                                        }
+                                    },
+                                    onLongPress = {
+                                        // 长按复制当前段落：本地小说写剪贴板；保险箱小说禁止复制导出明文（见 ParagraphCopy）
+                                        val paraText = ParagraphCopy.paragraphAt(current.chapterText(chapterIndex), currentParagraphIndex().coerceAtLeast(0))
+                                        val toCopy = ParagraphCopy.textToCopy(key, paraText)
+                                        if (toCopy != null) {
+                                            clipboardManager.setText(AnnotatedString(toCopy))
+                                            hintText = "已复制当前段落"
+                                        } else {
+                                            hintText = if (key.startsWith("v:")) "保险箱小说禁止复制导出明文" else "当前段落为空，无法复制"
+                                        }
                                     }
-                                })
+                                )
                             }
                             // 手指拖动由 verticalScroll 处理；在全屏滚动手势开始时暂停（见下方 interactionSource 收集）
                             .verticalScroll(scrollState)
@@ -551,7 +569,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             ) { Text("下一章", color = if (chapterIndex < current.chapterCount - 1) palette.text else palette.text.copy(alpha = 0.35f)) }
                         }
-                        if (autoScrollEnabled) {
+                        if (hintText != null) {
+                            Text(
+                                hintText!!,
+                                color = palette.text.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp)
+                            )
+                        } else if (autoScrollEnabled) {
                             Text(
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),

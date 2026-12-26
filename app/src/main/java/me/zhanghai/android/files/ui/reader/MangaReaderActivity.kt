@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -199,6 +200,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var rtl by remember(key) { mutableStateOf(initialMangaPrefs.rtl) }
     var fitWidth by remember(key) { mutableStateOf(initialMangaPrefs.fitWidth) }
     var coverAlone by remember(key) { mutableStateOf(initialMangaPrefs.coverAlone) }
+    var zoomLock by remember(key) { mutableStateOf(prefs.getBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, false)) }
+    var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
@@ -251,7 +254,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -408,22 +411,32 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                         }
+                        // 翻页时按缩放锁定决定是否保持倍率（锁定保持、关闭回 1.0）
+                        LaunchedEffect(pagerState.currentPage) {
+                            zoomScale = MangaZoomLock.scaleOnPageChange(zoomScale, zoomLock)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(mode, rtl, total) {
-                                    detectTapGestures { offset ->
-                                        val w = size.width
-                                        val goNext = if (rtl) offset.x < w * 0.3f else offset.x > w * 0.7f
-                                        val goPrev = if (rtl) offset.x > w * 0.7f else offset.x < w * 0.3f
-                                        when {
-                                            goNext && pagerState.currentPage < spreadCount - 1 ->
-                                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                            goPrev && pagerState.currentPage > 0 ->
-                                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                            else -> toggleBars()
+                                    detectTapGestures(
+                                        onTap = { offset ->
+                                            val w = size.width
+                                            val goNext = if (rtl) offset.x < w * 0.3f else offset.x > w * 0.7f
+                                            val goPrev = if (rtl) offset.x > w * 0.7f else offset.x < w * 0.3f
+                                            when {
+                                                goNext && pagerState.currentPage < spreadCount - 1 ->
+                                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                                goPrev && pagerState.currentPage > 0 ->
+                                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                                else -> toggleBars()
+                                            }
+                                        },
+                                        onDoubleTap = {
+                                            // 双击缩放：1.0 与 2.0 间切换（钳制见 MangaZoomLock）；锁定开启时翻页保持该倍率
+                                            zoomScale = MangaZoomLock.toggleOnDoubleTap(zoomScale)
                                         }
-                                    }
+                                    )
                                 }
                         ) {
                             HorizontalPager(
@@ -436,7 +449,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (perSpread == 1 || pages.size < 2) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = a,
-                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize()
+                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }
                                     )
                                 } else {
                                     val b = pages[1]
@@ -447,11 +460,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize())
+                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale })
                                         }
                                         if (right < total) {
                                             Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize())
+                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale })
                                             }
                                         }
                                     }
@@ -586,6 +599,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         SettingRow("页面适应") {
                             OptionButton("整页", !fitWidth) { fitWidth = false; persist() }
                             OptionButton("适应宽度", fitWidth) { fitWidth = true; persist() }
+                        }
+                        SettingRow("缩放锁定") {
+                            OptionButton("关", !zoomLock) { zoomLock = false; persist() }
+                            OptionButton("开（双击缩放后翻页保持）", zoomLock) { zoomLock = true; persist() }
                         }
                     }
                 }

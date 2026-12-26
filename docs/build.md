@@ -625,3 +625,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（失效检测上锁不查节点、清理仅删媒体库记录不删文件）。
 - 数据兼容：仅新增可选键 `rest_reminder_minutes`（旧数据默认 30 分钟档），无其他字段变更；清理与长按加速均为内存行为。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.10 (55) — 小说段落长按复制、漫画双击缩放锁定、媒体库条目显示名重命名
+
+### 任务 1：小说段落复制（本地小说）
+- 正文为整章单个 Text + verticalScroll（无逐段控件），长按以既有 currentParagraphIndex()（按滚动比例估算）定位当前段，ParagraphCopy.paragraphAt/textToCopy 取文本（空行 Regex 切分与书签口径一致，空白折叠规范化）写剪贴板，底部提示行反馈；保险箱小说 canCopy 恒 false，只弹禁止提示、不把明文写入剪贴板。
+
+### 任务 2：漫画双击缩放与缩放锁定
+- 核查：分页模式此前无双击缩放，故新建。MangaZoomLock 纯逻辑：双击在 1.0 与 2.0 间切换，倍率钳制 [1.0, 4.0]，翻页经 scaleOnPageChange 按锁定开关保持/重置。
+- 接入：分页模式同一 detectTapGestures 加 onDoubleTap（与左右点按翻页共存），MangaPageImage 应用 graphicsLayer 缩放；设置面板新增「缩放锁定」开关，持久化 manga_prefs 的 zoom_lock 新键（重启恢复），关闭时翻页回 1.0。条漫模式不支持双击缩放（保持原行为）。
+
+### 任务 3：媒体库条目重命名显示名
+- 纯逻辑 DisplayNameValidation：trim 非空、超长截断 80 字；保险箱条目未解锁拒绝改名。
+- MediaLibrary.renameDisplayName：仅已登记条目；本地写入 titles 明文，保险箱经 rememberTitleLocked 用主密钥加密刷 titleEnc（同标题路径），成功后同步 libraryItems 标题并落盘；永不改源文件。
+- 界面：最近记录、未分组、分组内三类卡片菜单新增「重命名显示名…」+ 编辑弹窗（失败保留弹窗提示原因为空名/需解锁）。
+
+### 单测与约束核对
+- 新增 BmeBatch11Test：段落切分/规范化/canCopy（保险箱恒 false、空段落）、缩放钳制/双击切换/翻页保持、显示名校验（空/超长截断/保险箱未解锁不可改名）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱小说不把明文写入剪贴板、显示名加密存储。
+- 数据兼容：仅新增可选键 zoom_lock，旧数据默认关闭；改名仅改媒体库记录。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 git diff 无截断。

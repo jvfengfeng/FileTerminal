@@ -13,6 +13,7 @@ import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.GroupNameValidation
+import me.zhanghai.android.files.library.DisplayNameValidation
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -988,6 +989,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
+    var showRename by remember { mutableStateOf(false) }
     Column(modifier = Modifier.clickable(onClick = onClick)) {
         CoverWithBadge(
             key = progress.key,
@@ -1059,6 +1061,14 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("重命名显示名…") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            showRename = true
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         onClick = {
@@ -1070,6 +1080,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
             }
         }
     }
+    if (showRename) DisplayNameEditDialog(progress.key, progress.title) { showRename = false }
     if (showNote && item != null) NoteEditDialog(item) { showNote = false }
     if (showGroupPicker) {
         GroupPickerDialog(
@@ -1093,6 +1104,26 @@ private fun SizeText(item: MediaItem) {
     if (text.isNotEmpty()) {
         Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun DisplayNameEditDialog(key: String, currentTitle: String, onDismiss: () -> Unit) {
+    var text by remember(key, currentTitle) { mutableStateOf(currentTitle) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("重命名显示名") }, text = {
+        Column {
+            OutlinedTextField(value = text, onValueChange = { text = it.take(DisplayNameValidation.MAX_LENGTH); error = null }, label = { Text("显示名（最多 80 字，不改源文件）") }, maxLines = 2)
+            if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        }
+    }, confirmButton = {
+        TextButton(onClick = {
+            if (MediaLibrary.renameDisplayName(key, text)) {
+                onDismiss()
+            } else {
+                error = if (DisplayNameValidation.validate(text).status == DisplayNameValidation.Status.EMPTY) "显示名不能为空" else "无法重命名（保险箱条目需先解锁）"
+            }
+        }) { Text("保存") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 @Composable
@@ -1151,6 +1182,7 @@ private fun UngroupedItemCard(
     var showGroupPicker by remember { mutableStateOf(false) }
     var showRating by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
+    var showRename by remember { mutableStateOf(false) }
     val vault = item.key.startsWith("v:")
     Column(
         modifier = Modifier
@@ -1236,6 +1268,14 @@ private fun UngroupedItemCard(
                     DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（${item.rating}/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRating = true })
                     DropdownMenuItem(text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { menuOpen = false; showNote = true })
                     DropdownMenuItem(
+                        text = { Text("重命名显示名…") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            showRename = true
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         onClick = {
@@ -1269,6 +1309,7 @@ private fun UngroupedItemCard(
             }
         }
     }
+    if (showRename) DisplayNameEditDialog(item.key, item.title) { showRename = false }
     if (showRating) RatingDialog(item) { showRating = false }
     if (showNote) NoteEditDialog(item) { showNote = false }
     if (showGroupPicker) {
@@ -1370,6 +1411,7 @@ private fun GroupItemCard(
 ) {
     val vault = item.key.startsWith("v:")
     var showNoteForGroup by remember { mutableStateOf<MediaItem?>(null) }
+    var showRenameForGroup by remember { mutableStateOf(false) }
     Column(modifier = Modifier.clickable(onClick = onClick)) {
         CoverWithBadge(
             key = item.key,
@@ -1424,6 +1466,14 @@ private fun GroupItemCard(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("重命名显示名…") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            showRenameForGroup = true
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("刷新封面") },
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                         onClick = {
@@ -1449,6 +1499,7 @@ private fun GroupItemCard(
             }
         }
     }
+    if (showRenameForGroup) DisplayNameEditDialog(item.key, item.title) { showRenameForGroup = false }
     GroupItemNoteDialog(showNoteForGroup) { showNoteForGroup = null }
 }
 
