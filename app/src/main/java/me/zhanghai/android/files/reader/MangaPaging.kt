@@ -42,17 +42,19 @@ object MangaPaging {
         return first.coerceIn(0, total - 1)
     }
 
-    /** 某 spread 应显示的页索引列表（供双页渲染与预加载共用，按单调顺序）。 */
+    /** 某 spread 应显示的页索引列表（供双页渲染与预加载共用，按单调顺序）。
+     *  以上界为下一 spread 的首页（或 total）截断，避免「封面单独一页」时
+     *  第 0 spread 误取 [0, 1]（其右界应为 spread 1 的首页 1）。 */
     fun pagesOfSpread(spread: Int, perSpread: Int, total: Int, coverAlone: Boolean): List<Int> {
         if (total <= 0) return emptyList()
-        val first = firstPageOfSpread(spread, perSpread, total, coverAlone)
         val per = perSpread.coerceAtLeast(1)
-        val out = ArrayList<Int>()
-        for (i in 0 until per) {
-            val p = first + i
-            if (p in 0 until total) out.add(p)
-        }
-        return out
+        val s = spread.coerceAtLeast(0)
+        val count = spreadCount(total, per, coverAlone)
+        if (s >= count) return emptyList()
+        val first = firstPageOfSpread(s, per, total, coverAlone)
+        val endExclusive = if (s + 1 < count) firstPageOfSpread(s + 1, per, total, coverAlone) else total
+        if (endExclusive <= first) return emptyList()
+        return (first until endExclusive).toList()
     }
 
     /** 滑条值（1..total）换算为页索引（0..total-1）；total<=0 或值非法时钳到合法范围。 */
