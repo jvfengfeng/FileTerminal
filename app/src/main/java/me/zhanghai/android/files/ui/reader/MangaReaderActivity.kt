@@ -202,6 +202,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var fitWidth by remember(key) { mutableStateOf(initialMangaPrefs.fitWidth) }
     var coverAlone by remember(key) { mutableStateOf(initialMangaPrefs.coverAlone) }
     var zoomLock by remember(key) { mutableStateOf(prefs.getBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, false)) }
+    var pageMarginIndex by remember(key) { mutableStateOf(MangaPageMargin.restoreIndex(prefs.getInt(MangaPageMargin.PREF_KEY, MangaPageMargin.DEFAULT_INDEX))) }
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
@@ -256,7 +257,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -444,7 +445,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             HorizontalPager(
                                 state = pagerState,
                                 reverseLayout = rtl,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize().padding(all = MangaPageMargin.effectiveDp(pageMarginIndex, mode).dp)
                             ) { spread ->
                                 val pages = MangaPaging.pagesOfSpread(spread, perSpread, total, coverAlone)
                                 val a = pages.firstOrNull() ?: 0
@@ -622,6 +623,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         SettingRow("缩放锁定") {
                             OptionButton("关", !zoomLock) { zoomLock = false; persist() }
                             OptionButton("开（双击缩放后翻页保持）", zoomLock) { zoomLock = true; persist() }
+                        }
+                        SettingRow("页边距（分页）") {
+                            TextButton(onClick = { pageMarginIndex = MangaPageMargin.step(pageMarginIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaPageMargin.label(pageMarginIndex), color = Color.White)
+                            TextButton(onClick = { pageMarginIndex = MangaPageMargin.step(pageMarginIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                     }
                 }

@@ -707,3 +707,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱条目沿用既有进度/收藏记录口径，不新增明文落盘。
 - 数据兼容：仅新增可选键 `__gesture_volume_percent__`、`__gesture_brightness_percent__`、`letter_spacing`、`fav_first_*`（旧数据均回退默认），无字段删除或类型变更。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.14 (59) — 漫画页边距档位、PDF 滚动方向、媒体库条目清单导出
+
+### 任务 1：漫画页边距调节（分页模式）
+- 纯逻辑 `MangaPageMargin`：5 档 dp（0 / 4 / 8 / 16 / 24），默认序号 2（8dp）；`restoreIndex/dpOf/nearestIndex/clampDp/step/label/effectiveDp` 钳制、就近恢复与档位文案；条漫（mode=2）恒为 0、不改变条漫布局。
+- 界面：阅读设置面板在「缩放锁定」下新增「页边距（分页） －/档位/＋」行，仅分页模式生效；持久化到 `manga_prefs/page_margin`（新可选键，旧数据默认 8dp）；应用方式为 `HorizontalPager` 外层 `Modifier.padding(all = effectiveDp.dp)`，双页两页共用同一边距。
+
+### 任务 2：PDF 滚动方向切换（核查补齐）
+- 核查结论：既有实现已有 `swipe_horizontal` 持久化、设置面板开关与 `.swipeHorizontal(...)` 配置及重载联动，但仅以布尔「横向翻页 开/关」呈现，方向语义不显式。本批新增纯逻辑 `PdfScrollDirection`（VERTICAL/HORIZONTAL）：`fromStored/toStored` 布尔互转、`toggle`、`label`（纵向滚动/横向翻页）、`restore(hasValue, stored)` 缺键默认纵向；底层键与兼容口径不变。
+- 界面：PDF 显示设置中的该行改为「滚动方向」双选项（纵向滚动 / 横向翻页，当前项高亮），切换即 `persistPdfSettings()` 记忆，下次打开自动恢复并经原 `LaunchedEffect` 重新配置 PDFView。
+
+### 任务 3：媒体库条目导出清单（文本）
+- 纯逻辑 `LibraryExportList`：首行统计（总数/本地/保险箱），逐项 `- [类型] 标题 ★，进度 value/total（x%）`；本地导出标题（含收藏星标、进度数字；标题换行净化、空标题占位），保险箱条目（`v:` 键）只导出「[类型] 保险箱条目 + 进度数值」，绝不导出标题/备注/标签，口径与 `LibraryBackupJson` 脱敏一致。无总量/无进度时省略或仅显示数值进度。
+- 界面：媒体库顶栏在「导出备份」旁新增清单图标按钮，导出当前类型页、当前作用域（本地/保险箱）的条目清单到用户自选的 `.txt` 文件（`CreateDocument("text/plain")`）；与既有 JSON 备份并存，不读取或写入任何保险箱明文。
+
+### 单测与约束核对
+- 新增 `BmeBatch15Test`：页边距恢复/步进/就近/条漫归零、PDF 方向互转往返/toggle/默认恢复、清单本地标题与进度、保险箱脱敏不含标题、统计头、标题净化与空标题占位、空列表。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱清单不含标题、备注与标签，无新增明文落盘（清单文件由用户经系统选择器自选位置）。
+- 数据兼容：仅新增可选键 `page_margin`；PDF 复用既有 `swipe_horizontal` 布尔键，无字段删除或类型变更。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境 Gradle 下载受 SSL 阻断，未跑 `:app:testDebugUnitTest` 与模拟器实测，待 CI/本机补测（其中清单导出为本批新增入口，重点复核）。编辑均用分段替换，改后核对行数与 `git diff` 无截断。

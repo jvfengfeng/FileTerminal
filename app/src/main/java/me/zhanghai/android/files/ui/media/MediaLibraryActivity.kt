@@ -22,6 +22,7 @@ import me.zhanghai.android.files.library.TagFilter
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
+import me.zhanghai.android.files.library.LibraryExportList
 import me.zhanghai.android.files.library.MediaItem
 import me.zhanghai.android.files.library.MediaGroup
 import me.zhanghai.android.files.library.MediaCandidate
@@ -84,6 +85,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -251,6 +253,17 @@ private fun MediaLibraryRoot(
             } catch (e: Exception) { withContext(Dispatchers.Main) { notify("导出失败：${e.message ?: "未知错误"}") } }
         }
     }
+    val exportListLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val items = MediaLibrary.libraryItems(type, dataScope)
+                val text = LibraryExportList.format(items, MediaLibrary.progresses(type, dataScope))
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { notify("条目清单已导出") }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { notify("清单导出失败：${e.message ?: "未知错误"}") } }
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
@@ -376,6 +389,7 @@ private fun MediaLibraryRoot(
                 actions = {
                     if (selectedGroupId == null) {
                         IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
+                        IconButton(onClick = { exportListLauncher.launch("fileterminal-library-list.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出条目清单") }
                         IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
                         IconButton(onClick = { showOverview = true }) {
                             Icon(Icons.Filled.Assessment, contentDescription = "统计总览")

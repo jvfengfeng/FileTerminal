@@ -44,3 +44,26 @@ object PdfPageJump {
     fun displayPage(zeroBasedIndex: Int, totalPages: Int): Int =
         if (totalPages <= 0) 1 else zeroBasedIndex.coerceIn(0, totalPages - 1) + 1
 }
+
+/** PDF 滚动方向纯逻辑：纵向连续滚动（默认）与横向翻页的切换口径。
+ *  底层仍由 swipeHorizontal 布尔持久化（KEY_SWIPE_HORIZONTAL），本对象只提供方向语义与档位恢复，避免 UI 误读布尔含义。 */
+object PdfScrollDirection {
+    enum class Direction { VERTICAL, HORIZONTAL }
+
+    fun fromStored(swipeHorizontal: Boolean): Direction =
+        if (swipeHorizontal) Direction.HORIZONTAL else Direction.VERTICAL
+
+    fun toStored(direction: Direction): Boolean = direction == Direction.HORIZONTAL
+
+    fun toggle(direction: Direction): Direction =
+        if (direction == Direction.HORIZONTAL) Direction.VERTICAL else Direction.HORIZONTAL
+
+    fun label(direction: Direction): String = when (direction) {
+        Direction.VERTICAL -> "纵向滚动"
+        Direction.HORIZONTAL -> "横向翻页"
+    }
+
+    /** 无存量(prefs 缺键)时默认纵向；有存量按布尔恢复。 */
+    fun restore(hasValue: Boolean, storedSwipeHorizontal: Boolean): Direction =
+        if (!hasValue) Direction.VERTICAL else fromStored(storedSwipeHorizontal)
+}

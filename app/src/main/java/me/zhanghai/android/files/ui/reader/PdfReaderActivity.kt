@@ -134,7 +134,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var nightMode by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_NIGHT, false)) }
     var fitPolicyIndex by remember { mutableStateOf(PdfReaderPrefsLogic.restore(PdfReaderSettings(fitPolicy = prefs.getInt(PdfReaderPrefsLogic.KEY_FIT_POLICY, 0))).fitPolicy) }
     var fitEachPage by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_FIT_EACH_PAGE, true)) }
-    var swipeHorizontal by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, false)) }
+    var scrollDirection by remember { mutableStateOf(PdfScrollDirection.restore(prefs.contains(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL), prefs.getBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, false))) }
+    // swipeHorizontal 派生只读量：配置器与 LaunchedEffect 仍用布尔口径，方向切换统一写 scrollDirection
+    val swipeHorizontal: Boolean = PdfScrollDirection.toStored(scrollDirection)
     var pageSnap by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_PAGE_SNAP, false)) }
     var pageSpacing by remember { mutableStateOf(PdfReaderPrefsLogic.restore(PdfReaderSettings(spacing = prefs.getInt(PdfReaderPrefsLogic.KEY_SPACING, 8))).spacing) }
     var showPdfSettings by remember { mutableStateOf(false) }
@@ -145,7 +147,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(PdfReaderPrefsLogic.KEY_NIGHT, nightMode)
             .putInt(PdfReaderPrefsLogic.KEY_FIT_POLICY, fitPolicyIndex)
             .putBoolean(PdfReaderPrefsLogic.KEY_FIT_EACH_PAGE, fitEachPage)
-            .putBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, swipeHorizontal)
+            .putBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, PdfScrollDirection.toStored(scrollDirection))
             .putBoolean(PdfReaderPrefsLogic.KEY_PAGE_SNAP, pageSnap)
             .putInt(PdfReaderPrefsLogic.KEY_SPACING, pageSpacing)
             .putInt(ReaderRestReminder.PREF_KEY, restMinutes)
@@ -367,8 +369,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { fitEachPage = !fitEachPage; persistPdfSettings() }) { Text(if (fitEachPage) "开" else "关") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("横向翻页", modifier = Modifier.weight(1f))
-                            TextButton(onClick = { swipeHorizontal = !swipeHorizontal; persistPdfSettings() }) { Text(if (swipeHorizontal) "开" else "关") }
+                            Text("滚动方向", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { scrollDirection = PdfScrollDirection.Direction.VERTICAL; persistPdfSettings() }) { Text(if (scrollDirection == PdfScrollDirection.Direction.VERTICAL) "● " + PdfScrollDirection.label(PdfScrollDirection.Direction.VERTICAL) else PdfScrollDirection.label(PdfScrollDirection.Direction.VERTICAL), color = if (scrollDirection == PdfScrollDirection.Direction.VERTICAL) MaterialTheme.colorScheme.primary else Color.White) }
+                            TextButton(onClick = { scrollDirection = PdfScrollDirection.Direction.HORIZONTAL; persistPdfSettings() }) { Text(if (scrollDirection == PdfScrollDirection.Direction.HORIZONTAL) "● " + PdfScrollDirection.label(PdfScrollDirection.Direction.HORIZONTAL) else PdfScrollDirection.label(PdfScrollDirection.Direction.HORIZONTAL), color = if (scrollDirection == PdfScrollDirection.Direction.HORIZONTAL) MaterialTheme.colorScheme.primary else Color.White) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("分页吸附", modifier = Modifier.weight(1f))
