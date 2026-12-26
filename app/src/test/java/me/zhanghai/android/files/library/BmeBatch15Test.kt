@@ -77,8 +77,10 @@ class BmeBatch15Test {
         // 标题换行被净化、空标题占位
         val weird = MediaLibraryQuery.entries(listOf(item("f:/a.txt", MediaLibrary.TYPE_NOVEL, "甲\n乙"), item("f:/b.txt", MediaLibrary.TYPE_PDF, "")), emptyList())
         val weirdText = LibraryExportList.format(weird)
-        assertFalse(weirdText.contains("乙\n"))
+        // 标题内换行已净化为单行（断言对象应为标题原文甲\\n乙，不能用乙\\n：清单行间本身以换行分隔）
+        assertFalse(weirdText.contains("甲\n乙"))
         assertTrue(weirdText.contains("甲 乙"))
+        assertFalse(LibraryExportList.lineOf(weird[0]).contains("\n"))
         assertTrue(weirdText.contains("（无标题）"))
         // 空列表仅统计行；无进度不输出进度段
         assertEquals("文件终端媒体库清单：共 0 项（本地 0 项，保险箱 0 项）", LibraryExportList.format(emptyList()))
