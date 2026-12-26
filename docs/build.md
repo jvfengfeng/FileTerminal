@@ -450,3 +450,25 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文（备注只写 `noteEnc` 密文、PDF 书签只有数字、漫画偏好只有枚举与布尔）。
 - `library.json` 新字段（`pdfBookmarks`/`mangaPrefs`/条目 `note`/`noteEnc`）均为可选，向后兼容。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 通过；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.2 (47) — 保险箱内按文件名搜索、小说 TTS 语速记忆、继续记录单条清除
+
+### 任务 1：保险箱内按文件名搜索
+- 新增纯逻辑 `VaultSearch`（`vault/VaultSearch.kt`）：关键词规范化、大小写不敏感包含匹配、文件夹优先再按名称升序、所在路径回溯拼接（根目录为空）、结果上限 200；空关键词返回空结果。
+- `VaultManager.listAllNodes()` 已有内存快照接口供搜索复用；`VaultBrowserScreen`（仅解锁后渲染、`FLAG_SECURE` 界面）顶栏新增搜索图标，输入框下方实时列出命中项（名称 + 所在文件夹路径），点文件夹进入该目录、点文件进其所在目录并打开预览；返回键优先关闭搜索。
+- 锁定不可搜索：搜索只在已解锁分支渲染，`lockLocked` 会清内存索引并置 `_unlocked=false`，锁定后列表为空、不保留任何文件名，明文不落盘。
+
+### 任务 2：小说 TTS 语速记忆
+- 新增纯逻辑 `TtsSettings`（`ui/reader/TtsSpeed.kt`）：语速档位（0.5–2.0）与音调档位（0.5–1.5）钳制/恢复（最近合法档、非有限数回退 1.0）。
+- `NovelReaderActivity`：打开时从 `reader_prefs` 的 `tts_speech_rate`/`tts_pitch` 恢复语速与音调，引擎就绪与开始朗读时统一应用；阅读设置面板新增“语速（慢/快）”“音调（低/高）”，步进 0.25，调整即持久化并立即生效。
+
+### 任务 3：继续阅读/观看单条清除
+- 新增纯逻辑 `ProgressRemovalLogic`（`library/ProgressRemoval.kt`）：在进度表里按 key 移除一条，key 不存在时原样返回，不改动输入表。
+- `MediaLibrary.clearProgress(key)`：仅删该条进度记录并落盘，不移出媒体库、不删文件、不影响分组、书签与备注；无此记录时返回 false 不落盘。
+- `ContinueCard` 菜单新增“移除记录”（红色）：两处「继续观看/阅读」专区卡片均已接入，清除后该条从专区消失，再次打开条目从头开始。
+
+### 单测与约束核对
+- 新增 `BmeBatch3Test`：保险箱搜索大小写/包含匹配、递归路径与排序、空关键词与 200 上限、文件夹命中路径；TTS 语速/音调档位恢复与钳制（含 NaN/Inf/端点/最近档）；进度单条清除只删目标 key 且不改输入表、缺失 key 为空操作。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文（搜索只查内存索引，设置仅存 TTS 数值偏好）。
+- 数据兼容：TTS 偏好为新增可选键，旧存量会经档位恢复钳到合法值；进度清除只删单条记录，`library.json` 结构不变。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

@@ -675,13 +675,13 @@ private fun GroupsOverview(
         if (!hasActiveFilter && continuing.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("继续观看/阅读（${continuing.size}）") }
             items(continuing, key = { "c:" + it.item.key }) { entry ->
-                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) })
+                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
         if (!hasActiveFilter && recentAdded.isNotEmpty() && !multiSelectMode) {
             item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("最近添加（" + recentAdded.size + "）") }
             items(recentAdded, key = { "a:" + it.item.key }) { entry ->
-                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) })
+                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1814,13 +1814,14 @@ private fun sortLabel(o: MediaSortOrder): String = when (o) {
     MediaSortOrder.RATING_DESC -> "评分高到低"
 }
 
-/** 「继续观看/阅读」卡片：封面 + 标题 + 进度条 + 摘要 + 菜单（收藏/标记已读完）。 */
+/** 「继续观看/阅读」卡片：封面 + 标题 + 进度条 + 摘要 + 菜单（收藏/标记已读完/移除记录）。 */
 @Composable
 private fun ContinueCard(
     entry: MediaEntry,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onMarkRead: () -> Unit
+    onMarkRead: () -> Unit,
+    onRemoveRecord: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val item = entry.item
@@ -1858,6 +1859,11 @@ private fun ContinueCard(
                     DropdownMenuItem(
                         text = { Text("标记已读完") },
                         onClick = { menuOpen = false; onMarkRead() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移除记录", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { menuOpen = false; onRemoveRecord() }
                     )
                 }
             }

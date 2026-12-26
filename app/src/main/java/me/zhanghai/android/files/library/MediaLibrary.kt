@@ -610,6 +610,16 @@ object MediaLibrary {
 
     fun getProgress(key: String): MediaProgress? = synchronized(lock) { progress[key] }
 
+    /** 只清除单条进度记录（「继续观看/阅读」卡片的“移除记录”）；不移出媒体库、不删文件、不影响分组与书签。 */
+    fun clearProgress(key: String): Boolean = synchronized(lock) {
+        if (!ProgressRemovalLogic.contains(progress, key)) return false
+        val next = ProgressRemovalLogic.removed(progress, key)
+        progress.clear(); progress.putAll(next)
+        scheduleSaveLocked()
+        bump()
+        true
+    }
+
     fun setProgress(key: String, type: String, title: String, value: Long, extra: String? = null, total: Long = 0) {
         synchronized(lock) {
             rememberTitleLocked(key, title)

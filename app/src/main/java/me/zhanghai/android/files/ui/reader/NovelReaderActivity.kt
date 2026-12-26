@@ -166,10 +166,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var lineSpacing by remember { mutableStateOf(prefs.getFloat("line_spacing", 1.7f)) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var themeIndex by remember { mutableStateOf(prefs.getInt("theme", 0)) }
+    // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
+    var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
+    var ttsPitch by remember { mutableStateOf(TtsSettings.restorePitch(prefs.getFloat(TtsSettings.PREF_PITCH, TtsSettings.DEFAULT_PITCH))) }
     fun persistSettings() {
         prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing)
-            .putInt("font_option", fontOption).putInt("theme", themeIndex).apply()
+            .putInt("font_option", fontOption).putInt("theme", themeIndex)
+            .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch).apply()
     }
+
 
     var barsVisible by remember { mutableStateOf(true) }
     var showCatalog by remember { mutableStateOf(false) }
@@ -187,6 +192,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val ttsHolder = remember { arrayOfNulls<TextToSpeech>(1) }
     var ttsReady by remember { mutableStateOf(false) }
     var lastUtteranceId by remember { mutableStateOf<String?>(null) }
+
+    /** 把已恢复/已调整的语速与音调应用到 TTS 引擎；引擎未就绪时由就绪回调补应用。 */
+    fun applyTtsSettings() {
+        ttsHolder[0]?.setSpeechRate(ttsSpeechRate)
+        ttsHolder[0]?.setPitch(ttsPitch)
+    }
     DisposableEffect(Unit) {
         val engine = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) ttsReady = true
@@ -216,6 +227,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             } catch (e: Exception) {
                 // 使用系统默认语言
             }
+            applyTtsSettings()
         }
     }
 
@@ -228,6 +240,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     fun speakCurrentChapter() {
         val engine = ttsHolder[0] ?: return
         val current = book ?: return
+        applyTtsSettings()
         engine.stop()
         val text = current.chapterText(chapterIndex)
         val chunks = splitForTts(text, 2800)
@@ -507,6 +520,29 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         )
                                     }
                                 }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("语速", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = {
+                                    ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate - 0.25f)
+                                    persistSettings(); applyTtsSettings()
+                                }) { Text("慢", color = palette.text) }
+                                Text(String.format(Locale.ROOT, "%.2fx", ttsSpeechRate), color = palette.text)
+                                TextButton(onClick = {
+                                    ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate + 0.25f)
+                                    persistSettings(); applyTtsSettings()
+                                }) { Text("快", color = palette.text) }
+                                Spacer(Modifier.width(12.dp))
+                                Text("音调", color = palette.text)
+                                TextButton(onClick = {
+                                    ttsPitch = TtsSettings.restorePitch(ttsPitch - 0.25f)
+                                    persistSettings(); applyTtsSettings()
+                                }) { Text("低", color = palette.text) }
+                                Text(String.format(Locale.ROOT, "%.2fx", ttsPitch), color = palette.text)
+                                TextButton(onClick = {
+                                    ttsPitch = TtsSettings.restorePitch(ttsPitch + 0.25f)
+                                    persistSettings(); applyTtsSettings()
+                                }) { Text("高", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("背景", color = palette.text, modifier = Modifier.width(52.dp))

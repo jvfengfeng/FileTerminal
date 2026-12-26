@@ -13,6 +13,9 @@ import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
+import me.zhanghai.android.files.vault.VaultSearch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Search
 import me.zhanghai.android.files.core.media.MediaFileClassifier
 import me.zhanghai.android.files.ui.player.PlayerActivity
 import android.app.Activity
@@ -416,9 +419,14 @@ private fun VaultBrowserScreen(
     var groupPickerNode by remember { mutableStateOf<VaultNode?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler {
-        if (selectionMode) {
+        if (showSearch) {
+            showSearch = false
+            searchQuery = ""
+        } else if (selectionMode) {
             selectionMode = false
             selectedIds = emptySet()
         } else if (currentDirId != null) {
@@ -429,6 +437,11 @@ private fun VaultBrowserScreen(
     }
 
     val children = remember(version, currentDirId) { VaultManager.listChildren(currentDirId) }
+    // 保险箱内搜索结果：仅解锁后基于内存索引计算（VaultBrowserScreen 只在已解锁时渲染），
+    // 查询变化或索引变化时重算；搜索界面关闭后结果随分支销毁，不向外泄露任何文件名
+    val searchHits = remember(showSearch, searchQuery, version) {
+        if (showSearch) VaultSearch.search(VaultManager.listAllNodes(), VaultSearch.normalizeKeyword(searchQuery)) else emptyList()
+    }
     val selectedNodes = children.filter { it.id in selectedIds }
     val selectedHasMedia = remember(version, selectedNodes) {
         selectedNodes.any { vaultNodeMediaType(it) != null }
@@ -524,6 +537,9 @@ private fun VaultBrowserScreen(
                             Text("移动到…")
                         }
                     } else {
+                        IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = "" }) {
+                            Icon(Icons.Filled.Search, contentDescription = "在保险箱内搜索")
+                        }
                         if (currentDirId == null) {
                             IconButton(onClick = { showNewFolderDialog = true }) {
                                 Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
@@ -559,7 +575,64 @@ private fun VaultBrowserScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (children.isEmpty()) {
+            if (showSearch) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("按文件名搜索保险箱") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                    if (VaultSearch.normalizeKeyword(searchQuery).isEmpty()) {
+                        Text(
+                            "输入关键词，在保险箱全部文件夹中按文件名搜索",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    } else if (searchHits.isEmpty()) {
+                        Text(
+                            "没有找到匹配的文件",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    } else {
+                        Text(
+                            "找到 ${searchHits.size} 项",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                        LazyColumn(modifier = Modifier.fillMaxSize().heightIn(max = 700.dp)) {
+                            items(searchHits, key = { it.node.id }) { hit ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        if (hit.node.isDirectory) {
+                                            currentDirId = hit.node.id
+                                        } else {
+                                            currentDirId = hit.node.parentId
+                                            previewNodeId = hit.node.id
+                                        }
+                                        showSearch = false
+                                        searchQuery = ""
+                                    }.padding(horizontal = 16.dp, vertical = 10.dp)
+                                ) {
+                                    Text(hit.node.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        if (hit.pathLabel.isEmpty()) "保险箱根目录" else hit.pathLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            } else if (children.isEmpty()) {
                 Column(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
