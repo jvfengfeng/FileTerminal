@@ -83,6 +83,8 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MangaBookmark
+import me.zhanghai.android.files.library.MangaItemPrefs
+import me.zhanghai.android.files.library.MangaItemPrefsLogic
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.AlertDialog
@@ -184,10 +186,14 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var currentPage by remember { mutableStateOf(0) }
     var ready by remember { mutableStateOf(false) }
 
-    // 0 单页 / 1 双页 / 2 条漫
-    var mode by remember { mutableStateOf(prefs.getInt("mode", 0)) }
-    var rtl by remember { mutableStateOf(prefs.getBoolean("rtl", false)) }
-    var fitWidth by remember { mutableStateOf(prefs.getBoolean("fit_width", false)) }
+    // 0 单页 / 1 双页 / 2 条漫：优先该条目单独保存的偏好，未设置时回退全局 manga_prefs 默认
+    val initialMangaPrefs = remember(key) {
+        val global = MangaItemPrefs(mode = prefs.getInt("mode", 0), rtl = prefs.getBoolean("rtl", false), fitWidth = prefs.getBoolean("fit_width", false))
+        MangaItemPrefsLogic.resolve(MediaLibrary.mangaPrefsOf(key), global)
+    }
+    var mode by remember(key) { mutableStateOf(initialMangaPrefs.mode) }
+    var rtl by remember(key) { mutableStateOf(initialMangaPrefs.rtl) }
+    var fitWidth by remember(key) { mutableStateOf(initialMangaPrefs.fitWidth) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
@@ -196,6 +202,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     fun persist() {
         prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).apply()
+        MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth))
     }
 
     val cache = remember {

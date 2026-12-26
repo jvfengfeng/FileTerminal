@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.media
 import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
 import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
@@ -930,6 +931,7 @@ private fun GroupDetail(
 private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
+    var showNote by remember { mutableStateOf(false) }
     Column(modifier = Modifier.clickable(onClick = onClick)) {
         CoverWithBadge(
             key = progress.key,
@@ -942,6 +944,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(progress.title)
+        if (item != null) NoteSummaryText(item)
         ProgressLine(progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -984,6 +987,14 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
                         )
                     }
                     DropdownMenuItem(
+                        text = { Text(if (item?.note?.isNotEmpty() == true) "编辑备注" else "添加备注") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            showNote = true
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         onClick = {
@@ -995,6 +1006,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
             }
         }
     }
+    if (showNote && item != null) NoteEditDialog(item) { showNote = false }
     if (showGroupPicker) {
         GroupPickerDialog(
             type = progress.type,
@@ -1012,6 +1024,26 @@ private fun RatingStars(rating: Int) {
 }
 
 @Composable
+private fun NoteSummaryText(item: MediaItem) {
+    val summary = EntryNotes.summary(item.note)
+    if (summary.isNotEmpty()) {
+        Text(summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun NoteEditDialog(item: MediaItem, onDismiss: () -> Unit) {
+    var text by remember(item.key, item.note) { mutableStateOf(item.note) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("条目备注") }, text = {
+        Column {
+            OutlinedTextField(value = text, onValueChange = { text = it.take(EntryNotes.MAX_NOTE_CHARS) }, label = { Text("备注（最多 200 字）") }, minLines = 3, maxLines = 6)
+            Text("${text.length} / ${EntryNotes.MAX_NOTE_CHARS}", style = MaterialTheme.typography.labelSmall)
+        }
+    }, confirmButton = { TextButton(onClick = { MediaLibrary.setNote(item.key, text); onDismiss() }) { Text("保存") } }, dismissButton = {
+        Row { TextButton(onClick = { MediaLibrary.setNote(item.key, ""); onDismiss() }) { Text("清除备注") }; TextButton(onClick = onDismiss) { Text("取消") } }
+    })
+}
+
 private fun RatingDialog(item: MediaItem, onDismiss: () -> Unit) {
     var current by remember(item.key) { mutableStateOf(item.rating) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("评分") }, text = {
@@ -1045,6 +1077,7 @@ private fun UngroupedItemCard(
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var showRating by remember { mutableStateOf(false) }
+    var showNote by remember { mutableStateOf(false) }
     val vault = item.key.startsWith("v:")
     Column(
         modifier = Modifier
@@ -1064,6 +1097,7 @@ private fun UngroupedItemCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
+        NoteSummaryText(item)
         RatingStars(item.rating)
         if (item.tags.isNotEmpty()) {
             Text(item.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1126,6 +1160,7 @@ private fun UngroupedItemCard(
                         }
                     )
                     DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（${item.rating}/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRating = true })
+                    DropdownMenuItem(text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { menuOpen = false; showNote = true })
                     DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
@@ -1153,6 +1188,7 @@ private fun UngroupedItemCard(
         }
     }
     if (showRating) RatingDialog(item) { showRating = false }
+    if (showNote) NoteEditDialog(item) { showNote = false }
     if (showGroupPicker) {
         GroupPickerDialog(
             type = item.type,
@@ -1251,6 +1287,7 @@ private fun GroupItemCard(
     onMenuOpenChange: (Boolean) -> Unit
 ) {
     val vault = item.key.startsWith("v:")
+    var showNoteForGroup by remember { mutableStateOf<MediaItem?>(null) }
     Column(modifier = Modifier.clickable(onClick = onClick)) {
         CoverWithBadge(
             key = item.key,
@@ -1263,6 +1300,7 @@ private fun GroupItemCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
+        NoteSummaryText(item)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -1295,6 +1333,14 @@ private fun GroupItemCard(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            showNoteForGroup = item
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("移出分组", color = MaterialTheme.colorScheme.error) },
                         leadingIcon = {
                             Icon(
@@ -1312,6 +1358,13 @@ private fun GroupItemCard(
             }
         }
     }
+    GroupItemNoteDialog(showNoteForGroup) { showNoteForGroup = null }
+}
+
+/** 分组内卡片备注弹窗挂载点（菜单回调置位后渲染）。 */
+@Composable
+private fun GroupItemNoteDialog(item: MediaItem?, onDismiss: () -> Unit) {
+    if (item != null) NoteEditDialog(item, onDismiss)
 }
 
 /** 封面 + 右上角来源角标（保险箱 / 本地）。 */

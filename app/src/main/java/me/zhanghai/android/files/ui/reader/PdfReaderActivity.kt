@@ -6,6 +6,17 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.PdfBookmark
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding as layoutPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.text.font.FontWeight
+import java.util.Locale
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.core.content.ContentStores
@@ -128,6 +139,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     ) }
     var lastSavedPage by remember { mutableStateOf(currentPage) }
     var pdfView by remember { mutableStateOf<PDFView?>(null) }
+    var showPdfBookmarks by remember { mutableStateOf(false) }
+    var bookmarkSeq by remember { mutableStateOf(0) }
 
     // 读取文件内容（保险箱文件在内存中解密，不落地明文）
     LaunchedEffect(key) {
@@ -205,7 +218,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
-    BackHandler { onExit() }
+    BackHandler {
+        if (showPdfBookmarks) showPdfBookmarks = false else onExit()
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (errorText != null) {
@@ -265,6 +280,17 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
                 }
+                IconButton(onClick = {
+                    if (pageCount > 0) {
+                        MediaLibrary.addPdfBookmark(key, PdfBookmark(currentPage, pageCount, System.currentTimeMillis()))
+                        bookmarkSeq++
+                    }
+                }) {
+                    Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = Color.White)
+                }
+                IconButton(onClick = { showPdfBookmarks = true }) {
+                    Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
+                }
                 TextButton(onClick = {
                     nightMode = !nightMode
                     prefs.edit().putBoolean("night", nightMode).apply()
@@ -274,6 +300,28 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         color = if (nightMode) Color(0xFF8AB4F8) else Color.White
                     )
                 }
+            }
+
+            if (showPdfBookmarks) {
+                val list = remember(bookmarkSeq, showPdfBookmarks) { MediaLibrary.pdfBookmarksOf(key) }
+                AlertDialog(onDismissRequest = { showPdfBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
+                    if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                        items(list, key = { it.pageIndex }) { b ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                                val target = b.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                                currentPage = target
+                                pdfView?.jumpTo(target, false)
+                                showPdfBookmarks = false
+                            }.layoutPadding(vertical = 8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold))
+                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                }
+                                TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
+                            }
+                        }
+                    }
+                }, confirmButton = { TextButton(onClick = { showPdfBookmarks = false }) { Text("关闭") } })
             }
 
             // 底部页码滑条

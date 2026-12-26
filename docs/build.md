@@ -426,3 +426,27 @@
 - 新增 `BmeBatchTest`：漫画书签去重/排序/钳制/200 上限、自动上锁档位与非法值回退、倍速恢复钳制（含 NaN/Inf/端点/最近档）、统计总览按类型与总计/空集。
 - 约束：master 未动、未 commit/push（BME 分支待提交）；未新增网络权限；保险箱不落明文（漫画书签只有数字、自动上锁仅秒数偏好）；`library.json` 与偏好新字段向后兼容（缺失/非法值均走默认值）。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机补测。
+
+## 1.8.1 (46) — PDF 页码书签、媒体库条目备注、漫画阅读模式按条目记忆
+
+### 任务 1：PDF 页码书签
+- 新增 `PdfBookmark`/`PdfBookmarks`（`library/PdfBookmarks.kt`，纯逻辑）：只含页码、总页数、添加时间；按页去重、按页排序、负值钳制、上限 200。
+- `MediaLibrary` 新增 `pdfBookmarks` 内存表与 `pdfBookmarksOf/addPdfBookmark/removePdfBookmark/clearPdfBookmarks`；落盘到 `library.json` 新增可选字段 `pdfBookmarks`（`{key:[{page,total,createdAt}]}`），旧文件缺字段兼容；保险箱条目上锁清内存、解锁从磁盘重解析恢复。条目移出媒体库时一并删除其书签。
+- `PdfReaderActivity` 顶栏新增“添加书签”（当前页）与“书签列表”图标，弹窗列表支持跳转（`jumpTo`，页码钳制）、删除；返回键优先关闭列表。
+
+### 任务 2：媒体库条目备注
+- 新增纯逻辑 `EntryNotes`（`library/EntryNotes.kt`）：规范化（去首尾空白、单条上限 200 字）与卡片摘要截断。
+- `MediaItem` 新增 `note` 字段：本地条目明文写 `library.json` 可选字段 `note`；保险箱条目参照标题只写密文字段 `noteEnc`（内存密文缓存 `vaultNoteCipher`），上锁补加密后清条目明文、锁定不显示，解锁解密回填。两处条目合成（分组补登记）均带备注；移出媒体库时删除备注密文。
+- 媒体库未分组卡片、分组卡片、最近记录卡片：卡片菜单新增“添加/编辑备注”，卡片标题下显示备注摘要；备注弹窗支持保存、清除与字数计数（`NoteSummaryText`/`NoteEditDialog`）。
+- 备份导出（`LibraryBackupJson.toJson`）：本地备注随备份导出，保险箱备注不导出；导入时本地备注回填、保险箱条目备注置空。
+
+### 任务 3：漫画阅读模式按条目记忆
+- 新增纯逻辑 `MangaItemPrefs`/`MangaItemPrefsLogic`（同 `EntryNotes.kt`）：模式（0 单页/1 双页/2 条漫）钳制、按条目优先/全局默认兜底的恢复规则。
+- `MediaLibrary` 新增 `mangaItemPrefs` 表与 `mangaPrefsOf/setMangaPrefs`，落盘可选字段 `mangaPrefs`（`{key:{mode,rtl,fitWidth}}`）；长时间未打开的条目偏好随条目移出媒体库一并删除。
+- `MangaReaderActivity` 打开条目时先按条目已存偏好恢复，未设置回退全局 `manga_prefs` 默认；更改模式/方向/适应宽度时同时写全局偏好与该条目偏好。
+
+### 单测与约束核对
+- 新增 `BmeBatch2Test`（Robolectric 构造备份 JSON）：PDF 书签去重/排序/钳制/200 上限、备注规范化与摘要截断、漫画按条目偏好恢复与模式钳制、备份本地备注保留与保险箱备注不导出/导入置空。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文（备注只写 `noteEnc` 密文、PDF 书签只有数字、漫画偏好只有枚举与布尔）。
+- `library.json` 新字段（`pdfBookmarks`/`mangaPrefs`/条目 `note`/`noteEnc`）均为可选，向后兼容。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 通过；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

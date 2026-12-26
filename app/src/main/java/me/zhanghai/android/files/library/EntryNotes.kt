@@ -1,0 +1,31 @@
+package me.zhanghai.android.files.library
+
+/** 媒体库条目备注的纯逻辑：规范化（去首尾空白、单条上限）与卡片摘要截断。 */
+object EntryNotes {
+    const val MAX_NOTE_CHARS = 200
+    const val SUMMARY_CHARS = 40
+
+    fun normalize(raw: String?): String = (raw ?: "").trim().take(MAX_NOTE_CHARS)
+
+    fun summary(note: String, limit: Int = SUMMARY_CHARS): String {
+        val n = normalize(note)
+        if (n.length <= limit.coerceAtLeast(0)) return n
+        return n.take(limit.coerceAtLeast(0)).trimEnd() + "…"
+    }
+}
+
+/** 单个漫画条目的阅读偏好（模式/方向/适应方式）；null 表示未为该条目单独设置，应回退全局默认。 */
+data class MangaItemPrefs(
+    val mode: Int = 0,
+    val rtl: Boolean = false,
+    val fitWidth: Boolean = false
+)
+
+object MangaItemPrefsLogic {
+    /** 模式钳制到现有档位（0 单页 / 1 双页 / 2 条漫）。 */
+    fun normalize(p: MangaItemPrefs): MangaItemPrefs = p.copy(mode = p.mode.coerceIn(0, 2))
+
+    /** 按条目优先、全局默认兜底的恢复规则。 */
+    fun resolve(stored: MangaItemPrefs?, global: MangaItemPrefs): MangaItemPrefs =
+        normalize(stored ?: global)
+}

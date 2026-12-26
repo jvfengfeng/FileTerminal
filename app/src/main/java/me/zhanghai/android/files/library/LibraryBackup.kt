@@ -55,7 +55,11 @@ object LibraryBackupJson {
         for (item in data.items) {
             val o = JSONObject().put("key", item.key).put("type", item.type).put("addedAt", item.addedAt)
             // 保险箱条目：绝不导出明文/密文标题，只留 key/类型/进度数值等非敏感字段
-            if (!item.key.startsWith("v:")) o.put("title", item.title)
+            if (!item.key.startsWith("v:")) {
+                o.put("title", item.title)
+                // 本地备注随备份导出；保险箱备注绝不导出（见下方跳过）
+                if (item.note.isNotEmpty()) o.put("note", item.note)
+            }
             if (item.favorite) o.put("favorite", true)
             item.readOverride?.let { o.put("read", it) }
             if (item.tags.isNotEmpty()) o.put("tags", JSONArray(item.tags))
@@ -96,7 +100,7 @@ object LibraryBackupJson {
             val key = o.optString("key"); val type = o.optString("type")
             if (key.isEmpty() || type.isEmpty()) throw IllegalArgumentException("备份条目缺少 key/type（第 ${i + 1} 项）")
             val tagsArr = o.optJSONArray("tags"); val tags = if (tagsArr == null) emptyList() else (0 until tagsArr.length()).map { tagsArr.optString(it) }
-            items.add(MediaItem(key = key, type = type, title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), addedAt = o.optLong("addedAt"), favorite = o.optBoolean("favorite", false), readOverride = if (o.isNull("read")) null else o.optBoolean("read"), tags = tags, spentMs = o.optLong("spentMs", 0L), rating = o.optInt("rating", 0).coerceIn(0, 5)))
+            items.add(MediaItem(key = key, type = type, title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), addedAt = o.optLong("addedAt"), favorite = o.optBoolean("favorite", false), readOverride = if (o.isNull("read")) null else o.optBoolean("read"), tags = tags, spentMs = o.optLong("spentMs", 0L), rating = o.optInt("rating", 0).coerceIn(0, 5), note = if (key.startsWith("v:")) "" else EntryNotes.normalize(o.optString("note"))))
         }
         val groups = ArrayList<LibraryBackupGroup>()
         val gArr = root.optJSONArray("groups") ?: JSONArray()

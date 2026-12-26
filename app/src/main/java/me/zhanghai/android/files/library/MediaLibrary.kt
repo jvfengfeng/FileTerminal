@@ -45,7 +45,9 @@ data class MediaItem(
     /** 累计阅读/观看时长（毫秒）；旧文件无此字段时为 0。 */
     val spentMs: Long = 0L,
     /** 用户评分 0~5，0=未评分；旧文件无此字段时为 0。 */
-    val rating: Int = 0
+    val rating: Int = 0,
+    /** 条目备注（≤200 字）；旧文件无此字段时为 ""。保险箱条目备注仅内存保留明文，落盘只写 noteEnc 密文。 */
+    val note: String = ""
 )
 
 data class MediaProgress(
@@ -86,6 +88,7 @@ object MediaLibrary {
      */
     const val FORMAT_VERSION = 2
     private const val TITLE_ENC_FIELD = "titleEnc"
+    private const val NOTE_ENC_FIELD = "noteEnc"
 
     /** 保险箱条目在内存中保留「标题密文」（上锁时用，避免明文残留内存）。key -> Base64 密文。 */
     private val vaultTitleCipher = HashMap<String, String>()
@@ -116,6 +119,12 @@ object MediaLibrary {
     private val bookmarks = LinkedHashMap<String, List<NovelBookmark>>()
     // 漫画书签：只存页码/总页数/时间，无标题/摘录；保险箱条目上锁时内存清空（见 onVaultLocked），解锁时从磁盘恢复
     private val mangaBookmarks = LinkedHashMap<String, List<MangaBookmark>>()
+    // PDF 书签：与漫画书签同策略，只含数字；保险箱条目上锁清内存、解锁重解析恢复
+    private val pdfBookmarks = LinkedHashMap<String, List<PdfBookmark>>()
+    // 条目备注的保险箱密文缓存（参照标题密文）：仅内存保留密文，上锁时条目明文清零、密文保留供落盘/解锁恢复
+    private val vaultNoteCipher = HashMap<String, String>()
+    // 单漫画条目阅读偏好：key -> 偏好（模式/方向/适应方式）；未登记时阅读器回退全局 manga_prefs 默认
+    private val mangaItemPrefs = HashMap<String, MangaItemPrefs>()
     private val lock = Any()
     // 后台单线程写盘：合并高频更新，避免在 UI 线程做 JSON 序列化 + fsync
     private val writerLock = Any()
@@ -391,7 +400,7 @@ object MediaLibrary {
 
     /** 把条目移出媒体库：同时从所有分组中移除。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
-        vaultTitleCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key)
+        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key)
         runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
         var changed = libraryItems.remove(key) != null
         for (record in groups.values) {
@@ -512,7 +521,8 @@ object MediaLibrary {
                     tags = libraryItems[key]?.tags ?: emptyList(),
                     customCover = libraryItems[key]?.customCover,
                     spentMs = libraryItems[key]?.spentMs ?: 0L,
-                    rating = libraryItems[key]?.rating ?: 0
+                    rating = libraryItems[key]?.rating ?: 0,
+                    note = libraryItems[key]?.note ?: ""
                 )
             }
         }
@@ -637,7 +647,7 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
-            vaultTitleCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key)
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
@@ -692,6 +702,30 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
 
+    // ---- 条目备注 ----
+    fun noteOf(key: String): String = synchronized(lock) { libraryItems[key]?.note ?: "" }
+    fun setNote(key: String, raw: String?): Boolean = synchronized(lock) {
+        val old = libraryItems[key] ?: return false
+        val note = EntryNotes.normalize(raw)
+        if (old.note == note) return true
+        libraryItems[key] = old.copy(note = note)
+        if (isVaultKey(key)) {
+            // 保险箱备注：能加密则刷新密文缓存；清空时删密文（落盘绝不写明文）
+            if (note.isEmpty()) vaultNoteCipher.remove(key)
+            else VaultMetadataCiphers.seal(note)?.let { vaultNoteCipher[key] = it }
+        }
+        scheduleSaveLocked(); bump(); true
+    }
+
+    // ---- 漫画单条目阅读偏好 ----
+    fun mangaPrefsOf(key: String): MangaItemPrefs? = synchronized(lock) { mangaItemPrefs[key] }
+    fun setMangaPrefs(key: String, prefs: MangaItemPrefs): Boolean = synchronized(lock) {
+        val normalized = MangaItemPrefsLogic.normalize(prefs)
+        if (mangaItemPrefs[key] == normalized) return true
+        mangaItemPrefs[key] = normalized
+        scheduleSaveLocked(); bump(); true
+    }
+
     // ---- 小说书签 ----
     fun bookmarksOf(key: String): List<NovelBookmark> = synchronized(lock) { bookmarks[key] ?: emptyList() }
     fun addBookmark(key: String, bookmark: NovelBookmark): Boolean = synchronized(lock) {
@@ -726,6 +760,23 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
     fun clearMangaBookmarks(key: String) { synchronized(lock) { if (mangaBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+
+    // ---- PDF 书签 ----
+    fun pdfBookmarksOf(key: String): List<PdfBookmark> = synchronized(lock) { pdfBookmarks[key] ?: emptyList() }
+    fun addPdfBookmark(key: String, bookmark: PdfBookmark): Boolean = synchronized(lock) {
+        val list = pdfBookmarks[key] ?: emptyList()
+        if (PdfBookmarks.contains(list, bookmark)) return false
+        pdfBookmarks[key] = PdfBookmarks.add(list, bookmark)
+        scheduleSaveLocked(); bump(); true
+    }
+    fun removePdfBookmark(key: String, bookmark: PdfBookmark): Boolean = synchronized(lock) {
+        val list = pdfBookmarks[key] ?: return false
+        val next = PdfBookmarks.remove(list, bookmark)
+        if (next.size == list.size) return false
+        if (next.isEmpty()) pdfBookmarks.remove(key) else pdfBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
+    fun clearPdfBookmarks(key: String) { synchronized(lock) { if (pdfBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
 
     /** 当前全部状态快照（供备份导出/导入合并）。保险箱条目在导出层再做脱敏。 */
     fun backupSnapshot(): LibraryBackupData = synchronized(lock) {
@@ -791,6 +842,12 @@ object MediaLibrary {
                     }
                 }
             }
+            // 解密保险箱条目备注到内存（密文见 vaultNoteCipher）
+            for ((key, enc) in vaultNoteCipher) {
+                val plain = VaultMetadataCiphers.open(enc) ?: continue
+                libraryItems[key]?.let { libraryItems[key] = it.copy(note = plain) }
+                changed = true
+            }
             if (changed || vaultTitleCipher.isNotEmpty()) { scheduleSaveLocked() }
             bump()
         }
@@ -815,7 +872,8 @@ object MediaLibrary {
             }
             // 清除孤儿密文：key 已不在条目/标题/进度中的密文（跨用例残留）一并清掉
             val liveKeys = HashSet<String>().apply { addAll(libraryItems.keys); addAll(titles.keys); addAll(progress.keys) }
-            vaultTitleCipher.keys.retainAll(liveKeys)
+            vaultTitleCipher.keys.retainAll(liveKeys + vaultNoteCipher.keys)
+            vaultNoteCipher.keys.retainAll(liveKeys)
             for (key in vaultTitleCipher.keys.toList()) {
                 titles.remove(key)
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }
@@ -824,6 +882,16 @@ object MediaLibrary {
             for ((k, list) in bookmarks) if (isVaultKey(k)) bookmarks[k] = list.map { it.copy(excerpt = "") }
             // 漫画书签只含数字，但上锁时清空保险箱相关内存数据；磁盘数字保留，解锁时重解析恢复
             mangaBookmarks.keys.retainAll { !isVaultKey(it) }
+            pdfBookmarks.keys.retainAll { !isVaultKey(it) }
+            // 保险箱备注上锁前补加密缓存，再清条目内存明文（密文保留供落盘与解锁恢复）
+            for ((key, item) in libraryItems) {
+                if (isVaultKey(key) && item.note.isNotEmpty() && !vaultNoteCipher.containsKey(key)) {
+                    VaultMetadataCiphers.seal(item.note)?.let { vaultNoteCipher[key] = it }
+                }
+            }
+            for (key in vaultNoteCipher.keys.toList()) {
+                libraryItems[key]?.let { if (it.note.isNotEmpty()) libraryItems[key] = it.copy(note = "") }
+            }
             bump()
         }
     }
@@ -842,6 +910,9 @@ object MediaLibrary {
             titles.clear()
             bookmarks.clear()
             mangaBookmarks.clear()
+            pdfBookmarks.clear()
+            mangaItemPrefs.clear()
+            vaultNoteCipher.clear()
             // 解析失败/备份/空库路径都不能残留上一例的保险箱标题密文
             vaultTitleCipher.clear()
             mainFileValid = false
@@ -880,6 +951,7 @@ object MediaLibrary {
             val root = JSONObject(source.readText(Charsets.UTF_8))
             val newGroups = LinkedHashMap<String, GroupRecord>()
             val newVaultCipher = HashMap<String, String>()
+            val newVaultNoteCipher = HashMap<String, String>()
             val groupsArray = root.optJSONArray("groups") ?: JSONArray()
             for (i in 0 until groupsArray.length()) {
                 val obj = groupsArray.getJSONObject(i)
@@ -909,6 +981,10 @@ object MediaLibrary {
                 val tags = if (tagsArray == null) emptyList() else (0 until tagsArray.length()).map { tagsArray.optString(it) }.filter { it.isNotEmpty() }
                 val encTitle = item.optString(TITLE_ENC_FIELD)
                 if (encTitle.isNotEmpty()) newVaultCipher[key] = encTitle
+                val encNote = item.optString(NOTE_ENC_FIELD)
+                if (isVaultKey(key) && encNote.isNotEmpty()) newVaultNoteCipher[key] = encNote
+                val plainNote = VaultMetadataCiphers.open(encNote)
+                val resolvedNote = plainNote ?: if (isVaultKey(key) && encNote.isNotEmpty()) "" else EntryNotes.normalize(item.optString("note"))
                 val plainTitle = VaultMetadataCiphers.open(encTitle)
                 val resolvedTitle = plainTitle ?: if (isVaultKey(key) && encTitle.isNotEmpty()) VAULT_LOCKED_TITLE else item.optString("title").ifEmpty { key.substringAfterLast('/') }
                 newLibraryItems[key] = MediaItem(
@@ -921,7 +997,8 @@ object MediaLibrary {
                     tags = tags,
                     customCover = item.optString("customCover").ifEmpty { null },
                     spentMs = item.optLong("spentMs", 0L),
-                    rating = item.optInt("rating", 0).coerceIn(0, 5)
+                    rating = item.optInt("rating", 0).coerceIn(0, 5),
+                    note = resolvedNote
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -1002,9 +1079,29 @@ object MediaLibrary {
             libraryItems.clear(); libraryItems.putAll(newLibraryItems)
             titles.clear(); titles.putAll(newTitles)
             vaultTitleCipher.clear(); vaultTitleCipher.putAll(newVaultCipher)
+            vaultNoteCipher.clear(); vaultNoteCipher.putAll(newVaultNoteCipher)
             progress.clear(); progress.putAll(newProgress)
             bookmarks.clear(); bookmarks.putAll(newBookmarks)
             mangaBookmarks.clear(); mangaBookmarks.putAll(newMangaBookmarks)
+            val newPdfBookmarks = LinkedHashMap<String, List<PdfBookmark>>()
+            val pbObj = root.optJSONObject("pdfBookmarks") ?: JSONObject()
+            for (key in pbObj.keys()) {
+                val arr = pbObj.optJSONArray(key) ?: JSONArray()
+                var list: List<PdfBookmark> = emptyList()
+                for (j in 0 until arr.length()) {
+                    val o = arr.optJSONObject(j) ?: continue
+                    list = PdfBookmarks.add(list, PdfBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt")))
+                }
+                if (list.isNotEmpty()) newPdfBookmarks[key] = list
+            }
+            pdfBookmarks.clear(); pdfBookmarks.putAll(newPdfBookmarks)
+            val newMangaPrefs = HashMap<String, MangaItemPrefs>()
+            val mpObj = root.optJSONObject("mangaPrefs") ?: JSONObject()
+            for (key in mpObj.keys()) {
+                val o = mpObj.optJSONObject(key) ?: continue
+                newMangaPrefs[key] = MangaItemPrefsLogic.normalize(MangaItemPrefs(mode = o.optInt("mode", 0), rtl = o.optBoolean("rtl", false), fitWidth = o.optBoolean("fitWidth", false)))
+            }
+            mangaItemPrefs.clear(); mangaItemPrefs.putAll(newMangaPrefs)
             true
         } catch (e: Exception) {
             false
@@ -1052,6 +1149,16 @@ object MediaLibrary {
             item.customCover?.let { if (it.isNotEmpty()) obj.put("customCover", it) }
             if (item.spentMs > 0) obj.put("spentMs", item.spentMs)
             if (item.rating in 1..5) obj.put("rating", item.rating)
+            if (isVaultKey(item.key)) {
+                // 保险箱备注只写密文：主密钥可用时刷新密文缓存，不可用沿用已有密文，绝不写明文
+                if (item.note.isNotEmpty()) {
+                    val freshNote = VaultMetadataCiphers.seal(item.note)
+                    if (freshNote != null) vaultNoteCipher[item.key] = freshNote
+                }
+                vaultNoteCipher[item.key]?.let { obj.put(NOTE_ENC_FIELD, it) }
+            } else if (item.note.isNotEmpty()) {
+                obj.put("note", item.note)
+            }
             itemsArray.put(obj)
         }
         root.put("items", itemsArray)
@@ -1115,6 +1222,21 @@ object MediaLibrary {
             if (arr.length() > 0) mbObj.put(key, arr)
         }
         root.put("mangaBookmarks", mbObj)
+        val pbObj = JSONObject()
+        for ((key, list) in pdfBookmarks) {
+            val arr = JSONArray()
+            for (b in list) {
+                // PDF 书签只有数字字段，本地与保险箱格式相同，绝不写标题/摘录
+                arr.put(JSONObject().put("page", b.pageIndex).put("total", b.totalPages).put("createdAt", b.createdAt))
+            }
+            if (arr.length() > 0) pbObj.put(key, arr)
+        }
+        root.put("pdfBookmarks", pbObj)
+        val mpObj = JSONObject()
+        for ((key, prefs) in mangaItemPrefs) {
+            mpObj.put(key, JSONObject().put("mode", prefs.mode).put("rtl", prefs.rtl).put("fitWidth", prefs.fitWidth))
+        }
+        root.put("mangaPrefs", mpObj)
         root.put("metaVersion", FORMAT_VERSION)
         return root.toString()
     }
