@@ -67,8 +67,8 @@ class BmeBatch14Test {
         assertEquals(MediaLibraryQuery.sort(allFav, MediaSortOrder.ADDED_DESC).map { it.item.title }, MediaLibraryQuery.sortFavoriteFirst(allFav, MediaSortOrder.ADDED_DESC, true).map { it.item.title })
         val noneFav = entries.map { it.copy(item = it.item.copy(favorite = false)) }
         assertEquals(MediaLibraryQuery.sort(noneFav, MediaSortOrder.ADDED_DESC).map { it.item.title }, MediaLibraryQuery.sortFavoriteFirst(noneFav, MediaSortOrder.ADDED_DESC, true).map { it.item.title })
-        // 其他排序下同样置顶（标题升序：收藏 b 置顶，其余 a,c,d 按标题）
-        assertEquals(listOf("b", "a", "c", "d"), MediaLibraryQuery.sortFavoriteFirst(entries, MediaSortOrder.TITLE_ASC, true).map { it.item.title })
+        // 其他排序下同样置顶：先按标题升序 a,b,c,d，收藏组 b,d 按标题序提前 -> b,d,a,c（组内保持原排序）
+        assertEquals(listOf("b", "d", "a", "c"), MediaLibraryQuery.sortFavoriteFirst(entries, MediaSortOrder.TITLE_ASC, true).map { it.item.title })
         // 记忆键按作用域+类型区分
         assertEquals("fav_first_local_novel", MediaLibraryQuery.favoriteFirstKey("local", "novel"))
         assertTrue(MediaLibraryQuery.favoriteFirstKey("vault", "video") != MediaLibraryQuery.favoriteFirstKey("local", "video"))
