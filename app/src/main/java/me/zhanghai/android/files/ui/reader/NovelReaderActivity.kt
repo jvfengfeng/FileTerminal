@@ -180,6 +180,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var lineSpacing by remember { mutableStateOf(prefs.getFloat("line_spacing", 1.7f)) }
     var letterSpacingIndex by remember { mutableStateOf(LetterSpacing.restoreIndex(prefs.getInt(LetterSpacing.PREF_KEY, LetterSpacing.DEFAULT_INDEX))) }
     var paragraphSpacingIndex by remember { mutableStateOf(ParagraphSpacing.restoreIndex(prefs.getInt(ParagraphSpacing.PREF_KEY, ParagraphSpacing.DEFAULT_INDEX))) }
+    var firstLineIndent by remember { mutableStateOf(FirstLineIndent.restore(prefs.contains(FirstLineIndent.PREF_KEY), prefs.getBoolean(FirstLineIndent.PREF_KEY, false))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
@@ -192,7 +193,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     fun persistSettings() {
-        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex)
+        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
@@ -466,7 +467,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         ParagraphSpacing.paragraphsOf(current.chapterText(chapterIndex)).forEachIndexed { paraIndex, paraText ->
                             if (paraIndex > 0) Spacer(Modifier.height(ParagraphSpacing.dpOf(paragraphSpacingIndex).dp))
                             Text(
-                                text = paraText,
+                                text = FirstLineIndent.applyText(paraText, firstLineIndent),
                                 color = palette.text,
                                 fontSize = fontSize.sp,
                                 lineHeight = (fontSize * lineSpacing).sp,
@@ -640,6 +641,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(ParagraphSpacing.label(paragraphSpacingIndex), color = palette.text)
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("首行缩进", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { firstLineIndent = FirstLineIndent.next(firstLineIndent); persistSettings() }) { Text(FirstLineIndent.label(firstLineIndent), color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("字体", color = palette.text, modifier = Modifier.width(52.dp))

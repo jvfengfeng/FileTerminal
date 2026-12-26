@@ -203,6 +203,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var coverAlone by remember(key) { mutableStateOf(initialMangaPrefs.coverAlone) }
     var zoomLock by remember(key) { mutableStateOf(prefs.getBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, false)) }
     var pageMarginIndex by remember(key) { mutableStateOf(MangaPageMargin.restoreIndex(prefs.getInt(MangaPageMargin.PREF_KEY, MangaPageMargin.DEFAULT_INDEX))) }
+    var stripSpacingIndex by remember(key) { mutableStateOf(MangaStripSpacing.restoreIndex(prefs.getInt(MangaStripSpacing.PREF_KEY, MangaStripSpacing.DEFAULT_INDEX))) }
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
@@ -257,7 +258,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -362,6 +363,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         LazyColumn(
                             state = listState,
+                            verticalArrangement = Arrangement.spacedBy(MangaStripSpacing.effectiveDp(stripSpacingIndex, mode).dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(Unit) { detectTapGestures { toggleBars() } }
@@ -628,6 +630,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { pageMarginIndex = MangaPageMargin.step(pageMarginIndex, -1); persist() }) { Text("－", color = Color.White) }
                             Text(MangaPageMargin.label(pageMarginIndex), color = Color.White)
                             TextButton(onClick = { pageMarginIndex = MangaPageMargin.step(pageMarginIndex, 1); persist() }) { Text("＋", color = Color.White) }
+                        }
+                        SettingRow("条漫页间距") {
+                            TextButton(onClick = { stripSpacingIndex = MangaStripSpacing.step(stripSpacingIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaStripSpacing.label(stripSpacingIndex), color = Color.White)
+                            TextButton(onClick = { stripSpacingIndex = MangaStripSpacing.step(stripSpacingIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                     }
                 }

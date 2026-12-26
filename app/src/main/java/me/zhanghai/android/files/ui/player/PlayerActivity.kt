@@ -299,6 +299,7 @@ private fun PlayerRoot(
     var interactionTick by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
     var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
+    var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
@@ -424,6 +425,14 @@ private fun PlayerRoot(
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // 连播关且单曲循环关时，播完当前条目不自动切下一集：回到上一集结尾暂停（互斥口径见 VideoAutoNext）
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled) == VideoPlayMode.OFF && player.currentMediaItemIndex > currentIndex) {
+                    val prev = currentIndex
+                    player.pause()
+                    player.seekTo(prev, (player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L))
+                    currentIndex = prev
+                    return
+                }
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
                 interactionTick++
                 // 切到本地视频且同目录有同名字幕、尚未提示过该集时，提示可加载（确认后才真正加载）
@@ -856,12 +865,22 @@ private fun PlayerRoot(
                         }
                         TextButton(onClick = {
                             loopEnabled = VideoLoop.next(loopEnabled)
+                            if (loopEnabled) { autoNextEnabled = VideoAutoNext.autoNextAfterEnablingLoop(); progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply() }
                             player.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
                             hint = VideoLoop.label(loopEnabled)
                             touch()
                         }) {
                             Text(VideoLoop.label(loopEnabled), color = if (loopEnabled) Color(0xFF8AB4F8) else Color.White)
+                        }
+                        TextButton(onClick = {
+                            autoNextEnabled = !autoNextEnabled
+                            if (autoNextEnabled) { loopEnabled = VideoAutoNext.loopAfterEnablingAutoNext(); player.repeatMode = Player.REPEAT_MODE_OFF; progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply() }
+                            progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply()
+                            hint = VideoAutoNext.modeLabel(VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))
+                            touch()
+                        }) {
+                            Text(if (autoNextEnabled && !loopEnabled) VideoAutoNext.LABEL_ON else VideoAutoNext.LABEL_OFF, color = if (autoNextEnabled && !loopEnabled) Color(0xFF8AB4F8) else Color.White)
                         }
                     }
                 }

@@ -747,3 +747,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；统计条沿用作用域隔离，锁定时不显示保险箱计数。
 - 数据兼容：仅新增可选键 `paragraph_spacing`、`__video_loop__`（旧数据均回退默认），无字段删除或类型变更。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境 Gradle 下载受 SSL 阻断，未跑 `:app:testDebugUnitTest` 与模拟器实测，待 CI/本机补测（逐段渲染为本批新增，重点复核长章滚动与段落复制不受影响）。编辑均用分段替换，改后核对行数与 `git diff` 无截断。
+
+## 1.8.16 (61) — 条漫页间距档位、小说首行缩进、视频连播互斥开关
+
+### 任务 1：漫画条漫间距调节
+- 纯逻辑 `MangaStripSpacing`：5 档 dp（0 / 4 / 8 / 16 / 32），默认序号 1（4dp）；`restoreIndex/dpOf/nearestIndex/clampDp/step/label/effectiveDp` 钳制与应用口径（仅条漫 mode=2 应用，分页恒 0，与分页边距 `MangaPageMargin` 独立）。
+- 界面：阅读设置在「页边距（分页）」下新增「条漫页间距 －/档位/＋」行，持久化 `manga_prefs/strip_spacing`（新可选键，旧数据默认 4dp）；条漫 `LazyColumn` 用 `verticalArrangement = spacedBy(effectiveDp)` 实现页间间隔，不改变条漫滚动/进度口径。
+
+### 任务 2：小说首行缩进开关
+- 纯逻辑 `FirstLineIndent`：`restore(hasValue, stored)` 缺键默认关、`next/label`；`applyText` 开时给非空段首加两全角空格、已缩进不重复、空/纯空白段不加、关时原样，仅作用于正文段第一行、章节标题不缩进。
+- 界面：阅读设置在「段间距」下新增「首行缩进 开/关」行，持久化 `reader_prefs/first_line_indent`（新可选键）；逐段渲染时对段文本应用 `applyText`，与段间距、行距、字距、字体互不影响；复制段落仍用原文（不含缩进前缀）。
+
+### 任务 3：视频播放列表连播开关（核查补齐）
+- 核查结论：此前无显式连播开关，靠多条目播放列表顺序自动过渡，与上一批单曲循环（`repeatMode=ONE`）共用语义、天然互斥但不可分别控制。本批新增纯逻辑 `VideoAutoNext` + `VideoPlayMode` 三态（OFF/AUTO_NEXT/LOOP_ONE）：`effectiveMode` 循环优先收敛、`shouldAdvanceOnEnded` 仅连播且有下一集、`loopAfterEnablingAutoNext/autoNextAfterEnablingLoop` 开一侧关另一侧、`restore` 缺键默认连播开（保持旧版行为）。仅新增可选键 `__video_auto_next__`。
+- 接入：控制条在单曲循环旁新增连播开关（有效连播时高亮「自动连播」，循环开时显示「连播关」）；开启连播自动关单曲循环（`repeatMode=OFF`）、开启单曲循环自动关连播，均写回两键记忆；有效模式为 OFF 时，`onMediaItemTransition` 拦截 AUTO 自动切换（回上一集结尾暂停），单集播放与手动上下集不受影响。
+
+### 单测与约束核对
+- 新增 `BmeBatch17Test`：条漫档位恢复/步进/就近/分页归零、首行缩进缺键默认/加前缀/防重复/空段/段内第二行、连播三态互斥收敛/默认开/播完切集条件/文案。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖。
+- 数据兼容：仅新增可选键 `strip_spacing`、`first_line_indent`、`__video_auto_next__`（旧数据均回退默认），无字段删除或类型变更。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境 Gradle 下载受 SSL 阻断，未跑 `:app:testDebugUnitTest` 与模拟器实测，待 CI/本机补测（连播 OFF 的拦截转移为本批新增，重点复核播完停留在上一集结尾不误判、手动切集不受影响）。编辑均用分段替换，改后核对行数与 `git diff` 无截断。
