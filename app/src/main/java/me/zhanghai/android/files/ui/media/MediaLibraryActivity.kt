@@ -13,6 +13,7 @@ import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.TagFilter
+import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
 import me.zhanghai.android.files.library.MediaItem
@@ -947,7 +948,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(progress.title)
-        if (item != null) NoteSummaryText(item)
+        if (item != null) { NoteSummaryText(item); SizeText(item) }
         ProgressLine(progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1035,6 +1036,14 @@ private fun RatingStars(rating: Int) {
 }
 
 @Composable
+private fun SizeText(item: MediaItem) {
+    val text = MediaSize.format(item.sizeBytes)
+    if (text.isNotEmpty()) {
+        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun NoteSummaryText(item: MediaItem) {
     val summary = EntryNotes.summary(item.note)
     if (summary.isNotEmpty()) {
@@ -1110,6 +1119,7 @@ private fun UngroupedItemCard(
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
         NoteSummaryText(item)
+        SizeText(item)
         RatingStars(item.rating)
         if (item.tags.isNotEmpty()) {
             Text(item.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1321,6 +1331,7 @@ private fun GroupItemCard(
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
         NoteSummaryText(item)
+        SizeText(item)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -1844,6 +1855,7 @@ private fun sortLabel(o: MediaSortOrder): String = when (o) {
     MediaSortOrder.PROGRESS_RECENT -> "最近进度"
     MediaSortOrder.PROGRESS_PERCENT -> "进度%"
     MediaSortOrder.RATING_DESC -> "评分高到低"
+    MediaSortOrder.SIZE_DESC -> "大小（大到小）"
 }
 
 /** 「继续观看/阅读」卡片：封面 + 标题 + 进度条 + 摘要 + 菜单（收藏/标记已读完/移除记录）。 */

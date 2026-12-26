@@ -30,3 +30,17 @@ object PdfReaderPrefsLogic {
 
     fun restore(stored: PdfReaderSettings?): PdfReaderSettings = normalize(stored ?: PdfReaderSettings())
 }
+
+/** PDF 页码直接跳转的纯逻辑：把用户输入（1 基页码文本）钳到合法页并转 0 基索引。 */
+object PdfPageJump {
+    /** 输入为空/非数字/总页数未知时返回 null（不跳转）；否则返回钳制后的 0 基索引。 */
+    fun targetPage(input: String?, totalPages: Int): Int? {
+        if (totalPages <= 0) return null
+        val n = input?.trim()?.toIntOrNull() ?: return null
+        return (n - 1).coerceIn(0, totalPages - 1)
+    }
+
+    /** 钳制后的 1 基页码展示（供输入框回填）。 */
+    fun displayPage(zeroBasedIndex: Int, totalPages: Int): Int =
+        if (totalPages <= 0) 1 else zeroBasedIndex.coerceIn(0, totalPages - 1) + 1
+}

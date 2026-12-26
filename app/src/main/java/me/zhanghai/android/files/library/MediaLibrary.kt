@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
+import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import me.zhanghai.android.files.core.media.MediaFileClassifier
 import me.zhanghai.android.files.core.media.MediaTypes
@@ -47,7 +48,10 @@ data class MediaItem(
     /** 用户评分 0~5，0=未评分；旧文件无此字段时为 0。 */
     val rating: Int = 0,
     /** 条目备注（≤200 字）；旧文件无此字段时为 ""。保险箱条目备注仅内存保留明文，落盘只写 noteEnc 密文。 */
-    val note: String = ""
+    val note: String = "",
+    /** 文件大小字节数（本地文件长度 / 保险箱节点明文大小）；未知时为 -1。旧文件无此字段时为 -1。
+     *  仅存大小数字，不含标题等内容。 */
+    val sizeBytes: Long = -1L
 )
 
 data class MediaProgress(
@@ -332,16 +336,34 @@ object MediaLibrary {
         }
     }
 
+    /** 解析条目文件大小（仅数字）：本地取 File.length，保险箱仅在解锁时取节点 size。
+     *  保险箱未解锁或节点缺失时返回 UNKNOWN，不读取标题等内容。 */
+    private fun resolveSizeBytesLocked(key: String): Long {
+        if (key.startsWith("v:")) {
+            if (!VaultMetadataCiphers.isUnlocked()) return MediaSize.UNKNOWN
+            val node = runCatching { ContentStores.vault?.findNode(key.removePrefix("v:")) }.getOrNull() ?: return MediaSize.UNKNOWN
+            return MediaSize.normalize(node.size.toLong())
+        }
+        val path = key.removePrefix("f:")
+        return try {
+            val f = File(path)
+            if (f.exists()) MediaSize.normalize(f.length()) else MediaSize.UNKNOWN
+        } catch (e: Exception) {
+            MediaSize.UNKNOWN
+        }
+    }
+
     /** 登记到“媒体库条目”（可由分组、最近或其他入口调用，调用方负责保存与 bump）。 */
     private fun registerLibraryItemLocked(type: String, key: String, title: String) {
         rememberTitleLocked(key, title)
         // 保险箱且未解锁时内存标题用占位（明文不入内存），解锁后 onVaultUnlocked 会回填真实标题
         val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
         val old = libraryItems[key]
+        val sizeBytes = if (old != null && old.sizeBytes >= 0L) old.sizeBytes else resolveSizeBytesLocked(key)
         libraryItems[key] = if (old == null) {
-            MediaItem(key, type, memTitle, System.currentTimeMillis())
+            MediaItem(key, type, memTitle, System.currentTimeMillis(), sizeBytes = sizeBytes)
         } else {
-            old.copy(type = type, title = memTitle)
+            old.copy(type = type, title = memTitle, sizeBytes = sizeBytes)
         }
     }
 
@@ -1008,7 +1030,8 @@ object MediaLibrary {
                     customCover = item.optString("customCover").ifEmpty { null },
                     spentMs = item.optLong("spentMs", 0L),
                     rating = item.optInt("rating", 0).coerceIn(0, 5),
-                    note = resolvedNote
+                    note = resolvedNote,
+                    sizeBytes = MediaSize.normalize(item.optLong("sizeBytes", MediaSize.UNKNOWN))
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -1109,7 +1132,7 @@ object MediaLibrary {
             val mpObj = root.optJSONObject("mangaPrefs") ?: JSONObject()
             for (key in mpObj.keys()) {
                 val o = mpObj.optJSONObject(key) ?: continue
-                newMangaPrefs[key] = MangaItemPrefsLogic.normalize(MangaItemPrefs(mode = o.optInt("mode", 0), rtl = o.optBoolean("rtl", false), fitWidth = o.optBoolean("fitWidth", false)))
+                newMangaPrefs[key] = MangaItemPrefsLogic.normalize(MangaItemPrefs(mode = o.optInt("mode", 0), rtl = o.optBoolean("rtl", false), fitWidth = o.optBoolean("fitWidth", false), coverAlone = o.optBoolean("coverAlone", false)))
             }
             mangaItemPrefs.clear(); mangaItemPrefs.putAll(newMangaPrefs)
             true
@@ -1169,6 +1192,8 @@ object MediaLibrary {
             } else if (item.note.isNotEmpty()) {
                 obj.put("note", item.note)
             }
+            // 大小仅数字：本地与保险箱均可写入（不含文件名内容）
+            if (item.sizeBytes >= 0L) obj.put("sizeBytes", item.sizeBytes)
             itemsArray.put(obj)
         }
         root.put("items", itemsArray)
@@ -1244,7 +1269,7 @@ object MediaLibrary {
         root.put("pdfBookmarks", pbObj)
         val mpObj = JSONObject()
         for ((key, prefs) in mangaItemPrefs) {
-            mpObj.put(key, JSONObject().put("mode", prefs.mode).put("rtl", prefs.rtl).put("fitWidth", prefs.fitWidth))
+            mpObj.put(key, JSONObject().put("mode", prefs.mode).put("rtl", prefs.rtl).put("fitWidth", prefs.fitWidth).put("coverAlone", prefs.coverAlone))
         }
         root.put("mangaPrefs", mpObj)
         root.put("metaVersion", FORMAT_VERSION)

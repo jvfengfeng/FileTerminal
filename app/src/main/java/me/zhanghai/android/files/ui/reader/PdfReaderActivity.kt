@@ -44,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -161,6 +162,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pdfView by remember { mutableStateOf<PDFView?>(null) }
     var showPdfBookmarks by remember { mutableStateOf(false) }
     var showPdfOutline by remember { mutableStateOf(false) }
+    var showPageJump by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
     var pdfOutline by remember { mutableStateOf<List<OutlineEntry>>(emptyList()) }
 
@@ -251,6 +253,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     BackHandler {
         when {
             showPdfSettings -> showPdfSettings = false
+            showPageJump -> showPageJump = false
             showPdfOutline -> showPdfOutline = false
             showPdfBookmarks -> showPdfBookmarks = false
             else -> onExit()
@@ -375,6 +378,25 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Text("夜间模式在顶栏切换，缩放仍可双指/双击。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
+            }
+
+            if (showPageJump) {
+                var jumpText by remember(currentPage, pageCount) { mutableStateOf(PdfPageJump.displayPage(currentPage, pageCount).toString()) }
+                AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
+                    Column {
+                        OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { ch -> ch.isDigit() }.take(9) }, label = { Text("页码（1.." + pageCount + "）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text("输入页码后点「跳转」；超出范围会自动钳到第一页或最后一页。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    }
+                }, confirmButton = {
+                    TextButton(onClick = {
+                        val target = PdfPageJump.targetPage(jumpText, pageCount)
+                        if (target != null) {
+                            currentPage = target
+                            pdfView?.jumpTo(target, false)
+                        }
+                        showPageJump = false
+                    }) { Text("跳转") }
+                }, dismissButton = { TextButton(onClick = { showPageJump = false }) { Text("取消") } })
             }
 
             if (showPdfOutline) {

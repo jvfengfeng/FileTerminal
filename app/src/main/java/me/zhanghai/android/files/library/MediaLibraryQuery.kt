@@ -14,7 +14,7 @@ enum class MediaReadState { UNREAD, READING, FINISHED }
 /** 状态筛选：全部 / 未开始 / 进行中 / 已读完 / 已收藏（收藏与状态正交，误选收藏时只按 favorite 过滤）。 */
 enum class MediaStateFilter { ALL, UNREAD, READING, FINISHED, FAVORITES }
 
-enum class MediaSortOrder { ADDED_DESC, TITLE_ASC, PROGRESS_RECENT, PROGRESS_PERCENT, RATING_DESC }
+enum class MediaSortOrder { ADDED_DESC, TITLE_ASC, PROGRESS_RECENT, PROGRESS_PERCENT, RATING_DESC, SIZE_DESC }
 
 data class MediaLibraryStats(
     val total: Int,
@@ -103,6 +103,9 @@ object MediaLibraryQuery {
         MediaSortOrder.PROGRESS_RECENT -> entries.sortedByDescending { it.progress?.updatedAt ?: 0L }
         MediaSortOrder.PROGRESS_PERCENT -> entries.sortedByDescending { it.percent ?: -1 }
         MediaSortOrder.RATING_DESC -> entries.sortedWith(compareByDescending<MediaEntry> { it.item.rating }.thenByDescending { it.item.addedAt })
+        MediaSortOrder.SIZE_DESC -> entries.sortedWith(compareBy<MediaEntry> { a, b ->
+            MediaSize.compareForSort(a.item.sizeBytes, a.item.addedAt, b.item.sizeBytes, b.item.addedAt)
+        })
     }
 
     /** 「最近添加」专区：按加入媒体库时间（addedAt）倒序取前 [limit]。 */

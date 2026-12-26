@@ -5,21 +5,54 @@ package me.zhanghai.android.files.reader
  * 抽出供 MangaReaderActivity 与单测共用，避免 UI 状态互相覆盖时的换算错误。
  */
 object MangaPaging {
-    fun spreadCount(total: Int, perSpread: Int): Int {
+    fun spreadCount(total: Int, perSpread: Int): Int = spreadCount(total, perSpread, false)
+
+    fun spreadOfPage(page: Int, perSpread: Int): Int = spreadOfPage(page, perSpread, false)
+
+    fun firstPageOfSpread(spread: Int, perSpread: Int, total: Int): Int = firstPageOfSpread(spread, perSpread, total, false)
+
+    /** 双页且开启「封面单独一页」时的 spread 数：第 0 页单独一 spread，其余两两配对。 */
+    fun spreadCount(total: Int, perSpread: Int, coverAlone: Boolean): Int {
         if (total <= 0) return 0
         val per = perSpread.coerceAtLeast(1)
-        return (total + per - 1) / per
+        if (!coverAlone || per < 2) return (total + per - 1) / per
+        if (total == 1) return 1
+        // 封面 1 页 + 剩余 (total-1) 页以 per 页一组
+        return 1 + ((total - 1) + per - 1) / per
     }
 
-    fun spreadOfPage(page: Int, perSpread: Int): Int {
+    fun spreadOfPage(page: Int, perSpread: Int, coverAlone: Boolean): Int {
         val per = perSpread.coerceAtLeast(1)
-        return (page.coerceAtLeast(0) / per)
+        val p = page.coerceAtLeast(0)
+        if (!coverAlone || per < 2) return p / per
+        return if (p == 0) 0 else 1 + (p - 1) / per
     }
 
-    fun firstPageOfSpread(spread: Int, perSpread: Int, total: Int): Int {
+    fun firstPageOfSpread(spread: Int, perSpread: Int, total: Int, coverAlone: Boolean): Int {
         if (total <= 0) return 0
         val per = perSpread.coerceAtLeast(1)
-        return (spread.coerceAtLeast(0) * per).coerceIn(0, total - 1)
+        val s = spread.coerceAtLeast(0)
+        val first = if (!coverAlone || per < 2) {
+            s * per
+        } else if (s == 0) {
+            0
+        } else {
+            1 + (s - 1) * per
+        }
+        return first.coerceIn(0, total - 1)
+    }
+
+    /** 某 spread 应显示的页索引列表（供双页渲染与预加载共用，按单调顺序）。 */
+    fun pagesOfSpread(spread: Int, perSpread: Int, total: Int, coverAlone: Boolean): List<Int> {
+        if (total <= 0) return emptyList()
+        val first = firstPageOfSpread(spread, perSpread, total, coverAlone)
+        val per = perSpread.coerceAtLeast(1)
+        val out = ArrayList<Int>()
+        for (i in 0 until per) {
+            val p = first + i
+            if (p in 0 until total) out.add(p)
+        }
+        return out
     }
 
     /** 滑条值（1..total）换算为页索引（0..total-1）；total<=0 或值非法时钳到合法范围。 */

@@ -192,12 +192,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     // 0 单页 / 1 双页 / 2 条漫：优先该条目单独保存的偏好，未设置时回退全局 manga_prefs 默认
     val initialMangaPrefs = remember(key) {
-        val global = MangaItemPrefs(mode = prefs.getInt("mode", 0), rtl = prefs.getBoolean("rtl", false), fitWidth = prefs.getBoolean("fit_width", false))
+        val global = MangaItemPrefs(mode = prefs.getInt("mode", 0), rtl = prefs.getBoolean("rtl", false), fitWidth = prefs.getBoolean("fit_width", false), coverAlone = prefs.getBoolean("cover_alone", false))
         MangaItemPrefsLogic.resolve(MediaLibrary.mangaPrefsOf(key), global)
     }
     var mode by remember(key) { mutableStateOf(initialMangaPrefs.mode) }
     var rtl by remember(key) { mutableStateOf(initialMangaPrefs.rtl) }
     var fitWidth by remember(key) { mutableStateOf(initialMangaPrefs.fitWidth) }
+    var coverAlone by remember(key) { mutableStateOf(initialMangaPrefs.coverAlone) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
@@ -247,8 +248,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).apply()
-        MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth))
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).apply()
+        MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
     }
 
     val cache = remember {
@@ -363,15 +364,15 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }
                     else -> {
                         val perSpread = if (mode == 1) 2 else 1
-                        val spreadCount = (total + perSpread - 1) / perSpread
+                        val spreadCount = MangaPaging.spreadCount(total, perSpread, coverAlone)
                         val pagerState = rememberPagerState(
-                            initialPage = (currentPage / perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0)),
+                            initialPage = MangaPaging.spreadOfPage(currentPage, perSpread, coverAlone).coerceIn(0, (spreadCount - 1).coerceAtLeast(0)),
                             pageCount = { spreadCount }
                         )
                         var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
                         LaunchedEffect(pagerState) {
                             snapshotFlow { pagerState.currentPage }.collect { spread ->
-                                val page = MangaPaging.firstPageOfSpread(spread, perSpread, total)
+                                val page = MangaPaging.firstPageOfSpread(spread, perSpread, total, coverAlone)
                                 val target = programmaticTargetPage
                                 if (MangaPaging.shouldAcceptPagerReport(currentPage, page, target)) {
                                     currentPage = page
@@ -382,20 +383,21 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                         }
                         LaunchedEffect(currentPage) {
-                            val targetSpread = MangaPaging.spreadOfPage(currentPage, perSpread).coerceIn(0, (spreadCount - 1).coerceAtLeast(0))
+                            val targetSpread = MangaPaging.spreadOfPage(currentPage, perSpread, coverAlone).coerceIn(0, (spreadCount - 1).coerceAtLeast(0))
                             if (pagerState.currentPage != targetSpread) {
-                                programmaticTargetPage = MangaPaging.firstPageOfSpread(targetSpread, perSpread, total)
+                                programmaticTargetPage = MangaPaging.firstPageOfSpread(targetSpread, perSpread, total, coverAlone)
                                 try { pagerState.scrollToPage(targetSpread) } finally {
                                     if (pagerState.currentPage == targetSpread) programmaticTargetPage = null
                                 }
                             }
                         }
-                        // 预加载相邻页
-                        LaunchedEffect(pagerState.currentPage, perSpread) {
+                        // 预加载相邻页（按 coverAlone 配对取下一 spread 的页）
+                        LaunchedEffect(pagerState.currentPage, perSpread, coverAlone) {
                             val cp = pagerState.currentPage
+                            val nextPages = MangaPaging.pagesOfSpread(cp + 1, perSpread, total, coverAlone)
+                            val prevFirst = MangaPaging.firstPageOfSpread(cp - 1, perSpread, total, coverAlone)
                             withContext(Dispatchers.IO) {
-                                val base = cp * perSpread
-                                listOf(base + perSpread, base - 1).forEach { idx ->
+                                (nextPages + prevFirst).forEach { idx ->
                                     if (idx in 0 until total) loadPageBitmap(currentBook, cache, idx)
                                 }
                             }
@@ -423,14 +425,15 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 reverseLayout = rtl,
                                 modifier = Modifier.fillMaxSize()
                             ) { spread ->
-                                val a = spread * perSpread
-                                val b = a + 1
-                                if (perSpread == 1) {
+                                val pages = MangaPaging.pagesOfSpread(spread, perSpread, total, coverAlone)
+                                val a = pages.firstOrNull() ?: 0
+                                if (perSpread == 1 || pages.size < 2) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = a,
                                         fitWidth = fitWidth, modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
+                                    val b = pages[1]
                                     val left = if (rtl) b else a
                                     val right = if (rtl) a else b
                                     Row(
@@ -560,6 +563,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             OptionButton("单页", mode == 0) { mode = 0; showSettings = false; persist() }
                             OptionButton("双页", mode == 1) { mode = 1; showSettings = false; persist() }
                             OptionButton("条漫", mode == 2) { mode = 2; showSettings = false; persist() }
+                        }
+                        SettingRow("封面单独一页") {
+                            OptionButton("关", !coverAlone) { coverAlone = false; persist() }
+                            OptionButton("开（双页时）", coverAlone) { coverAlone = true; persist() }
                         }
                         SettingRow("阅读方向") {
                             OptionButton("左→右", !rtl) { rtl = false; persist() }

@@ -18,7 +18,9 @@ object EntryNotes {
 data class MangaItemPrefs(
     val mode: Int = 0,
     val rtl: Boolean = false,
-    val fitWidth: Boolean = false
+    val fitWidth: Boolean = false,
+    /** 双页时「封面单独一页」开关；旧 JSON 无此字段时为 false。 */
+    val coverAlone: Boolean = false
 )
 
 object MangaItemPrefsLogic {

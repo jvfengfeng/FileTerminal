@@ -558,3 +558,26 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（保险箱视频禁止截图导出明文帧）。
 - 数据兼容：标签筛选为内存态不落盘；截图走系统 MediaStore 不改 library.json；主题键名 `theme` 不变，仅读取侧增加钳制。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.7 (52) — 漫画封面单独一页、媒体库文件大小与排序、PDF 页码直接跳转
+
+### 任务 1：漫画双页「封面单独一页」
+- `MangaPaging` 新增 coverAlone 重载（`spreadCount/spreadOfPage/firstPageOfSpread` 的四参版本 + `pagesOfSpread`）：双页且开启时第 0 页单独一 spread、其余两两配对；关闭时与原逻辑完全一致，旧三参重载保留。
+- `MangaItemPrefs` 新增可选字段 `coverAlone`（旧 JSON 无此字段为 false），经 library.json `mangaPrefs` 与全局 `manga_prefs`（新键 `cover_alone`）双路持久化，按条目偏好优先、全局兜底。
+- `MangaReaderActivity`：双页 pager、回写/跳转换算、相邻页预加载与双页渲染统一走 coverAlone 版本（单页 spread 单独整页显示，兼容尾页只有一个）；设置面板新增「封面单独一页」开关行，切换即持久化。
+
+### 任务 2：媒体库文件大小与「大小」排序
+- 新增纯逻辑 `MediaSize`（`library/MediaSize.kt`）：负值/未知归一、1024 进制一位小数格式化（B/KB/MB/GB，未知为空）、排序比较（已知在前大到小、同大小按加入时间倒序、未知垫底）。
+- `MediaItem` 新增可选字段 `sizeBytes`（默认 -1，旧 library.json 缺字段读 -1，向后兼容；仅存大小数字）。登记时解析：本地取 File.length；保险箱仅在解锁时取节点 size（只用数字，不读标题等内容），未解锁保持未知；落盘时已知才写入。
+- `MediaSortOrder` 新增 `SIZE_DESC`（排序菜单经 `MediaSortOrder.values()` 自动出现「大小（大到小）」，存量排序字符串可正常解析）；最近记录/未分组/分组内三类卡片在标题下显示大小文本（未知不显示）。
+
+### 任务 3：PDF 双页/横向设置记忆核查 + 页码直接跳转
+- 核查结论：既有横向翻页（`swipe_horizontal`）、页面适应、每页适应、吸附、页间距、夜间均已在 `pdf_prefs` 持久化并恢复；所用 AndroidPdfViewer 库无双页（two-page）渲染 API，无法真实实现双页，故按任务备选改为页码直接跳转。
+- 新增纯逻辑 `PdfPageJump`（`ui/reader/PdfReaderPrefs.kt`）：1 基输入解析、空/非数字/总页未知返回不跳转、越界钳到首/末页。
+- `PdfReaderActivity`：顶栏页码文本可点打开跳转弹窗（回填当前页、仅数字输入），确认经既有 `jumpTo` 跳转；滑条与大纲跳转入口不变。
+
+### 单测与约束核对
+- 新增 `BmeBatch8Test`：封面单独配对（页数/SPREAD 换算/往返一致/关闭与旧重载回归）、大小格式化与 SIZE_DESC 排序（已知优先/同大小时间序/未知垫底）、页码跳转钳制与空输入。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（大小仅数字、未解锁不读节点信息、PDF 跳转不改存储）。
+- 数据兼容：`coverAlone`/`sizeBytes` 均为可选新字段（旧数据默认 false/-1），PDF 跳转无新存储键。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
