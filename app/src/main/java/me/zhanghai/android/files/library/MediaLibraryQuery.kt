@@ -119,6 +119,13 @@ object MediaLibraryQuery {
     fun filterByMinRating(entries: List<MediaEntry>, minRating: Int): List<MediaEntry> =
         if (minRating <= 0) entries else entries.filter { it.item.rating >= minRating.coerceIn(1, 5) }
 
+    /** 按多个标签筛选（AND 语义）：同时包含全部所选标签才显示；空所选不过滤。 */
+    fun filterByTags(entries: List<MediaEntry>, tags: Collection<String>?): List<MediaEntry> {
+        val need = TagFilter.normalizeSelection(tags)
+        if (need.isEmpty()) return entries
+        return entries.filter { TagFilter.matchesAll(it.item.tags, need) }
+    }
+
     /** 按单个标签筛选（标签已规范化为小写，比较前同样规范化）。 */
     fun filterByTag(entries: List<MediaEntry>, tag: String): List<MediaEntry> {
         val n = tag.trim().lowercase(Locale.ROOT)

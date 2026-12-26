@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Pause
@@ -77,7 +78,16 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
@@ -258,6 +268,62 @@ private fun PlayerRoot(
     var sliderValue by remember { mutableStateOf(0f) }
     var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var hint by remember { mutableStateOf<String?>(null) }
+    var showScreenshotVaultTip by remember { mutableStateOf(false) }
+    var screenshotBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // 本地视频截图：以当前播放位置用 MediaMetadataRetriever 取帧写系统相册（MediaStore 两段式，无需存储权限）；
+    // 保险箱视频禁止导出明文帧，只弹提示，不执行任何取帧/写盘动作
+    fun captureScreenshot() {
+        val key = keyOf(ids.getOrElse(currentIndex) { ids[startIndex] })
+        if (!VideoScreenshot.canScreenshot(key)) { showScreenshotVaultTip = true; return }
+        if (screenshotBusy) return
+        screenshotBusy = true
+        val path = ids.getOrElse(currentIndex) { ids[startIndex] }
+        val posMs = player.currentPosition.coerceAtLeast(0L)
+        val title = names.getOrNull(currentIndex) ?: "视频截图"
+        scope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                var retriever: MediaMetadataRetriever? = null
+                try {
+                    retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(path)
+                    val frame = retriever.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: retriever.getFrameAtTime(0L)
+                        ?: return@withContext "截图失败：无法取得当前帧"
+                    val display = VideoScreenshot.displayName(title, posMs)
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, display)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FileTerminal")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = activity.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: return@withContext "截图失败：无法创建相册文件"
+                    try {
+                        activity.contentResolver.openOutputStream(uri)?.use { out ->
+                            frame.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                        } ?: throw IllegalStateException("无法打开输出流")
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        activity.contentResolver.update(uri, values, null, null)
+                        "已截图保存到相册 Pictures/FileTerminal/" + display
+                    } catch (e: Exception) {
+                        runCatching { activity.contentResolver.delete(uri, null, null) }
+                        "截图失败：" + (e.message ?: "写入失败")
+                    } finally {
+                        frame.recycle()
+                    }
+                } catch (e: Exception) {
+                    "截图失败：" + (e.message ?: "取帧失败")
+                } finally {
+                    runCatching { retriever?.release() }
+                }
+            }
+            screenshotBusy = false
+            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+        }
+    }
 
     fun touch() {
         interactionTick++
@@ -578,6 +644,9 @@ private fun PlayerRoot(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { captureScreenshot() }, enabled = !screenshotBusy) {
+                    Icon(Icons.Filled.PhotoCamera, contentDescription = if (VideoScreenshot.canScreenshot(keyOf(ids.getOrElse(currentIndex) { ids[startIndex] }))) "截图保存到相册" else "保险箱视频禁止截图", tint = Color.White)
+                }
                 IconButton(onClick = { showGroups = true }) {
                     Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
                 }
@@ -723,6 +792,10 @@ private fun PlayerRoot(
                 }
             }
         }
+    }
+
+    if (showScreenshotVaultTip) {
+        AlertDialog(onDismissRequest = { showScreenshotVaultTip = false }, title = { Text("保险箱视频") }, text = { Text("为保护保险箱内容，只有本地视频才可截图保存到相册；保险箱中的视频禁止截图导出明文帧（可使用保险箱的导出功能导出整个文件）。") }, confirmButton = { TextButton(onClick = { showScreenshotVaultTip = false }) { Text("知道了") } })
     }
 
     if (showGroups) {

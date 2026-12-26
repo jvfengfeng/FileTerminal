@@ -538,3 +538,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（封面刷新不改密文存储、PDF 大纲只在内存、自动滚动无新增落盘内容）。
 - 数据兼容：自动滚动偏好为新增可选键（默认关闭、60px/s）；封面刷新只失效内存缓存不改 library.json 结构；PDF 大纲不落盘。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.6 (51) — 媒体库多标签筛选、本地视频截图、小说背景色记忆
+
+### 任务 1：媒体库多标签筛选（AND 语义）
+- 新增纯逻辑 `TagFilter`（`library/TagFilter.kt`）：规范化（去空格 + Locale.ROOT 小写）、去重、`matchesAll`（条目标签须同时包含全部所选标签）、`toggle`（选中切换）、`isActive`；空所选不过滤。
+- `MediaLibraryQuery.filterByTags` 复用该逻辑（既有单标签 `filterByTag` 保留）；`MediaLibraryActivity` 标签筛选由单选改为多选 Chip：点选切换、可多选，已选时显示「清空（已选 N 个标签，需同时包含全部）」，「全部标签」即清空；筛选仍只作用于未分组区，统计口径不变。
+
+### 任务 2：本地视频截图
+- 新增纯逻辑 `VideoScreenshot`（`ui/player/VideoScreenshot.kt`）：仅本地条目（非 v: 前缀）可截图，文件名净化 + 毫秒时间戳。
+- `PlayerActivity`：顶栏新增相机图标，本地视频点击后在后台用 `MediaMetadataRetriever` 以当前播放位置取帧（关键帧对齐，回退首帧），JPEG 写入系统相册 Pictures/FileTerminal/（MediaStore IS_PENDING 两段式，失败删除半成品并 Toast）；增量防重（截图进行中禁用按钮）。
+- 保险箱视频：入口可见但点击只弹明确提示「保险箱中的视频禁止截图导出明文帧」，不执行任何取帧/写盘动作，避免明文帧泄露；与漫画单页导出的保险箱禁止口径一致。
+
+### 任务 3：小说阅读背景色记忆
+- 现状核查：背景主题下标此前已存入 `reader_prefs` 的 `theme` 键并写回（选择即持久化），本批补齐恢复侧的合法性：新增纯逻辑 `ReaderThemePrefs`（`ui/reader/ReaderThemePrefs.kt`，键名沿用既有 `theme`），打开时把存量下标经 `restoreIndex` 钳到 [0, 主题数-1]（越界/负数回退端点或默认），避免旧版本残留或损坏值选到不存在的主题；主题为本地阅读偏好不属于保险箱数据，无明文落盘问题。
+
+### 单测与约束核对
+- 新增 `BmeBatch7Test`：多标签 AND 语义（多选/单选/空选/大小写规范化/切换/清空，经查询层复验）、视频截图仅本地可截与文件名规则、小说主题下标钳制与键名兼容。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱不落明文（保险箱视频禁止截图导出明文帧）。
+- 数据兼容：标签筛选为内存态不落盘；截图走系统 MediaStore 不改 library.json；主题键名 `theme` 不变，仅读取侧增加钳制。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

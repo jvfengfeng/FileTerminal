@@ -12,6 +12,7 @@ import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
 import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
+import me.zhanghai.android.files.library.TagFilter
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
 import me.zhanghai.android.files.library.MediaItem
@@ -593,7 +594,7 @@ private fun GroupsOverview(
     }
     var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var selectedTag by remember(type, scope) { mutableStateOf<String?>(null) }
+    var selectedTags by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
     var onlyHighRating by remember(type, scope) { mutableStateOf(false) }
     // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
     var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
@@ -609,19 +610,19 @@ private fun GroupsOverview(
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
     // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
-    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTag, onlyHighRating, groupFilterIdEffective, version) {
+    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTags, onlyHighRating, groupFilterIdEffective, version) {
         var base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
         base = MediaLibraryQuery.search(base, queryText)
         base = MediaLibraryQuery.filterByState(base, stateFilter)
         base = MediaLibraryQuery.filterByMinRating(base, if (onlyHighRating) 4 else 0)
-        selectedTag?.let { base = MediaLibraryQuery.filterByTag(base, it) }
+        if (selectedTags.isNotEmpty()) base = MediaLibraryQuery.filterByTags(base, selectedTags)
         groupFilterIdEffective?.let { gid ->
             val inGroup = MediaLibrary.groupItems(gid).map { it.key }.toSet()
             base = base.filter { it.item.key in inGroup }
         }
         MediaLibraryQuery.sort(base, sortOrder).map { it.item }
     }
-    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTag != null || onlyHighRating || groupFilterIdEffective != null
+    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTags.isNotEmpty() || onlyHighRating || groupFilterIdEffective != null
     val multiSelectMode = selectedKeys.isNotEmpty()
     fun exitMultiSelect() { selectedKeys = emptySet() }
     LazyVerticalGrid(
@@ -647,8 +648,9 @@ private fun GroupsOverview(
                 showSortMenu = showSortMenu,
                 onShowSortMenuChange = { showSortMenu = it },
                 tagFilters = allTags,
-                selectedTag = selectedTag,
-                onTagChange = { selectedTag = it },
+                selectedTags = selectedTags,
+                onTagsChange = { selectedTags = it },
+                onClearTags = { selectedTags = emptySet() },
                 onlyHighRating = onlyHighRating,
                 onOnlyHighRatingChange = { onlyHighRating = it },
                 groupFilterId = groupFilterIdEffective,
@@ -1598,8 +1600,9 @@ private fun LibraryToolsBar(
     showSortMenu: Boolean,
     onShowSortMenuChange: (Boolean) -> Unit,
     tagFilters: List<String> = emptyList(),
-    selectedTag: String? = null,
-    onTagChange: (String?) -> Unit = {},
+    selectedTags: Set<String> = emptySet(),
+    onTagsChange: (Set<String>) -> Unit = {},
+    onClearTags: () -> Unit = {},
     onlyHighRating: Boolean = false,
     onOnlyHighRatingChange: (Boolean) -> Unit = {},
     groupFilterId: String? = null,
@@ -1657,9 +1660,13 @@ private fun LibraryToolsBar(
         if (tagFilters.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = selectedTag == null, onClick = { onTagChange(null) }, label = { Text("全部标签", style = MaterialTheme.typography.labelMedium) })
+                FilterChip(selected = selectedTags.isEmpty(), onClick = { onClearTags() }, label = { Text("全部标签", style = MaterialTheme.typography.labelMedium) })
                 tagFilters.forEach { t ->
-                    FilterChip(selected = selectedTag == t, onClick = { onTagChange(if (selectedTag == t) null else t) }, label = { Text("# $t", style = MaterialTheme.typography.labelMedium) })
+                    val n = TagFilter.normalize(t)
+                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t", style = MaterialTheme.typography.labelMedium) })
+                }
+                if (selectedTags.isNotEmpty()) {
+                    TextButton(onClick = { onClearTags() }) { Text("清空（已选 " + selectedTags.size + " 个标签，需同时包含全部）", style = MaterialTheme.typography.labelMedium) }
                 }
             }
         }

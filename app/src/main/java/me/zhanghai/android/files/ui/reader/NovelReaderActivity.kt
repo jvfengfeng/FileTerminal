@@ -172,7 +172,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var fontSize by remember { mutableStateOf(prefs.getFloat("font_size", 18f)) }
     var lineSpacing by remember { mutableStateOf(prefs.getFloat("line_spacing", 1.7f)) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
-    var themeIndex by remember { mutableStateOf(prefs.getInt("theme", 0)) }
+    var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
     var ttsPitch by remember { mutableStateOf(TtsSettings.restorePitch(prefs.getFloat(TtsSettings.PREF_PITCH, TtsSettings.DEFAULT_PITCH))) }
@@ -182,7 +182,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var autoScrollPaused by remember { mutableStateOf(false) }
     fun persistSettings() {
         prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing)
-            .putInt("font_option", fontOption).putInt("theme", themeIndex)
+            .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed).apply()
