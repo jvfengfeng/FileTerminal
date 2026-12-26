@@ -42,7 +42,8 @@ class BmeBatch7Test {
         assertEquals(setOf("a", "b"), TagFilter.normalizeSelection(listOf("A", " a ", "b", "", null)))
         assertEquals(emptySet<String>(), TagFilter.normalizeSelection(null))
         val sel = setOf("a")
-        assertEquals(setOf("a", "B"), TagFilter.toggle(sel, "B").map { it.lowercase() }.toSet())
+        // toggle 输出已规范化为小写：加入 "B" 得到 {a, b}
+        assertEquals(setOf("a", "b"), TagFilter.toggle(sel, "B"))
         assertEquals(emptySet<String>(), TagFilter.toggle(sel, "a"))
         assertEquals(sel, TagFilter.toggle(sel, "  "))
         assertTrue(TagFilter.isActive(listOf("a")))
