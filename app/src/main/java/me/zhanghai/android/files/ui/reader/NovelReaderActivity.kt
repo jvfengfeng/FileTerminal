@@ -272,7 +272,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         if (max <= 0) return -1
         val cur = book ?: return -1
         val text = cur.chapterText(chapterIndex)
-        val paras = text.split(Regex("\n\s*\n")).size.coerceAtLeast(1)
+        val paras = text.split(Regex("\n\\s*\n")).size.coerceAtLeast(1)
         return ((scrollState.value.toFloat() / max) * paras).toInt().coerceIn(0, paras - 1)
     }
     fun addCurrentBookmark() {
@@ -280,7 +280,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val max = scrollState.maxValue
         val fraction = if (max > 0) (scrollState.value.toFloat() / max).coerceIn(0f, 1f) else 0f
         val para = currentParagraphIndex()
-        val excerpt = cur.chapterText(chapterIndex).split(Regex("\n\s*\n")).getOrNull(para) ?: cur.chapterText(chapterIndex)
+        val excerpt = cur.chapterText(chapterIndex).split(Regex("\n\\s*\n")).getOrNull(para) ?: cur.chapterText(chapterIndex)
         val added = MediaLibrary.addBookmark(key, NovelBookmark(chapterIndex, fraction, para, System.currentTimeMillis(), NovelBookmarks.excerptOf(excerpt)))
         bookmarkSeq++
     }
@@ -541,7 +541,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
             if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.positionKey }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, book!!.chapterCount - 1); showBookmarks = false }.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, (book?.chapterCount ?: 1) - 1); showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)

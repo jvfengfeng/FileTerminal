@@ -952,7 +952,6 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
                             }
                         )
                     }
-                    DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（${item.rating}/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRating = true })
                     DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
@@ -1095,6 +1094,7 @@ private fun UngroupedItemCard(
                             onEditTags()
                         }
                     )
+                    DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（${item.rating}/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRating = true })
                     DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
