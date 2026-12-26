@@ -44,6 +44,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -80,6 +82,8 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.NovelBookmark
+import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.util.Locale
@@ -171,6 +175,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showCatalog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
+    var bookmarkSeq by remember { mutableStateOf(0) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var pendingFraction: Float? by remember { mutableStateOf(null) }
     var speaking by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
@@ -260,13 +267,32 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         )
     }
 
+    fun currentParagraphIndex(): Int {
+        val max = scrollState.maxValue
+        if (max <= 0) return -1
+        val cur = book ?: return -1
+        val text = cur.chapterText(chapterIndex)
+        val paras = text.split(Regex("\n\s*\n")).size.coerceAtLeast(1)
+        return ((scrollState.value.toFloat() / max) * paras).toInt().coerceIn(0, paras - 1)
+    }
+    fun addCurrentBookmark() {
+        val cur = book ?: return
+        val max = scrollState.maxValue
+        val fraction = if (max > 0) (scrollState.value.toFloat() / max).coerceIn(0f, 1f) else 0f
+        val para = currentParagraphIndex()
+        val excerpt = cur.chapterText(chapterIndex).split(Regex("\n\s*\n")).getOrNull(para) ?: cur.chapterText(chapterIndex)
+        val added = MediaLibrary.addBookmark(key, NovelBookmark(chapterIndex, fraction, para, System.currentTimeMillis(), NovelBookmarks.excerptOf(excerpt)))
+        bookmarkSeq++
+    }
+
     // 章节切换后定位滚动：恢复章节按保存的比例，翻章从顶部开始
     LaunchedEffect(chapterIndex, book) {
         val current = book ?: return@LaunchedEffect
         if (chapterIndex !in 0 until current.chapterCount) return@LaunchedEffect
-        val restoreFraction = if (restoring) {
+        val restoreFraction = pendingFraction ?: if (restoring) {
             MediaLibrary.getProgress(key)?.extra?.toFloatOrNull() ?: 0f
         } else 0f
+        pendingFraction = null
         delay(50)
         val target = (scrollState.maxValue * restoreFraction.coerceIn(0f, 1f)).toInt()
         scrollState.scrollTo(target)
@@ -289,6 +315,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     BackHandler {
         when {
+            showBookmarks -> showBookmarks = false
             showCatalog -> showCatalog = false
             showSettings -> showSettings = false
             showGroups -> showGroups = false
@@ -376,6 +403,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
+                            IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
                             IconButton(onClick = { showCatalog = true }) {
                                 Icon(Icons.Filled.List, contentDescription = "目录", tint = palette.text)
                             }
@@ -505,6 +534,24 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showBookmarks && book != null) {
+        val list = remember(bookmarkSeq, showBookmarks) { MediaLibrary.bookmarksOf(key) }
+        AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
+            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(list, key = { it.positionKey }) { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, book!!.chapterCount - 1); showBookmarks = false }.padding(vertical = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                            if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("关闭") } })
     }
 
     // 目录

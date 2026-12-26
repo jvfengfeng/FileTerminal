@@ -11,6 +11,7 @@ import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.LibraryBackupJson
 import me.zhanghai.android.files.library.MediaItem
 import me.zhanghai.android.files.library.MediaGroup
 import me.zhanghai.android.files.library.MediaCandidate
@@ -65,6 +66,10 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Checkbox
@@ -219,6 +224,28 @@ private fun MediaLibraryRoot(
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
     }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val json = LibraryBackupJson.toJson(MediaLibrary.backupSnapshot(), System.currentTimeMillis())
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { notify("备份已导出") }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { notify("导出失败：${e.message ?: "未知错误"}") } }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: throw IllegalArgumentException("无法读取文件")
+                val parsed = LibraryBackupJson.parse(text)
+                val r = MediaLibrary.importBackupData(parsed)
+                withContext(Dispatchers.Main) { notify("导入完成：新增 ${r.itemsAdded} 项，更新 ${r.itemsUpdated} 项") }
+            } catch (e: IllegalArgumentException) { withContext(Dispatchers.Main) { notify("导入失败：${e.message}") } }
+            catch (e: Exception) { withContext(Dispatchers.Main) { notify("导入失败：${e.message ?: "文件损坏"}，现有数据未改动") } }
+        }
+    }
 
     fun actualName(key: String, fallback: String): String =
         if (key.startsWith("v:")) {
@@ -331,6 +358,8 @@ private fun MediaLibraryRoot(
                 },
                 actions = {
                     if (selectedGroupId == null) {
+                        IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
+                        IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
                         IconButton(onClick = { showAddLibraryDialog = true }) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
                         }
@@ -532,6 +561,7 @@ private fun GroupsOverview(
     var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
     var showSortMenu by remember { mutableStateOf(false) }
     var selectedTag by remember(type, scope) { mutableStateOf<String?>(null) }
+    var onlyHighRating by remember(type, scope) { mutableStateOf(false) }
     // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
     var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
     LaunchedEffect(groupFilterId) { groupFilterIdState = groupFilterId }
@@ -546,10 +576,11 @@ private fun GroupsOverview(
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
     // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
-    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTag, groupFilterIdEffective, version) {
+    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTag, onlyHighRating, groupFilterIdEffective, version) {
         var base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
         base = MediaLibraryQuery.search(base, queryText)
         base = MediaLibraryQuery.filterByState(base, stateFilter)
+        base = MediaLibraryQuery.filterByMinRating(base, if (onlyHighRating) 4 else 0)
         selectedTag?.let { base = MediaLibraryQuery.filterByTag(base, it) }
         groupFilterIdEffective?.let { gid ->
             val inGroup = MediaLibrary.groupItems(gid).map { it.key }.toSet()
@@ -557,7 +588,7 @@ private fun GroupsOverview(
         }
         MediaLibraryQuery.sort(base, sortOrder).map { it.item }
     }
-    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTag != null || groupFilterIdEffective != null
+    val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTag != null || onlyHighRating || groupFilterIdEffective != null
     val multiSelectMode = selectedKeys.isNotEmpty()
     fun exitMultiSelect() { selectedKeys = emptySet() }
     LazyVerticalGrid(
@@ -585,6 +616,8 @@ private fun GroupsOverview(
                 tagFilters = allTags,
                 selectedTag = selectedTag,
                 onTagChange = { selectedTag = it },
+                onlyHighRating = onlyHighRating,
+                onOnlyHighRatingChange = { onlyHighRating = it },
                 groupFilterId = groupFilterIdEffective,
                 groupFilterName = groupFilterIdEffective?.let { gid -> groups.firstOrNull { it.id == gid }?.name },
                 onGroupFilterChange = { groupFilterIdState = it; onGroupFilterChange(it) },
@@ -919,6 +952,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
                             }
                         )
                     }
+                    DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（${item.rating}/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRating = true })
                     DropdownMenuItem(
                         text = { Text("加入分组…") },
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
@@ -941,6 +975,29 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
     }
 }
 
+@Composable
+private fun RatingStars(rating: Int) {
+    if (rating <= 0) return
+    Text("★".repeat(rating.coerceIn(1,5)) + "☆".repeat((5-rating).coerceIn(0,5)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+}
+
+@Composable
+private fun RatingDialog(item: MediaItem, onDismiss: () -> Unit) {
+    var current by remember(item.key) { mutableStateOf(item.rating) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("评分") }, text = {
+        Column {
+            Row {
+                for (n in 1..5) {
+                    IconButton(onClick = { current = n }) { Icon(if (n <= current) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "$n 星", tint = MaterialTheme.colorScheme.primary) }
+                }
+            }
+            Text(if (current == 0) "未评分" else "$current / 5 星", style = MaterialTheme.typography.labelMedium)
+        }
+    }, confirmButton = { TextButton(onClick = { MediaLibrary.setRating(item.key, current); onDismiss() }) { Text("保存") } }, dismissButton = {
+        Row { TextButton(onClick = { MediaLibrary.setRating(item.key, 0); onDismiss() }) { Text("清除评分") }; TextButton(onClick = onDismiss) { Text("取消") } }
+    })
+}
+
 /** 未分组条目的书架卡片：封面 + 角标 + 标题 + 更多菜单（加入分组 / 移出媒体库）。 */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -957,6 +1014,7 @@ private fun UngroupedItemCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
+    var showRating by remember { mutableStateOf(false) }
     val vault = item.key.startsWith("v:")
     Column(
         modifier = Modifier
@@ -976,6 +1034,7 @@ private fun UngroupedItemCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
+        RatingStars(item.rating)
         if (item.tags.isNotEmpty()) {
             Text(item.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -1062,6 +1121,7 @@ private fun UngroupedItemCard(
             }
         }
     }
+    if (showRating) RatingDialog(item) { showRating = false }
     if (showGroupPicker) {
         GroupPickerDialog(
             type = item.type,
@@ -1430,6 +1490,8 @@ private fun LibraryToolsBar(
     tagFilters: List<String> = emptyList(),
     selectedTag: String? = null,
     onTagChange: (String?) -> Unit = {},
+    onlyHighRating: Boolean = false,
+    onOnlyHighRatingChange: (Boolean) -> Unit = {},
     groupFilterId: String? = null,
     groupFilterName: String? = null,
     onGroupFilterChange: (String?) -> Unit = {},
@@ -1478,6 +1540,9 @@ private fun LibraryToolsBar(
                 Text("密度 $columns 列", style = MaterialTheme.typography.labelMedium)
             }
             TextButton(onClick = onPickRandom) { Text("随便看看", style = MaterialTheme.typography.labelMedium) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(selected = onlyHighRating, onClick = { onOnlyHighRatingChange(!onlyHighRating) }, label = { Text("只看 4 星以上", style = MaterialTheme.typography.labelMedium) })
         }
         if (tagFilters.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -1661,6 +1726,7 @@ private fun sortLabel(o: MediaSortOrder): String = when (o) {
     MediaSortOrder.TITLE_ASC -> "标题"
     MediaSortOrder.PROGRESS_RECENT -> "最近进度"
     MediaSortOrder.PROGRESS_PERCENT -> "进度%"
+    MediaSortOrder.RATING_DESC -> "评分高到低"
 }
 
 /** 「继续观看/阅读」卡片：封面 + 标题 + 进度条 + 摘要 + 菜单（收藏/标记已读完）。 */
@@ -1683,6 +1749,7 @@ private fun ContinueCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title)
+        RatingStars(item.rating)
         ProgressLine(entry.progress)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

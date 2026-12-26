@@ -375,3 +375,28 @@
 - `python3 scripts/check_architecture.py`：通过。
 - `git diff --check`：通过。
 - `:app:testDebugUnitTest` 与 release 构建、模拟器实测：云构建环境拉取 Gradle 失败（SSL Broken pipe），未能在本轮跑通，待本地/本机补测后提交。
+
+## 1.7.9 (44) — 媒体库残余风险修复、评分、小说书签、备份导入导出
+
+### 任务 1：MediaLibrary 残余风险修复
+- `load()` 解析失败走备份/空库路径时在锁内先 `vaultTitleCipher.clear()`，不再残留上一例密文标题；成功解析路径仍由 `parseFileLocked` 用新密文替换。`onVaultLocked()` 清除孤儿密文（key 已不在条目/标题/进度中）、保险箱书签内存摘录置空；保留活条目密文以便解锁恢复（否则会破坏现有加密往返测试语义）。
+- 新增可等待 `flush(timeoutMs)`：向单线程 writer 投递屏障任务并等待排空；`init()` 重入前先 `flush()`，避免后台 writer 在重载后写回旧数据。
+- 新增 Robolectric 单测 `MediaLibraryRatingBookmarkFlushTest`：flush 后字段落盘、重复 init 可恢复、损坏文件重 init 后旧保险箱条目不残留。
+
+### 任务 2：条目评分
+- `MediaItem.rating`（0=未评分，1..5）：`library.json` 仅在 1..5 时写 `rating` 字段，旧文件缺字段读 0，向后兼容。`MediaLibrary.setRating` 钳制 0..5。
+- 未分组卡片与继续观看卡片在有评分时显示星级；卡片菜单新增「评分」对话框（点星选择、保存、清除）。
+- 排序新增 `RATING_DESC`（评分高到低，同分按加入时间）；工具条标签行上方加「只看 4 星以上」开关（`filterByMinRating`）。纯逻辑排序/筛选由 `LibraryBackupAndBookmarksTest.ratingSortAndFilter` 覆盖。
+
+### 任务 3：小说书签
+- `NovelBookmark`（章节、段落位置、滚动比例、时间、一句摘录）：`addBookmark` 按「章节:段落」去重，重复位置不新增；列表按章节顺序排序，上限 200。数据存 `library.json` 新增 `bookmarks` 字段（旧文件无此字段兼容）。
+- 隐私策略：本地条目摘录明文落盘；保险箱条目摘录落盘只写 `excerptEnc` 密文（无主密钥时只存位置、不写摘录），内存上锁时清空保险箱摘录。
+- 阅读器顶栏加「添加书签」（当前滚动位置）和「书签列表」（查看/跳转到章节+比例/删除）。纯逻辑去重/摘录规范化由单测覆盖。
+
+### 任务 4：媒体库备份导出/导入
+- 媒体库顶栏新增导出（`CreateDocument`）与导入（`OpenDocument`）图标。导出 JSON 带 `app`/`backupVersion=1`/`exportedAt`，包含本地条目、分组、标签、评分、进度与时长；保险箱条目与进度只导出 key/类型/进度数值，绝不导出明文或密文标题（导入后标题为占位「保险箱文件」，解锁后回填），`titles` 也剔除保险箱 key。
+- 导入先经 `LibraryBackupJson.parse` 完整校验（app 标识、版本、条目 key/type）；校验失败明确提示且不改动现有数据。合并（`LibraryBackupMerge.merge` 纯函数）：同 key 以导入条目为准（保险箱标题保留现有、spentMs 取较大）、进度取 `updatedAt` 较新者、分组按 id 合并补齐存在条目。
+- 新增纯逻辑单测 `LibraryBackupAndBookmarksTest`：导出脱敏、坏文件拒绝、合并规则、评分排序筛选、书签去重。
+
+### 约束核对
+- master 未动，未 commit/push（本轮在 BME 分支待核对后提交）；保险箱暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱内容不落明文；旧 `library.json` 向后兼容（新字段均为可选）。

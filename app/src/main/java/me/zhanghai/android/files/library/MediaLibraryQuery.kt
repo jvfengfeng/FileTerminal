@@ -14,7 +14,7 @@ enum class MediaReadState { UNREAD, READING, FINISHED }
 /** 状态筛选：全部 / 未开始 / 进行中 / 已读完 / 已收藏（收藏与状态正交，误选收藏时只按 favorite 过滤）。 */
 enum class MediaStateFilter { ALL, UNREAD, READING, FINISHED, FAVORITES }
 
-enum class MediaSortOrder { ADDED_DESC, TITLE_ASC, PROGRESS_RECENT, PROGRESS_PERCENT }
+enum class MediaSortOrder { ADDED_DESC, TITLE_ASC, PROGRESS_RECENT, PROGRESS_PERCENT, RATING_DESC }
 
 data class MediaLibraryStats(
     val total: Int,
@@ -102,6 +102,7 @@ object MediaLibraryQuery {
         MediaSortOrder.TITLE_ASC -> entries.sortedBy { it.item.title.lowercase(Locale.ROOT) }
         MediaSortOrder.PROGRESS_RECENT -> entries.sortedByDescending { it.progress?.updatedAt ?: 0L }
         MediaSortOrder.PROGRESS_PERCENT -> entries.sortedByDescending { it.percent ?: -1 }
+        MediaSortOrder.RATING_DESC -> entries.sortedWith(compareByDescending<MediaEntry> { it.item.rating }.thenByDescending { it.item.addedAt })
     }
 
     /** 「最近添加」专区：按加入媒体库时间（addedAt）倒序取前 [limit]。 */
@@ -114,6 +115,9 @@ object MediaLibraryQuery {
         for (e in entries) for (t in e.item.tags) counts[t] = (counts[t] ?: 0) + 1
         return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key to it.value }
     }
+
+    fun filterByMinRating(entries: List<MediaEntry>, minRating: Int): List<MediaEntry> =
+        if (minRating <= 0) entries else entries.filter { it.item.rating >= minRating.coerceIn(1, 5) }
 
     /** 按单个标签筛选（标签已规范化为小写，比较前同样规范化）。 */
     fun filterByTag(entries: List<MediaEntry>, tag: String): List<MediaEntry> {

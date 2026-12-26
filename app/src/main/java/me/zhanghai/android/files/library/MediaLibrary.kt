@@ -43,7 +43,9 @@ data class MediaItem(
     /** 自定义封面文件名（相对 filesDir/library_covers/ 的文件名，无路径）；旧文件无此字段时为 null（用自动封面）。 */
     val customCover: String? = null,
     /** 累计阅读/观看时长（毫秒）；旧文件无此字段时为 0。 */
-    val spentMs: Long = 0L
+    val spentMs: Long = 0L,
+    /** 用户评分 0~5，0=未评分；旧文件无此字段时为 0。 */
+    val rating: Int = 0
 )
 
 data class MediaProgress(
@@ -110,6 +112,8 @@ object MediaLibrary {
     private val libraryItems = LinkedHashMap<String, MediaItem>()
     private val progress = LinkedHashMap<String, MediaProgress>()
     private val titles = HashMap<String, String>()
+    // 小说书签：key -> 书签列表（保险箱条目的摘录只在内存保留明文，落盘只写 excerptEnc 密文）
+    private val bookmarks = LinkedHashMap<String, List<NovelBookmark>>()
     private val lock = Any()
     // 后台单线程写盘：合并高频更新，避免在 UI 线程做 JSON 序列化 + fsync
     private val writerLock = Any()
@@ -135,6 +139,8 @@ object MediaLibrary {
     val version: StateFlow<Int> = _version.asStateFlow()
 
     fun init(context: Context) {
+        // 重 init 前先排空后台 writer，避免旧数据在 load() 后被写回覆盖
+        flush()
         appContext = context.applicationContext
         file = File(appContext!!.filesDir, "library.json")
         // 清理异常退出遗留的写盘临时文件（此时后台 writer 尚未启动，不会删到正在写的文件）
@@ -143,6 +149,15 @@ object MediaLibrary {
             File(appContext!!.filesDir, "library.json.bak.tmp").delete()
         }
         load()
+    }
+
+    /** 等待后台 writer 排空（可等待的 flush）：重 init/删数据目录前调用，避免旧数据被写回。超时返回 false。 */
+    fun flush(timeoutMs: Long = 5000L): Boolean {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        return try {
+            writerExecutor.execute { latch.countDown() }
+            latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) { Thread.currentThread().interrupt(); false }
     }
 
     // ---- 自定义封面与时长 ----
@@ -494,7 +509,8 @@ object MediaLibrary {
                     readOverride = libraryItems[key]?.readOverride,
                     tags = libraryItems[key]?.tags ?: emptyList(),
                     customCover = libraryItems[key]?.customCover,
-                    spentMs = libraryItems[key]?.spentMs ?: 0L
+                    spentMs = libraryItems[key]?.spentMs ?: 0L,
+                    rating = libraryItems[key]?.rating ?: 0
                 )
             }
         }
@@ -533,7 +549,8 @@ object MediaLibrary {
                 readOverride = libraryItems[key]?.readOverride,
                 tags = libraryItems[key]?.tags ?: emptyList(),
                 customCover = libraryItems[key]?.customCover,
-                spentMs = libraryItems[key]?.spentMs ?: 0L
+                spentMs = libraryItems[key]?.spentMs ?: 0L,
+                rating = libraryItems[key]?.rating ?: 0
             )
         }
     }
@@ -665,6 +682,57 @@ object MediaLibrary {
         keys.size
     }
 
+    fun setRating(key: String, rating: Int): Boolean = synchronized(lock) {
+        val clamped = rating.coerceIn(0, 5)
+        val old = libraryItems[key] ?: return false
+        if (old.rating == clamped) return true
+        libraryItems[key] = old.copy(rating = clamped)
+        scheduleSaveLocked(); bump(); true
+    }
+
+    // ---- 小说书签 ----
+    fun bookmarksOf(key: String): List<NovelBookmark> = synchronized(lock) { bookmarks[key] ?: emptyList() }
+    fun addBookmark(key: String, bookmark: NovelBookmark): Boolean = synchronized(lock) {
+        val list = bookmarks[key] ?: emptyList()
+        if (NovelBookmarks.contains(list, bookmark)) return false
+        // 内存保留摘录（解锁会话内与标题同等级）；落盘时保险箱条目只写 excerptEnc 密文，上锁时 onVaultLocked 清空内存摘录
+        bookmarks[key] = NovelBookmarks.add(list, bookmark)
+        scheduleSaveLocked(); bump(); true
+    }
+    fun removeBookmark(key: String, bookmark: NovelBookmark): Boolean = synchronized(lock) {
+        val list = bookmarks[key] ?: return false
+        val next = NovelBookmarks.remove(list, bookmark)
+        if (next.size == list.size) return false
+        if (next.isEmpty()) bookmarks.remove(key) else bookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
+    fun clearBookmarks(key: String) { synchronized(lock) { if (bookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+
+    /** 当前全部状态快照（供备份导出/导入合并）。保险箱条目在导出层再做脱敏。 */
+    fun backupSnapshot(): LibraryBackupData = synchronized(lock) {
+        LibraryBackupData(
+            items = libraryItems.values.toList(),
+            groups = groups.values.map { LibraryBackupGroup(it.group, it.itemKeys.toList(), HashMap(it.itemAddedAt)) },
+            progresses = progress.values.toList(),
+            titles = HashMap(titles)
+        )
+    }
+
+    /** 导入备份：先由调用方校验/解析为纯数据；此处合并（同 key 导入条目为准，进度取较新 updatedAt，spentMs 取较大）。失败不改现有数据。 */
+    fun importBackupData(incoming: LibraryBackupData): LibraryBackupMergeResult = synchronized(lock) {
+        val current = LibraryBackupData(libraryItems.values.toList(), groups.values.map { LibraryBackupGroup(it.group, it.itemKeys.toList(), HashMap(it.itemAddedAt)) }, progress.values.toList(), HashMap(titles))
+        val merged = LibraryBackupMerge.merge(current, incoming)
+        libraryItems.clear(); merged.items.forEach { libraryItems[it.key] = it }
+        groups.clear()
+        merged.groups.forEach { bg -> val r = GroupRecord(bg.group); r.itemKeys.addAll(bg.itemKeys); r.itemAddedAt.putAll(bg.itemAddedAt); groups[bg.group.id] = r }
+        progress.clear(); merged.progresses.forEach { progress[it.key] = it }
+        // 仅清「本次新导入」保险箱条目的密文残留（其标题本就为空/占位，解锁后回填）；已有条目密文保留以便恢复
+        val previousKeys = current.items.map { it.key }.toSet()
+        for (item in merged.items) if (isVaultKey(item.key) && item.key !in previousKeys) vaultTitleCipher.remove(item.key)
+        scheduleSaveLocked(); bump()
+        merged.result
+    }
+
     /**
      * 保险箱解锁回调：把磁盘上的保险箱条目标题密文解密到内存（titles/条目/进度标题），
      * 并立即落盘一次，把旧格式（v1 明文）迁移成 v2 密文格式。
@@ -709,12 +777,15 @@ object MediaLibrary {
                     VaultMetadataCiphers.seal(p.title)?.let { vaultTitleCipher[key] = it }
                 }
             }
+            // 清除孤儿密文：key 已不在条目/标题/进度中的密文（跨用例残留）一并清掉
+            val liveKeys = HashSet<String>().apply { addAll(libraryItems.keys); addAll(titles.keys); addAll(progress.keys) }
+            vaultTitleCipher.keys.retainAll(liveKeys)
             for (key in vaultTitleCipher.keys.toList()) {
-                // 确保密文齐全（上锁前已加密缓存）；没有密文的条目无法恢复明文，只能用占位
                 titles.remove(key)
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }
                 progress[key]?.let { progress[key] = it.copy(title = VAULT_LOCKED_TITLE) }
             }
+            for ((k, list) in bookmarks) if (isVaultKey(k)) bookmarks[k] = list.map { it.copy(excerpt = "") }
             bump()
         }
     }
@@ -731,6 +802,9 @@ object MediaLibrary {
             libraryItems.clear()
             progress.clear()
             titles.clear()
+            bookmarks.clear()
+            // 解析失败/备份/空库路径都不能残留上一例的保险箱标题密文
+            vaultTitleCipher.clear()
             mainFileValid = false
             if (!::file.isInitialized) return
             if (parseFileLocked(file)) {
@@ -807,7 +881,8 @@ object MediaLibrary {
                     readOverride = if (item.isNull("read")) null else item.optBoolean("read"),
                     tags = tags,
                     customCover = item.optString("customCover").ifEmpty { null },
-                    spentMs = item.optLong("spentMs", 0L)
+                    spentMs = item.optLong("spentMs", 0L),
+                    rating = item.optInt("rating", 0).coerceIn(0, 5)
                 )
             }
             // 兼容旧版 library.json：把只存在于分组中的条目补登记为媒体库条目
@@ -860,11 +935,25 @@ object MediaLibrary {
                     spentMs = obj.optLong("spentMs", 0L)
                 )
             }
+            val newBookmarks = LinkedHashMap<String, List<NovelBookmark>>()
+            val bmObj = root.optJSONObject("bookmarks") ?: JSONObject()
+            for (key in bmObj.keys()) {
+                val arr = bmObj.optJSONArray(key) ?: JSONArray()
+                val list = ArrayList<NovelBookmark>()
+                for (j in 0 until arr.length()) {
+                    val o = arr.optJSONObject(j) ?: continue
+                    val enc = o.optString("excerptEnc")
+                    val plain = if (enc.isNotEmpty()) VaultMetadataCiphers.open(enc) else o.optString("excerpt")
+                    list.add(NovelBookmark(chapterIndex = o.optInt("chapter"), scrollFraction = o.optDouble("fraction", 0.0).toFloat().coerceIn(0f,1f), paragraphIndex = o.optInt("paragraph", -1), createdAt = o.optLong("createdAt"), excerpt = plain ?: ""))
+                }
+                if (list.isNotEmpty()) newBookmarks[key] = list
+            }
             groups.clear(); groups.putAll(newGroups)
             libraryItems.clear(); libraryItems.putAll(newLibraryItems)
             titles.clear(); titles.putAll(newTitles)
             vaultTitleCipher.clear(); vaultTitleCipher.putAll(newVaultCipher)
             progress.clear(); progress.putAll(newProgress)
+            bookmarks.clear(); bookmarks.putAll(newBookmarks)
             true
         } catch (e: Exception) {
             false
@@ -911,6 +1000,7 @@ object MediaLibrary {
             if (item.tags.isNotEmpty()) obj.put("tags", JSONArray(item.tags))
             item.customCover?.let { if (it.isNotEmpty()) obj.put("customCover", it) }
             if (item.spentMs > 0) obj.put("spentMs", item.spentMs)
+            if (item.rating in 1..5) obj.put("rating", item.rating)
             itemsArray.put(obj)
         }
         root.put("items", itemsArray)
@@ -947,6 +1037,23 @@ object MediaLibrary {
             progressObj.put(key, pObj)
         }
         root.put("progress", progressObj)
+        val bmObj = JSONObject()
+        for ((key, list) in bookmarks) {
+            val arr = JSONArray()
+            for (b in list) {
+                val o = JSONObject().put("chapter", b.chapterIndex).put("fraction", b.scrollFraction.toDouble()).put("paragraph", b.paragraphIndex).put("createdAt", b.createdAt)
+                if (isVaultKey(key)) {
+                    val enc = VaultMetadataCiphers.seal(b.excerpt)
+                    if (enc != null) o.put("excerptEnc", enc)
+                    // 无密文（未解锁）不写明文摘录：只保留位置字段
+                } else {
+                    o.put("excerpt", b.excerpt)
+                }
+                arr.put(o)
+            }
+            if (arr.length() > 0) bmObj.put(key, arr)
+        }
+        root.put("bookmarks", bmObj)
         root.put("metaVersion", FORMAT_VERSION)
         return root.toString()
     }
