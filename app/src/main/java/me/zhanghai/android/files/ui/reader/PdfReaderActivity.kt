@@ -138,6 +138,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pageSnap by remember { mutableStateOf(prefs.getBoolean(PdfReaderPrefsLogic.KEY_PAGE_SNAP, false)) }
     var pageSpacing by remember { mutableStateOf(PdfReaderPrefsLogic.restore(PdfReaderSettings(spacing = prefs.getInt(PdfReaderPrefsLogic.KEY_SPACING, 8))).spacing) }
     var showPdfSettings by remember { mutableStateOf(false) }
+    var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(prefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
+
     fun persistPdfSettings() {
         prefs.edit()
             .putBoolean(PdfReaderPrefsLogic.KEY_NIGHT, nightMode)
@@ -146,6 +148,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(PdfReaderPrefsLogic.KEY_SWIPE_HORIZONTAL, swipeHorizontal)
             .putBoolean(PdfReaderPrefsLogic.KEY_PAGE_SNAP, pageSnap)
             .putInt(PdfReaderPrefsLogic.KEY_SPACING, pageSpacing)
+            .putInt(ReaderRestReminder.PREF_KEY, restMinutes)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -154,6 +157,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var errorText by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     ViewerForegroundTime(key)
+    // 连续阅读休息提醒（三阅读器共用档位，存 pdf_prefs 新键）；满设定时长温和弹窗（声明见 persistPdfSettings 前）
+    ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
     var pageCount by remember { mutableStateOf(0) }
     var currentPage by remember { mutableStateOf(
         MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
@@ -374,6 +379,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing - 2)).spacing; persistPdfSettings() }) { Text("－") }
                             Text("$pageSpacing")
                             TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing + 2)).spacing; persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("休息提醒", modifier = Modifier.weight(1f))
+                            listOf(0, 30, 60).forEach { mins ->
+                                TextButton(onClick = { restMinutes = mins; persistPdfSettings() }) {
+                                    Text(if (ReaderRestReminder.restoreMinutes(restMinutes) == mins) "● " + ReaderRestReminder.limitLabel(mins) else ReaderRestReminder.limitLabel(mins), color = if (ReaderRestReminder.restoreMinutes(restMinutes) == mins) MaterialTheme.colorScheme.primary else Color.White)
+                                }
+                            }
                         }
                         Text("夜间模式在顶栏切换，缩放仍可双指/双击。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }

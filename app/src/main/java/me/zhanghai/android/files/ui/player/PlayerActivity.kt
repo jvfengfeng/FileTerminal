@@ -290,6 +290,9 @@ private fun PlayerRoot(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
+    // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
+    val longPressController = remember { LongPressSpeed.Controller(speed) }
+    var longPressBoosting by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var speedMenu by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
@@ -559,7 +562,28 @@ private fun PlayerRoot(
                             controlsVisible = !controlsVisible
                             touch()
                         },
-                        onDoubleTap = { togglePlay() }
+                        onDoubleTap = { togglePlay() },
+                        onLongPress = {
+                            // 长按加速：系统长按时长到达后临时 2 倍速（状态逻辑见 LongPressSpeed）；松开由 onPress 的等待协程恢复
+                            longPressController.onPress()
+                            longPressBoosting = true
+                            hint = "加速中 " + speedLabel(longPressController.effectiveSpeed) + "x"
+                            player.setPlaybackSpeed(longPressController.effectiveSpeed)
+                        },
+                        onPress = { offset ->
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                // 松开/取消时在同一手势层内恢复原倍速（短按未加速时 onRelease 仅复位控制器、不改播放器）
+                                if (longPressBoosting) {
+                                    longPressBoosting = false
+                                    player.setPlaybackSpeed(longPressController.onRelease())
+                                    if (hint?.startsWith("加速中") == true) hint = null
+                                } else {
+                                    longPressController.onRelease()
+                                }
+                            }
+                        }
                     )
                 }
                 .pointerInput(player) {
@@ -785,7 +809,7 @@ private fun PlayerRoot(
                                 touch()
                             }) {
                                 Text(
-                                    if (speed == 1.0f) "倍速" else "${speedLabel(speed)}x",
+                                    if (longPressBoosting) "加速中 " + speedLabel(longPressController.effectiveSpeed) + "x" else if (speed == 1.0f) "倍速" else "${speedLabel(speed)}x",
                                     color = Color.White
                                 )
                             }
@@ -804,7 +828,7 @@ private fun PlayerRoot(
                                         onClick = {
                                             speed = value
                                             progressStore.prefs.edit().putFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.restore(value)).apply()
-                                            player.setPlaybackSpeed(value)
+                                            player.setPlaybackSpeed(longPressController.onBaseSpeedChanged(value))
                                             speedMenu = false
                                             touch()
                                         }

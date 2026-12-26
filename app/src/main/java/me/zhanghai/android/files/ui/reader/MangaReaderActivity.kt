@@ -247,9 +247,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
+    val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
+    var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
+
     fun persist() {
         prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
+        restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
     val cache = remember {
@@ -258,6 +262,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     ViewerForegroundTime(key)
+    // 连续阅读休息提醒（三阅读器共用档位，独立 reader_rest_prefs）；满设定时长温和弹窗（声明见 persist 前）
+    ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
 
     fun saveProgress() {
         val current = book ?: return
@@ -571,6 +577,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         SettingRow("阅读方向") {
                             OptionButton("左→右", !rtl) { rtl = false; persist() }
                             OptionButton("右→左（日漫）", rtl) { rtl = true; persist() }
+                        }
+                        SettingRow("休息提醒") {
+                            listOf(0, 30, 60).forEach { mins ->
+                                OptionButton(ReaderRestReminder.limitLabel(mins), ReaderRestReminder.restoreMinutes(restMinutes) == mins) { restMinutes = mins; persist() }
+                            }
                         }
                         SettingRow("页面适应") {
                             OptionButton("整页", !fitWidth) { fitWidth = false; persist() }

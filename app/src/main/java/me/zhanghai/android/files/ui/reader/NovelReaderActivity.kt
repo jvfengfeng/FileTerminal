@@ -180,12 +180,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var autoScrollEnabled by remember { mutableStateOf(prefs.getBoolean(AutoScrollSettings.PREF_ENABLED, false)) }
     var autoScrollSpeed by remember { mutableStateOf(AutoScrollSettings.restoreSpeed(prefs.getInt(AutoScrollSettings.PREF_SPEED, AutoScrollSettings.DEFAULT_SPEED_PX_PER_SEC))) }
     var autoScrollPaused by remember { mutableStateOf(false) }
+    val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
+    var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     fun persistSettings() {
         prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed).apply()
+        restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
 
@@ -283,6 +286,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     ViewerForegroundTime(key)
+    // 连续阅读休息提醒：与小说设置面板同一 reader_rest_prefs 档位（三阅读器共用）；满设定时长温和弹窗
+    // restMinutes 已在 persistSettings 前声明（见上），此处仅挂载守卫
+    ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
 
     fun saveProgress() {
         val current = book ?: return
@@ -649,6 +655,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch + 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("高", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("休息提醒", color = palette.text, modifier = Modifier.width(52.dp))
+                                listOf(0, 30, 60).forEach { mins ->
+                                    TextButton(onClick = { restMinutes = mins; persistSettings() }) {
+                                        Text(ReaderRestReminder.limitLabel(mins), color = if (ReaderRestReminder.restoreMinutes(restMinutes) == mins) MaterialTheme.colorScheme.primary else palette.text)
+                                    }
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("背景", color = palette.text, modifier = Modifier.width(52.dp))

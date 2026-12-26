@@ -13,6 +13,7 @@ import me.zhanghai.android.files.library.MediaReadState
 import me.zhanghai.android.files.library.MediaSortOrder
 import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.GroupNameValidation
+import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
 
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -225,6 +227,9 @@ private fun MediaLibraryRoot(
     var showAddLibraryDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaGroup?>(null) }
+    var staleDetection by remember { mutableStateOf<StaleLibraryItems.Detection?>(null) }
+    var showStaleConfirm by remember { mutableStateOf(false) }
+    var staleScanning by remember { mutableStateOf(false) }
     var menuGroupId by remember { mutableStateOf<String?>(null) }
 
     fun visible(key: String): Boolean =
@@ -378,6 +383,28 @@ private fun MediaLibraryRoot(
                         IconButton(onClick = { showCreateDialog = true }) {
                             Icon(Icons.Filled.Add, contentDescription = "新建分组")
                         }
+                        // 一键清理失效条目：扫描源文件已不存在的条目（保险箱条目仅解锁时检测）
+                        IconButton(onClick = {
+                            if (staleScanning) return@IconButton
+                            scope.launch {
+                                staleScanning = true
+                                val detection = withContext(Dispatchers.IO) {
+                                    val keys = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, dataScope).map { it.key } }
+                                    StaleLibraryItems.detect(
+                                        keys = keys,
+                                        vaultUnlocked = unlocked,
+                                        localExists = { path -> java.io.File(path).exists() },
+                                        vaultNodeExists = { nodeId -> runCatching { ContentStores.vaultOrThrow.findNode(nodeId) != null }.getOrDefault(false) }
+                                    )
+                                }
+                                staleScanning = false
+                                staleDetection = detection
+                                if (detection.hasStale) showStaleConfirm = true
+                                else notify("没有失效条目（已检测本地 " + detection.checkedLocalCount + " 项" + if (vaultScope) "、保险箱 " + detection.checkedVaultCount + " 项" else "")
+                            }
+                        }) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = if (staleScanning) "正在检测失效条目" else "清理失效条目")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -515,6 +542,23 @@ private fun MediaLibraryRoot(
                     result.alreadyPresent > 0 -> notify("所选项目均已在媒体库中，未重复添加")
                 }
             }
+        )
+    }
+
+    if (showStaleConfirm && staleDetection != null) {
+        val detection = staleDetection!!
+        AlertDialog(
+            onDismissRequest = { showStaleConfirm = false },
+            title = { Text("清理失效条目") },
+            text = { Text("检测到 " + detection.staleKeys.size + " 个失效条目（源文件已不存在）。清理将把它们移出媒体库并从所有分组移除，不会删除任何文件。确定清理吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val removed = MediaLibrary.removeFromLibrary(detection.staleKeys)
+                    showStaleConfirm = false
+                    notify("已清理 " + removed + " 个失效条目")
+                }) { Text("清理", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showStaleConfirm = false }) { Text("取消") } }
         )
     }
 
