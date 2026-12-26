@@ -103,7 +103,7 @@ object MediaLibraryQuery {
         MediaSortOrder.PROGRESS_RECENT -> entries.sortedByDescending { it.progress?.updatedAt ?: 0L }
         MediaSortOrder.PROGRESS_PERCENT -> entries.sortedByDescending { it.percent ?: -1 }
         MediaSortOrder.RATING_DESC -> entries.sortedWith(compareByDescending<MediaEntry> { it.item.rating }.thenByDescending { it.item.addedAt })
-        MediaSortOrder.SIZE_DESC -> entries.sortedWith(compareBy<MediaEntry> { a, b ->
+        MediaSortOrder.SIZE_DESC -> entries.sortedWith(Comparator { a: MediaEntry, b: MediaEntry ->
             MediaSize.compareForSort(a.item.sizeBytes, a.item.addedAt, b.item.sizeBytes, b.item.addedAt)
         })
     }
