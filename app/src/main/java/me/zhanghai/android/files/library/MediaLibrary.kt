@@ -480,6 +480,30 @@ object MediaLibrary {
         changed
     }
 
+    /** 批量添加标签（并集；规范化/上限见 BatchTags）。返回实际变更条目数。 */
+    fun addTagsToItems(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
+        var changed = 0
+        for (key in keys) {
+            val old = libraryItems[key] ?: continue
+            val next = BatchTags.added(old.tags, tags)
+            if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++ }
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
+    /** 批量移除标签（差集）。返回实际变更条目数。 */
+    fun removeTagsFromItems(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
+        var changed = 0
+        for (key in keys) {
+            val old = libraryItems[key] ?: continue
+            val next = BatchTags.removed(old.tags, tags)
+            if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++ }
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
     /** 批量设置标签（覆盖式）。 */
     fun setTags(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         val normalized = normalizeTags(tags)

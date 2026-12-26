@@ -825,8 +825,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     } else {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
                             items(visibleIndices, key = { it }) { index ->
+                                val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
                                 Text(
-                                    text = current.chapterTitle(index),
+                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + if (chapterState == ChapterProgress.State.CURRENT) "（当前）" else if (chapterState == ChapterProgress.State.READ) "（已读）" else "",
                                     color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,

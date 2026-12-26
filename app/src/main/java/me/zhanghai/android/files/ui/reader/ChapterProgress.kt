@@ -1,0 +1,39 @@
+package me.zhanghai.android.files.reader
+
+/** 小说目录章节阅读状态纯逻辑：以当前章与已保存进度章为界判定 已读/当前/未读。
+ *  已保存进度（MediaProgress.value）在用户翻章时同步更新，故无单独已读集合即足够：
+ *  index < current -> 已读；index == current -> 当前；index > current -> 未读。
+ *  current 钳制到 [0, chapterCount-1]；空书恒未读（无当前）。 */
+object ChapterProgress {
+    enum class State { READ, CURRENT, UNREAD }
+
+    fun stateOf(index: Int, currentIndex: Int, chapterCount: Int): State {
+        if (chapterCount <= 0) return State.UNREAD
+        val cur = currentIndex.coerceIn(0, chapterCount - 1)
+        val i = index.coerceIn(0, chapterCount - 1)
+        return when {
+            i < cur -> State.READ
+            i == cur -> State.CURRENT
+            else -> State.UNREAD
+        }
+    }
+
+    fun marker(state: State): String = when (state) {
+        State.READ -> "✓ "
+        State.CURRENT -> "● "
+        State.UNREAD -> ""
+    }
+
+    fun label(state: State): String = when (state) {
+        State.READ -> "已读"
+        State.CURRENT -> "当前"
+        State.UNREAD -> "未读"
+    }
+
+    /** 阅读进度百分比（已读章数/总章数）：current 为当前章序号（0 基已读含当前之前章节），钳制后计算；空书为 0。 */
+    fun percent(currentIndex: Int, chapterCount: Int): Int {
+        if (chapterCount <= 0) return 0
+        val cur = currentIndex.coerceIn(0, chapterCount - 1)
+        return (cur * 100) / chapterCount
+    }
+}

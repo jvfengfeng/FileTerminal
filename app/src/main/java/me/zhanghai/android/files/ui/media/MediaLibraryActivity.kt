@@ -15,6 +15,7 @@ import me.zhanghai.android.files.library.MediaStateFilter
 import me.zhanghai.android.files.library.GroupNameValidation
 import me.zhanghai.android.files.library.DisplayNameValidation
 import me.zhanghai.android.files.library.RecentOpenedFormat
+import me.zhanghai.android.files.library.BatchTags
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -659,6 +660,7 @@ private fun GroupsOverview(
     var selectedKeys by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
     var showBatchRemoveConfirm by remember { mutableStateOf(false) }
     var showBatchGroupPicker by remember { mutableStateOf(false) }
+    var showBatchTags by remember { mutableStateOf(false) }
     var coverEditItem by remember { mutableStateOf<MediaItem?>(null) }
     var tagEditItem by remember { mutableStateOf<MediaItem?>(null) }
     fun toggleSelection(key: String) {
@@ -726,6 +728,7 @@ private fun GroupsOverview(
                     onMarkUnread = { MediaLibrary.setReadOverride(selectedKeys, false) },
                     onClearReadMark = { MediaLibrary.setReadOverride(selectedKeys, null) },
                     onAddToGroup = { showBatchGroupPicker = true },
+                    onBatchTags = { showBatchTags = true },
                     onRemove = { showBatchRemoveConfirm = true }
                 )
             }
@@ -867,6 +870,7 @@ private fun GroupsOverview(
         BatchGroupPickerDialog(type = type, scope = scope, keys = selectedKeys, onDismiss = { showBatchGroupPicker = false }, onSaved = { exitMultiSelect() })
     }
     tagEditItem?.let { item -> TagEditDialog(item = item, onDismiss = { tagEditItem = null }) }
+    if (showBatchTags && selectedKeys.isNotEmpty()) BatchTagsDialog(keys = selectedKeys, onDismiss = { showBatchTags = false }, onSaved = { showBatchTags = false; exitMultiSelect() })
     coverEditItem?.let { item -> CustomCoverDialog(item = item, onDismiss = { coverEditItem = null }) }
 
     if (showClearDialog) {
@@ -1831,7 +1835,8 @@ private fun BatchActionBar(
     onMarkUnread: () -> Unit,
     onClearReadMark: () -> Unit,
     onAddToGroup: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onBatchTags: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -1852,6 +1857,7 @@ private fun BatchActionBar(
                 }
             }
             TextButton(onClick = onAddToGroup) { Text("加入分组") }
+            TextButton(onClick = onBatchTags) { Text("标签") }
             TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -1920,6 +1926,38 @@ private fun TagEditDialog(item: MediaItem, onDismiss: () -> Unit) {
             }) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/** 批量标签对话框：输入标签后对已选条目批量添加（并集）或移除（差集）；规范化复用 BatchTags。 */
+@Composable
+private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    var text by remember(keys) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量标签（已选 ${keys.size} 项）") },
+        text = {
+            Column {
+                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("标签（逗号分隔）") }, singleLine = false, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Text("最多 8 个，单标签 ≤24 字符；添加为与现有标签合并，移除为删去所列标签。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                MediaLibrary.addTagsToItems(keys, BatchTags.parseInput(text))
+                onSaved()
+            }) { Text("添加标签") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    MediaLibrary.removeTagsFromItems(keys, BatchTags.parseInput(text))
+                    onSaved()
+                }) { Text("移除标签") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        }
     )
 }
 

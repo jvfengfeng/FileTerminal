@@ -666,3 +666,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱时间戳仅数字、不含标题内容，PDF 不新增文本落盘路径。
 - 数据兼容：仅新增可选键 `__resize_mode__`、可选字段 `lastOpenedAt`（旧数据默认适应/0），PDF 夜间键不变；`MediaItem` 既有调用方默认参数不受影响。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。
+
+## 1.8.12 (57) — 小说章节已读标记、漫画页码输入跳转、媒体库批量标签
+
+### 任务 1：小说目录章节进度标记
+- 纯逻辑 `ChapterProgress`（`reader/ChapterProgress.kt`）：以当前章为界判定 已读（✓）/ 当前（●，标题后缀「（当前）」）/ 未读；已读后缀「（已读）」。`stateOf` 对 current/index 钳制，空书恒未读；`percent` 为已过章节占比（保序整数除法）。因翻章即同步进度 `value`，无需额外已读集合。
+- 界面：`NovelReaderActivity` 目录列表每章前加标记、当前章紫色高亮不变，其余标题不变；搜索过滤后标记仍按全局章节号判定。
+
+### 任务 2：漫画页码输入跳转（核查补齐）
+- 核查结论：此前仅有底部滑条（`MangaPaging.pageFromSlider`）与上下页按钮，无输入框。本批在 `MangaPaging` 补纯逻辑 `pageFromInput/displayPage`：1 基输入解析，空/非数字/总页未知返回不跳转，越界钳到首/末页，与滑条共用同一 `currentPage`（分页模式经既有 `LaunchedEffect(currentPage)` 落点、条漫经快照回写滚动）。
+- 界面：底栏页码文本可点打开跳转弹窗（回填当前页、仅数字输入、确认关闭并保存进度），滑条不变。
+
+### 任务 3：媒体库多选批量标签
+- 纯逻辑 `BatchTags`：复用既有规范化口径（trim、小写 `Locale.ROOT`、单标签 ≤24 字符、最多 8 个、去重保序），`parseInput` 与单条 `TagEditDialog` 同口径（逗号/中文逗号/顿号/空格分隔）；`added` 并集（达上限新增截断保序）、`removed` 差集。
+- 数据：`MediaLibrary.addTagsToItems/removeTagsFromItems` 仅作用已登记条目、单批一次落盘、返回变更数；既有覆盖式 `setTags` 与 `normalizeTags` 不变。
+- 界面：多选批量条新增「标签」按钮 → `BatchTagsDialog`（已选计数、输入框、「添加标签」并集 / 「移除标签」差集，完成后退出多选）。
+
+### 单测与约束核对
+- 新增 `BmeBatch13Test`：章节状态判定（首/中/末章、越界钳制、空书、标记文案与百分比）、页码输入（钳制/无效不跳/与滑条同口径）、批量标签（解析/规范化/上限/并集/差集）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限；保险箱条目标签仅改媒体库记录（既有标题加密口径不变，不落明文）。
+- 数据兼容：无新增持久化字段或存储键（标记/跳转/批量标签均为内存计算或既有 tags 字段更新），旧数据默认行为不变。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 `:app:testDebugUnitTest` 与模拟器实测，待本机/CI 补测。编辑均用分段替换，改后已核对行数与 `git diff` 无截断。

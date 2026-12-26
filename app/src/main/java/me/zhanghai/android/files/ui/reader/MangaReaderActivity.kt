@@ -93,6 +93,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import me.zhanghai.android.files.library.ViewerForegroundTime
@@ -204,6 +205,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
+    var showPageJump by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var showMangaBookmarks by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
@@ -552,7 +554,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(
                                 "${currentPage + 1} / $total",
                                 color = Color.White,
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.clickable { if (total > 0) showPageJump = true }
                             )
                             IconButton(
                                 enabled = currentPage < total - 1,
@@ -565,6 +568,22 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                         }
                     }
+                }
+
+                if (showPageJump && pageCount > 0) {
+                    var jumpText by remember(currentPage, pageCount) { mutableStateOf(MangaPaging.displayPage(currentPage, pageCount).toString()) }
+                    AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
+                        Column {
+                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text("页码（1..$pageCount）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Text("超出范围会自动钳到第一页或最后一页；与滑条共用同一页码。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        }
+                    }, confirmButton = {
+                        TextButton(onClick = {
+                            MangaPaging.pageFromInput(jumpText, pageCount)?.let { currentPage = it }
+                            saveProgress()
+                            showPageJump = false
+                        }) { Text("跳转") }
+                    }, dismissButton = { TextButton(onClick = { showPageJump = false }) { Text("取消") } })
                 }
 
                 // 设置面板

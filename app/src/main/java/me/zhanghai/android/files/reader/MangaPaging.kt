@@ -64,8 +64,18 @@ object MangaPaging {
         return (v - 1).coerceIn(0, total - 1)
     }
 
-    /** programmatic 跳转时，pager 回写 currentPage 只有在到达目标 spread 后才采纳，
-     *  避免 scrollToPage 动画中间 spread 把 currentPage 拉回旧值（拖动跳不动的根因之一）。 */
+    /** 输入页码（1 基文本）直接跳页：空/非数字/总页数未知返回 null（不跳）；越界钳到首/末页。与滑条共用同一 currentPage 状态。 */
+    fun pageFromInput(input: String?, total: Int): Int? {
+        if (total <= 0) return null
+        val n = input?.trim()?.toIntOrNull() ?: return null
+        return (n - 1).coerceIn(0, total - 1)
+    }
+
+    /** 输入框回填展示（1 基）：total<=0 时为 1。 */
+    fun displayPage(zeroBased: Int, total: Int): Int =
+        if (total <= 0) 1 else zeroBased.coerceIn(0, total - 1) + 1
+
+    /** programmatic 跳转时，pager 回写 currentPage 只有在到达目标 spread 后才采纳，避免动画中间 spread 拉回旧值。 */
     fun shouldAcceptPagerReport(currentPage: Int, reportedPage: Int, programmaticTargetPage: Int?): Boolean {
         if (programmaticTargetPage == null) return reportedPage != currentPage
         // 拖动期间：只接受最终落点等于目标页时的一次回写；中间页忽略
