@@ -697,6 +697,11 @@ private fun GroupsOverview(
     val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTags.isNotEmpty() || onlyHighRating || groupFilterIdEffective != null
     val multiSelectMode = selectedKeys.isNotEmpty()
     fun exitMultiSelect() { selectedKeys = emptySet() }
+    // 顶部统计条按类型计数：作用域内四类全量条目+进度，与统计总览同源计算；锁定时本地作用域不含保险箱条目（keyScope 隔离）
+    val scopeOverview = remember(version, scope) {
+        val ovEntries = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, scope), MediaLibrary.progresses(tp, scope)) }
+        MediaLibraryOverviewCalc.compute(ovEntries)
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.fillMaxSize(),
@@ -708,7 +713,7 @@ private fun GroupsOverview(
             LibraryToolsBar(
                 query = queryText,
                 onQueryChange = { queryText = it },
-                statsText = "共 ${stats.total} 项 · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
+                statsText = "共 ${stats.total} 项 · ${MediaLibraryOverviewCalc.byTypeBarText(scopeOverview)} · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
                     if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "" +
                     if (stats.totalSpentMs > 0) " · 累计时长 ${MediaLibraryQuery.formatSpent(stats.totalSpentMs)}" else "",
                 filter = stateFilter,

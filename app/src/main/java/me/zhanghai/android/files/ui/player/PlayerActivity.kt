@@ -250,6 +250,7 @@ private fun PlayerRoot(
             .build().apply {
                 setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))
                 volume = GestureLevels.restoreVolume(progressStore.prefs.getInt(GestureLevels.PREF_VOLUME_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_VOLUME_PERCENT))
+                repeatMode = if (VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 val startPosition = progressStore.get(keyOf(ids[startIndex]))
                 setMediaItems(mediaItems, startIndex, 0L)
                 prepare()
@@ -297,6 +298,7 @@ private fun PlayerRoot(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
+    var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
@@ -851,6 +853,15 @@ private fun PlayerRoot(
                             touch()
                         }) {
                             Text(VideoResizeMode.label(videoResizeMode), color = Color.White)
+                        }
+                        TextButton(onClick = {
+                            loopEnabled = VideoLoop.next(loopEnabled)
+                            player.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                            progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
+                            hint = VideoLoop.label(loopEnabled)
+                            touch()
+                        }) {
+                            Text(VideoLoop.label(loopEnabled), color = if (loopEnabled) Color(0xFF8AB4F8) else Color.White)
                         }
                     }
                 }

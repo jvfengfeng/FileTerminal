@@ -25,6 +25,19 @@ data class MediaLibraryOverview(
 object MediaLibraryOverviewCalc {
     val TYPES = listOf(MediaTypes.TYPE_VIDEO, MediaTypes.TYPE_NOVEL, MediaTypes.TYPE_MANGA, MediaTypes.TYPE_PDF)
 
+    /** 供媒体库顶部统计条：按 视频/小说/漫画/PDF 顺序紧凑计数，未知类型忽略（与总览同源 TYPES）。
+     *  格式示例：视频 3 · 小说 12 · 漫画 0 · PDF 1（恒四类全显，0 也显示便于对照分类页）。 */
+    fun byTypeBarText(overview: MediaLibraryOverview): String =
+        overview.byType.joinToString(" · ") { typeShortLabel(it.type) + " " + it.total }
+
+    fun typeShortLabel(type: String): String = when (type) {
+        MediaTypes.TYPE_VIDEO -> "视频"
+        MediaTypes.TYPE_NOVEL -> "小说"
+        MediaTypes.TYPE_MANGA -> "漫画"
+        MediaTypes.TYPE_PDF -> "PDF"
+        else -> type.ifBlank { "其他" }
+    }
+
     /**
      * 纯函数：按类型统计条目数、已读完、累计时长、平均评分（仅计 rating>0）。
      * 调用方必须先按作用域过滤（本地只传本地条目、保险箱锁定时不要调用/不要传入保险箱条目），

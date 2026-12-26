@@ -727,3 +727,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱清单不含标题、备注与标签，无新增明文落盘（清单文件由用户经系统选择器自选位置）。
 - 数据兼容：仅新增可选键 `page_margin`；PDF 复用既有 `swipe_horizontal` 布尔键，无字段删除或类型变更。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境 Gradle 下载受 SSL 阻断，未跑 `:app:testDebugUnitTest` 与模拟器实测，待 CI/本机补测（其中清单导出为本批新增入口，重点复核）。编辑均用分段替换，改后核对行数与 `git diff` 无截断。
+
+## 1.8.15 (60) — 小说段间距档位、视频单曲循环、媒体库按类型统计条
+
+### 任务 1：小说段落间距调节
+- 纯逻辑 `ParagraphSpacing`：5 档 dp（0 紧凑 / 4 默认 / 8 适中 / 12 宽松 / 20 最大），默认序号 1（4dp）；`restoreIndex/dpOf/nearestIndex/clampDp/step/label` 钳制与就近恢复；`paragraphsOf` 与 `ParagraphCopy`/书签同口径（空行切分）。
+- 界面：阅读设置在「字间距」下新增「段间距 －/档位名/＋」行，持久化 `reader_prefs/paragraph_spacing`（新可选键，旧数据默认默认档）；正文渲染由整章单 Text 改为逐段 Text、段间 `Spacer(dpOf)`，段内换行与行距、字距、字体口径不变，标题下 16dp 间距不计入段间距。
+
+### 任务 2：视频单曲循环开关
+- 核查结论：播放器此前无任何循环设置（连播为同目录列表顺序自动下一项）。新增纯逻辑 `VideoLoop`：`restore(hasValue, stored)` 缺键默认关、`next/label/shouldReplayOnEnded` 统一口径，键 `__video_loop__` 存 `player_progress`。
+- 接入：构建播放器时按记忆设置 `repeatMode`（开=`REPEAT_MODE_ONE`，当前条目播完自动重播；关=`REPEAT_MODE_OFF`，连播/结束逻辑不变）；控制条在画面比例旁新增循环开关按钮（开时高亮并显示「单曲循环」），点击即持久化记忆，本地与保险箱视频共用同一开关。
+
+### 任务 3：媒体库按类型统计条
+- 纯逻辑：`MediaLibraryOverviewCalc.byTypeBarText(overview)` / `typeShortLabel` 按视频/小说/漫画/PDF 固定序紧凑输出「视频 N · 小说 N · 漫画 N · PDF N」（恒四类、0 也显），与统计总览 `compute` 同源；未知类型不进入四类计数。
+- 界面：媒体库分类页顶部在「共 N 项」后、「进行中/已读完」前插入按类型计数；数据为当前作用域四类全量条目+进度（`libraryItems/progresses` 按 scope 隔离，本地页不含 `v:` 条目），与统计总览同一次 `compute` 口径。
+
+### 单测与约束核对
+- 新增 `BmeBatch16Test`：段间距恢复/步进/就近/切段口径、循环恢复/切换/label/重播口径、按类型统计条四类全显与顺序/空集合/未知类型隔离。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；统计条沿用作用域隔离，锁定时不显示保险箱计数。
+- 数据兼容：仅新增可选键 `paragraph_spacing`、`__video_loop__`（旧数据均回退默认），无字段删除或类型变更。
+- 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境 Gradle 下载受 SSL 阻断，未跑 `:app:testDebugUnitTest` 与模拟器实测，待 CI/本机补测（逐段渲染为本批新增，重点复核长章滚动与段落复制不受影响）。编辑均用分段替换，改后核对行数与 `git diff` 无截断。
