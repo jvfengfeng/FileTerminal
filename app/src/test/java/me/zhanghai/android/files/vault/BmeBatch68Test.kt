@@ -51,7 +51,7 @@ class BmeBatch68Test {
             e("t2", "t1", "inner.txt", size = 111L, trash = true)
         )
         val r = VaultSpaceAnalysis.analyze(entries)
-        assertEquals(5, r.fileCount)
+        assertEquals(6, r.fileCount) // 活跃文件：视频2 + 小说/PDF/图片/其它各1；回收站2个单列在 trashFileCount
         assertEquals(1, r.folderCount)
         assertEquals(2, r.trashFileCount)
         assertEquals(1160L, r.activeBytes)
