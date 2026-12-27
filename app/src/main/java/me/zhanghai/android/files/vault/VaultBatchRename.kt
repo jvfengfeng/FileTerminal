@@ -1,0 +1,136 @@
+package me.zhanghai.android.files.vault
+
+import java.util.Locale
+
+object VaultBatchRename {
+    const val MAX_SEQ_START = 999999
+    const val MAX_SEQ_WIDTH = 6
+    const val MAX_NAME_LENGTH = 255
+
+    data class Rule(
+        val prefix: String = "",
+        val suffix: String = "",
+        val find: String = "",
+        val replace: String = "",
+        val seqEnabled: Boolean = false,
+        val seqStart: Int = 1,
+        val seqWidth: Int = 2
+    )
+
+    data class Item(
+        val id: String,
+        val parentId: String?,
+        val oldName: String,
+        val isDirectory: Boolean,
+        val inTrash: Boolean = false
+    )
+
+    enum class Conflict { NONE, INVALID, BATCH_DUPLICATE, EXISTING_NAME, TRASH }
+
+    data class PreviewItem(
+        val item: Item,
+        val newName: String,
+        val conflict: Conflict
+    ) {
+        val blocked: Boolean get() = conflict != Conflict.NONE
+    }
+
+    data class Preview(
+        val rule: Rule,
+        val items: List<PreviewItem>
+    ) {
+        val hasBlock: Boolean get() = items.any { it.blocked }
+        val changedCount: Int get() = items.count { it.newName != it.item.oldName && !it.blocked }
+    }
+
+    fun isValidName(name: String): Boolean {
+        if (name.isBlank()) return false
+        if (name == "." || name == "..") return false
+        if (name.contains("/")) return false
+        if (name.contains("\\")) return false
+        if (name.length > MAX_NAME_LENGTH) return false
+        return true
+    }
+
+    fun splitName(name: String, isDirectory: Boolean): Pair<String, String> {
+        if (isDirectory) return Pair(name, "")
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0) return Pair(name, "")
+        if (dot == name.length - 1) return Pair(name, "")
+        return Pair(name.substring(0, dot), name.substring(dot))
+    }
+
+    fun normalizeRule(rule: Rule): Rule {
+        val width = rule.seqWidth.coerceIn(1, MAX_SEQ_WIDTH)
+        val start = rule.seqStart.coerceIn(0, MAX_SEQ_START)
+        return rule.copy(seqStart = start, seqWidth = width)
+    }
+
+    fun applyTo(oldName: String, isDirectory: Boolean, rule: Rule, seqIndex: Int): String {
+        val normalized = normalizeRule(rule)
+        val parts = splitName(oldName, isDirectory)
+        var base = parts.first
+        if (normalized.find.isNotEmpty()) {
+            base = base.replace(normalized.find, normalized.replace)
+        }
+        val seqText = if (normalized.seqEnabled) {
+            val number = normalized.seqStart + seqIndex.coerceAtLeast(0)
+            number.toString().padStart(normalized.seqWidth, '0')
+        } else {
+            ""
+        }
+        val newBase = normalized.prefix + base + normalized.suffix + seqText
+        return newBase + parts.second
+    }
+
+    fun preview(items: List<Item>, existingNamesByParent: Map<String?, Set<String>>, rule: Rule): Preview {
+        val normalized = normalizeRule(rule)
+        val draft = ArrayList<Pair<Item, String>>()
+        for ((index, item) in items.withIndex()) {
+            draft.add(Pair(item, applyTo(item.oldName, item.isDirectory, normalized, index)))
+        }
+        // 批内重名只统计「会改名」的条目（新名 != 旧名）；未改名条目不参与批内互撞统计，
+        // 避免其与改名后同名的另一条目自相矛盾（改名条目对未改名条目的占用由 EXISTING_NAME 覆盖）。
+        val batchIdsByKey = HashMap<Pair<String?, String>, MutableSet<String>>()
+        for ((item, newName) in draft) {
+            if (newName == item.oldName) continue
+            val key = Pair(item.parentId, newName.lowercase(Locale.ROOT))
+            val ids = batchIdsByKey.getOrPut(key) { mutableSetOf() }
+            ids.add(item.id)
+        }
+        val previews = ArrayList<PreviewItem>()
+        for ((item, newName) in draft) {
+            val conflict = when {
+                item.inTrash -> Conflict.TRASH
+                !isValidName(newName) -> Conflict.INVALID
+                newName != item.oldName && (batchIdsByKey[Pair(item.parentId, newName.lowercase(Locale.ROOT))]?.size ?: 0) > 1 -> Conflict.BATCH_DUPLICATE
+                existingNameConflict(item, newName, existingNamesByParent, batchIdsByKey) -> Conflict.EXISTING_NAME
+                else -> Conflict.NONE
+            }
+            previews.add(PreviewItem(item, newName, conflict))
+        }
+        return Preview(normalized, previews)
+    }
+
+    private fun existingNameConflict(
+        item: Item,
+        newName: String,
+        existingNamesByParent: Map<String?, Set<String>>,
+        batchIdsByKey: Map<Pair<String?, String>, MutableSet<String>>
+    ): Boolean {
+        if (newName == item.oldName) return false
+        val existing = existingNamesByParent[item.parentId] ?: return false
+        val lower = newName.lowercase(Locale.ROOT)
+        if (existing.any { it.lowercase(Locale.ROOT) == lower && it != item.oldName }) return true
+        val batchIds = batchIdsByKey[Pair(item.parentId, lower)] ?: return false
+        return batchIds.size > 1 && batchIds.any { it != item.id }
+    }
+
+    fun blockedReason(conflict: Conflict): String = when (conflict) {
+        Conflict.NONE -> ""
+        Conflict.INVALID -> "新名称无效"
+        Conflict.BATCH_DUPLICATE -> "批内重名"
+        Conflict.EXISTING_NAME -> "与同目录现有名称冲突"
+        Conflict.TRASH -> "回收站条目不参与批量重命名"
+    }
+}

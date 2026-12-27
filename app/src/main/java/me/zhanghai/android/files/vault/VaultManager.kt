@@ -801,6 +801,62 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         VaultRenameResult(VaultRenameStatus.RENAMED, unique)
     }
 
+    /**
+     * 批量重命名预览（第 70 批）：只读索引元数据组装条目与同目录现有名，回收站条目标记 TRASH、
+     * 不参与执行。existingNamesByParent 为各相关父目录的全部活跃同级名称（含被选条目自身旧名）。
+     */
+    fun batchRenamePreview(nodeIds: List<String>, rule: VaultBatchRename.Rule): VaultBatchRename.Preview? =
+        synchronized(lock) { batchRenamePreviewLocked(nodeIds, rule) }
+
+    private fun batchRenamePreviewLocked(nodeIds: List<String>, rule: VaultBatchRename.Rule): VaultBatchRename.Preview? {
+        val idx = index ?: return null
+        val items = ArrayList<VaultBatchRename.Item>()
+        val parents = LinkedHashSet<String?>()
+        for (id in nodeIds) {
+            val node = idx.get(id) ?: continue
+            items.add(VaultBatchRename.Item(node.id, node.parentId, node.name, node.isDirectory, idx.inTrash(node)))
+            parents.add(node.parentId)
+        }
+        if (items.isEmpty()) return VaultBatchRename.Preview(VaultBatchRename.normalizeRule(rule), emptyList())
+        val existing = HashMap<String?, Set<String>>()
+        for (parentId in parents) {
+            existing[parentId] = idx.allNodes().filter { it.parentId == parentId && !idx.inTrash(it) }.map { it.name }.toSet()
+        }
+        VaultBatchRename.preview(items, existing, rule)
+    }
+
+    /**
+     * 批量重命名执行（第 70 批）：在锁内重新预览校验（界面预览仅展示，最终以此为准）；
+     * 任一条目被拦截（含回收站、重名冲突、名称无效）整批拒绝不改动；全部通过后一次 saveIndexLocked，
+     * 保存失败回滚内存索引快照并返回 false。名称未变化的条目跳过计数。返回已改名条目数，失败 -1。
+     */
+    fun batchRename(nodeIds: List<String>, rule: VaultBatchRename.Rule): Int = synchronized(lock) {
+        val idx = index ?: return -1
+        val preview = batchRenamePreviewLocked(nodeIds, rule)
+        if (preview == null || preview.hasBlock || preview.items.isEmpty()) return -1
+        val snapshot = try {
+            VaultIndex.fromJson(idx.toJson())
+        } catch (e: Throwable) {
+            return -1
+        }
+        var changed = 0
+        for (entry in preview.items) {
+            if (entry.newName != entry.item.oldName) {
+                idx.rename(entry.item.id, entry.newName)
+                changed++
+            }
+        }
+        if (changed == 0) return 0
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            index = snapshot
+            return -1
+        }
+        bump()
+        changed
+    }
+
     /** 置顶/取消置顶（第 66 批）：切换 pinnedAt 并保存索引，失败回滚内存值与磁盘一致；回收站条目不可置顶。 */
     fun togglePin(nodeId: String): Boolean = synchronized(lock) {
         val idx = index ?: return false

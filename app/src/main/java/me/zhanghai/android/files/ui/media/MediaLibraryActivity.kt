@@ -23,6 +23,7 @@ import me.zhanghai.android.files.library.BottomNavFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.RandomOnePicker
 import me.zhanghai.android.files.library.LibraryGlobalSearch
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -125,6 +126,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
@@ -273,6 +275,10 @@ private fun MediaLibraryRoot(
     var selectedSmartKind by rememberSaveable { mutableStateOf<String?>(null) }
     var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
     var showOverview by remember { mutableStateOf(false) }
+    var showRandomOne by remember { mutableStateOf(false) }
+    var randomOneEntry by remember { mutableStateOf<MediaEntry?>(null) }
+    var randomOneAllEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
+    var randomOneCandidates by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var showWeekGoalDialog by remember { mutableStateOf(false) }
     var weekGoalText by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -483,6 +489,16 @@ private fun MediaLibraryRoot(
                         IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
                         IconButton(onClick = { showOverview = true }) {
                             Icon(Icons.Filled.Assessment, contentDescription = "统计总览")
+                        }
+                        IconButton(onClick = {
+                            val all = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope)) }
+                            randomOneAllEntries = all
+                            val pool = RandomOnePicker.candidates(all, dataScope)
+                            randomOneCandidates = pool
+                            randomOneEntry = RandomOnePicker.pick(all, dataScope)
+                            showRandomOne = true
+                        }) {
+                            Icon(Icons.Filled.Shuffle, contentDescription = "随机一本")
                         }
                         IconButton(onClick = { showAddLibraryDialog = true }) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
@@ -747,6 +763,49 @@ private fun MediaLibraryRoot(
                     TextButton(onClick = { overviewExportLauncher.launch("fileterminal-overview.txt") }) { Text("导出统计") }
                 }
                 TextButton(onClick = { showOverview = false }) { Text("关闭") }
+            }
+        )
+    }
+
+    if (showRandomOne) {
+        val picked = randomOneEntry
+        AlertDialog(
+            onDismissRequest = { showRandomOne = false },
+            title = { Text("随机一本") },
+            text = {
+                if (picked == null) {
+                    Text(RandomOnePicker.emptyMessage(randomOneAllEntries, dataScope))
+                } else {
+                    val typeLabel = LIB_TYPES.firstOrNull { it.first == picked.item.type }?.second ?: picked.item.type
+                    Column {
+                        Text(picked.item.title, style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("类型：" + typeLabel, style = MaterialTheme.typography.bodyMedium)
+                        val pct = picked.percent
+                        if (pct != null) {
+                            Text("进度：" + pct + "%", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (picked != null && randomOneCandidates.size > 1) {
+                        TextButton(onClick = {
+                            val pool = randomOneCandidates.filter { it.item.key != picked.item.key }
+                            if (pool.isNotEmpty()) {
+                                randomOneEntry = pool[kotlin.random.Random.nextInt(pool.size)]
+                            }
+                        }) { Text("换一本") }
+                    }
+                    if (picked != null) {
+                        TextButton(onClick = {
+                            showRandomOne = false
+                            openItem(picked.item.key, picked.item.title, picked.item.type)
+                        }) { Text("打开") }
+                    }
+                    TextButton(onClick = { showRandomOne = false }) { Text("关闭") }
+                }
             }
         )
     }

@@ -17,6 +17,7 @@ import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
+import me.zhanghai.android.files.vault.VaultBatchRename
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
@@ -444,6 +445,14 @@ private fun VaultBrowserScreen(
     var showVerify by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showBatchExportConfirm by remember { mutableStateOf(false) }
+    var showBatchRename by remember { mutableStateOf(false) }
+    var batchRenamePrefix by remember { mutableStateOf("") }
+    var batchRenameSuffix by remember { mutableStateOf("") }
+    var batchRenameFind by remember { mutableStateOf("") }
+    var batchRenameReplace by remember { mutableStateOf("") }
+    var batchRenameSeqEnabled by remember { mutableStateOf(false) }
+    var batchRenameSeqStart by remember { mutableStateOf("1") }
+    var batchRenameSeqWidth by remember { mutableStateOf("2") }
     var batchBusyText by remember { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showBackupConfirm by remember { mutableStateOf(false) }
@@ -632,6 +641,12 @@ private fun VaultBrowserScreen(
                             }
                         ) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "加入媒体库")
+                        }
+                        TextButton(
+                            enabled = selectedNodes.isNotEmpty(),
+                            onClick = { showBatchRename = true }
+                        ) {
+                            Text("批量重命名")
                         }
                         TextButton(
                             enabled = selectedNodes.isNotEmpty(),
@@ -1341,6 +1356,92 @@ private fun VaultBrowserScreen(
                 }) { Text("清除", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmClearUnlockLog = false }) { Text("取消") } }
+        )
+    }
+
+
+    if (showBatchRename) {
+        val nodes = selectedNodes
+        val ids = nodes.map { it.id }
+        val rule = VaultBatchRename.Rule(
+            prefix = batchRenamePrefix,
+            suffix = batchRenameSuffix,
+            find = batchRenameFind,
+            replace = batchRenameReplace,
+            seqEnabled = batchRenameSeqEnabled,
+            seqStart = batchRenameSeqStart.toIntOrNull() ?: 1,
+            seqWidth = batchRenameSeqWidth.toIntOrNull() ?: 2
+        )
+        val preview = remember(ids, rule, version) { VaultManager.batchRenamePreview(ids, rule) }
+        AlertDialog(
+            onDismissRequest = { showBatchRename = false },
+            title = { Text("批量重命名（" + nodes.size + " 项）") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(value = batchRenamePrefix, onValueChange = { batchRenamePrefix = it }, label = { Text("前缀") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(value = batchRenameSuffix, onValueChange = { batchRenameSuffix = it }, label = { Text("后缀（扩展名前）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(value = batchRenameFind, onValueChange = { batchRenameFind = it }, label = { Text("查找") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(value = batchRenameReplace, onValueChange = { batchRenameReplace = it }, label = { Text("替换为") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = batchRenameSeqEnabled, onCheckedChange = { batchRenameSeqEnabled = it })
+                        Text("序号")
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedTextField(value = batchRenameSeqStart, onValueChange = { batchRenameSeqStart = it.filter { ch -> ch.isDigit() }.take(6) }, label = { Text("起始") }, singleLine = true, modifier = Modifier.width(110.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedTextField(value = batchRenameSeqWidth, onValueChange = { batchRenameSeqWidth = it.filter { ch -> ch.isDigit() }.take(1) }, label = { Text("位数") }, singleLine = true, modifier = Modifier.width(100.dp))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (preview == null) {
+                        Text("保险箱已锁定，无法预览。")
+                    } else if (preview.items.isEmpty()) {
+                        Text("没有可重命名的条目。")
+                    } else {
+                        Text("预览：将修改 " + preview.changedCount + " 项")
+                        if (preview.hasBlock) {
+                            Text("存在冲突（红色标出），请调整规则后再执行。", color = MaterialTheme.colorScheme.error)
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        for (entry in preview.items) {
+                            val changed = entry.newName != entry.item.oldName
+                            val rowColor = if (entry.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Text(entry.item.oldName, color = rowColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "→ " + entry.newName + if (entry.blocked) "（" + VaultBatchRename.blockedReason(entry.conflict) + "）" else if (!changed) "（不变）" else "",
+                                    color = rowColor,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = preview != null && !preview.hasBlock && preview.changedCount > 0,
+                    onClick = {
+                        showBatchRename = false
+                        scope.launch {
+                            val changed = withContext(Dispatchers.IO) { VaultManager.batchRename(ids, rule) }
+                            selectionMode = false
+                            selectedIds = emptySet()
+                            val message = when {
+                                changed > 0 -> "已批量重命名 " + changed + " 项"
+                                changed == 0 -> "名称未变化，未做修改"
+                                else -> "批量重命名失败，已整体回滚"
+                            }
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+                ) { Text("执行重命名") }
+            },
+            dismissButton = { TextButton(onClick = { showBatchRename = false }) { Text("取消") } }
         )
     }
 
