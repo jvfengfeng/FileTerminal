@@ -433,6 +433,7 @@ private fun VaultBrowserScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val version by VaultManager.version.collectAsStateWithLifecycle()
+    val unlocked by VaultManager.unlocked.collectAsStateWithLifecycle()
     var currentDirId by rememberSaveable { mutableStateOf<String?>(null) }
     var previewNodeId by rememberSaveable { mutableStateOf<String?>(null) }
 
