@@ -479,11 +479,13 @@ object MediaLibrary {
             MediaLibraryAddResult(added, alreadyPresent)
         }
 
-    /** 把条目移出媒体库：同时从所有分组中移除。 */
+    /** 把条目移出媒体库：同时从所有分组中移除，并清理该 key 的进度/标题/视频书签（与批量版 removeFromLibrary(keys) 同口径，避免单条移出后继续观看专区残留孤儿进度）。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
-        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+        val progressRemoved = progress.remove(key) != null
+        val titleRemoved = titles.remove(key) != null
         runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
-        var changed = libraryItems.remove(key) != null
+        var changed = libraryItems.remove(key) != null || progressRemoved || titleRemoved
         for (record in groups.values) {
             if (record.itemKeys.remove(key)) {
                 record.itemAddedAt.remove(key)

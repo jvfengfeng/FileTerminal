@@ -2011,3 +2011,25 @@
 - 新增 library/BmeBatch85CleanSummaryTest（3 tests，断言先手工核算）：topLine（1024L→1.0 KB、0→0 B、1048576L→1.0 MB、total=0 只前段、负数钳 0）、groupsLine（双段/仅组/无组空串/负钳）、emptyLine（扫描中空串两组合、未扫与已扫两句）与去重断言（顶部行不含「组」、底部行不含「已选」）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（清理页三行不再重复、相邻两页灰字提亮观感）。
 - API 核对（均为既有/真实 API 已 grep）：CleanSummaryDedup 置于 library 包仅纯字符串拼接 + formatSize 回调（MediaSize.format 同包既有口径注入，调用方传 lambda）；LargeFileCleaner.selectedTotal / MediaSize.format / TypedCleaner.groupSummary 既有调用保留（groupSummary 组级行未动）；跨包 CleanSummaryDedup 已补 import；无新增图标、无 produceState、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（cleanGroups 既有 remember 在计数行之后声明的结构未动，topLine 调用以行内表达式计算不依赖后声明变量）；未新增字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（清理页仅本地侧口径不变，保险箱条目不参与）、向后兼容（扫描/删除/回收站逻辑与数据格式不变，仅文案拼行与文字颜色）。
+### 1.8.83（128）第 86 批（BME 分支，未提交）：媒体库/保险箱边界 bug 排查与修复（孤儿进度、越界摘要）
+
+> UI 修复系列（80–85）收尾后转入真实 bug 与健壮性批次。本批逐条核查任务所列边界：能确认的真实问题才修，核查无问题者记录结论不硬改。
+
+#### 修了什么（逐项）
+
+1. **真实 bug：单条移出媒体库漏清进度/标题（MediaLibrary.removeFromLibrary 单参版）**：批量版 `removeFromLibrary(keys)` 与 `purgeVaultKeys` / `removeEntriesCompletely` 均清 `progress`、`titles`、`videoBookmarks`，但单参版只清书签三表与 recentWatched，未清 progress/titles/videoBookmarks。后果：单条从媒体库移出后，「继续观看/阅读」专区（entries 按 libraryItems 驱动虽不再显示该卡，但 progress 记录永存于 library.json、标题表残留明文标题，不再有任何入口清除，直到条目被再次登记时被新进度覆盖——若再以视频播放写进度还会复活 recentWatched）。保险箱条目单条移出时 titles 中若有解锁期明文亦残留到落盘。本批单参版补齐与批量版同口径清理（progress/titles/videoBookmarks），并把「仅进度被清」纳入 changed 判定确保落盘（progressRemoved/titleRemoved 先算后判，变量先声明后用）；播放器/小说等调用方行为不变（移出入口本就不依赖保留进度，批量版已是该口径）。
+
+2. **真实 bug：继续观看进度摘要显示侧无钳制（progressSummary）**：MediaLibraryActivity.progressSummary 原直拼 `value+1`——小说 value 为负（历史数据/损坏文件）显示「读到第 0 章」或负章数，PDF/漫画 value 超过 total（换版总页缩短）显示「第 999 / 20 页」，视频 value 为负时 `sec/60`、`sec%60` 对负数在 Kotlin 向零截断显示「看到 -1:-5」之类乱码。本批抽纯逻辑 ProgressSummaryText（新，与既有 MediaEntry.percent 同源钳制口径）：chapterLine 负钳第 1 章；pageLine/pdfLine 有总量时当前页钳到总页内、无总量只钳下界且不拼分母（与 percent total<=0 返回 null 同口径）；videoLine 毫秒负按 0、截断到秒、分钟 %02d 不封顶；未知类型回退「上次阅读」。progressSummary 改委托该纯逻辑（函数签名与调用点不变）；写入侧各阅读器钳制（chapterIndex/currentPage 保存前 coerce）核查齐全，本批不改写入逻辑。
+
+3. **核查无问题不改动（逐条记录）**：
+   - 空库/单条目：MediaLibraryQuery.stats 空列表各计数 0、avg 0（percentKnown>0 才除）；pickRandom 空池/空列表/count<=0 返回空；continueWatching 空入选返回空；CardInfoDedup.hasBottomLine 全空不渲染。前几批已覆盖单测，本批复核源码口径无除零/越界，未改。
+   - 超长标题：libraryItems 标题由各入口写入（rememberTitleLocked/registerLibraryItemLocked），全库未设长度上限——但卡片标题均 maxLines=1 + Ellipsis、顶栏标题同口径，超长只省略不挤占；标题落盘为完整字符串属数据口径变更（截断会丢筛选匹配与导出名），本批判定为显示层已有处理、不硬截数据。
+   - 进度 0 与 100 边界：MediaEntry.percent 已有 total<=0 返回 null、pct coerceIn(0,100)；readState pct>=100→FINISHED、value>0→READING、value=0→UNREAD（含 pct 为 null 但 value>0 的无总量中间进度入 READING，continueWatching 的 hasProgress=value>0 同口径）；CardInfoDedup.percentText/isFinished 第 80 批已钳制。复核无误，未改。
+   - 删除正在播放/阅读条目后状态残留：播放器/阅读器退出时各自 saveProgress 写回——正在播放入口被移出媒体库后若继续播放，setProgress 会按 key 重新写 progress 并经 rememberTitleLocked 刷新标题（条目本身不在 libraryItems 时 getProgress 仍可读、继续观看专区按 libraryItems 驱动不显示孤儿卡，直到再次登记）。本批①修后单条移出即清进度，播放器在途写入属「用户仍在消费该内容」的预期行为而非残留 bug，未加拦截；保险箱 delete（移回收站）不立即 purge 媒体库（回收站可恢复，VaultActivity 回收站彻底删除/清空/过期清理三路径均调 purgeVaultKeys 已核查），口径正确未改。
+   - 批量操作中途取消：VaultManager.ingest 已有 ingestCancelRequested 分块检查 + IngestResult.cancelled 语义（已移入保持、未处理批不误删原件）；deleteMany/exportMany 每项前复核解锁态、lockedStopped 后剩余项 SKIPPED_LOCKED 不执行（源码核查 1475-1509 行）；MediaLibrary 批量写均 synchronized 单批落盘无中途取消入口（同步短操作）。复核无误，未改。
+   - 保险箱锁定后残留显示：MediaLibrary 上锁清内存明文（titles/vaultTitleCipher 保留密文、bookmarks 摘录清空、manga/pdf/video 书签内存表按 v: 过滤、note 清空）已有逻辑（1270-1300 行核查）；MediaLibraryActivity vaultScope 且未解锁时 overview 为 null、entries 过滤 `(!vaultScope || unlocked)`、点保险箱条目提示先解锁（309/424/754 行核查）。复核无误，未改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch86ProgressSummaryTest（4 tests，断言先手工核算）：chapterLine（0→第 1 章、12→第 13 章、负钳第 1 章两例）、pageLine/pdfLine（首/中/末页、越界 99 与等于 total 钳末页、负钳首页、无总量只页码且负钳下界、负 total 按无总量）、videoLine（0 与 -500→00:00、65000→01:05、3723000ms=3723s=62:03）、summary 分发四类型 + 未知类型回退。Long 字面量带 L 对齐。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（单条移出后继续观看专区无残留、越界历史进度展示已钳制）。
+- API 核对（均为既有/真实 API 已 grep）：ProgressSummaryText 置于 library 包与 MediaLibrary 同包直接引用 TYPE_* 常量、无跨包 import 变更；MediaLibraryActivity.progressSummary 改为单行委托（原 when 与 Locale 格式化逻辑移入纯逻辑，Locale.ROOT 口径保留）；MediaLibrary.removeFromLibrary 单参版补齐 `progress`/`titles`/`videoBookmarks` 三表清理与 changed 判定（变量 progressRemoved/titleRemoved 先声明后用）；无新增图标、无 produceState、无 java.time、无 IntRange.isNotEmpty；未新增字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（单条移出清 titles 反而减少保险箱标题明文残留，与红线一致；锁定时仍不可见条目）、向后兼容（数据格式不变——仅多清一条已无主的进度记录、展示侧多一层钳制，历史越界数据照常读取不迁移）。

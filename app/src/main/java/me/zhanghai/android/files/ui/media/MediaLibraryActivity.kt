@@ -2907,16 +2907,8 @@ private fun ContinueCard(
     }
 }
 
-private fun progressSummary(progress: MediaProgress): String = when (progress.type) {
-    MediaLibrary.TYPE_NOVEL -> "读到第 ${progress.value + 1} 章"
-    MediaLibrary.TYPE_PDF -> if (progress.total > 0) "第 ${progress.value + 1} / ${progress.total} 页" else "第 ${progress.value + 1} 页"
-    MediaLibrary.TYPE_VIDEO -> {
-        val ms = progress.value
-        val sec = ms / 1000
-        "看到 ${String.format(Locale.ROOT, "%02d:%02d", sec / 60, sec % 60)}"
-    }
-    else -> "上次阅读"
-}
+private fun progressSummary(progress: MediaProgress): String =
+    ProgressSummaryText.summary(progress.type, progress.value, progress.total)
 
 private fun formatTime(time: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(time))
