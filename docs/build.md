@@ -1991,3 +1991,23 @@
 - 新增 ui/reader/BmeBatch84ReaderPageLineTest（2 tests，断言先手工核算）：merged（时间优先、仅页数、仅空白时间回退页数、皆空只页码、首页/末页、越界钳制 99 与 -3、无总页空串、尾部去空白）、mangaTopOverflowKeys/pdfTopOverflowKeys 顺序与包含关系。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（两顶栏溢出菜单入口对应、漫画设置面板滚动触达、页码行合并后观感）。
 - API 核对（均为既有/真实 API 已 grep）：两文件各新增 MoreVert 单个 import 与 DropdownMenu/DropdownMenuItem import（两文件原均未导入，集中声明），其余 Share/Folder/Bookmark/List/GridView 均为各文件已导入图标；heightIn/verticalScroll/rememberScrollState 漫画文件既有 import；ReaderPageLine 置于 ui/reader 同包被两文件直接调用，无新跨域 import；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（mangaTopMoreMenu/pdfTopMoreMenu 在使用前声明）；未新增字号间距设置（520 为固定布局值；既有各档页码/顶栏字号设置不变）。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，保险箱漫画禁导出单页、保险箱 PDF 内存解密口径不变）、向后兼容（阅读逻辑、进度与书签数据格式不变，原有全部入口保留只是位置迁移）。
+### 1.8.82（127）第 85 批（BME 分支，未提交）：全应用收尾 UI 修复（清理页计数去重、灰小字提亮、文本省略核查）
+
+> UI 修复系列第 6 批收尾：暂停新大功能，只改布局与显示逻辑，不改数据与删除逻辑。此前各批已修的界面（媒体库 80 / 保险箱 81 / 播放器 82 / 小说 83 / 漫画 PDF 84）本批不重复处理，只查剩余面。
+
+#### 修了什么（逐项）
+
+1. **清理页分组标题与计数重复（LargeFileCleanActivity）**：顶部一行 `LargeFileCleaner.summary`（已选 N 项 · 可释放 X）+ 拼接「· 共 M 项」，分组区每组 `TypedCleaner.groupSummary` 又报「（已选 n 项 · 可释放 y）」，底部 `TypedCleaner.summaryLine` 第三次报「已选 N 项 · 可释放 X · 共 G 组」——同一组已选/可释放数字出现三次且互相矛盾感（底部的「共 G 组」与顶部「共 M 项」同屏混排）。本批抽纯逻辑 CleanSummaryDedup（新）：顶部行 topLine 只报「已选 · 可释放 · 共总项数」一次；分组行保留其组内已选（组级信息不重复，口径不变）；底部行 groupsLine 只报「共 G 组 · M 项」不再重复已选/可释放；删除逻辑（Trash confirm 用 LargeFileCleaner.summary 原值）与扫描/阈值/多选逻辑未改。
+
+2. **清理页与相邻页小字低对比度**：LargeFileCleanActivity 页首说明、分组行、候选路径与大小时间两段副行，原均为 onSurfaceVariant 浅灰小字。本批 LargeFileCleanActivity 全文件该色改 onSurface（与第 80 批起同口径）；同批顺带提亮相邻的 DuplicateFilesActivity（页首说明、重复组路径与时间副行）与 TrashActivity（页首说明、条目大小/原路径/删除时间副行）三处同类灰小字，文件内 onSurfaceVariant 在这三个文件归零。MediaLibraryActivity / GroupPicker / VaultMoveDialog 内的灰字属对话框筛选说明与扫描提示类非关键信息（第 80/81 批已核对过其余关键行），本批未动避免误伤语义色。
+
+3. **空状态文案与按钮遮挡**：清理页候选为空时原单行「没有不小于所选阈值的文件。」/「点击顶部「扫描」开始。」与顶部计数行同屏（计数行已显示已选 0 项），文案可接受但缺少下一步指引。本批空行改 CleanSummaryDedup.emptyLine：扫描中空串（调用方显隐不变）、已扫无结果给「可换更大阈值或点「扫描」重扫」下一步、未扫给点击扫描开始；底部「全选/取消全选/移入回收站」行仅在 selected 非空时渲染（既有口径），空状态下不出现按钮遮挡列表（已核查未改）。TrashActivity 空状态「回收站是空的。」单行居左无按钮同行、DuplicateFilesActivity 空状态同为扫描开始提示，均已确认不与按钮重叠，未改。
+
+4. **长文件名挤掉大小时间（文件列表行）核查结论（未改动）**：FileListAdapter 列表行描述由 `joinToString(分隔符)` 拼「修改时间 · 大小」单行，布局中名称列 weight(1) 内 LinearLayout、nameText singleLine + marquee/ellipsize、descriptionText maxLines=1 + ellipsize=end，两级都在自身列内截断不挤右侧 menuButton（已逐行核对 file_item_list.xml 与 Adapter 绑定逻辑）。网格布局 nameText 同口径。本批未改该行（无实际重叠），仅作收尾核查记录；若后续真机实测发现描述行被截断严重，再单独处理。
+
+5. **设置页与对话框核查结论（未改动）**：设置页为 PreferenceFragment 列表（系统 Preference 样式，summary 走系统次级文字色，属系统级样式而非应用灰字，不按 Compose onSurfaceVariant 口径处理避免破坏夜间主题）；标准目录编辑对话框（StandardDirectoryListPreferenceFragment）路径行已在固定 210dp 高 ScrollView 内、提示文字 textColorSecondary 13sp 为对话框内说明行（系统标准弱化样式，与系统设置页一致），本批未改其结构；NameDialog/PathDialog 等上游对话框为系统 AlertDialog 双按钮（确定/取消），中文短按钮无溢出（已核查）。大文件清理移入回收站确认对话框为双按钮单段文案（已确认不溢出）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch85CleanSummaryTest（3 tests，断言先手工核算）：topLine（1024L→1.0 KB、0→0 B、1048576L→1.0 MB、total=0 只前段、负数钳 0）、groupsLine（双段/仅组/无组空串/负钳）、emptyLine（扫描中空串两组合、未扫与已扫两句）与去重断言（顶部行不含「组」、底部行不含「已选」）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（清理页三行不再重复、相邻两页灰字提亮观感）。
+- API 核对（均为既有/真实 API 已 grep）：CleanSummaryDedup 置于 library 包仅纯字符串拼接 + formatSize 回调（MediaSize.format 同包既有口径注入，调用方传 lambda）；LargeFileCleaner.selectedTotal / MediaSize.format / TypedCleaner.groupSummary 既有调用保留（groupSummary 组级行未动）；跨包 CleanSummaryDedup 已补 import；无新增图标、无 produceState、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（cleanGroups 既有 remember 在计数行之后声明的结构未动，topLine 调用以行内表达式计算不依赖后声明变量）；未新增字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（清理页仅本地侧口径不变，保险箱条目不参与）、向后兼容（扫描/删除/回收站逻辑与数据格式不变，仅文案拼行与文字颜色）。

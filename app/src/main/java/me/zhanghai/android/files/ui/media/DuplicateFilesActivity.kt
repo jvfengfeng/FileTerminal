@@ -211,7 +211,7 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
             Text(
                 "仅扫描内部存储，跳过隐藏目录、Android 目录和符号链接。先按大小分组，再抽样首尾块，最后全哈希确认。勾选的多余副本移入本地回收站，不直接删除。保险箱文件不参与。",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
             if (scanning) {
@@ -265,8 +265,8 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(entry.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(DuplicateFiles.formatModified(entry.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(entry.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(DuplicateFiles.formatModified(entry.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
                             }

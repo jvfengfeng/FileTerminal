@@ -51,6 +51,7 @@ import me.zhanghai.android.files.filejob.FileJobService
 import me.zhanghai.android.files.library.LargeFileCleaner
 import me.zhanghai.android.files.library.TypedCleaner
 import me.zhanghai.android.files.library.MediaSize
+import me.zhanghai.android.files.library.CleanSummaryDedup
 import java.io.File
 import java8.nio.file.Paths
 
@@ -171,7 +172,7 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
             Text(
                 "仅扫描内部存储（跳过隐藏目录与 Android 目录）。选中后移入本地回收站，可在回收站恢复；不会直接永久删除。保险箱文件不在此范围内。",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,7 +187,7 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
             Text(
-                LargeFileCleaner.summary(candidates, selected) + " · 共 " + candidates.size + " 项",
+                CleanSummaryDedup.topLine(candidates.count { it.path in selected }, LargeFileCleaner.selectedTotal(candidates, selected), candidates.size) { MediaSize.format(it) },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
@@ -201,14 +202,14 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                     }.padding(horizontal = 12.dp, vertical = 2.dp)
                 ) {
                     Checkbox(checked = groupAllPicked, onCheckedChange = { on -> selected = if (on) selected + groupPaths else selected - groupPaths })
-                    Text(TypedCleaner.groupSummary(group, selected), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(TypedCleaner.groupSummary(group, selected), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (cleanGroups.isNotEmpty()) {
-                Text(TypedCleaner.summaryLine(cleanGroups, selected, candidates), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+                Text(CleanSummaryDedup.groupsLine(cleanGroups.size, candidates.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             }
             if (candidates.isEmpty() && !scanning) {
-                Text(if (hasScanned) "没有不小于所选阈值的文件。" else "点击顶部「扫描」开始。", modifier = Modifier.padding(16.dp))
+                Text(CleanSummaryDedup.emptyLine(hasScanned, scanning), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(16.dp))
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().weight(1f),
@@ -225,8 +226,8 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                             Checkbox(checked = checked, onCheckedChange = { on -> selected = if (on) selected + cand.path else selected - cand.path })
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(cand.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(cand.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(MediaSize.format(cand.size) + " · " + LargeFileCleaner.formatModified(cand.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(cand.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(MediaSize.format(cand.size) + " · " + LargeFileCleaner.formatModified(cand.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }

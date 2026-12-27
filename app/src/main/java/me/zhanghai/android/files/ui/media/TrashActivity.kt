@@ -123,7 +123,7 @@ private fun TrashRoot(onExit: () -> Unit) {
             Text(
                 "本地删除的文件会先进入回收站，30 天后自动清理；保险箱文件删除后不会进入这里。恢复后原路径自动生效，媒体库记录会重新可用。",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
             if (loading) {
@@ -203,11 +203,11 @@ private fun TrashEntryRow(entry: TrashRules.Entry, deletedAtText: String, onRest
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text(CacheUsage.format(entry.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(CacheUsage.format(entry.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
-        Text(entry.originalPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(entry.originalPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(deletedAtText + if (entry.isDirectory) " · 文件夹" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(deletedAtText + if (entry.isDirectory) " · 文件夹" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             Row {
                 TextButton(onClick = onRestore) {
                     Text("恢复")
