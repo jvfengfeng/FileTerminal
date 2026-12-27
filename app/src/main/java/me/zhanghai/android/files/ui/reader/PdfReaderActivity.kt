@@ -151,6 +151,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var brightnessIndex by remember(key) { mutableStateOf(PdfBrightness.restoreIndex(prefs.getInt(PdfBrightness.PREF_KEY, PdfBrightness.DEFAULT_INDEX))) }
     var readingTimeIndex by remember(key) { mutableStateOf(PdfReadingTime.restoreIndex(prefs.getInt(PdfReadingTime.PREF_KEY, PdfReadingTime.DEFAULT_INDEX))) }
     var pageMarginIndex by remember(key) { mutableStateOf(PdfPageMargin.restoreIndex(prefs.getInt(PdfPageMargin.PREF_KEY_CHIP, PdfPageMargin.DEFAULT_INDEX))) }
+    var pageLabelSizeIndex by remember(key) { mutableStateOf(PdfPageLabelSize.restoreIndex(prefs.getInt(PdfPageLabelSize.PREF_KEY, PdfPageLabelSize.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -171,6 +172,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(PdfBrightness.PREF_KEY, brightnessIndex)
             .putInt(PdfReadingTime.PREF_KEY, readingTimeIndex)
             .putInt(PdfPageMargin.PREF_KEY_CHIP, pageMarginIndex)
+            .putInt(PdfPageLabelSize.PREF_KEY, pageLabelSizeIndex)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -356,7 +358,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Text(
                         "${currentPage + 1} / $pageCount" + (RemainingPages.remainingLine(currentPage, pageCount).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                         color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
+                        fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
                 }
@@ -423,6 +425,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfPageMargin.label(pageMarginIndex))
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, 1); persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("页码字号", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { pageLabelSizeIndex = PdfPageLabelSize.step(pageLabelSizeIndex, -1); persistPdfSettings() }) { Text("－") }
+                            Text(PdfPageLabelSize.label(pageLabelSizeIndex))
+                            TextButton(onClick = { pageLabelSizeIndex = PdfPageLabelSize.step(pageLabelSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("休息提醒", modifier = Modifier.weight(1f))

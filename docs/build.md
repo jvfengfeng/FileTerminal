@@ -1111,3 +1111,23 @@
 - master 未动，未 commit/push（BME 分支待提交，本批基于含 CI #77 修复的 1.8.32）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（注：PdfPageMargin 用 PREF_KEY_CHIP 而非 PREF_KEY 仅为本文件内命名，键值仍为 page_margin）。
 - 数据兼容：仅新增可选偏好键 page_margin/toc_font_size_index/__aspect_index__，旧数据回退默认（0dp/中档/适配），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（PDF 页边距增减容器宽度、目录两段字号、16:9/4:3 容器比例为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、局部函数须声明在调用点之前均已核对（本批未新增 Toast 调用）。
+
+## 1.8.34 (79) — 封面圆角档位、漫画页码开关、PDF 页码字号
+
+### 任务 1：媒体库封面圆角档位
+- 核查结论：书架网格封面统一走 CoverWithBadge -> MediaThumbnail(cornerRadius=8.dp)，分组拼贴走外层容器 clip(RoundedCornerShape(8.dp))；已有 library_ui 全局单键先例 continue_limit。本批新增纯逻辑 CoverCorner：直角/小/中/大四档 dp（0/4/8/16，默认中档 8dp 与旧版一致）、restore/step/label。
+- 接入：MediaLibraryActivity 新增 coverCornerIndex 状态（library_ui 新可选键 cover_corner，全局单键两作用域共用，随九宫格继续专区行圆角按钮即时写盘），经四类卡片（继续卡/最近卡/未分组卡/分组详情卡）形参 coverCornerDp 透传到 CoverWithBadge 的 MediaThumbnail(cornerRadius)；分组拼贴外层容器 clip 同档位半径（内层格子仍直角 0dp）；分组详情页自带同一套圆角按钮（读同一键）。列表中的角标小标签、选中背景圆角不变。
+
+### 任务 2：漫画页码显示开关
+- 核查结论：漫画底栏中央 Text 拼接「当前/总数 · 剩余/完成率 · 预计时长」三段，整串可点跳页；无隐藏开关。本批新增纯逻辑 MangaPageLabel：缺键默认开、next 取反、label「页码显示开/关」、shouldShow。
+- 接入：MangaReaderActivity 新增 pageLabelEnabled 状态（manga_prefs 新可选键 page_label，随 persist() 写盘，旧数据回退默认开）；关闭时底栏中央整行文字不渲染（页码、剩余/完成率、预计时长三段一并隐藏，口径即三者同关），进度滑杆与上下页按钮保留、点击跳页手势随文字一并消失（跳页改由滑杆拖动）；设置面板「每页时长」上方新增「页码显示」开关行。
+
+### 任务 3：PDF 页码字号档位
+- 核查结论：PDF 顶栏页码 Text 原用 labelLarge 样式字面拼接页码、剩余/完成率与预计时长三段，无字号档位。本批新增纯逻辑 PdfPageLabelSize：小/中/大三档 sp（12/14/16，默认中档 14sp）、restore/step/label。
+- 接入：PdfReaderActivity 新增 pageLabelSizeIndex 状态（pdf_prefs 新可选键 page_label_size，随 persistPdfSettings 写盘，旧数据回退中档）；顶栏页码 Text 改 fontSize=spOf(档位).sp（整串三段同字号同步缩放，样式改由字号主导）；设置对话框「休息提醒」上方新增「页码字号」一行（－/标签/＋）。
+
+### 单测与约束核对
+- 新增 BmeBatch35Test：封面圆角手算（四档 dp、默认中档 8dp、非法回退、step 钳制、label）；漫画页码开关手算（缺键默认开、存量恢复、取反、label、shouldShow）；PDF 页码字号手算（三档 sp、默认中档 14sp、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与浮点/时区依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（新文件函数名互不重叠）。
+- 数据兼容：仅新增可选偏好键 cover_corner/page_label/page_label_size，旧数据回退默认（中档 8dp/页码开/中档 14sp），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（封面半径透传、页码关时底栏文字消失、PDF 页码字号缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。

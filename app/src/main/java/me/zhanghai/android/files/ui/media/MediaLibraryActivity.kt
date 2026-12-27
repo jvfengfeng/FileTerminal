@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.media
 import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
+import me.zhanghai.android.files.library.CoverCorner
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -713,6 +714,7 @@ private fun GroupsOverview(
     val prefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     // 继续/最近专区数量档位：全局单键 continue_limit（不按作用域/类型分开），默认 12 条与旧版一致
     var continueLimitIndex by remember(type, scope) { mutableStateOf(ContinueLimit.restoreIndex(prefs.getInt(ContinueLimit.PREF_KEY, ContinueLimit.DEFAULT_INDEX))) }
+    var coverCornerIndex by remember(type, scope) { mutableStateOf(CoverCorner.restoreIndex(prefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
@@ -834,6 +836,11 @@ private fun GroupsOverview(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("继续观看/阅读（${continuing.size}）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
                     Spacer(Modifier.weight(1f))
+                    Text("封面圆角 " + CoverCorner.label(coverCornerIndex), style = MaterialTheme.typography.labelMedium)
+                    CoverCorner.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { coverCornerIndex = i; prefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(CoverCorner.label(i), color = if (coverCornerIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)
                     ContinueLimit.LABELS.indices.forEach { i ->
                         TextButton(onClick = { continueLimitIndex = i; prefs.edit().putInt(ContinueLimit.PREF_KEY, i).apply() }) { Text(ContinueLimit.label(i), color = if (continueLimitIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
@@ -841,13 +848,13 @@ private fun GroupsOverview(
                 }
             }
             items(continuing, key = { "c:" + it.item.key }) { entry ->
-                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
+                ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
         if (!hasActiveFilter && recentAdded.isNotEmpty() && !multiSelectMode) {
             item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("最近添加（" + recentAdded.size + "）") }
             items(recentAdded, key = { "a:" + it.item.key }) { entry ->
-                ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
+                ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -887,7 +894,7 @@ private fun GroupsOverview(
                 }
             }
             items(recent, key = { "r:" + it.key }) { progress ->
-                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
+                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -915,6 +922,7 @@ private fun GroupsOverview(
                 val entryProgress = remember(version, item.key) { MediaLibrary.getProgress(item.key) }
                 UngroupedItemCard(
                     item = item,
+                    coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp,
                     progress = entryProgress,
                     selected = item.key in selectedKeys,
                     multiSelectMode = multiSelectMode,
@@ -944,6 +952,7 @@ private fun GroupsOverview(
             }
             GroupFolderCard(
                 group = group,
+                coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp,
                 collageItems = groupItems.take(4),
                 itemCount = groupItems.size,
                 finishedCount = GroupStats.scopedCounts(MediaLibraryQuery.entries(groupItems, MediaLibrary.progresses(group.type, scope)), scope).finished,
@@ -1032,8 +1041,9 @@ private fun GroupDetail(
     }
     var menuKey by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var pickerItem by remember { mutableStateOf<MediaItem?>(null) }
     val groupContext = LocalContext.current
+    val groupUiPrefs = remember { groupContext.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
+    var coverCornerIndexDetail by remember(group.id, scope) { mutableStateOf(CoverCorner.restoreIndex(groupUiPrefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
     val groupScope = rememberCoroutineScope()
     val groupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -1088,6 +1098,8 @@ private fun GroupDetail(
                         Text("添加内容")
                     }
                     Spacer(Modifier.weight(1f))
+                    Text("圆角 " + CoverCorner.label(coverCornerIndexDetail), style = MaterialTheme.typography.labelMedium)
+                    CoverCorner.LABELS.indices.forEach { i -> TextButton(onClick = { coverCornerIndexDetail = i; groupUiPrefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(CoverCorner.label(i), color = if (coverCornerIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     if (items.isNotEmpty()) TextButton(onClick = { groupExportLauncher.launch("分组清单.txt") }) { Text(if (scope == "vault") "导出清单（脱敏）" else "导出分组清单") }
                     TextButton(onClick = onRename) { Text("重命名") }
                     TextButton(onClick = onDelete) {
@@ -1105,6 +1117,7 @@ private fun GroupDetail(
         items(items, key = { "i:" + it.key }) { item ->
             GroupItemCard(
                 item = item,
+                coverCornerDp = CoverCorner.dpOf(coverCornerIndexDetail).dp,
                 onClick = { onOpenItem(item) },
                 onRemove = { onRemoveItem(item) },
                 onJoinGroups = { pickerItem = item },
@@ -1129,7 +1142,7 @@ private fun GroupDetail(
 
 /** 最近记录的书架卡片：封面 + 角标 + 书名（两行）+ 进度 + 更多菜单（加入分组）。 */
 @Composable
-private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
+private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
@@ -1140,6 +1153,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, onClick: () ->
             type = progress.type,
             title = progress.title,
             vault = progress.key.startsWith("v:"),
+            coverCornerDp = coverCornerDp,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.7f)
@@ -1322,6 +1336,7 @@ private fun RatingDialog(item: MediaItem, onDismiss: () -> Unit) {
 @Composable
 private fun UngroupedItemCard(
     item: MediaItem,
+    coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     progress: MediaProgress? = null,
     selected: Boolean = false,
     multiSelectMode: Boolean = false,
@@ -1349,6 +1364,7 @@ private fun UngroupedItemCard(
             title = item.title,
             vault = vault,
             selected = selected,
+            coverCornerDp = coverCornerDp,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.7f)
@@ -1480,6 +1496,7 @@ private fun UngroupedItemCard(
 @Composable
 private fun GroupFolderCard(
     group: MediaGroup,
+    coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     collageItems: List<MediaItem>,
     itemCount: Int,
     finishedCount: Int = 0,
@@ -1496,7 +1513,7 @@ private fun GroupFolderCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.7f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(coverCornerDp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         )
         Spacer(Modifier.height(6.dp))
@@ -1558,6 +1575,7 @@ private fun GroupFolderCard(
 @Composable
 private fun GroupItemCard(
     item: MediaItem,
+    coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     onJoinGroups: () -> Unit,
@@ -1573,6 +1591,7 @@ private fun GroupItemCard(
             type = item.type,
             title = item.title,
             vault = vault,
+            coverCornerDp = coverCornerDp,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.7f)
@@ -1673,6 +1692,7 @@ private fun CoverWithBadge(
     title: String,
     vault: Boolean,
     selected: Boolean = false,
+    coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
@@ -1680,7 +1700,7 @@ private fun CoverWithBadge(
             key = key,
             type = type,
             title = title,
-            cornerRadius = 8.dp,
+            cornerRadius = coverCornerDp,
             modifier = Modifier.fillMaxSize()
         )
         if (selected) {
@@ -2232,6 +2252,7 @@ private fun sortLabel(o: MediaSortOrder): String = when (o) {
 @Composable
 private fun ContinueCard(
     entry: MediaEntry,
+    coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMarkRead: () -> Unit,
@@ -2245,6 +2266,7 @@ private fun ContinueCard(
             type = item.type,
             title = item.title,
             vault = item.key.startsWith("v:"),
+            coverCornerDp = coverCornerDp,
             modifier = Modifier.fillMaxWidth().aspectRatio(0.7f)
         )
         Spacer(Modifier.height(6.dp))
