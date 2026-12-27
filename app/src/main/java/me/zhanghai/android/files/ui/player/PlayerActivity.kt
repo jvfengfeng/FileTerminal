@@ -26,7 +26,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -92,6 +97,8 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.VideoBookmark
+import me.zhanghai.android.files.library.VideoBookmarks
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.io.File
 import java.util.Locale
@@ -315,6 +322,8 @@ private fun PlayerRoot(
     var hint by remember { mutableStateOf<String?>(null) }
     var showScreenshotVaultTip by remember { mutableStateOf(false) }
     var screenshotBusy by remember { mutableStateOf(false) }
+    var showVideoBookmarks by remember { mutableStateOf(false) }
+    var videoBookmarkSeq by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
     // 本地视频截图：以当前播放位置用 MediaMetadataRetriever 取帧写系统相册（MediaStore 两段式，无需存储权限）；
@@ -745,6 +754,10 @@ private fun PlayerRoot(
                 IconButton(onClick = { captureScreenshot() }, enabled = !screenshotBusy) {
                     Icon(Icons.Filled.PhotoCamera, contentDescription = if (VideoScreenshot.canScreenshot(keyOf(ids.getOrElse(currentIndex) { ids[startIndex] }))) "截图保存到相册" else "保险箱视频禁止截图", tint = Color.White)
                 }
+                IconButton(onClick = { if (playbackState != Player.STATE_IDLE) { val bmKey = keyOf(ids.getOrElse(currentIndex) { ids[startIndex] }); val added = MediaLibrary.addVideoBookmark(bmKey, VideoBookmark(player.currentPosition.coerceAtLeast(0L), System.currentTimeMillis())); hint = if (added) "已添加时间书签 " + VideoBookmarks.formatTime(player.currentPosition) else "该时间点已存书签"; videoBookmarkSeq++ }; touch() }) {
+                    Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加时间书签", tint = Color.White)
+                }
+                IconButton(onClick = { showVideoBookmarks = true; touch() }) { Text("书签", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                 IconButton(onClick = { showGroups = true }) {
                     Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
                 }
@@ -940,6 +953,21 @@ private fun PlayerRoot(
 
     if (showScreenshotVaultTip) {
         AlertDialog(onDismissRequest = { showScreenshotVaultTip = false }, title = { Text("保险箱视频") }, text = { Text("为保护保险箱内容，只有本地视频才可截图保存到相册；保险箱中的视频禁止截图导出明文帧（可使用保险箱的导出功能导出整个文件）。") }, confirmButton = { TextButton(onClick = { showScreenshotVaultTip = false }) { Text("知道了") } })
+    }
+
+    if (showVideoBookmarks) {
+        val bmKey = (if (isVault) "v:" else "f:") + ids.getOrElse(currentIndex) { ids[startIndex] }
+        val list = remember(videoBookmarkSeq, showVideoBookmarks, currentIndex) { MediaLibrary.videoBookmarksOf(bmKey) }
+        AlertDialog(onDismissRequest = { showVideoBookmarks = false }, title = { Text("时间书签（${list.size}）") }, text = {
+            if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(list, key = { it.positionMs }) { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
+                        TextButton(onClick = { MediaLibrary.removeVideoBookmark(bmKey, b); videoBookmarkSeq++ }) { Text("删除", color = Color.Red) }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showVideoBookmarks = false }) { Text("关闭") } })
     }
 
     if (showGroups) {

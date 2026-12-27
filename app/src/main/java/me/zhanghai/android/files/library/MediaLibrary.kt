@@ -127,6 +127,8 @@ object MediaLibrary {
     private val mangaBookmarks = LinkedHashMap<String, List<MangaBookmark>>()
     // PDF 书签：与漫画书签同策略，只含数字；保险箱条目上锁清内存、解锁重解析恢复
     private val pdfBookmarks = LinkedHashMap<String, List<PdfBookmark>>()
+    // 视频时间点书签：与漫画/PDF 书签同策略，只含播放位置毫秒与创建时间；保险箱条目上锁清内存、解锁重解析恢复
+    private val videoBookmarks = LinkedHashMap<String, List<VideoBookmark>>()
     // 条目备注的保险箱密文缓存（参照标题密文）：仅内存保留密文，上锁时条目明文清零、密文保留供落盘/解锁恢复
     private val vaultNoteCipher = HashMap<String, String>()
     // 单漫画条目阅读偏好：key -> 偏好（模式/方向/适应方式）；未登记时阅读器回退全局 manga_prefs 默认
@@ -901,6 +903,23 @@ object MediaLibrary {
     }
     fun clearPdfBookmarks(key: String) { synchronized(lock) { if (pdfBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
 
+    // ---- 视频时间点书签 ----
+    fun videoBookmarksOf(key: String): List<VideoBookmark> = synchronized(lock) { videoBookmarks[key] ?: emptyList() }
+    fun addVideoBookmark(key: String, bookmark: VideoBookmark): Boolean = synchronized(lock) {
+        val list = videoBookmarks[key] ?: emptyList()
+        if (VideoBookmarks.contains(list, bookmark)) return false
+        videoBookmarks[key] = VideoBookmarks.add(list, bookmark)
+        scheduleSaveLocked(); bump(); true
+    }
+    fun removeVideoBookmark(key: String, bookmark: VideoBookmark): Boolean = synchronized(lock) {
+        val list = videoBookmarks[key] ?: return false
+        val next = VideoBookmarks.remove(list, bookmark)
+        if (next.size == list.size) return false
+        if (next.isEmpty()) videoBookmarks.remove(key) else videoBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
+    fun clearVideoBookmarks(key: String) { synchronized(lock) { if (videoBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+
     /** 当前全部状态快照（供备份导出/导入合并）。保险箱条目在导出层再做脱敏。 */
     fun backupSnapshot(): LibraryBackupData = synchronized(lock) {
         LibraryBackupData(
@@ -965,6 +984,23 @@ object MediaLibrary {
                     }
                 }
             }
+            // 上锁时清空的保险箱视频时间点书签内存从磁盘重解析恢复（只含时间数值）
+            runCatching {
+                if (::file.isInitialized && file.exists()) {
+                    val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+                    val vbObj = root.optJSONObject("videoBookmarks") ?: org.json.JSONObject()
+                    for (key in vbObj.keys()) {
+                        if (!isVaultKey(key) || videoBookmarks.containsKey(key)) continue
+                        val arr = vbObj.optJSONArray(key) ?: continue
+                        var list: List<VideoBookmark> = emptyList()
+                        for (j in 0 until arr.length()) {
+                            val o = arr.optJSONObject(j) ?: continue
+                            list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt")))
+                        }
+                        if (list.isNotEmpty()) videoBookmarks[key] = list
+                    }
+                }
+            }
             // 解密保险箱条目备注到内存（密文见 vaultNoteCipher）
             for ((key, enc) in vaultNoteCipher) {
                 val plain = VaultMetadataCiphers.open(enc) ?: continue
@@ -1006,6 +1042,7 @@ object MediaLibrary {
             // 漫画书签只含数字，但上锁时清空保险箱相关内存数据；磁盘数字保留，解锁时重解析恢复
             mangaBookmarks.keys.retainAll { !isVaultKey(it) }
             pdfBookmarks.keys.retainAll { !isVaultKey(it) }
+            videoBookmarks.keys.retainAll { !isVaultKey(it) }
             // 保险箱备注上锁前补加密缓存，再清条目内存明文（密文保留供落盘与解锁恢复）
             for ((key, item) in libraryItems) {
                 if (isVaultKey(key) && item.note.isNotEmpty() && !vaultNoteCipher.containsKey(key)) {
@@ -1220,6 +1257,18 @@ object MediaLibrary {
                 if (list.isNotEmpty()) newPdfBookmarks[key] = list
             }
             pdfBookmarks.clear(); pdfBookmarks.putAll(newPdfBookmarks)
+            val newVideoBookmarks = LinkedHashMap<String, List<VideoBookmark>>()
+            val vbObj = root.optJSONObject("videoBookmarks") ?: JSONObject()
+            for (key in vbObj.keys()) {
+                val arr = vbObj.optJSONArray(key) ?: JSONArray()
+                var list: List<VideoBookmark> = emptyList()
+                for (j in 0 until arr.length()) {
+                    val o = arr.optJSONObject(j) ?: continue
+                    list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt")))
+                }
+                if (list.isNotEmpty()) newVideoBookmarks[key] = list
+            }
+            videoBookmarks.clear(); videoBookmarks.putAll(newVideoBookmarks)
             val newMangaPrefs = HashMap<String, MangaItemPrefs>()
             val mpObj = root.optJSONObject("mangaPrefs") ?: JSONObject()
             for (key in mpObj.keys()) {
@@ -1360,6 +1409,16 @@ object MediaLibrary {
             if (arr.length() > 0) pbObj.put(key, arr)
         }
         root.put("pdfBookmarks", pbObj)
+        val vbObj = JSONObject()
+        for ((key, list) in videoBookmarks) {
+            val arr = JSONArray()
+            for (b in list) {
+                // 视频时间点书签只有数字字段，本地与保险箱格式相同，绝不写标题/备注
+                arr.put(JSONObject().put("pos", b.positionMs).put("createdAt", b.createdAt))
+            }
+            if (arr.length() > 0) vbObj.put(key, arr)
+        }
+        root.put("videoBookmarks", vbObj)
         val mpObj = JSONObject()
         for ((key, prefs) in mangaItemPrefs) {
             mpObj.put(key, JSONObject().put("mode", prefs.mode).put("rtl", prefs.rtl).put("fitWidth", prefs.fitWidth).put("coverAlone", prefs.coverAlone))

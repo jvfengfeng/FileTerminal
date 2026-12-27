@@ -887,3 +887,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱漫画书签与分组清单均不导出书名/标题/备注/标签明文，无新增明文落盘（字数统计仅内存计算、不落盘）。
 - 数据兼容：本批无新增持久化键/字段，旧数据行为不变。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（漫画书签导出文件内容、目录预计时长显示、分组清单导出为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。
+
+## 1.8.23 (68) — 阅读速度档位、视频时间书签、标签使用统计
+
+### 任务 1：预计阅读速度档位
+- 核查结论：上一批 ReadingTimeEstimate 以 DEFAULT_CPM=500 字/分钟为固定入参。本批新增纯逻辑 ReadingSpeed：300/500/800/1200 字每分钟四档，默认 500 与旧版一致、非法回退默认档，restore/step/label 纯函数口径（step 钳制不回绕）。
+- 接入：小说设置面板在亮度行后加「阅读速度」行（－/＋步进），持久化 reader_prefs/reading_speed（新可选键，旧数据回退默认 500）；目录预计/剩余时长改为按所选速度 cpm 重算（ReadingTimeEstimate.estimate 传入 cpmOf 档位值），排版与进度口径不变。
+
+### 任务 2：视频时间点书签
+- 核查结论：播放器此前无时间点书签（仅续播位置存 player_progress）。存储复用 MediaLibrary 既有书签口径：新增可选字段 videoBookmarks（key -> 时间点列表），与漫画/PDF 书签同策略——只存 positionMs/createdAt 时间数值、不存标题/备注明文，本地与保险箱格式相同；新增纯逻辑 VideoBookmarks（normalize/contains/add/remove 按时间去重排序、上限 200、formatTime 格式化）。
+- 持久化闭环（与漫画/PDF 书签完全同构）：MediaLibrary 新增 videoBookmarksOf/addVideoBookmark/removeVideoBookmark/clearVideoBookmarks（同步锁内、scheduleSaveLocked + bump）；buildJsonLocked 写盘 videoBookmarks 对象、load() 旧文件无此键时为空、onVaultLocked 清保险箱内存条目、onVaultUnlocked 从磁盘重解析恢复保险箱条目。旧 library.json 无 videoBookmarks 键时回退为空，无字段删除或类型变更。
+- 界面：播放器顶栏加书签图标（在当前播放位置添加，重复时间点提示）与文本「书签」按钮打开列表弹窗：每行 formatTime 显示、点击跳转 seekTo、右侧可删除；仅视频条目 key 存储（保险箱 key=v:… 只存时间数值）。
+
+### 任务 3：媒体库标签使用统计
+- 核查结论：筛选条此前只显示标签名。新增纯逻辑 TagStats：计数降序、同数名称升序（与既有 allTags 排序一致），scopedCounts 按作用域隔离（vault 只计 v: 条目、其余按本地），countOf 查单标签数量。
+- 接入：媒体库筛选条标签 Chip 显示为「# 标签 · 数量」；计数按当前作用域隔离，锁定时 allEntries 不含保险箱条目，计数结果自然不显示保险箱标签数（与既有 scope/解锁可见性口径一致）。纯内存计算，不解密、不落盘。
+
+### 单测与约束核对
+- 新增 BmeBatch24Test：阅读速度四档文案/cpm 映射/非法回退/step 钳制、与预计时长联动手算（10000 字在 300/500/1200 档为 34/20/9 分钟）、视频书签规范化/同点去重/时间排序/删除/上限 200 保留最新/时间格式化边界（毫秒截断、整小时）、标签统计计数与 tie-break/作用域隔离/未知作用域回退本地/空列表。断言均按实现口径逐项手算。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱视频书签只存时间数值、无标题/备注明文落盘；锁定时不显示保险箱标签计数。
+- 数据兼容：仅新增可选键 reading_speed（reader_prefs）、library.json 可选字段 videoBookmarks，旧数据回退默认（500 字/分、空书签）。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（速度切换后预计时长重算、视频书签增删跳转与重启恢复、标签计数显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。

@@ -22,6 +22,7 @@ import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
+import me.zhanghai.android.files.library.TagStats
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -657,6 +658,8 @@ private fun GroupsOverview(
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
+    // 标签使用统计：按当前作用域隔离计数（锁定时 allEntries 已不含保险箱条目，计数自然不显示保险箱标签）
+    val tagStats = remember(allEntries, scope) { TagStats.scopedCounts(allEntries, scope) }
     val collapseKey = "recent_collapsed_${scope}_${type}"
     var recentCollapsed by remember(type, scope) {
         mutableStateOf(prefs.getBoolean(collapseKey, false))
@@ -734,6 +737,7 @@ private fun GroupsOverview(
                 showSortMenu = showSortMenu,
                 onShowSortMenuChange = { showSortMenu = it },
                 tagFilters = allTags,
+                tagCounts = tagStats.associate { it.name to it.count },
                 selectedTags = selectedTags,
                 onTagsChange = { selectedTags = it },
                 onClearTags = { selectedTags = emptySet() },
@@ -1816,6 +1820,7 @@ private fun LibraryToolsBar(
     showSortMenu: Boolean,
     onShowSortMenuChange: (Boolean) -> Unit,
     tagFilters: List<String> = emptyList(),
+    tagCounts: Map<String, Int> = emptyMap(),
     selectedTags: Set<String> = emptySet(),
     onTagsChange: (Set<String>) -> Unit = {},
     onClearTags: () -> Unit = {},
@@ -1882,7 +1887,8 @@ private fun LibraryToolsBar(
                 FilterChip(selected = selectedTags.isEmpty(), onClick = { onClearTags() }, label = { Text("全部标签", style = MaterialTheme.typography.labelMedium) })
                 tagFilters.forEach { t ->
                     val n = TagFilter.normalize(t)
-                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t", style = MaterialTheme.typography.labelMedium) })
+                    val c = tagCounts[n] ?: tagCounts[t] ?: 0
+                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t · $c", style = MaterialTheme.typography.labelMedium) })
                 }
                 if (selectedTags.isNotEmpty()) {
                     TextButton(onClick = { onClearTags() }) { Text("清空（已选 " + selectedTags.size + " 个标签，需同时包含全部）", style = MaterialTheme.typography.labelMedium) }

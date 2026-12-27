@@ -98,6 +98,7 @@ import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.NovelBookmark
 import me.zhanghai.android.files.library.BookmarkExport
 import me.zhanghai.android.files.library.ReadingTimeEstimate
+import me.zhanghai.android.files.ui.reader.ReadingSpeed
 import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
@@ -187,6 +188,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var firstLineIndent by remember { mutableStateOf(FirstLineIndent.restore(prefs.contains(FirstLineIndent.PREF_KEY), prefs.getBoolean(FirstLineIndent.PREF_KEY, false))) }
     var sideMarginIndex by remember { mutableStateOf(NovelSideMargin.restoreIndex(prefs.getInt(NovelSideMargin.PREF_KEY, NovelSideMargin.DEFAULT_INDEX))) }
     var brightnessIndex by remember { mutableStateOf(ReaderBrightness.restoreIndex(prefs.getInt(ReaderBrightness.PREF_KEY, ReaderBrightness.DEFAULT_INDEX))) }
+    var readingSpeedIndex by remember { mutableStateOf(ReadingSpeed.restoreIndex(prefs.getInt(ReadingSpeed.PREF_KEY, ReadingSpeed.DEFAULT_INDEX))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
@@ -212,7 +214,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
     fun persistSettings() {
-        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent).putInt(NovelSideMargin.PREF_KEY, sideMarginIndex).putInt(ReaderBrightness.PREF_KEY, brightnessIndex)
+        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent).putInt(NovelSideMargin.PREF_KEY, sideMarginIndex).putInt(ReaderBrightness.PREF_KEY, brightnessIndex).putInt(ReadingSpeed.PREF_KEY, readingSpeedIndex)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
@@ -695,6 +697,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("阅读速度", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { readingSpeedIndex = ReadingSpeed.step(readingSpeedIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(ReadingSpeed.label(readingSpeedIndex), color = palette.text)
+                                TextButton(onClick = { readingSpeedIndex = ReadingSpeed.step(readingSpeedIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("字体", color = palette.text, modifier = Modifier.width(52.dp))
                                 FONT_OPTIONS.forEachIndexed { index, option ->
                                     TextButton(onClick = {
@@ -884,7 +892,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             text = {
                 Column {
                     val totalChars = remember(current) { var t = 0L; for (i in 0 until current.chapterCount) t += current.chapterText(i).length; t }
-                    val est = ReadingTimeEstimate.estimate(totalChars, if (current.chapterCount > 0) (chapterIndex.coerceIn(0, current.chapterCount - 1) + 1).toFloat() / current.chapterCount.toFloat() else 0f)
+                    val est = ReadingTimeEstimate.estimate(totalChars, if (current.chapterCount > 0) (chapterIndex.coerceIn(0, current.chapterCount - 1) + 1).toFloat() / current.chapterCount.toFloat() else 0f, ReadingSpeed.cpmOf(readingSpeedIndex))
                     Text(
                         "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes),
                         style = MaterialTheme.typography.labelSmall,
