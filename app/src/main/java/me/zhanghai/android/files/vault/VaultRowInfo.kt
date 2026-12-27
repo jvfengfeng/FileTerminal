@@ -1,0 +1,54 @@
+package me.zhanghai.android.files.vault
+
+import java.util.Locale
+
+/** 保险箱条目行信息合并纯逻辑（第 81 批 UI 修复）：决定 VaultNodeRow 副行的合并文案与显隐，避免名称/大小/标签/备注四行堆叠重复挤压。
+ *  副行口径（单行，省略号截断不挤右侧菜单/复选框）：
+ *    文件：大小 + 时间（格式由调用方传入，已是既有 formatSize/formatTime 口径）；
+ *    文件夹：文件夹 + 子项数；
+ *    标签（#a #b）与备注同优先级时只显示标签，备注进详情/菜单查看（tags 已在主行视觉区时不再重复备注行）；
+ *    无标签有备注：显示备注片段（调用方已 normalize，此处只拼不截字符数，截断交给 Compose maxLines/Ellipsis）。 */
+object VaultRowInfo {
+
+    /** 副行基础文案：文件夹用子项数，文件用大小与时间（时间为空只显示大小）。 */
+    fun baseLine(isDirectory: Boolean, childCount: Int, sizeText: String, timeText: String): String {
+        val count = childCount.coerceAtLeast(0)
+        if (isDirectory) {
+            return "文件夹 · " + count + " 项"
+        }
+        val size = sizeText.trim()
+        val time = timeText.trim()
+        return when {
+            size.isNotEmpty() && time.isNotEmpty() -> size + " · " + time
+            size.isNotEmpty() -> size
+            time.isNotEmpty() -> time
+            else -> ""
+        }
+    }
+
+    /** 标签文本：规范化后以空格拼接 #标签，空列表空串（调用方决定是否占一行）。 */
+    fun tagsText(tags: List<String>): String {
+        if (tags.isEmpty()) return ""
+        return tags.joinToString(" ") { "#" + it }
+    }
+
+    /** 副行第二段：有标签显示标签（无备注），无标签有备注显示备注片段，皆无空串。
+     *  这样标签与备注不再各占一行堆叠，行信息只保留最高优先级一段。 */
+    fun secondaryLine(tags: List<String>, note: String): String {
+        val tagText = tagsText(tags)
+        if (tagText.isNotEmpty()) return tagText
+        return note.trim()
+    }
+
+    /** 是否需要显示第二段行：标签或备注任一非空才占行，避免空白占位行挤压右侧控件。 */
+    fun hasSecondaryLine(tags: List<String>, note: String): Boolean {
+        return tagsText(tags).isNotEmpty() || note.trim().isNotEmpty()
+    }
+
+    /** 顶栏常驻按钮分组（多选时）：文字按钮易挤压，只留「移动到…」常驻（最常用），
+     *  其余文字操作（批量重命名/标签备注）收进溢出菜单；图标按钮（加入媒体库/导出/删除）常驻不变。 */
+    fun selectionResidentLabels(): List<String> = listOf("移动到…")
+
+    /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
+    fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
+}

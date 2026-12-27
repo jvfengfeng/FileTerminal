@@ -1917,3 +1917,21 @@
 - 新增 library/BmeBatch80CardInfoTest（3 tests，断言先手工核算）：bottomLine 去重优先级（收藏+进度同行不带累计、仅进度只摘要、无进度回退累计 600000ms=10分钟、收藏+累计、全空与空白串空串）、hasBottomLine 三态、percentText/isFinished 钳制（42/100/150/-5/99）与 formatSpentMs（600000→10分钟、0→0秒），Int/Long 对齐（spentMs 为 Long 用 L 后缀）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（顶栏溢出菜单 11 项入口与原逻辑对应、卡片底部行去重后显示、角标与小字对比度在真机上的辨识度）。
 - API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 与 Icons.Filled.MoreVert/List/History/DeleteSweep/CleaningServices/ContentCopy/Shuffle/FileDownload/FileUpload/Assessment/Search/Add/LibraryAdd（均为本文件已导入图标）、MediaLibraryQuery.formatSpent、MediaLibrary.addToLibrary/libraryItems/progresses 既有调用原样迁移、CardInfoDedup 置于 library 包仅依赖同包 MediaLibraryQuery；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（showTopOverflow 在使用前声明、bottomText/进度变量在使用前计算）；跨包 CardInfoDedup 已补 import；joinToString 分隔符双引号字符串；未新增任何设置项（不加字号间距设置，字号走既有设置）。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局与显示逻辑，保险箱条目去重后仍只显示数字摘要口径不变）、向后兼容（数据格式与存储口径不变，原有 15 个功能入口全部保留、只是位置迁移到溢出菜单）。
+### 1.8.78（123）第 81 批（BME 分支，未提交）：保险箱界面 UI 修复（顶栏溢出、条目行合并、对比度）
+
+> 延续 UI 修复批：暂停新大功能，只改布局与显示逻辑，不改数据格式与加密逻辑。
+
+#### 修了什么（逐项）
+
+1. **顶栏按钮挤压（非多选 10 个图标 + 多选 3 个文字按钮）**：VaultActivity 顶栏非多选态原有搜索/新建文件夹/媒体库/上锁/修改暗码/完整性校验/回收站/解锁记录/空间分析/常用收藏共 10 个 IconButton 再加备份溢出菜单，窄屏右侧必溢出。本批常驻只留「搜索 / 新建文件夹（根目录时）/ 媒体库 / 立即上锁」4 个高频操作，修改暗码、完整性校验、回收站、解锁记录、空间分析、常用目录收藏 6 项收进既有「更多」溢出菜单（DropdownMenuItem 带图标，文案与原按钮一致，原有点击逻辑原样迁移）；多选态原有「全选 / 批量重命名 / 标签备注 / 移动到…」四个文字按钮最易挤压标题，本批文字常驻只留「全选」与「移动到…」（VaultRowInfo.selectionResidentLabels 口径），批量重命名与标签备注收进新增「批量更多」溢出菜单（状态 batchMoreOpen 先声明后用），加入媒体库/导出/删除图标按钮常驻不变。顶栏容量小字副标题在多选与子目录时本就不显示，未改其显隐口径。
+
+2. **条目行四行堆叠重复（VaultNodeRow）**：原行结构为名称行 + 大小时间行 + 标签行 + 备注行共四行，标签与备注同为小字长文本时互相挤占且视觉重复，右侧 Checkbox/菜单按钮被长行顶挤。本批抽纯逻辑 VaultRowInfo（新）：baseLine 文件夹「文件夹 · N 项」（子项数钳非负）、文件「大小 · 时间」（任一为空只显示另一、全空空串）；secondaryLine 有标签显示标签（空格拼接 #标签、不再并列备注行）、无标签有备注才显示备注，hasSecondaryLine 皆空不占行。VaultNodeRow 改为名称 + baseLine 一行 + secondaryLine 至多一行，长文本靠 maxLines=1 + Ellipsis 截断（在 weight(1f) 列内，不再挤掉右侧控件）。
+
+3. **低对比度小字与锁定页提示**：顶栏容量副标题、条目行基础行与无标签备注行、空间分析对话框的汇总行与最大文件路径行、导入对话框待移入文件列表，原均为 onSurfaceVariant 浅灰小字。本批关键行一律改为主题前景色 onSurface，标签行保持 primary（主题色表达「可筛选标签」语义），与 MediaLibrary 第 80 批同口径。不写死浅灰新色。锁定页 UnlockScreen 标题下新增一行提示「输入暗码解锁保险箱。未解锁时不会显示任何条目名称。」（onSurface），补齐上下文且与保险箱不落明文口径一致；错误提示仍 error 色不变。
+
+4. **对话框文案不溢出按钮**：导入对话框预检列表已有 heightIn 上限 + 纵向滚动与 Ellipsis（本批仅提亮待移入列表文字色，滚动口径不变）；空间分析对话框最大文件列表已有 heightIn 上限 + LazyColumn（本批仅改汇总与路径行文字色，布局不变）；回收站对话框已有限高列表与三行内的提醒行（第 79 批），本批未改其结构。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch81VaultRowTest（3 tests，断言先手工核算）：baseLine（文件夹 3 项/负子项钳 0 项、文件大小时间双段、单段、双空空串）、secondaryLine 优先级（标签优先拼 #a #b、仅标签、仅备注去首尾空白、皆空空串、tagsText 空/拼接）、hasSecondaryLine 与多选常驻标签（移动到…）与 formatCount（0/12/负钳 0）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（顶栏溢出菜单 6 + 2 项入口与原逻辑对应、多选批量入口、条目行合并显示、锁定时不显示名称）。
+- API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 与 Icons.Filled.Edit/CheckCircle/RestoreFromTrash/History/Storage/Star/MoreVert（均为本文件已导入图标，RestoreFromTrash 与 Storage 第 79 批已核对存在）、VaultTags.normalizeAll/normalizeNote 既有口径、VaultManager.stats/purgeExpiredTrash/trashItems 既有路径原样迁移、formatSize/formatTime 既有函数；VaultRowInfo 置于 vault 包无新跨域依赖；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（batchMoreOpen 在 Box 前声明、baseText/secondaryText 在使用前计算）；跨包 VaultRowInfo 已补 import；joinToString 分隔符双引号字符串；未新增字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，锁定时仍不可见条目、lockedLine 口径不变）、向后兼容（数据格式与加密逻辑不变，原有全部入口保留只是位置迁移）。

@@ -28,6 +28,7 @@ import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
 import me.zhanghai.android.files.vault.VaultTrash
 import me.zhanghai.android.files.vault.VaultTrashReminder
+import me.zhanghai.android.files.vault.VaultRowInfo
 import me.zhanghai.android.files.vault.UnlockAuditLog
 import me.zhanghai.android.files.vault.VaultSpaceAnalysis
 import androidx.compose.foundation.layout.heightIn
@@ -390,6 +391,7 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
     ) {
         Spacer(Modifier.height(16.dp))
         Text("保险箱已上锁", style = MaterialTheme.typography.headlineSmall)
+        Text("输入暗码解锁保险箱。未解锁时不会显示任何条目名称。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         OutlinedTextField(
             value = passcode,
             onValueChange = { passcode = it },
@@ -615,7 +617,7 @@ private fun VaultBrowserScreen(
                             Text(
                                 "${stats.folderCount} 个文件夹，${stats.fileCount} 个文件 · 明文 ${formatSize(stats.plaintextBytes)} · 密文 ${formatSize(stats.ciphertextBytes)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -662,21 +664,17 @@ private fun VaultBrowserScreen(
                         }
                         TextButton(
                             enabled = selectedNodes.isNotEmpty(),
-                            onClick = { showBatchRename = true }
-                        ) {
-                            Text("批量重命名")
-                        }
-                        TextButton(
-                            enabled = selectedNodes.isNotEmpty(),
-                            onClick = { showBatchTagEdit = true }
-                        ) {
-                            Text("标签/备注")
-                        }
-                        TextButton(
-                            enabled = selectedNodes.isNotEmpty(),
                             onClick = { moveNodes = selectedNodes }
                         ) {
                             Text("移动到…")
+                        }
+                        var batchMoreOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { batchMoreOpen = true }, enabled = selectedNodes.isNotEmpty()) { Icon(Icons.Filled.MoreVert, contentDescription = "批量更多") }
+                            DropdownMenu(expanded = batchMoreOpen, onDismissRequest = { batchMoreOpen = false }) {
+                                DropdownMenuItem(text = { Text("批量重命名") }, onClick = { batchMoreOpen = false; showBatchRename = true })
+                                DropdownMenuItem(text = { Text("标签/备注") }, onClick = { batchMoreOpen = false; showBatchTagEdit = true })
+                            }
                         }
                         IconButton(
                             enabled = selectedNodes.isNotEmpty(),
@@ -710,30 +708,18 @@ private fun VaultBrowserScreen(
                         }) {
                             Icon(Icons.Filled.Lock, contentDescription = "立即上锁")
                         }
-                        IconButton(onClick = { showChangePasscode = true }) {
-                            Icon(Icons.Filled.Edit, contentDescription = "修改暗码")
-                        }
-                        IconButton(onClick = { showVerify = true }) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = "完整性校验")
-                        }
-                        IconButton(onClick = { scope.launch { withContext(Dispatchers.IO) { VaultManager.purgeExpiredTrash() }; trashSeq++; showTrash = true } }) {
-                            Icon(Icons.Filled.RestoreFromTrash, contentDescription = "回收站")
-                        }
-                        IconButton(onClick = { unlockLogSeq++; showUnlockLog = true }) {
-                            Icon(Icons.Filled.History, contentDescription = "解锁记录")
-                        }
-                        IconButton(onClick = { spaceSeq++; showSpaceAnalysis = true }) {
-                            Icon(Icons.Filled.Storage, contentDescription = "空间分析")
-                        }
-                        IconButton(onClick = { showVaultFavorites = true }) {
-                            Icon(Icons.Filled.Star, contentDescription = "常用目录收藏")
-                        }
                         var backupMenuOpen by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { backupMenuOpen = true }) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "更多")
                             }
                             DropdownMenu(expanded = backupMenuOpen, onDismissRequest = { backupMenuOpen = false }) {
+                                DropdownMenuItem(text = { Text("修改暗码") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { backupMenuOpen = false; showChangePasscode = true })
+                                DropdownMenuItem(text = { Text("完整性校验") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null) }, onClick = { backupMenuOpen = false; showVerify = true })
+                                DropdownMenuItem(text = { Text("回收站") }, leadingIcon = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) }, onClick = { backupMenuOpen = false; scope.launch { withContext(Dispatchers.IO) { VaultManager.purgeExpiredTrash() }; trashSeq++; showTrash = true } })
+                                DropdownMenuItem(text = { Text("解锁记录") }, leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }, onClick = { backupMenuOpen = false; unlockLogSeq++; showUnlockLog = true })
+                                DropdownMenuItem(text = { Text("空间分析") }, leadingIcon = { Icon(Icons.Filled.Storage, contentDescription = null) }, onClick = { backupMenuOpen = false; spaceSeq++; showSpaceAnalysis = true })
+                                DropdownMenuItem(text = { Text("常用目录收藏") }, leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null) }, onClick = { backupMenuOpen = false; showVaultFavorites = true })
                                 DropdownMenuItem(
                                     text = { Text("导出加密备份") },
                                     onClick = { backupMenuOpen = false; showBackupConfirm = true }
@@ -1051,7 +1037,7 @@ private fun VaultBrowserScreen(
                         pendingFiles.take(6).joinToString("\n") { "· ${it.name}" } +
                             if (pendingFiles.size > 6) "\n· …" else "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (strat in VaultImportCheck.Strategy.values()) {
@@ -1381,7 +1367,7 @@ private fun VaultBrowserScreen(
                         Text(
                             VaultSpaceAnalysis.summaryLine(report),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(8.dp))
                         Text("按类型", style = MaterialTheme.typography.titleSmall)
@@ -1420,7 +1406,7 @@ private fun VaultBrowserScreen(
                                         Text(
                                             formatSize(entry.size) + " · " + pathLabel,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -2007,19 +1993,26 @@ private fun VaultNodeRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                if (node.isDirectory) "文件夹 · ${childCount} 项"
-                else "${formatSize(node.size)} · ${formatTime(node.lastModified)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            val normalizedTags = VaultTags.normalizeAll(node.tags)
-            if (normalizedTags.isNotEmpty()) {
-                Text(normalizedTags.joinToString(" ") { "#" + it }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val baseText = VaultRowInfo.baseLine(node.isDirectory, childCount, formatSize(node.size), formatTime(node.lastModified))
+            if (baseText.isNotEmpty()) {
+                Text(
+                    baseText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
+            val normalizedTags = VaultTags.normalizeAll(node.tags)
             val normalizedNote = VaultTags.normalizeNote(node.note)
-            if (normalizedNote.isNotEmpty()) {
-                Text(normalizedNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (VaultRowInfo.hasSecondaryLine(normalizedTags, normalizedNote)) {
+                val secondaryText = VaultRowInfo.secondaryLine(normalizedTags, normalizedNote)
+                val secondaryIsTags = VaultRowInfo.tagsText(normalizedTags).isNotEmpty()
+                Text(
+                    secondaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (secondaryIsTags) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         if (selectionMode) {
