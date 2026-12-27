@@ -31,6 +31,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.BackgroundActivityStarter
 import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.file.FileItem
+import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
@@ -1527,6 +1528,10 @@ class RenameFileJob(private val path: Path, private val newName: String) : FileJ
     override fun run() {
         val newPath = path.resolveSibling(newName)
         rename(path, newPath)
+        // 第 56 批：单文件重命名后同步媒体库 f: key（未入库文件静默跳过；新 key 已存在则不迁移）。仅本地 linux 路径参与迁移。
+        if (path.isLinuxPath && newPath.isLinuxPath) {
+            runCatching { MediaLibrary.migrateLocalKey(path.toFile().absolutePath, newPath.toFile().absolutePath) }
+        }
     }
 }
 

@@ -590,6 +590,70 @@ object MediaLibrary {
         true
     }
 
+    /**
+     * 本地文件改名/移动后，把媒体库中该条目的 f: key 从旧绝对路径迁移到新绝对路径（第 56 批）。
+     * 迁移范围：libraryItems 与条目内 key、分组 itemKeys/itemAddedAt、progress、titles、
+     * 四类书签、mangaItemPrefs 与自定义封面文件（文件名随 key 改名）。
+     * 标题口径：仅当登记标题与旧文件名相同（即标题由文件名派生）时才同步为新文件名；用户手动改过的标题保留。新 key 已存在则不迁移并返回 false；源 key 不存在时静默返回 false（单文件重命名对未入库文件无影响）。
+     */
+    fun migrateLocalKey(oldAbsPath: String, newAbsPath: String): Boolean {
+        if (oldAbsPath == newAbsPath) return false
+        val oldKey = "f:$oldAbsPath"
+        val newKey = "f:$newAbsPath"
+        // 先在锁内取出旧自定义封面文件名，稍后（锁外）按新 key 改名封面文件，避免在锁内做 IO 太久。
+        var oldCover: String? = null
+        val migrated = synchronized(lock) {
+            val hasEntry = libraryItems.containsKey(oldKey) || progress.containsKey(oldKey) ||
+                titles.containsKey(oldKey) || bookmarks.containsKey(oldKey) || mangaBookmarks.containsKey(oldKey) ||
+                pdfBookmarks.containsKey(oldKey) || videoBookmarks.containsKey(oldKey) || mangaItemPrefs.containsKey(oldKey) ||
+                groups.values.any { oldKey in it.itemKeys }
+            if (!hasEntry) return false
+            val targetTaken = libraryItems.containsKey(newKey) || progress.containsKey(newKey) ||
+                titles.containsKey(newKey) || bookmarks.containsKey(newKey) || mangaBookmarks.containsKey(newKey) ||
+                pdfBookmarks.containsKey(newKey) || videoBookmarks.containsKey(newKey) || mangaItemPrefs.containsKey(newKey) ||
+                groups.values.any { newKey in it.itemKeys }
+            if (targetTaken) return false
+            val oldFileName = java.io.File(oldAbsPath).name
+            val newFileName = java.io.File(newAbsPath).name
+            fun retitle(title: String): String = if (title == oldFileName) newFileName else title
+            libraryItems.remove(oldKey)?.let { item ->
+                oldCover = item.customCover
+                libraryItems[newKey] = item.copy(key = newKey, title = retitle(item.title))
+            }
+            progress.remove(oldKey)?.let { prog -> progress[newKey] = prog.copy(key = newKey, title = retitle(prog.title)) }
+            titles.remove(oldKey)?.let { title -> titles[newKey] = retitle(title) }
+            bookmarks.remove(oldKey)?.let { bookmarks[newKey] = it }
+            mangaBookmarks.remove(oldKey)?.let { mangaBookmarks[newKey] = it }
+            pdfBookmarks.remove(oldKey)?.let { pdfBookmarks[newKey] = it }
+            videoBookmarks.remove(oldKey)?.let { videoBookmarks[newKey] = it }
+            mangaItemPrefs.remove(oldKey)?.let { mangaItemPrefs[newKey] = it }
+            var changed = true
+            for (record in groups.values) {
+                val idx = record.itemKeys.indexOf(oldKey)
+                if (idx >= 0) record.itemKeys[idx] = newKey
+                record.itemAddedAt.remove(oldKey)?.let { record.itemAddedAt[newKey] = it }
+            }
+            scheduleSaveLocked(); bump()
+            changed
+        }
+        if (migrated) {
+            // 自定义封面文件改名（coverFileName 由 key 派生）；旧封面名缺失时按旧 key 派生兜底尝试。
+            runCatching {
+                val dir = coversDir()
+                if (dir != null) {
+                    val from = File(dir, oldCover ?: coverFileName(oldKey))
+                    if (!from.exists()) {
+                        val alt = File(dir, coverFileName(oldKey))
+                        if (alt.exists()) alt.renameTo(File(dir, coverFileName(newKey)))
+                    } else {
+                        from.renameTo(File(dir, coverFileName(newKey)))
+                    }
+                }
+            }
+        }
+        return migrated
+    }
+
     /** 当前内存中的标题（保险箱上锁时返回占位标题，不泄露真实文件名）。 */
     fun displayTitle(key: String, fallback: String): String = synchronized(lock) {
         val t = titles[key]

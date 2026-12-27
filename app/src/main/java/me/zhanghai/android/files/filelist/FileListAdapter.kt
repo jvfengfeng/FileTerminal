@@ -345,6 +345,8 @@ class FileListAdapter(
         menu.findItem(R.id.action_add_library).isVisible =
             !isDirectory && !isReadOnly && !isArchivePath && path.isLinuxPath &&
                 mediaLibraryTypeOf(file.name, file.mimeType.value) != null
+        menu.findItem(R.id.action_hash_check).isVisible =
+            !isDirectory && !isArchivePath && path.isLinuxPath
         holder.popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.action_open_with -> {
@@ -405,6 +407,10 @@ class FileListAdapter(
                 }
                 R.id.action_properties -> {
                     listener.showPropertiesDialog(file)
+                    true
+                }
+                R.id.action_hash_check -> {
+                    listener.showHashCheckDialog(file)
                     true
                 }
                 else -> false
@@ -508,5 +514,6 @@ class FileListAdapter(
         fun addBookmark(file: FileItem)
         fun createShortcut(file: FileItem)
         fun showPropertiesDialog(file: FileItem)
+        fun showHashCheckDialog(file: FileItem)
     }
 }

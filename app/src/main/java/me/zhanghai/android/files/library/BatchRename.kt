@@ -1,0 +1,107 @@
+package me.zhanghai.android.files.library
+
+/** 本地文件批量重命名的纯逻辑（第 56 批）：三种命名规则生成 + 冲突检测。只处理文件名（不含目录），不触文件系统。
+ * 冲突策略：冲突项标红并阻止整批执行（UNCHANGED 不算冲突，只是该项跳过不改名）。 */
+object BatchRename {
+    enum class Mode { REPLACE, AFFIX, SEQUENCE }
+
+    /** 命名规则。参数全部显式：find/replacement 仅 REPLACE 用；prefix/suffix 仅 AFFIX 用；baseName/startIndex/digits 仅 SEQUENCE 用。 */
+    data class Rule(
+        val mode: Mode,
+        val findText: String = "",
+        val replacementText: String = "",
+        val includeExtension: Boolean = true,
+        val prefix: String = "",
+        val suffix: String = "",
+        val baseName: String = "",
+        val startIndex: Int = 1,
+        val digits: Int = 2
+    )
+
+    enum class Issue { EMPTY_NAME, INVALID_CHARS, DUPLICATE_IN_BATCH, EXISTS_IN_DIRECTORY, UNCHANGED }
+
+    /** 计划中的一项：旧名、新名、冲突（null=可执行；UNCHANGED=跳过）。 */
+    data class PlanEntry(val oldName: String, val newName: String, val issue: Issue? = null) {
+        val isConflict: Boolean get() = issue != null && issue != Issue.UNCHANGED
+        val willRename: Boolean get() = issue == null
+    }
+
+    /** 扩展名（含点，如 ".txt"；无扩展名或点在开头时为 ""）。 */
+    fun extensionOf(name: String): String {
+        val dot = name.lastIndexOf('.')
+        return if (dot > 0) name.substring(dot) else ""
+    }
+
+    fun baseOf(name: String): String {
+        val dot = name.lastIndexOf('.')
+        return if (dot > 0) name.substring(0, dot) else name
+    }
+
+    /** 按规则生成单个新名；[index] 为该项在批次中的序号（SEQUENCE 模式用）。 */
+    fun generate(oldName: String, rule: Rule, index: Int): String = when (rule.mode) {
+        Mode.REPLACE -> {
+            if (rule.findText.isEmpty()) oldName
+            else if (rule.includeExtension) oldName.replace(rule.findText, rule.replacementText)
+            else baseOf(oldName).replace(rule.findText, rule.replacementText) + extensionOf(oldName)
+        }
+        Mode.AFFIX -> rule.prefix + baseOf(oldName) + rule.suffix + extensionOf(oldName)
+        Mode.SEQUENCE -> {
+            val number = rule.startIndex + index
+            val padded = if (rule.digits > 0) number.toString().padStart(rule.digits, '0') else number.toString()
+            rule.baseName + padded + extensionOf(oldName)
+        }
+    }
+
+    /** 文件名合法性：非空、不是 "." 或 ".."、不含路径分隔符与控制字符。 */
+    fun isValidName(name: String): Boolean =
+        name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it.code < 0x20 }
+
+    /** 冲突原因的界面文案（与单测逐字对齐）。 */
+    fun issueText(issue: Issue): String = when (issue) {
+        Issue.EMPTY_NAME -> "新名为空"
+        Issue.INVALID_CHARS -> "新名含非法字符"
+        Issue.DUPLICATE_IN_BATCH -> "批内新名重复"
+        Issue.EXISTS_IN_DIRECTORY -> "同目录已有同名文件"
+        Issue.UNCHANGED -> "名称未变，将跳过"
+    }
+
+    /** 是否存在阻止执行的冲突（UNCHANGED 不阻止）。 */
+    fun hasBlockingConflict(plan: List<PlanEntry>): Boolean = plan.any { it.isConflict }
+
+    /** 执行结果汇总文案。 */
+    fun resultText(succeeded: Int, failed: List<String>): String =
+        if (failed.isEmpty()) "批量重命名完成：成功 $succeeded 项"
+        else "批量重命名完成：成功 $succeeded 项，失败 ${failed.size} 项（${failed.joinToString("；") }）"
+
+    /**
+     * 生成整批计划并逐项检测冲突。
+     * @param oldNames 原文件名（顺序即预览顺序）
+     * @param dirKeys 每项所属目录的键（多个目录批量时分别判重；同目录才互查）
+     * @param existingByDir 每目录现有文件名集合（含被改名项自身的旧名）
+     * 优先级：EMPTY_NAME > INVALID_CHARS > UNCHANGED > DUPLICATE_IN_BATCH > EXISTS_IN_DIRECTORY。
+     * UNCHANGED（新名与旧名相同）不算冲突，执行时跳过。
+     */
+    fun buildPlan(
+        oldNames: List<String>,
+        dirKeys: List<String>,
+        existingByDir: Map<String, Set<String>>,
+        rule: Rule
+    ): List<PlanEntry> {
+        require(oldNames.size == dirKeys.size) { "oldNames 与 dirKeys 数量不一致" }
+        val newNames = oldNames.mapIndexed { i, old -> generate(old, rule, i) }
+        val counts = newNames.mapIndexed { i, n -> dirKeys[i] to n }.groupingBy { it }.eachCount()
+        return oldNames.mapIndexed { i, old ->
+            val dir = dirKeys[i]
+            val newName = newNames[i]
+            val issue = when {
+                newName.isEmpty() -> Issue.EMPTY_NAME
+                !isValidName(newName) -> Issue.INVALID_CHARS
+                newName == old -> Issue.UNCHANGED
+                counts.getValue(dir to newName) > 1 -> Issue.DUPLICATE_IN_BATCH
+                existingByDir[dir].orEmpty().contains(newName) -> Issue.EXISTS_IN_DIRECTORY
+                else -> null
+            }
+            PlanEntry(oldName = old, newName = newName, issue = issue)
+        }
+    }
+}

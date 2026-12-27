@@ -1486,3 +1486,18 @@
 - 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=64、reader=6、ui=141，循环 0）、git diff --check 通过；纯逻辑已用独立 kotlinc 1.9.22 编译运行全部断言口径通过（含回读文案的实际输出）。Gradle daemon 在本沙箱不可用，未跑 :app:testDebugUnitTest/构建/模拟器，需 CI 复核（重点：重复弹窗滚动与单选态、播放器定时菜单与播完本集停留、朗读定时到时停止）。硬约束：暗码 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（重复检测仅当前作用域内展示，跨 scope 不合并）、数据向后兼容（仅新增 reader_prefs 一个整数键，旧文件无键回落关）。
 - CI 修复说明（annotation 因 GitHub API 限流不可见）：用独立 kotlinc 编译运行 BmeBatch53Test 复现并定位——测试辅助函数 e(key,title,...) 定义有 title 必填参数，但 groupingAndKeepPriority/crossScopeAndTypeNeverMerge 两处共 7 处调用只传了 key（如 e("f:/a/Story.txt")、e("f:/c/STORY", progress=true)），导致单测编译失败「no value passed for parameter title」。已逐处补齐与 key 对应的 title 参数（仅改单测调用，未改实现与断言值）；修复后独立编译运行 8 个测试全部通过，其余断言（规范化/分组/保留排序/定时剩余与到期/文案）与实现逐条核对一致。UI 三处接入（导入/签名/图标/同包对象/状态变量唯一性）与 removeEntriesCompletely 签名经静态核查无误，未改。
 - CI #105 修复说明：annotation 为 NovelReaderActivity.kt:322 Unresolved reference: stopSpeaking——stopSpeaking 实际存在（NovelReaderRoot 内的局部函数，停 TTS 并复位 speaking/lastUtteranceId/定时截止），但本批新增的朗读定时倒计时 LaunchedEffect 写在该函数定义之前，Kotlin 局部函数不允许前向引用（已用独立 kotlinc 最小复现确认：定义前在 lambda 中调用报 unresolved reference，定义后编译通过）。已将倒计时块移到 stopSpeaking 定义之后，函数名未改、定时复位逻辑未改（stopSpeaking 内 ttsSleepDeadlineMs=0L）。另全仓核对本批新增调用符号（SleepTimer/TtsSleepTimer/DuplicateDetection/removeEntriesCompletely 及播放器/小说/媒体库三处接入的局部变量与函数声明顺序）均与定义一致，仅此一处前向引用有问题。
+### 1.8.53（98）第 56 批（大功能批）：文件哈希校验 + 本地批量重命名（未提交）
+
+#### 功能 1：SHA-256 哈希校验
+- 核查结论：原无任何哈希校验入口。新增 library/FileHash 纯逻辑：流式分块计算（64KiB 缓冲）、十六进制小写格式化、期望值规范化（去全部空白、转小写、去 0x 前缀）、比对三态文案（与期望值一致/不一致/请输入期望值进行比对）、进度百分比与字节格式化、结果文案。计算函数每块前检查取消与有效性回调，取消抛 CancelledException、失效抛 LockedException。
+- 入口：本地文件行菜单新增「哈希校验」（仅非目录、非归档内、linux 路径可见）；保险箱文件下拉菜单新增「哈希校验」（仅文件）。共用弹窗 ui/media/FileHashDialog：本地走 FileInputStream（文件被删明确报错「文件不存在：…」），保险箱走 VaultManager.openReader 解密流且每块复核 VaultManager.unlocked（中途上锁安全中止并提示「保险箱已上锁，哈希计算已中止」），不落任何明文缓存。大文件在 IO 线程计算并按字节显示百分比，可取消；结果显示完整十六进制串+文件大小，「复制」按钮；粘贴期望值实时比对（忽略大小写与空白），无效/为空明确提示。
+
+#### 功能 2：本地文件批量重命名（仅本地）
+- 核查结论：原多选顶栏菜单（file_list_select）只有剪切/复制/删除/压缩/分享/加密/全选；单文件重命名经 FileJobService.rename→RenameFileJob（moveAtomically）且未同步媒体库（MediaLibrary.renameDisplayName 仅改显示名不改 f: key）。本批在多选菜单新增「批量重命名」与顶栏同走 showBatchRenameDialog（仅 linux 路径且文件系统可写的文件参与，只读/归档内文件自动排除）。
+- 弹窗 ui/media/BatchRenameDialog 三模式：查找替换（子串替换，可选是否含扩展名）、加前缀/后缀（扩展名保留）、序号重命名（基名+起始序号+位数补零，扩展名按各自文件保留）。规则生成与冲突检测抽 library/BatchRename 纯逻辑：实时预览旧名→新名。冲突策略二选一已写清：冲突项（新名与同目录现有文件重名/批内新名重复/非法字符/空名）标红并阻止整批执行；名称未变项不算冲突、执行时自动跳过。优先级：空名 > 非法字符 > 名称未变 > 批内重复 > 与现有文件冲突。
+- 执行后台逐项改名（Files.move + ATOMIC_MOVE，与单文件 RenameFileJob.moveAtomically 同口径，NOFOLLOW_LINKS），单项失败收集「旧名：原因」后继续下一项，最后汇报 BatchRename.resultText（成功 N 项 / 失败数与原因）。只改本地文件，不触保险箱节点。
+- 媒体库同步（本批统一补，单+批量）：新增 MediaLibrary.migrateLocalKey(oldAbsPath, newAbsPath)——把 f: key 从旧绝对路径整表迁移到新路径（libraryItems 及其 key、分组 itemKeys/itemAddedAt、progress、titles、四类书签、mangaItemPrefs），自定义封面文件随 key 改名，scheduleSaveLocked+bump 一次落盘。标题口径：仅当登记标题与旧文件名相同（由文件名派生）时同步为新文件名，用户手动改过的标题保留。新 key 已被占用或源 key 不存在时静默不迁移。单文件路径在 RenameFileJob.run() 成功后调用（仅 linux 路径），批量路径在每个文件改名成功后调用。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch54Test（顺延 BmeBatch53Test）：SHA-256 已知向量写死断言（空串 e3b0c442…、"abc" ba7816bf…）、流式计算与大小、十六进制格式化、期望值规范化（空白/大小写/0x 前缀/空）、三态比对文案、进度百分比与无法统计总数（-1）、字节格式化、结果文案、取消与上锁中止且取消时一块不读；批量重命名序号补零（含超位）、查找替换含/不含扩展名（扩展名内查找串不命中）、查找无命中与空查找串原样、加前缀后缀保扩展名、批内重复、与同目录现有文件冲突、自身未变不算冲突、空名与非法字符、跨目录同名不算批内重复、冲突文案与结果汇总文案、合法名判定。断言均手算，构造参数写全，文案逐字回读实现。12 个测试用独立 kotlinc 1.9.22 编译运行全部通过（中途修正 2 处单测自身错误：多 lambda 尾随语法与冲突期望，后已复跑 OK）。
+- 本机校验：python3 scripts/check_architecture.py 通过、git diff --check 通过（见汇报）。Gradle daemon 在本沙箱不可用，未跑 :app:testDebugUnitTest/完整构建/模拟器，需 CI 复核（重点：Compose 弹窗在 AlertDialog 窗口中的生命周期绑定、保险箱哈希菜单与中途上锁中止、批量弹窗预览与执行、单文件重命名后媒体库 key 迁移）。硬约束：暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱哈希走解密流不落明文、媒体库迁移仅搬移既有记录不改格式故向后兼容。

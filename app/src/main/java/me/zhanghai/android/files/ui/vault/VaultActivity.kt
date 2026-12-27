@@ -126,6 +126,7 @@ import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.reader.MangaBooks
 import me.zhanghai.android.files.ui.reader.MangaReaderActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
+import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
 import me.zhanghai.android.files.library.MediaScanner
@@ -419,6 +420,7 @@ private fun VaultBrowserScreen(
 
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var renameNode by remember { mutableStateOf<VaultNode?>(null) }
+    var hashNode by remember { mutableStateOf<VaultNode?>(null) }
     var moveNodes by remember { mutableStateOf<List<VaultNode>>(emptyList()) }
     var deleteNode by remember { mutableStateOf<VaultNode?>(null) }
     var confirmIngest by remember { mutableStateOf(pendingFiles.isNotEmpty()) }
@@ -753,6 +755,7 @@ private fun VaultBrowserScreen(
                                 }
                             },
                             onRename = { renameNode = node },
+                            onHashCheck = { hashNode = node },
                             onMove = { moveNodes = listOf(node) },
                             onDelete = { deleteNode = node },
                             onJoinGroup = mediaType?.let { type ->
@@ -961,6 +964,14 @@ private fun VaultBrowserScreen(
             },
             onDismiss = { showNewFolderDialog = false }
         )
+    }
+
+    hashNode?.let { node ->
+        // 保险箱哈希弹窗：解密流计算（不落明文）；中途上锁由 FileHashDialog 内部安全中止。
+        LaunchedEffect(node.id) {
+            FileHashDialog.createVaultDialog(context, node.name, node.id, node.size).show()
+            hashNode = null
+        }
     }
 
     renameNode?.let { node ->
@@ -1194,7 +1205,8 @@ private fun VaultNodeRow(
     onRename: () -> Unit,
     onMove: () -> Unit,
     onDelete: () -> Unit,
-    onJoinGroup: (() -> Unit)? = null
+    onJoinGroup: (() -> Unit)? = null,
+    onHashCheck: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -1262,6 +1274,13 @@ private fun VaultNodeRow(
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = { menu = false; onRename() }
                     )
+                    if (onHashCheck != null && !node.isDirectory) {
+                        DropdownMenuItem(
+                            text = { Text("哈希校验") },
+                            leadingIcon = { Icon(Icons.Filled.Fingerprint, contentDescription = null) },
+                            onClick = { menu = false; onHashCheck() }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("删除") },
                         leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },

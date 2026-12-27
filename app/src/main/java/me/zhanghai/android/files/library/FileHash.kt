@@ -1,0 +1,94 @@
+package me.zhanghai.android.files.library
+
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.Locale
+
+/** 文件 SHA-256 校验的纯逻辑（第 56 批）：流式计算、十六进制格式化、期望值规范化与比对。不触 Android 类型，便于单测。 */
+object FileHash {
+    const val BUFFER_SIZE = 64 * 1024
+
+    /** 一次性计算字节数组的 SHA-256 十六进制串（小写）。 */
+    fun sha256Hex(bytes: ByteArray): String = formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    /** 把摘要字节格式化为小写十六进制串（无分隔符）。 */
+    fun formatHex(bytes: ByteArray): String {
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) sb.append(String.format(Locale.ROOT, "%02x", b.toInt() and 0xFF))
+        return sb.toString()
+    }
+
+    /** 期望值规范化：去掉全部空白（空格/制表/换行等）、转小写。粘贴时可能带"0x"前缀，一并去掉。 */
+    fun normalizeExpected(raw: String): String {
+        var s = raw.filter { !it.isWhitespace() }.lowercase(Locale.ROOT)
+        if (s.startsWith("0x")) s = s.substring(2)
+        return s
+    }
+
+    enum class Compare { MATCH, MISMATCH, EMPTY_EXPECTED }
+
+    /** 比较真实哈希与用户粘贴的期望值（先规范化期望值；真实值也规范化以兼容大小写）。 */
+    fun compare(actualHex: String, expectedRaw: String): Compare {
+        val expected = normalizeExpected(expectedRaw)
+        if (expected.isEmpty()) return Compare.EMPTY_EXPECTED
+        return if (normalizeExpected(actualHex) == expected) Compare.MATCH else Compare.MISMATCH
+    }
+
+    /** 比对结果的界面文案（与单测逐字对齐）。 */
+    fun compareText(result: Compare): String = when (result) {
+        Compare.MATCH -> "与期望值一致"
+        Compare.MISMATCH -> "与期望值不一致"
+        Compare.EMPTY_EXPECTED -> "请输入期望值进行比对"
+    }
+
+    /** 已处理字节数 → 百分比；总数未知（<=0）时返回 -1 表示不确定。 */
+    fun progressPercent(doneBytes: Long, totalBytes: Long): Int =
+        if (totalBytes <= 0L) -1 else ((doneBytes * 100L / totalBytes).toInt().coerceIn(0, 100))
+
+    /** 进度区文案：有总数显示百分比，无总数只显示已读字节。 */
+    fun progressText(doneBytes: Long, totalBytes: Long): String {
+        val pct = progressPercent(doneBytes, totalBytes)
+        return if (pct < 0) "已读取 ${formatBytes(doneBytes)}" else "已读取 ${formatBytes(doneBytes)}（${pct}%）"
+    }
+
+    fun formatBytes(bytes: Long): String = when {
+        bytes < 0L -> "未知大小"
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
+        bytes < 1024L * 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+        else -> String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+    }
+
+    /** 结果区文案：到底是哪个文件的哈希、完整串与多少字节。 */
+    fun resultText(fileName: String, hex: String, sizeBytes: Long): String =
+        "「$fileName」的 SHA-256（${formatBytes(sizeBytes)}）：\n$hex"
+
+    class CancelledException : Exception("哈希计算已取消")
+    class LockedException : Exception("保险箱已上锁，哈希计算已中止")
+
+    /**
+     * 流式计算：分块读 [input] 并更新摘要；[onProgress] 回调已读字节数。
+     * 每块检查 [isCancelled]（用户取消）与 [stillValid]（保险箱仍解锁）；
+     * 返回（小写十六进制串, 实际读取字节数）。调用方负责关闭 input。
+     */
+    fun computeSha256(
+        input: InputStream,
+        isCancelled: () -> Boolean = { false },
+        stillValid: () -> Boolean = { true },
+        onProgress: (Long) -> Unit = {}
+    ): Pair<String, Long> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(BUFFER_SIZE)
+        var done = 0L
+        while (true) {
+            if (isCancelled()) throw CancelledException()
+            if (!stillValid()) throw LockedException()
+            val n = input.read(buffer)
+            if (n <= 0) break
+            digest.update(buffer, 0, n)
+            done += n
+            onProgress(done)
+        }
+        return formatHex(digest.digest()) to done
+    }
+}

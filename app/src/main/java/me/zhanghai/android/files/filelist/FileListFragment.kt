@@ -86,6 +86,8 @@ import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.ui.media.BatchRenameDialog
+import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
 import me.zhanghai.android.files.library.mediaLibraryTypeOf
 import me.zhanghai.android.files.reader.BookLoader
@@ -981,6 +983,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 shareFiles(viewModel.selectedFiles)
                 true
             }
+            R.id.action_batch_rename -> {
+                showBatchRenameDialog(viewModel.selectedFiles)
+                true
+            }
             R.id.action_select_all -> {
                 selectAllFiles()
                 true
@@ -1543,6 +1549,21 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     override fun showPropertiesDialog(file: FileItem) {
         FilePropertiesDialogFragment.show(file, this)
+    }
+
+    override fun showHashCheckDialog(file: FileItem) {
+        val path = file.path
+        if (!path.isLinuxPath) return
+        val absPath = path.toFile().absolutePath
+        val dialog = FileHashDialog.createDialog(requireContext(), file.name, absPath)
+        dialog.show()
+    }
+
+    private fun showBatchRenameDialog(files: FileItemSet) {
+        val localFiles = files.filter { it.path.isLinuxPath && !it.path.fileSystem.isReadOnly }
+        if (localFiles.isEmpty()) return
+        val dialog = BatchRenameDialog.createDialog(requireContext(), localFiles)
+        dialog.show()
     }
 
     private fun showCreateFileDialog() {

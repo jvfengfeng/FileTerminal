@@ -310,6 +310,8 @@
     <string name="file_list_select_action_archive" translatable="false">@string/file_item_action_archive</string>
     <string name="file_list_select_action_encrypt">移入保险箱</string>
     <string name="file_item_action_add_library">加入媒体库</string>
+    <string name="file_item_action_hash_check">哈希校验</string>
+    <string name="file_list_select_action_batch_rename">批量重命名</string>
     <string name="media_library">媒体库</string>
     <string name="file_item_action_manga">用漫画阅读器打开</string>
     <string name="file_list_select_current_directory_format">Select “%1$s”</string>
