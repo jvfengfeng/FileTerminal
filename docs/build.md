@@ -2193,3 +2193,21 @@ CI #170 修复：MediaLibraryActivity 补 import me.zhanghai.android.files.libra
 - 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（成功提示不变；失败提示由裸英文串变为中文“原因+下一步+括号技术细节”，信息不丢）。
 
 CI #173 修复：Manga/Player 外层 catch 中未声明的 display 改传 null 走通用文案（内层已声明处保留 display），版本保持 1.8.91（136）不变。
+
+### 1.8.92（137）第 95 批（BME 分支，未提交）：阅读器大文件性能/内存排查（清单）与两处扎实修复
+
+> 大文件健壮性批：先列清单再只修最扎实的真实问题，不大重构。暂停新大功能、不加字号间距设置；暗码6位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与修法
+
+1. 【真实，已修】三处 bounds-first 解码采样逻辑各自手写易漂移（漫画页 MangaReaderActivity.loadPageBitmap、媒体库封面 MediaThumbnails.decodeImageThumb、保险箱预览 VaultActivity.PreviewScreen）：三处均先 inJustDecodeBounds 再 while(maxDim/sample>上限) sample*=2 手写循环，上限字面量 2400/420/2048 分散在三文件，后续改一处漏他处即行为不一致；且循环正确性无单测锁定（边界长边恰等上限、超限一像素等格易错）。修法：新增纯逻辑 reader/ImageDecodeRules（sampleSize/sampledSize/decodedBytes/withinEdge，上限常量 MAX_PAGE_EDGE_PX=2400、MAX_THUMB_EDGE_PX=420、MAX_PREVIEW_EDGE_PX=2048 与既有口径逐字一致），三处改走该纯函数并跨包 import，解码行为不变、口径单点锁定并单测覆盖。另漫画页原循环在 bounds<=0 时先算 maxDim 再判 <=0 的顺序一并理顺为先判后算。
+2. 【真实，已修】播放器无缓冲上限、高码率大文件默认缓冲吃内存（PlayerActivity ExoPlayer.Builder）：未设 LoadControl 时 ExoPlayer 按默认时长目标缓冲，高码率 4K 源在小内存设备上可驻留大量码流字节，与页面/解码缓存共存时易触发低内存回收。修法：设 DefaultLoadControl（minBuffer 15s/maxBuffer 30s/backBuffer 1.5s/reBuffer 1.5s、prioritizeTimeAndSizeThresholds=true）——缓冲时长上限由默认约50s收紧到30s且优先时间阈值， seeks/续播/倍速逻辑不变；本地与保险箱共用同一构建（VaultDataSourceFactory 不变）。
+3. 核查合格未改（TXT/EPUB 整本载入）：BookLoader.loadKey 以 readAll 流式上限 128MiB 读入（超限抛 IOException 明示而非静默截断），TxtBook 解码后正则分章但全文驻留有上限保护、大书搜索走 FullTextSearch 按章 lowercased 扫描且结果上限 200 命中截断（truncated 标记）不全量物化命中列表；EPUB 两遍解析只读元数据（单4MiB/总8MiB）与 spine 正文章节（单8MiB/总64MiB）、跳过图片样式字体大资源，超限单章提示未完整加载。整本进内存对 128MiB 上限的纯文本是既有设计取舍（分页渲染需随机访问），本批未做分块重构，记录结论不硬改。
+4. 核查合格未改（漫画 ZIP 大图）：MangaBooks 单页上限 48MiB、页数 5000、解包总量与缓存总量 512MiB 并有 TTL 7 天淘汰；漫画阅读器 PageCache 按 maxHeap/8 与 MangaPreload 上限双钳、预加载范围单页后2/双页后1跨/条漫下3且 MAX_PAGES=6，超限页解码走本批统一采样上限（2400）。zip 条目表全扫判定为既有轻微延迟记录项，本批不扩改。
+5. 核查合格未改（PDF 大页）：PdfReaderActivity 依赖系统 pdfium 渲染、正文页由 PdfRenderer 按页渲染（非整本位图），缩略图走 PdfThumbnails.thumbSize 最长边钳 360 且分页窗口每批24页、LRU 缓存48页淘汰；保险箱 PDF 内存解密 fromBytes 为既有口径（临时文件仅用于缩略图渲染后即删）。未见整本渲染或全尺寸位图驻留实锤，不硬改。
+6. 核查合格未改（封面提取大图）：MediaThumbnails 自定义封面读入前限 16MiB、视频封面取帧后按 420 缩放并回收原帧、漫画封面走本批统一采样420；保险箱预览压缩数据限 64MiB、文本预览限 2MiB 截断提示。均已有上限保护，本批仅将采样判定收敛到 ImageDecodeRules。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch95ImageDecodeTest（3 tests），断言全手工核算：sampleSize（8000x6000@2400=4、2400不采样、2401超限一像素=2、4000x3000@420=16、420不采样/421=2、8192@2048=4、尺寸<=0回退1、maxEdge=0与=1同为64以100手工倍增验）、sampledSize/decodedBytes（2000x1500=12000000字节、250x187=187000字节、1x1=4字节）、withinEdge 四格加钳制格。采样与字节均为 Int/Long 对齐（decodedBytes 返回 Long、宽高乘法先转 Long 防溢出），无 Long/Int 混用断言。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需CI复核（大图采样解码、高码率播放缓冲实测）。
+- API核对：ImageDecodeRules 置 reader 包，三处跨包 import 已补（MangaReaderActivity/MediaThumbnails/VaultActivity，grep 确认）；PlayerActivity 新增 DefaultLoadControl import 为 media3-exoplayer 既有模块类（1.3.1，setBufferDurationsMs/setPrioritizeTimeAndSizeThresholds 均为该版真实 API），未加新依赖；无 produceState 新增、无 java.time、无新图标、未新增字号间距设置。
+- 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（采样上限与改前逐字一致、播放缓冲仅收紧上限，可见画质不变）。

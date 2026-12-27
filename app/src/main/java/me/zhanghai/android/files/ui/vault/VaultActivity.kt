@@ -15,6 +15,7 @@ import me.zhanghai.android.files.vault.VaultRenameResult
 import me.zhanghai.android.files.vault.VaultNode
 import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.reader.ImageDecodeRules
 import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
@@ -2102,9 +2103,7 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
                         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                             failed = true
                         } else {
-                            var sample = 1
-                            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-                            while (maxDim / sample > IMAGE_PREVIEW_MAX_DIMEN) sample *= 2
+                            val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_PREVIEW_EDGE_PX)
                             val options = BitmapFactory.Options().apply { inSampleSize = sample }
                             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                             if (bitmap == null) failed = true

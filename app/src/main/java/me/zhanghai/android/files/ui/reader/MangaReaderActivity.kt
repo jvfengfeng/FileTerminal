@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.reader.ImageDecodeRules
 import me.zhanghai.android.files.reader.MangaNextChapter
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaPaging
@@ -175,10 +176,8 @@ private fun loadPageBitmap(book: MangaBook, cache: LruCache<Int, Bitmap>, index:
         val bytes = book.pageBytes(index)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-        if (maxDim <= 0) return PageLoadResult(null, "图片已损坏或格式不支持")
-        while (maxDim / sample > 2400) sample *= 2
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return PageLoadResult(null, "图片已损坏或格式不支持")
+        val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_PAGE_EDGE_PX)
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             ?: return PageLoadResult(null, "图片已损坏或格式不支持")

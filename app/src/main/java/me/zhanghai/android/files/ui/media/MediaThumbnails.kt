@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.reader.ImageDecodeRules
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -194,9 +195,7 @@ object MediaThumbnails {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-        while (maxDim / sample > maxDimen) sample *= 2
+        val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, maxDimen)
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
