@@ -182,6 +182,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var paragraphSpacingIndex by remember { mutableStateOf(ParagraphSpacing.restoreIndex(prefs.getInt(ParagraphSpacing.PREF_KEY, ParagraphSpacing.DEFAULT_INDEX))) }
     var firstLineIndent by remember { mutableStateOf(FirstLineIndent.restore(prefs.contains(FirstLineIndent.PREF_KEY), prefs.getBoolean(FirstLineIndent.PREF_KEY, false))) }
     var sideMarginIndex by remember { mutableStateOf(NovelSideMargin.restoreIndex(prefs.getInt(NovelSideMargin.PREF_KEY, NovelSideMargin.DEFAULT_INDEX))) }
+    var brightnessIndex by remember { mutableStateOf(ReaderBrightness.restoreIndex(prefs.getInt(ReaderBrightness.PREF_KEY, ReaderBrightness.DEFAULT_INDEX))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
@@ -193,8 +194,21 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var autoScrollPaused by remember { mutableStateOf(false) }
     val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
+    // 屏幕亮度档位：仅作用于当前窗口（screenBrightness），不改系统设置；退出阅读器恢复跟随系统
+    LaunchedEffect(brightnessIndex) {
+        val attrs = activity.window.attributes
+        attrs.screenBrightness = ReaderBrightness.valueOf(brightnessIndex)
+        activity.window.attributes = attrs
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val attrs = activity.window.attributes
+            attrs.screenBrightness = ReaderBrightness.exitValue()
+            activity.window.attributes = attrs
+        }
+    }
     fun persistSettings() {
-        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent).putInt(NovelSideMargin.PREF_KEY, sideMarginIndex)
+        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent).putInt(NovelSideMargin.PREF_KEY, sideMarginIndex).putInt(ReaderBrightness.PREF_KEY, brightnessIndex)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
@@ -652,6 +666,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { sideMarginIndex = NovelSideMargin.step(sideMarginIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelSideMargin.label(sideMarginIndex), color = palette.text)
                                 TextButton(onClick = { sideMarginIndex = NovelSideMargin.step(sideMarginIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("亮度", color = palette.text, modifier = Modifier.width(52.dp))
+                                ReaderBrightness.LABELS.indices.forEach { i ->
+                                    TextButton(onClick = { brightnessIndex = i; persistSettings() }) {
+                                        Text(ReaderBrightness.label(i), color = if (brightnessIndex == i) MaterialTheme.colorScheme.primary else palette.text)
+                                    }
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("字体", color = palette.text, modifier = Modifier.width(52.dp))

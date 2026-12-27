@@ -826,6 +826,20 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
 
+    /** 批量备注：仅作用于本地条目（保险箱条目跳过不计数，见 BatchNote 口径说明），空=清除。单批一次落盘，返回实际变更数。 */
+    fun setNoteForKeys(keys: Collection<String>, raw: String?): Int = synchronized(lock) {
+        val target = BatchNote.normalize(raw)
+        var changed = 0
+        for (key in keys) {
+            if (isVaultKey(key)) continue
+            val old = libraryItems[key] ?: continue
+            if (EntryNotes.normalize(old.note) == target) continue
+            libraryItems[key] = old.copy(note = target); changed++
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
     // ---- 漫画单条目阅读偏好 ----
     fun mangaPrefsOf(key: String): MangaItemPrefs? = synchronized(lock) { mangaItemPrefs[key] }
     fun setMangaPrefs(key: String, prefs: MangaItemPrefs): Boolean = synchronized(lock) {

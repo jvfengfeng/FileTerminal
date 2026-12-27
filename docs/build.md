@@ -807,3 +807,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱条目只清进度数值，无新增明文落盘。
 - 数据兼容：仅新增可选键 side_margin、__subtitle_enabled__（旧数据均回退默认），无字段删除或类型变更。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI/本机补测（字幕开关对 SubtitleView 可见性的实际效果、onTracksChanged 轨道判定为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。
+
+## 1.8.19 (64) — 漫画自动翻页、媒体库批量备注、小说屏幕亮度档位
+
+### 任务 1：漫画自动翻页
+- 核查结论：此前仅手动翻页（点按左右区/滑条/按钮）与双击缩放，无自动翻页。本批新增纯逻辑 MangaAutoPage：开关缺键默认关（不改变旧版手动行为）、间隔档位 3/5/8/12/20 秒（默认 5 秒）、shouldAdvance（开关开且非最后一页且未暂停才推进；条漫恒 false、暂停含打开设置/跳转/分组/书签弹窗）。
+- 界面：分页模式（单页/双页）内以 LaunchedEffect(currentPage, ...) 计时推进，currentPage 变化即重启计时（手动翻页重置计时），到末页自动停；条漫模式不自动翻（口径：shouldAdvance 对 mode=2 恒 false）。阅读设置面板新增「自动翻页 开/关」与「翻页间隔 －/秒/＋」两行，持久化 manga_prefs/auto_page_enabled、auto_page_interval_index（新可选键，旧数据默认关/5 秒）。
+
+### 任务 2：媒体库多选批量备注
+- 核查结论：单条备注经 EntryNotes.normalize（trim、至多 200 字）；保险箱条目备注内存明文、落盘只写 noteEnc 密文（VaultMetadataCiphers.seal），无保险箱主密钥时 seal 返回 null、不落盘——批量统一明文写入与该口径不符。本批批量备注仅作用于本地条目，保险箱条目在 MediaLibrary.setNoteForKeys 中跳过、不计数（界面弹窗亦明示）。新增纯逻辑 BatchNote（normalize 与单条同口径、isClear、wouldChange、changedCount 只计实际变化）与 setNoteForKeys（单批一次落盘、返回变更数，空=清除）。
+- 界面：多选批量条新增「备注」按钮，弹窗输入统一备注（留空清除）或点「清除备注」，保存后退出多选。
+
+### 任务 3：小说阅读屏幕亮度档位（核查补齐）
+- 核查结论：此前小说阅读器无亮度处理（仅保险箱 FLAG_SECURE）；播放器有手势亮度（GestureLevels）但属播放器专属、无阅读档位。本批新增纯逻辑 ReaderBrightness：跟随系统/低/中/高/最亮五档，默认跟随系统（保持旧版行为），值映射跟随系统=-1（系统默认）/0.25/0.5/0.8/1.0，非法存量回退跟随系统，exitValue 恒 -1。
+- 接入：阅读设置在「左右边距」下新增「亮度」五档行，持久化 reader_prefs/brightness（新可选键，旧数据默认跟随系统）；LaunchedEffect 按档位应用到当前窗口 screenBrightness（仅当前窗口，不改系统设置、无需任何权限），DisposableEffect 退出阅读器恢复跟随系统（-1）。
+
+### 单测与约束核对
+- 新增 BmeBatch20Test：自动翻页缺键默认关/间隔恢复与步进/推进口径（关、条漫、末页、暂停、空总页）、批量备注规范化/变更判定/计数（空批、全相同、清除、超长截断）、亮度五档文案/值映射/非法回退/循环/退出值。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；批量备注不新增保险箱明文落盘（保险箱条目跳过）。
+- 数据兼容：仅新增可选键 auto_page_enabled、auto_page_interval_index、brightness（旧数据均回退默认），无字段删除或类型变更。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI/本机补测（自动翻页计时与手动重置、窗口亮度实际效果为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。

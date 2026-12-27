@@ -17,6 +17,7 @@ import me.zhanghai.android.files.library.DisplayNameValidation
 import me.zhanghai.android.files.library.RecentOpenedFormat
 import me.zhanghai.android.files.library.BatchTags
 import me.zhanghai.android.files.library.BatchRating
+import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -679,6 +680,7 @@ private fun GroupsOverview(
     var showBatchTags by remember { mutableStateOf(false) }
     var showBatchRating by remember { mutableStateOf(false) }
     var showBatchClearProgress by remember { mutableStateOf(false) }
+    var showBatchNote by remember { mutableStateOf(false) }
     var coverEditItem by remember { mutableStateOf<MediaItem?>(null) }
     var tagEditItem by remember { mutableStateOf<MediaItem?>(null) }
     fun toggleSelection(key: String) {
@@ -756,6 +758,7 @@ private fun GroupsOverview(
                     onBatchTags = { showBatchTags = true },
                     onBatchRating = { showBatchRating = true },
                     onBatchClearProgress = { showBatchClearProgress = true },
+                    onBatchNote = { showBatchNote = true },
                     onRemove = { showBatchRemoveConfirm = true }
                 )
             }
@@ -914,6 +917,7 @@ private fun GroupsOverview(
             dismissButton = { TextButton(onClick = { showBatchClearProgress = false }) { Text("取消") } }
         )
     }
+    if (showBatchNote && selectedKeys.isNotEmpty()) BatchNoteDialog(keys = selectedKeys, onDismiss = { showBatchNote = false }, onSaved = { showBatchNote = false; exitMultiSelect() })
     coverEditItem?.let { item -> CustomCoverDialog(item = item, onDismiss = { coverEditItem = null }) }
 
     if (showClearDialog) {
@@ -1884,7 +1888,8 @@ private fun BatchActionBar(
     onRemove: () -> Unit,
     onBatchTags: () -> Unit = {},
     onBatchRating: () -> Unit = {},
-    onBatchClearProgress: () -> Unit = {}
+    onBatchClearProgress: () -> Unit = {},
+    onBatchNote: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -1908,6 +1913,7 @@ private fun BatchActionBar(
             TextButton(onClick = onBatchTags) { Text("标签") }
             TextButton(onClick = onBatchRating) { Text("评分") }
             TextButton(onClick = onBatchClearProgress) { Text("清进度") }
+            TextButton(onClick = onBatchNote) { Text("备注") }
             TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -2030,6 +2036,38 @@ private fun BatchRatingDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved:
         },
         confirmButton = { TextButton(onClick = { MediaLibrary.setRatingForKeys(keys, current); onSaved() }) { Text("保存") } }, dismissButton = {
             Row { TextButton(onClick = { MediaLibrary.setRatingForKeys(keys, 0); onSaved() }) { Text("清除评分") }; TextButton(onClick = onDismiss) { Text("取消") } }
+        }
+    )
+}
+
+/** 批量备注对话框：输入统一备注（留空=清除），仅作用于本地条目，保险箱条目跳过（备注密文口径见 BatchNote）。 */
+@Composable
+private fun BatchNoteDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    var text by remember(keys) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量备注（已选 ${keys.size} 项）") },
+        text = {
+            Column {
+                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("统一备注（留空清除）") }, singleLine = false, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Text("至多 200 字；仅对本地条目生效，保险箱条目跳过。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                MediaLibrary.setNoteForKeys(keys, text)
+                onSaved()
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    MediaLibrary.setNoteForKeys(keys, "")
+                    onSaved()
+                }) { Text("清除备注") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
         }
     )
 }

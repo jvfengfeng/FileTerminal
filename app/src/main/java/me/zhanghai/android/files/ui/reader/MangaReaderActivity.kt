@@ -205,6 +205,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pageMarginIndex by remember(key) { mutableStateOf(MangaPageMargin.restoreIndex(prefs.getInt(MangaPageMargin.PREF_KEY, MangaPageMargin.DEFAULT_INDEX))) }
     var stripSpacingIndex by remember(key) { mutableStateOf(MangaStripSpacing.restoreIndex(prefs.getInt(MangaStripSpacing.PREF_KEY, MangaStripSpacing.DEFAULT_INDEX))) }
     var backgroundIndex by remember(key) { mutableStateOf(MangaBackground.restoreIndex(prefs.getInt(MangaBackground.PREF_KEY, MangaBackground.DEFAULT_INDEX))) }
+    var autoPageEnabled by remember(key) { mutableStateOf(MangaAutoPage.restoreEnabled(prefs.contains(MangaAutoPage.PREF_KEY_ENABLED), prefs.getBoolean(MangaAutoPage.PREF_KEY_ENABLED, false))) }
+    var autoPageIntervalIndex by remember(key) { mutableStateOf(MangaAutoPage.restoreIndex(prefs.getInt(MangaAutoPage.PREF_KEY_INTERVAL, MangaAutoPage.DEFAULT_INDEX))) }
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
@@ -259,7 +261,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -416,6 +418,14 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 (nextPages + prevFirst).forEach { idx ->
                                     if (idx in 0 until total) loadPageBitmap(currentBook, cache, idx)
                                 }
+                            }
+                        }
+                        // 自动翻页：currentPage 变化即重启计时（手动翻页重置计时）；条漫不自动翻，到末页停；打开设置/弹窗时暂停
+                        LaunchedEffect(currentPage, mode, autoPageEnabled, autoPageIntervalIndex, showSettings, showPageJump, showGroups, showMangaBookmarks) {
+                            if (!MangaAutoPage.shouldAdvance(autoPageEnabled, mode, currentPage, total, showSettings || showPageJump || showGroups || showMangaBookmarks)) return@LaunchedEffect
+                            delay(MangaAutoPage.secondsOf(autoPageIntervalIndex) * 1000L)
+                            if (MangaAutoPage.shouldAdvance(autoPageEnabled, mode, currentPage, total, showSettings || showPageJump || showGroups || showMangaBookmarks) && pagerState.currentPage < spreadCount - 1) {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
                             }
                         }
                         // 翻页时按缩放锁定决定是否保持倍率（锁定保持、关闭回 1.0）
@@ -642,6 +652,15 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             MangaBackground.LABELS.indices.forEach { i ->
                                 OptionButton(MangaBackground.label(i), backgroundIndex == i) { backgroundIndex = i; persist() }
                             }
+                        }
+                        SettingRow("自动翻页") {
+                            OptionButton("关", !autoPageEnabled) { autoPageEnabled = false; persist() }
+                            OptionButton("开", autoPageEnabled) { autoPageEnabled = true; persist() }
+                        }
+                        SettingRow("翻页间隔") {
+                            TextButton(onClick = { autoPageIntervalIndex = MangaAutoPage.step(autoPageIntervalIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaAutoPage.label(autoPageIntervalIndex), color = Color.White)
+                            TextButton(onClick = { autoPageIntervalIndex = MangaAutoPage.step(autoPageIntervalIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                     }
                 }
