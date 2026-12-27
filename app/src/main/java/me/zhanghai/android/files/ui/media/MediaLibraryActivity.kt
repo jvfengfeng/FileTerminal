@@ -48,6 +48,7 @@ import me.zhanghai.android.files.library.RatingStats
 import me.zhanghai.android.files.library.GroupStats
 import me.zhanghai.android.files.library.TagStats
 import me.zhanghai.android.files.library.TagExportList
+import me.zhanghai.android.files.library.VideoPlaylistExport
 import me.zhanghai.android.files.library.FavoriteStats
 import me.zhanghai.android.files.library.TypeCompletion
 import me.zhanghai.android.files.library.UngroupedStats
@@ -340,6 +341,40 @@ private fun MediaLibraryRoot(
             } catch (e: Exception) { withContext(Dispatchers.Main) { notify("标签清单导出失败：" + (e.message ?: "未知错误")) } }
         }
     }
+    val videoPlaylistExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val items = MediaLibrary.libraryItems(MediaLibrary.TYPE_VIDEO, dataScope)
+                val progresses = MediaLibrary.progresses(MediaLibrary.TYPE_VIDEO, dataScope).associateBy { it.key }
+                val entries = items.map { item ->
+                    val progress = progresses[item.key]
+                    VideoPlaylistExport.Entry(item.key, item.title, progress?.value ?: 0L, progress?.total ?: 0L)
+                }
+                val text = VideoPlaylistExport.format(entries)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { notify("视频播放列表已导出") }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { notify("播放列表导出失败：" + (e.message ?: "未知错误")) } }
+        }
+    }
+    val videoPlaylistImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: throw IllegalArgumentException("无法读取文件")
+                val result = VideoPlaylistExport.parse(text) { candidate -> java.io.File(candidate).exists() }
+                var added = 0
+                for (imported in result.imported) {
+                    val key = "f:" + imported.path
+                    val before = MediaLibrary.libraryItems(MediaLibrary.TYPE_VIDEO, dataScope).any { it.key == key }
+                    MediaLibrary.addToLibrary(MediaLibrary.TYPE_VIDEO, key, imported.title)
+                    if (!before) added++
+                }
+                val summary = "导入视频播放列表：" + result.imported.size + " 行可导入（新增 " + added + " 项）" + if (result.invalidCount > 0) "，失效 " + result.invalidCount + " 行" else ""
+                withContext(Dispatchers.Main) { notify(summary) }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { notify("播放列表导入失败：" + (e.message ?: "未知错误")) } }
+        }
+    }
     val overviewExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
@@ -493,6 +528,8 @@ private fun MediaLibraryRoot(
                         IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
                         IconButton(onClick = { exportListLauncher.launch("fileterminal-library-list.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出条目清单") }
                         IconButton(onClick = { tagExportLauncher.launch("fileterminal-tags.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出标签清单") }
+                        IconButton(onClick = { videoPlaylistExportLauncher.launch("fileterminal-video-playlist.txt") }) { Icon(Icons.Filled.PlaylistPlay, contentDescription = "导出视频播放列表") }
+                        IconButton(onClick = { videoPlaylistImportLauncher.launch(arrayOf("text/plain", "*/*")) }) { Icon(Icons.Filled.PlaylistAdd, contentDescription = "导入视频播放列表") }
                         IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
                         IconButton(onClick = { showOverview = true }) {
                             Icon(Icons.Filled.Assessment, contentDescription = "统计总览")

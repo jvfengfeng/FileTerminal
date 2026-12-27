@@ -27,6 +27,7 @@ import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
 import me.zhanghai.android.files.vault.VaultTrash
+import me.zhanghai.android.files.vault.VaultTrashReminder
 import me.zhanghai.android.files.vault.UnlockAuditLog
 import me.zhanghai.android.files.vault.VaultSpaceAnalysis
 import androidx.compose.foundation.layout.heightIn
@@ -488,6 +489,7 @@ private fun VaultBrowserScreen(
     var trashSeq by remember { mutableStateOf(0) }
     var purgeTrashNode by remember { mutableStateOf<VaultNode?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
+    var confirmPurgeExpired by remember { mutableStateOf(false) }
     var rollbackDirForDelete by remember { mutableStateOf<File?>(null) }
 
 
@@ -1219,12 +1221,18 @@ private fun VaultBrowserScreen(
     if (showTrash) {
         val items = remember(version, trashSeq, showTrash) { VaultManager.trashItems() }
         val nowForTrash = System.currentTimeMillis()
+        val trashEntries = items.map { node ->
+            VaultTrashReminder.Entry(node.id, node.size, node.isDirectory, node.trashedAt)
+        }
+        val trashReminder = VaultTrashReminder.summarize(trashEntries, nowForTrash)
         AlertDialog(
             onDismissRequest = { showTrash = false },
             title = { Text("回收站（" + items.size + "）") },
             text = {
                 Column {
                     if (items.isNotEmpty()) TextButton(onClick = { confirmEmptyTrash = true }) { Text("清空回收站", color = MaterialTheme.colorScheme.error) }
+                    Text(VaultTrashReminder.reminderLine(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
+                    if (trashReminder.hasExpired) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
                     if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                     items(items, key = { it.id }) { node ->
                         val delText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt))
@@ -1288,6 +1296,41 @@ private fun VaultBrowserScreen(
                 }) { Text("清空", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmEmptyTrash = false }) { Text("取消") } }
+        )
+    }
+
+    if (confirmPurgeExpired) {
+        val purgeEntries = VaultManager.trashItems().map { node ->
+            VaultTrashReminder.Entry(node.id, node.size, node.isDirectory, node.trashedAt)
+        }
+        val purgeReminder = VaultTrashReminder.summarize(purgeEntries, System.currentTimeMillis())
+        AlertDialog(
+            onDismissRequest = { confirmPurgeExpired = false },
+            title = { Text("一键清空过期条目") },
+            text = { Text(VaultTrashReminder.confirmLine(purgeReminder)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmPurgeExpired = false
+                    scope.launch {
+                        val subs = withContext(Dispatchers.IO) {
+                            val topIds = VaultTrashReminder.expiredIds(purgeEntries, System.currentTimeMillis())
+                            val allSubs = ArrayList<String>()
+                            for (topId in topIds) {
+                                allSubs.addAll(VaultManager.subtreeIds(topId))
+                            }
+                            var purged = 0
+                            for (topId in topIds) {
+                                if (VaultManager.purgeTrashItem(topId)) purged++
+                            }
+                            if (purged > 0) allSubs else emptyList<String>()
+                        }
+                        if (subs.isNotEmpty()) MediaLibrary.purgeVaultKeys(subs)
+                        trashSeq++
+                        scope.launch { snackbarHostState.showSnackbar(if (subs.isNotEmpty()) "过期条目已清空" else "没有可清理的过期条目") }
+                    }
+                }, enabled = purgeReminder.hasExpired) { Text("一键清空过期", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmPurgeExpired = false }) { Text("取消") } }
         )
     }
 
