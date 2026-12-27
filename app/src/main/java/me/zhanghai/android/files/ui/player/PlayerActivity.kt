@@ -394,7 +394,7 @@ private fun PlayerRoot(
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 // 当前条目是否存在可选字幕轨（供字幕开关禁用口径与可见性判断）
-                hasSubtitleTrack = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && !it.isEmpty }
+                hasSubtitleTrack = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.length > 0 }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
