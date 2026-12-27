@@ -1311,3 +1311,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（GroupHeaderFontSize 独立于 GridTitleFontSize/SubtitleFontSize；PdfBookmarkFontSize 与同包 PdfOutlineFontSize 类名独立、键名 bookmark_font_size 与 Manga/Novel 同名但分属不同 prefs 文件；VideoBookmarkFontSize 独立于 EpisodeFontSize）。
 - 数据兼容：仅新增可选偏好键 group_header_font_size/bookmark_font_size（pdf_prefs）/__video_bookmark_font_size__，旧数据回退默认（均为中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 通过（library 56、reader 6、ui 127，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 GroupHeaderFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader/player 两类与调用方同包无需 import）；播放器书签弹窗 Column 补闭合已核（括号配平 0）、未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（详情页分组头三档切换、PDF 书签弹窗与大纲弹窗各自档位、视频书签弹窗字号即时切换为本批新增，重点复核）。
+
+## 1.8.44 (89) — 标签芯片字号、漫画与小说设置面板行高
+
+### 任务 1：媒体库标签芯片字号档位
+- 核查结论：筛选栏（LibraryToolsBar）标签行芯片（全部标签 + 各标签计数）与状态/高分/收藏芯片、排序/密度按钮均为 labelMedium（≈12sp），本批仅取标签行芯片为对象；卡片标签行（#标签 串）为副行口径另有独立档位。本批新增纯逻辑 TagChipFontSize：小/中/大三档 sp（10/12/14，默认中档 12sp与旧版 labelMedium 一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryActivity 新增 tagChipFontSizeIndex 状态（library_ui 新可选键 tag_chip_font_size 全局单键两作用域共用，随继续专区行「副行字号」后「标签芯片字号」按钮即时写盘，旧数据回退中档；import 已在 MediaLibraryActivity 核对补齐，.sp 既有齐全）；LibraryToolsBar 签名新增参数 tagChipFontSizeIndex（默认中档），标签行「全部标签」与各标签芯片改 fontSize=spOf(档位).sp（计数文案与选中态不变），GroupsOverview 调用透传。状态筛选/高分/收藏芯片、排序与密度按钮、卡片标签行与清空文案不受本档影响。
+
+### 任务 2：漫画设置面板行高档位
+- 核查结论：漫画设置面板为底部 Column（行距 2dp），每行为 SettingRow（标签 84dp + 内容行），无最小行高，高由内容自然撑。本批新增纯逻辑 MangaSettingRowHeight：紧凑/标准/宽松三档最小行高 dp（36/44/52，默认标准 44dp 与旧版自然撑高量级接近），restoreIndex/dpOf/step/label。
+- 接入：MangaReaderActivity 新增 settingRowHeightIndex 状态（manga_prefs 新可选键 setting_row_height，随 persist 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；SettingRow 签名加 minHeightDp 默认参数（默认标准）并给行加 Modifier.heightIn(min=...dp)，面板末尾新增「行高」一行（－/标签/＋）。本地与保险箱漫画同适用；阅读正文、顶底栏与书签弹窗不受本档影响。
+
+### 任务 3：小说设置面板行高档位
+- 核查结论：小说设置面板为底部 Column（行距 6dp），每行为内联 Row（标签宽 52dp），无最小行高。本批新增纯逻辑 NovelSettingRowHeight：紧凑/标准/宽松三档最小行高 dp（36/44/52，默认标准 44dp），restoreIndex/dpOf/step/label，与漫画同数值口径但分属不同 prefs。
+- 接入：NovelReaderActivity 新增 settingRowHeightIndex 状态（reader_prefs 新可选键 setting_row_height，随 persistSettings 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；面板内 20 行 Row 统一加 Modifier.heightIn(min=dpOf(档位).dp)（书签弹窗行与正文行不含），「目录字号」行前新增「行高」一行（－/标签/＋）。行内字号/间距档位、目录行高（TocRowHeight）与正文行距不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch45Test：标签芯片字号（10/12/14、非法回退、step 钳制、递增）；漫画行高（36/44/52、非法回退）；小说行高（36/44/52、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（TagChipFontSize 独立于 SubtitleFontSize/ListTitleFontSize；MangaSettingRowHeight 与 NovelSettingRowHeight 键名同为 setting_row_height 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；SettingRow 新增 minHeightDp 为带默认值的具名参数、无同签名重载）。
+- 数据兼容：仅新增可选偏好键 tag_chip_font_size/setting_row_height（manga_prefs）/setting_row_height（reader_prefs），旧数据回退默认（均为中档/标准），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 通过（library 57、reader 6、ui 129，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 TagChipFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；小说面板 20 行批量替换已计数核对（括号配平 0）、未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（筛选栏标签芯片三档、两设置面板行高三档切换为本批新增，重点复核）。

@@ -15,6 +15,7 @@ import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.ListTitleFontSize
 import me.zhanghai.android.files.library.SubtitleFontSize
 import me.zhanghai.android.files.library.GroupHeaderFontSize
+import me.zhanghai.android.files.library.TagChipFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -731,6 +732,7 @@ private fun GroupsOverview(
     var listTitleFontSizeIndex by remember(type, scope) { mutableStateOf(ListTitleFontSize.restoreIndex(prefs.getInt(ListTitleFontSize.PREF_KEY, ListTitleFontSize.DEFAULT_INDEX))) }
     var subtitleFontSizeIndex by remember(type, scope) { mutableStateOf(SubtitleFontSize.restoreIndex(prefs.getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))) }
     var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
+    var tagChipFontSizeIndex by remember(type, scope) { mutableStateOf(TagChipFontSize.restoreIndex(prefs.getInt(TagChipFontSize.PREF_KEY, TagChipFontSize.DEFAULT_INDEX))) }
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
@@ -813,6 +815,7 @@ private fun GroupsOverview(
                 onColumnsChange = { gridColumns = it; prefs.edit().putInt("cols_${scope}_$type", it).apply() },
                 showSortMenu = showSortMenu,
                 onShowSortMenuChange = { showSortMenu = it },
+                tagChipFontSizeIndex = tagChipFontSizeIndex,
                 tagFilters = allTags,
                 tagCounts = tagStats.associate { it.name to it.count },
                 selectedTags = selectedTags,
@@ -886,6 +889,11 @@ private fun GroupsOverview(
                     Text("副行字号 " + SubtitleFontSize.label(subtitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     SubtitleFontSize.LABELS.indices.forEach { i ->
                         TextButton(onClick = { subtitleFontSizeIndex = i; prefs.edit().putInt(SubtitleFontSize.PREF_KEY, i).apply() }) { Text(SubtitleFontSize.label(i), color = if (subtitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("标签芯片字号 " + TagChipFontSize.label(tagChipFontSizeIndex), style = MaterialTheme.typography.labelMedium)
+                    TagChipFontSize.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { tagChipFontSizeIndex = i; prefs.edit().putInt(TagChipFontSize.PREF_KEY, i).apply() }) { Text(TagChipFontSize.label(i), color = if (tagChipFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
@@ -1995,6 +2003,7 @@ private fun LibraryToolsBar(
     onColumnsChange: (Int) -> Unit,
     showSortMenu: Boolean,
     onShowSortMenuChange: (Boolean) -> Unit,
+    tagChipFontSizeIndex: Int = TagChipFontSize.DEFAULT_INDEX,
     tagFilters: List<String> = emptyList(),
     tagCounts: Map<String, Int> = emptyMap(),
     selectedTags: Set<String> = emptySet(),
@@ -2060,11 +2069,11 @@ private fun LibraryToolsBar(
         if (tagFilters.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = selectedTags.isEmpty(), onClick = { onClearTags() }, label = { Text("全部标签", style = MaterialTheme.typography.labelMedium) })
+                FilterChip(selected = selectedTags.isEmpty(), onClick = { onClearTags() }, label = { Text("全部标签", fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp) })
                 tagFilters.forEach { t ->
                     val n = TagFilter.normalize(t)
                     val c = tagCounts[n] ?: tagCounts[t] ?: 0
-                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t · $c", style = MaterialTheme.typography.labelMedium) })
+                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t · $c", fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp) })
                 }
                 if (selectedTags.isNotEmpty()) {
                     TextButton(onClick = { onClearTags() }) { Text("清空（已选 " + selectedTags.size + " 个标签，需同时包含全部）", style = MaterialTheme.typography.labelMedium) }
