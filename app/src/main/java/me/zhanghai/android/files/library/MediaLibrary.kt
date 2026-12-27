@@ -469,6 +469,20 @@ object MediaLibrary {
         changed
     }
 
+    /** 批量评分：对已登记条目统一设置评分（已钳制 0~5，0=清除），单批一次落盘；未登记条目跳过，返回实际变更数。
+     *  保险箱条目仅改评分数字，不涉及标题/备注等明文。 */
+    fun setRatingForKeys(keys: Collection<String>, rating: Int): Int = synchronized(lock) {
+        val target = BatchRating.clamp(rating)
+        var changed = 0
+        for (key in keys) {
+            val old = libraryItems[key] ?: continue
+            if (old.rating == target) continue
+            libraryItems[key] = old.copy(rating = target); changed++
+        }
+        if (changed > 0) { scheduleSaveLocked(); bump() }
+        changed
+    }
+
     /** 批量设置手动已读标记（true/false/null），返回实际变更数。 */
     fun setReadOverride(keys: Collection<String>, read: Boolean?): Int = synchronized(lock) {
         var changed = 0

@@ -204,6 +204,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var zoomLock by remember(key) { mutableStateOf(prefs.getBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, false)) }
     var pageMarginIndex by remember(key) { mutableStateOf(MangaPageMargin.restoreIndex(prefs.getInt(MangaPageMargin.PREF_KEY, MangaPageMargin.DEFAULT_INDEX))) }
     var stripSpacingIndex by remember(key) { mutableStateOf(MangaStripSpacing.restoreIndex(prefs.getInt(MangaStripSpacing.PREF_KEY, MangaStripSpacing.DEFAULT_INDEX))) }
+    var backgroundIndex by remember(key) { mutableStateOf(MangaBackground.restoreIndex(prefs.getInt(MangaBackground.PREF_KEY, MangaBackground.DEFAULT_INDEX))) }
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
@@ -258,7 +259,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -317,10 +318,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
+    val onBackground = if (MangaBackground.isLight(backgroundIndex)) Color.Black else Color.White
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color(MangaBackground.colorArgb(backgroundIndex)))
     ) {
         when {
             errorText != null -> {
@@ -328,13 +330,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(errorText!!, color = Color.White)
+                    Text(errorText!!, color = onBackground)
                     Spacer(Modifier.height(12.dp))
                     TextButton(onClick = onExit) { Text("返回") }
                 }
             }
             !ready || book == null -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color.White)
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = onBackground)
             }
             else -> {
                 val currentBook = book!!
@@ -371,7 +373,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             items(total) { index ->
                                 MangaPageImage(
                                     book = currentBook, cache = cache, index = index,
-                                    fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth()
+                                    fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth(), foregroundTint = onBackground
                                 )
                             }
                         }
@@ -454,7 +456,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (perSpread == 1 || pages.size < 2) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = a,
-                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }
+                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground
                                     )
                                 } else {
                                     val b = pages[1]
@@ -465,11 +467,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale })
+                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground)
                                         }
                                         if (right < total) {
                                             Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale })
+                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground)
                                             }
                                         }
                                     }
@@ -636,6 +638,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(MangaStripSpacing.label(stripSpacingIndex), color = Color.White)
                             TextButton(onClick = { stripSpacingIndex = MangaStripSpacing.step(stripSpacingIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
+                        SettingRow("背景色") {
+                            MangaBackground.LABELS.indices.forEach { i ->
+                                OptionButton(MangaBackground.label(i), backgroundIndex == i) { backgroundIndex = i; persist() }
+                            }
+                        }
                     }
                 }
             }
@@ -704,7 +711,8 @@ private fun MangaPageImage(
     index: Int,
     fitWidth: Boolean,
     modifier: Modifier = Modifier,
-    wrapScroll: Boolean = true
+    wrapScroll: Boolean = true,
+    foregroundTint: Color = Color.White
 ) {
     var attempt by remember(index, book) { mutableStateOf(0) }
     val cached = cache.get(index)
@@ -761,10 +769,10 @@ private fun MangaPageImage(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     state.error?.let { "第 ${index + 1} 页加载失败：$it" } ?: "第 ${index + 1} 页加载失败",
-                    color = Color.White
+                    color = foregroundTint
                 )
                 TextButton(onClick = { attempt++ }) {
-                    Text("重试", color = Color.White)
+                    Text("重试", color = foregroundTint)
                 }
             }
         }
@@ -773,7 +781,7 @@ private fun MangaPageImage(
             modifier = if (fitWidth) Modifier.fillMaxWidth().aspectRatio(0.7f) else modifier,
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
+            CircularProgressIndicator(color = foregroundTint, modifier = Modifier.size(32.dp))
         }
     }
 }

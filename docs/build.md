@@ -767,3 +767,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖。
 - 数据兼容：仅新增可选键 `strip_spacing`、`first_line_indent`、`__video_auto_next__`（旧数据均回退默认），无字段删除或类型变更。
 - 校验：`python3 scripts/check_architecture.py` 与 `git diff --check` 见提交前复核记录；本环境 Gradle 下载受 SSL 阻断，未跑 `:app:testDebugUnitTest` 与模拟器实测，待 CI/本机补测（连播 OFF 的拦截转移为本批新增，重点复核播完停留在上一集结尾不误判、手动切集不受影响）。编辑均用分段替换，改后核对行数与 `git diff` 无截断。
+
+## 1.8.17 (62) — 漫画背景色档位、视频字幕字号、媒体库多选批量评分
+
+### 任务 1：漫画阅读器背景色档位
+- 核查结论：此前阅读器背景写死黑（根 Box background Color.Black），无任何档位记忆；顶/底栏为半透明黑底白字，与既有页边距/条漫间距档位同为 manga_prefs 持久化风格。本批新增纯逻辑 MangaBackground：黑/深灰/白三档（ARGB 颜色值、label、next 循环、isLight），非法存量回退默认黑。
+- 界面：阅读设置面板在「条漫页间距」下新增「背景色 黑/深灰/白」三选行，持久化 manga_prefs/background（新可选键，旧数据默认黑）；根背景按档位着色，分页（HorizontalPager）与条漫（LazyColumn）共用同一根背景，白底时加载/失败占位文字与指示器自动转黑（onBackground/MangaPageImage foregroundTint）；页边距、条漫间距、缩放口径不变，顶/底栏半透明黑底白字不变（白底下仍可读）。
+
+### 任务 2：视频字幕字号档位
+- 核查结论：既有字幕走 Media3 PlayerView 内置 SubtitleView（同名字幕关联已做，保险箱视频不加载外挂字幕）；PlayerView.subtitleView 可取内部字幕视图，SubtitleView.setFractionalTextSize(fraction) 可设字幕字号（相对视图高度的比例，Media3 默认 0.0533），故可真实调字号、无需近似。本批新增纯逻辑 SubtitleTextSize：小/中/大/特大四档倍率（0.8/1.0/1.25/1.5，相对 Media3 默认 fractional 0.0533），默认中档、非法存量回退中档，scaleOf/fractionOf/step/next/label 统一口径。
+- 接入：控制条在画面比例旁新增「字幕X」档位按钮（循环点击逐档放大、到特大封顶；非默认档高亮），点击即持久化到 player_progress/__subtitle_text_size__（新可选键，旧数据默认中档）；PlayerView 构建时与 AndroidView.update 时均经 subtitleView.setFractionalTextSize 应用，本地与保险箱视频共用同一记忆与应用口径；无字幕时该设置无副作用（仅记忆档位，下次有字幕立即可见）。
+
+### 任务 3：媒体库多选批量评分
+- 核查结论：既有评分仅单条（RatingDialog + MediaLibrary.setRating，钳制 0~5、0=清除），批量条此前无评分入口。本批新增纯逻辑 BatchRating（clamp/isClear/label/wouldChange/changedCount，口径与单条及 setFavorite/setReadOverride 批量一致，只计实际变化条目）与 MediaLibrary.setRatingForKeys（单批一次落盘，未登记条目跳过，返回变更数；保险箱条目仅改评分数字，不涉及标题/备注明文）。
+- 界面：多选批量条新增「评分」按钮，弹窗选 1~5 星（星标点选）或「清除评分」（0 星），保存后退出多选；复用既有 rating 字段与单条评分口径。
+
+### 单测与约束核对
+- 新增 BmeBatch18Test：背景色恢复/循环/颜色值/亮色判定、字幕倍率与 fractional 换算/步进封顶/非法回退、批量评分钳制/清除文案/变更计数（空批、全同分、混合、越界目标）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱条目只改评分数字，无新增明文落盘。
+- 数据兼容：仅新增可选键 background、__subtitle_text_size__（旧数据均回退默认），无字段删除或类型变更。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI/本机补测（字幕实际大小变化、白色背景下页面占位文案可读性为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。

@@ -16,6 +16,7 @@ import me.zhanghai.android.files.library.GroupNameValidation
 import me.zhanghai.android.files.library.DisplayNameValidation
 import me.zhanghai.android.files.library.RecentOpenedFormat
 import me.zhanghai.android.files.library.BatchTags
+import me.zhanghai.android.files.library.BatchRating
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -676,6 +677,7 @@ private fun GroupsOverview(
     var showBatchRemoveConfirm by remember { mutableStateOf(false) }
     var showBatchGroupPicker by remember { mutableStateOf(false) }
     var showBatchTags by remember { mutableStateOf(false) }
+    var showBatchRating by remember { mutableStateOf(false) }
     var coverEditItem by remember { mutableStateOf<MediaItem?>(null) }
     var tagEditItem by remember { mutableStateOf<MediaItem?>(null) }
     fun toggleSelection(key: String) {
@@ -751,6 +753,7 @@ private fun GroupsOverview(
                     onClearReadMark = { MediaLibrary.setReadOverride(selectedKeys, null) },
                     onAddToGroup = { showBatchGroupPicker = true },
                     onBatchTags = { showBatchTags = true },
+                    onBatchRating = { showBatchRating = true },
                     onRemove = { showBatchRemoveConfirm = true }
                 )
             }
@@ -893,6 +896,7 @@ private fun GroupsOverview(
     }
     tagEditItem?.let { item -> TagEditDialog(item = item, onDismiss = { tagEditItem = null }) }
     if (showBatchTags && selectedKeys.isNotEmpty()) BatchTagsDialog(keys = selectedKeys, onDismiss = { showBatchTags = false }, onSaved = { showBatchTags = false; exitMultiSelect() })
+    if (showBatchRating && selectedKeys.isNotEmpty()) BatchRatingDialog(keys = selectedKeys, onDismiss = { showBatchRating = false }, onSaved = { showBatchRating = false; exitMultiSelect() })
     coverEditItem?.let { item -> CustomCoverDialog(item = item, onDismiss = { coverEditItem = null }) }
 
     if (showClearDialog) {
@@ -1861,7 +1865,8 @@ private fun BatchActionBar(
     onClearReadMark: () -> Unit,
     onAddToGroup: () -> Unit,
     onRemove: () -> Unit,
-    onBatchTags: () -> Unit = {}
+    onBatchTags: () -> Unit = {},
+    onBatchRating: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -1883,6 +1888,7 @@ private fun BatchActionBar(
             }
             TextButton(onClick = onAddToGroup) { Text("加入分组") }
             TextButton(onClick = onBatchTags) { Text("标签") }
+            TextButton(onClick = onBatchRating) { Text("评分") }
             TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -1982,6 +1988,29 @@ private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: (
                 }) { Text("移除标签") }
                 TextButton(onClick = onDismiss) { Text("取消") }
             }
+        }
+    )
+}
+
+/** 批量评分对话框：选 0~5 星（0=清除评分），对已选条目统一设置，单批一次落盘（MediaLibrary.setRatingForKeys）。 */
+@Composable
+private fun BatchRatingDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    var current by remember(keys) { mutableStateOf(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量评分（已选 ${keys.size} 项）") },
+        text = {
+            Column {
+                Row {
+                    for (n in 1..5) {
+                        IconButton(onClick = { current = n }) { Icon(if (n <= current) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "$n 星", tint = MaterialTheme.colorScheme.primary) }
+                    }
+                }
+                Text(BatchRating.label(current), style = MaterialTheme.typography.labelMedium)
+            }
+        },
+        confirmButton = { TextButton(onClick = { MediaLibrary.setRatingForKeys(keys, current); onSaved() }) { Text("保存") } }, dismissButton = {
+            Row { TextButton(onClick = { MediaLibrary.setRatingForKeys(keys, 0); onSaved() }) { Text("清除评分") }; TextButton(onClick = onDismiss) { Text("取消") } }
         }
     )
 }
