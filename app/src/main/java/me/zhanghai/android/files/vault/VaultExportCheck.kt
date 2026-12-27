@@ -124,4 +124,15 @@ object VaultExportCheck {
 
     /** 可用执行节点 id 列表（按预检 shouldExport 过滤、保持输入顺序）。 */
     fun exportIds(checked: List<Checked>): List<String> = checked.filter { it.shouldExport }.map { it.entry.nodeId }
+
+    /** 目录导出成败判定（第 91 批纯逻辑，执行层 VaultManager.export/exportNodeLocked 共用）：
+     *  任一子项返回 null（解密/写盘失败）即整棵本次新建目录判失败，执行层须删除半成品并向上
+     *  返回 null，禁止把缺文件的目录当成功。空目录（无子项）恒成功。 */
+    fun dirExportSucceeded(childResults: List<Boolean>): Boolean = childResults.all { it }
+
+    /** 上锁清理顺序判定（第 91 批纯逻辑）：备份导入替换前与正常上锁都必须先推进缓存代次并
+     *  通知元数据层清内存明文，再清主密钥引用——返回各步是否都已执行，供执行层口径自检与单测锁定顺序意图。
+     *  本函数只做布尔口径判定，不触密钥/文件。 */
+    fun lockCleanupComplete(cacheGenAdvanced: Boolean, metadataNotified: Boolean, keyCleared: Boolean): Boolean =
+        cacheGenAdvanced && metadataNotified && keyCleared
 }

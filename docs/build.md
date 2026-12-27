@@ -2117,3 +2117,21 @@ CI #165 修复：DialogText.dedupTitleFromBody 去重时连同紧跟的「吗？
 - 新增 library/BmeBatch90A11yTest（5 tests，断言全手工核算）：optionLabel 选中追加/未选原样/空标签；itemMore/groupMore/vaultNodeMore 带对象、空/纯空白/null 回退；episodeLine 当前前缀、序号合并、空标题回退「第N集」；ratingStarLabel 未评分只读星数、已选带总评、越界钳制（99→5、-3→未评分）；vaultNodeLabel 文件夹前缀/置顶后缀组合。无 Long 涉（Int 星数/序号对齐）。沙箱无 kotlinc/Gradle 离线依赖，未跑 `:app:testDebugUnitTest`，需 CI 复核（读屏朗读、大字体下密度行横滑、48dp 触区实测）。
 - API 核对（均为既有/真实 API 已 grep）：`A11yLabels` 置于 `library` 包，MediaLibraryActivity/VaultActivity/PlayerActivity 三处跨包 import 已逐一补（均锚定文件既有 MediaLibrary/DialogText import 行）；VaultActivity 新增 `semantics`/`contentDescription` 两条 Compose 语义导入（锚定既有 Modifier import）；仅用文件已导入图标（本批未新增图标使用）；无 produceState 新增、无 java.time、无新字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱行朗读标签取自既有内存节点名，锁定状态下界面不展示节点行）、向后兼容（仅无障碍描述/触区/选中辅助标记/横向滚动容器，菜单选项、点击行为、数据与格式不变）。
+
+### 1.8.88（133）第 91 批（BME 分支，未提交）：保险箱与备份/恢复边界 bug 与健壮性排查修复（问题清单逐项）
+
+> 保险箱与备份/恢复边界批：先列清单再修真实存在的最严重问题，未确认的记录结论不硬改。暂停新大功能、不加字号间距设置；暗码 6 位、解锁节流保留、不新增网络权限、保险箱不落明文、向后兼容。
+
+#### 问题清单（位置 + 问题）与修法
+
+1. **【真实、最严重】加密备份导入替换前未走正式上锁清理，旧会话明文/缓存残留（VaultManager.applyBackupImport）**：原实现只手写清主密钥+index=null+notifyLocked()+bump()，绕过了正常上锁 lockLocked() 的完整清理：未调 VaultCacheHooks.onBeforeLock——即未同步清缩略图、未推进 MangaBooks vaultCacheGen 代次、未后台清旧代次解密缓存（varc_*/x_v_*），导入成功后用备份暗码解锁、若新旧保险箱存在同 nodeId，旧解密缓存可能被当新会话缓存命中；且与正常上锁的 bump/notify 时序不一致。本批改：applyBackupImport 持锁段改调同一 lockLocked()（主密钥清零→缓存处理器同步推进代次并清内存→_unlocked=false+bump+notifyLocked），再显式 header=null；保留原口径（vaultUiCount 不动、导入后保持锁定、throttle 拷回新目录防节流重置、失败回滚原样）。纯判定 VaultExportCheck.lockCleanupComplete（三步齐备）+ 单测锁定口径。注：lockLocked 内主密钥先清零、后 notifyLocked 的既有顺序本批核查保留不改（媒体库 vaultTitleCipher 已在解锁会话期 seal 缓存，onVaultLocked 补加密靠已缓存密文恢复，与正常上锁一致），已在 lockLocked 处加注释说明勿轻易调换，不硬改顺序。
+2. **【真实】普通导出目录中途失败留半成品目录、且 exportMany 误报成功（VaultManager.export/exportNodeLocked/exportMany）**：原 export() 对目录无条件返回 target，子项返回值被丢弃，某文件解密/写盘失败时已写文件与半截文件留在新建目录里，用户会把缺文件目录当成功导出；exportMany 据 out!=null 判 SUCCESS，失败目录也被记成功。本批：export()/exportNodeLocked() 收集子项结果（纯逻辑 VaultExportCheck.dirExportSucceeded：空目录恒成功、任一子项失败即失败），失败时 deleteRecursively 删除本次由 uniqueFile 保证的新建整棵树并向上返回 null（同名旧目录不受影响）；单文件 exportFileLocked 失败删 target 的既有口径保留。成功路径行为与汇总文案不变。
+3. **核查合格、未改（C：改暗码中途失败一致性，VaultManager.changePasscode/VaultHeader.rewrapMasterKey）**：顺序为节流检查→纯校验→unwrap 旧暗码（错计节流与 unlock 同一计数、成功清节流）→与内存主密钥常量时间比对→rewrap（新 salt、沿用现有 Argon2 参数）→writeAtomically 原子替换 vault.json。写盘失败时内存 header/masterKey 不变、旧头部完好。无数据不一致实锤，不硬改。
+4. **核查合格、未改（D：加密备份导入损坏/截断/错密码半导入污染，VaultManager.validateBackupStream/applyBackupImport/VaultBackupRules）**：validate 阶段路径穿越拦截、manifest 上限、逐文件 SHA-256/size 与清单比对、头部严格边界校验+版本一致；apply 阶段锁外复验后才触 vault/，临时新目录解包、头部实证+index 非空检查、rename 原子替换、失败删半成品并回滚、成功保留回滚副本待确认删除；throttle.json 拷回防节流重置。错密码在导入期不校验（密文自洽、解锁时验证），口径合理。无半导入污染实锤（除第 1 项清理绕过外），不硬改校验链。
+5. **核查合格、未改（E：回收站恢复同名冲突，VaultManager.restoreFromTrash/VaultTrash）**：恢复时按 restoreParentId 定目标，再以目标目录现兄弟名集合 uniqueRestoreName 自动编号，改名+改父+清 trashedAt/originalParentId 后 saveIndexLocked，失败四元组回滚。本地 TrashActivity.restoreEntry 同口径。无覆盖实锤，不硬改。
+6. **核查合格、未改（A/B：切后台/自动锁定后明文残留、解锁节流绕过，VaultManager.lockLocked/MediaLibrary.onVaultLocked/UnlockThrottle/VaultActivity.onStart/onStop）**：正常上锁走 lockLocked 完整清理；onStop 计数归零启动自动上锁（默认 60 秒，导入中不计时）；进程启动清旧 varc_*/x_v_* 并抬代次；节流持久化 throttle.json 重启不绕过，unlock 与 changePasscode 共用计数。无实锤（第 1 项即本批修复点），不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch91VaultBackupTest（5 tests，断言全手工核算）：dirExportSucceeded（空/全成功/中首尾失败）、lockCleanupComplete（三步全真与任一步缺失）、UnlockThrottle 边界回归（0..3 零延迟、4/5/6 次 1000/2000/4000L、100 次封顶 60000L、remainingMs 500L/0L）、VaultTrash 恢复命名与目标父回归（原名、(1)/(2) 编号、父失效/父在回收站/父为空回根）、VaultBackupRules manifest 往返 + compareManifest 全通过（101L problem=null）/EXTRA_FILE/SIZE_MISMATCH（99≠100 先于哈希）。Long 字段带 L 对齐。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（备份导入后旧缓存不命中、目录导出半成品清理、节流/恢复/清单回归）。
+- API 核对：两处修复均在 VaultManager 内部，无跨包新增调用、无新 import；VaultExportCheck 新增纯函数与 VaultManager 同包，无需补 import；无新图标、无 produceState 新增、无 java.time；变量先声明后用（failed 在循环前声明）；deleteRecursively 为既有用法。未新增字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（备份仍整库密文打包、导入仍密文替换、导出失败删半成品）、向后兼容（备份格式与成功导出路径不变，仅失败路径改为清理+失败上报）。

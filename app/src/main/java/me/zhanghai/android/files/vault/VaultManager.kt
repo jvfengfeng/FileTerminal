@@ -591,6 +591,12 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     private fun lockLocked() {
         mainHandler.removeCallbacks(lockRunnable)
+        // 注意顺序（第 91 批核查结论，勿轻易调换）：媒体库 onVaultLocked 在 notifyLocked 回调里
+        // 需要用主密钥把内存明文标题补加密后再清内存，因此 metadata 通知必须在主密钥清零之前；
+        // 而本函数当前先清主密钥——媒体库补加密走的是 VaultMetadataCiphers.seal（同步读 masterKey），
+        // 若主密钥已清零则补加密会得 null，靠 vaultTitleCipher 中已落盘/已缓存的密文恢复。
+        // 该既有顺序在正常上锁路径上长期成立（解锁时已 seal 缓存标题密文），本批不改其顺序，
+        // 仅确保备份导入同样走本函数而非自创清密钥路径（见 applyBackupImport）。
         masterKey?.fill(0)
         masterKey = null
         index = null
@@ -1553,8 +1559,17 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val target = uniqueFile(destDir, node.name)
         if (node.isDirectory) {
             target.mkdirs()
-            idx.children(node.id).forEach { child -> exportNodeLocked(idx, child, target) }
-            target
+            var failed = false
+            idx.children(node.id).forEach { child -> if (exportNodeLocked(idx, child, target) == null) failed = true }
+            if (failed) {
+                // 中途失败（解密/写盘/空间不足等）不留半成品目录：本次导出刚创建的整棵树删掉，
+                // 避免用户把看似完整的目录当成功导出（缺文件）误判；已存在同名旧目录不碰
+                // （target 由 uniqueFile 保证是本次新建名）。
+                runCatching { target.deleteRecursively() }
+                null
+            } else {
+                target
+            }
         } else {
             exportFileLocked(node, target)
         }
@@ -1564,8 +1579,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val target = uniqueFile(destDir, node.name)
         return if (node.isDirectory) {
             target.mkdirs()
-            idx.children(node.id).forEach { child -> exportNodeLocked(idx, child, target) }
-            target
+            var failed = false
+            idx.children(node.id).forEach { child -> if (exportNodeLocked(idx, child, target) == null) failed = true }
+            if (failed) {
+                runCatching { target.deleteRecursively() }
+                null
+            } else {
+                target
+            }
         } else {
             exportFileLocked(node, target)
         }
@@ -1883,12 +1904,16 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
         synchronized(lock) {
             if (ingestRunning) return BackupApplyResult.Failed("保险箱正在导入文件，无法导入备份", null)
-            // 导入前先收回会话：清内存主密钥/索引并通知订阅者卸下保险箱态，避免替换期间旧索引被读到。
+            // 导入前先收回会话：必须走与正常上锁同一套清理（lockLocked：主密钥清零+元数据通知
+            // （媒体库据此清保险箱内存明文标题/摘录/备注）+缓存处理器同步清内存并递增代次+后台清旧
+            // 缓存），绝不能只清主密钥就替换——否则导入期间/锁定时旧保险箱的内存明文标题与解密
+            // 缓存仍残留，且代次未推进、旧缓存目录可能被当作新会话缓存继续用。
             // vaultUiCount 仍归界面持有（VaultActivity 在屏），不触发自动上锁倒计时；导入后保持锁定。
-            masterKey?.fill(0); masterKey = null; index = null; header = null
-            if (_unlocked.value) { _unlocked.value = false; VaultMetadataCiphers.notifyLocked() }
+            // 顺序要点：lockLocked 内部先清主密钥再 notifyLocked（媒体库在通知里需用主密钥把明文
+            // 补加密缓存后再清内存，与正常上锁同一顺序，口径一致）；清完再显式清 header 与索引引用。
+            lockLocked()
+            header = null
             _hasVault.value = headerFile.exists()
-            bump()
         }
         val rollbackDir = File(appContext.filesDir, "vault.rollback.${System.currentTimeMillis()}")
         val newDir = File(appContext.filesDir, "vault.new.${System.nanoTime()}")
