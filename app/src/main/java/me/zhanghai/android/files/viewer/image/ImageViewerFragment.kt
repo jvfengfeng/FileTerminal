@@ -27,6 +27,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ImageViewerFragmentBinding
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.provider.common.delete
+import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.ui.DepthPageTransformer
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableListParceler
@@ -166,7 +167,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             me.zhanghai.android.files.filejob.FileJobService.trash(listOf(path), requireContext())
         } catch (e: Exception) {
             e.printStackTrace()
-            showToast(e.toString())
+            showToast(ErrorMessageRules.describeFailure("删除", path.fileName?.toString(), e))
             return
         }
         paths.removeAll(listOf(path))

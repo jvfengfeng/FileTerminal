@@ -22,6 +22,7 @@ import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.fadeToVisibilityUnsafe
 import me.zhanghai.android.files.util.layoutInflater
+import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.util.showToast
 
 abstract class FilePropertiesTabFragment : Fragment() {
@@ -52,7 +53,7 @@ abstract class FilePropertiesTabFragment : Fragment() {
         binding.errorText.fadeToVisibilityUnsafe(stateful is Failure && !hasValue)
         if (stateful is Failure) {
             stateful.throwable.printStackTrace()
-            val error = stateful.throwable.toString()
+            val error = ErrorMessageRules.describeFailure("读取", null, stateful.throwable)
             if (hasValue) {
                 showToast(error)
             } else {

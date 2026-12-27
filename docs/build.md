@@ -2173,3 +2173,21 @@ CI #170 修复：MediaLibraryActivity 补 import me.zhanghai.android.files.libra
 - 新增 util/BmeBatch93FileNameTest（2 tests）与 library/BmeBatch93TrashUsableTest（1 test），断言全手工核算：UTF-8 计数（空0、abc3、单汉字3、a中b组合8、单emoji4、255个a=255、256个a=256、85汉字255、86汉字258、file.txt8）与边界；isUsable 六格。字节计数Int均为Int无Long涉；三处字符串资源已补，无悬空引用。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需CI复核（超长名拦截UI、回收站跨卷失败清理实测）。
 - API核对：FileNameRules 置于 util 包，FileNameDialogFragment 经跨包 import 补入；既有 exists/delete 扩展在 FileJobs 已导入，新变量先声明后用；无 produceState 新增、无 java.time、无新图标。未新增字号间距设置。
 - 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（回收站成功路径不变，仅失败时清理半成品；255字节内名行为不变）。
+
+### 1.8.91（136）第 94 批（BME 分支，未提交）：错误提示与反馈文案排查（清单）与裸异常文案修复
+
+> 错误反馈批：系统排查媒体库/保险箱/阅读器播放器/文件操作提示问题，先列清单再只修实锤。暂停新大功能、不加字号间距设置；暗码6位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与修法
+
+1. 【真实，已修】四处裸异常直出英文/类名串（只说技术错、不说文件/原因/下一步）：ImageViewerFragment 删除失败 showToast(e.toString())；FileListFragment 与 FilePropertiesTabFragment 加载失败把 throwable.toString() 直接当 errorText/Toast（常见 java.io.IOException: No space left on device 全英文，中文用户看不懂且不知下一步）；FileJobErrorDialogFragment remount 失败同样 showToast(throwable.toString())。修法：新增纯逻辑 library/ErrorMessageRules，按空间不足/权限/不存在/已存在/只读/损坏/其他分类（关键字优先序手工定），拼装“动作+文件名→原因+下一步（括号附截断技术细节）”统一中文短句（细节超60字符截断加省略号）；上述点位改走 describeFailure。FileJob 弹窗本身标题已含文件名、message 已含目标目录与重试/跳过/取消按钮（核查合格，仅其 remount Toast 一并归入本修）。
+2. 【真实，已修】书签导出/截图保存失败含糊缺下一步：Manga/Player/Pdf 三处“导出失败："+e.message 只透传英文消息、无“下一步”；Manga 保存当前页、Player 截图三处内部失败分支同理。修法：改走 describeFailure 并带上目标显示名（保存到相册/截图保存 + display），失败文案含类别原因与“请先释放空间后重试/请检查权限”等可操作指引；成功 Toast 保持原样不与失败混淆。
+3. 核查合格未改（保险箱）：解锁失败按 VaultUnlockError 分五类中文提示且含连续失败次数与等待指引，busy 标志防重复解锁点击；导入/创建/删除/恢复/备份导入导出均走 Snackbar 明确文案，部分失败列出前三个失败名与原因并保留“已移入 X 项”起头，成功失败均有反馈且样式同为 Snackbar 口径一致。未见无提示或裸英文路径，不硬改。
+4. 核查合格未改（阅读器加载）：小说/漫画/PDF 均有 CircularProgressIndicator 加载态与 errorText 失败页（含页码或文件原因，如“文件没有可读页面（可能已损坏、加密或为空）”），漫画单页失败带页码与重试入口；导出忙标志 exportBusy/screenshotBusy 均防重复点击（点击时直接返回）。未见加载无反馈致重复点击实锤，不改。
+5. 核查合格未改（媒体库）：导出/导入失败已带动作前缀且导入通用异常文案含“现有数据未改动”保证语；封面选择失败 errorText 明确“选择图片失败”并保留对话框可重试；分组重命名校验失败保留对话框并提示原因。重复点击方面媒体库保存走单线程 writer 退避重试口径。本批未将媒体库各导出点逐一改映射（其英文细节已有动作中文前缀、且为低频管理操作），仅统一裸异常与书签截图两大真实面，避免大范围文案 churn。
+6. 核查合格未改（文件操作弹窗重复/截断）：FileJobErrorDialog 为 AlertDialog+NestedScrollView，长信息可滚动看全且有全部勾选防同类重复弹窗（skipAll/mergeAll 等 ActionAllInfo 持久化于单次任务）；删除/复制/移动错误均带文件名与目标目录，非含糊。文本/图片查看器 errorText 为整页区域非单行截断，保留原始 throwable 附在新文案括号内便于定位。未改弹窗体系。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch94ErrorMessageTest（4 tests），断言全手工核算：classify 十七格（含优先级空间>权限、不存在>损坏、全大写不敏感、空异常与空消息归UNKNOWN）、truncateDetail（空归空、60原样、61截60加省略号总长61、换行压空格）、describeFailure 四例逐字（含空间类“删除a.txt失败：存储空间不足，请先释放空间后重试。(No space left on device)”、无名泛指、空动作回退、权限类长句）、isReadableMessage 五格。Int 常量 MAX_DETAIL_CHARS=60 为 Int，无 Long 涉。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需CI复核（四处裸提示、书签截图失败文案实测）。
+- API核对：ErrorMessageRules 置 library 包，ImageViewerFragment/FileListFragment/FilePropertiesTabFragment/MangaReaderActivity/PlayerActivity/PdfReaderActivity 六处跨包 import 已逐一补（grep 确认）；截图取帧失败处 display 尚未声明，改用 null 文件名防先用后声明；无 produceState 新增、无 java.time、无新图标、未新增字号间距设置。
+- 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（成功提示不变；失败提示由裸英文串变为中文“原因+下一步+括号技术细节”，信息不丢）。

@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ErrorMessageRules
 import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
 import me.zhanghai.android.files.library.PdfBookmarkExport
@@ -245,7 +246,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, "书签已导出", android.widget.Toast.LENGTH_SHORT).show() }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, "导出失败：" + (e.message ?: "未知错误"), android.widget.Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, ErrorMessageRules.describeFailure("导出书签", null, e), android.widget.Toast.LENGTH_SHORT).show() }
             }
         }
     }

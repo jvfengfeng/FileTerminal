@@ -90,6 +90,7 @@ import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.ui.media.BatchRenameDialog
 import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.ui.media.FolderUsageDialog
@@ -658,7 +659,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val throwable = (stateful as? Failure)?.throwable
         if (throwable != null) {
             throwable.printStackTrace()
-            val error = throwable.toString()
+            val error = ErrorMessageRules.describeFailure("读取列表", null, throwable)
             if (hasFiles) {
                 showToast(error)
             } else {

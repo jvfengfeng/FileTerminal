@@ -94,6 +94,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.ResponsiveLayout
+import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.library.MangaBookmark
 import me.zhanghai.android.files.library.MangaPageSpeed
 import me.zhanghai.android.files.library.MangaHighlightPages
@@ -269,7 +270,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { Toast.makeText(context, "书签已导出", Toast.LENGTH_SHORT).show() }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { Toast.makeText(context, "导出失败：" + (e.message ?: "未知错误"), Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { Toast.makeText(context, ErrorMessageRules.describeFailure("导出书签", null, e), Toast.LENGTH_SHORT).show() }
             }
         }
     }
@@ -296,7 +297,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                     val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: return@withContext "保存失败：无法创建相册文件"
+                        ?: return@withContext ErrorMessageRules.describeFailure("保存到相册", display, java.io.IOException("无法创建相册文件"))
                     try {
                         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("无法打开输出流")
                         values.clear()
@@ -305,10 +306,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         "已保存到相册 Pictures/FileTerminal/$display"
                     } catch (e: Exception) {
                         runCatching { context.contentResolver.delete(uri, null, null) }
-                        "保存失败：${e.message ?: "写入失败"}"
+                        ErrorMessageRules.describeFailure("保存到相册", display, e)
                     }
                 } catch (e: Exception) {
-                    "保存失败：${e.message ?: "读取当前页失败"}"
+                    ErrorMessageRules.describeFailure("保存到相册", display, e)
                 }
             }
             exportBusy = false

@@ -118,6 +118,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.library.VideoBookmark
@@ -482,7 +483,7 @@ private fun PlayerRoot(
                 activity.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { Toast.makeText(activity, "书签已导出", Toast.LENGTH_SHORT).show() }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { Toast.makeText(activity, "导出失败：" + (e.message ?: "未知错误"), Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { Toast.makeText(activity, ErrorMessageRules.describeFailure("导出书签", null, e), Toast.LENGTH_SHORT).show() }
             }
         }
     }
@@ -505,7 +506,7 @@ private fun PlayerRoot(
                     retriever.setDataSource(path)
                     val frame = retriever.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: retriever.getFrameAtTime(0L)
-                        ?: return@withContext "截图失败：无法取得当前帧"
+                        ?: return@withContext ErrorMessageRules.describeFailure("截图保存", null, java.io.IOException("无法取得当前帧"))
                     val display = VideoScreenshot.displayName(title, posMs)
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, display)
@@ -514,7 +515,7 @@ private fun PlayerRoot(
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                     val uri = activity.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: return@withContext "截图失败：无法创建相册文件"
+                        ?: return@withContext ErrorMessageRules.describeFailure("截图保存", display, java.io.IOException("无法创建相册文件"))
                     try {
                         activity.contentResolver.openOutputStream(uri)?.use { out ->
                             frame.compress(Bitmap.CompressFormat.JPEG, 92, out)
@@ -525,12 +526,12 @@ private fun PlayerRoot(
                         "已截图保存到相册 Pictures/FileTerminal/" + display
                     } catch (e: Exception) {
                         runCatching { activity.contentResolver.delete(uri, null, null) }
-                        "截图失败：" + (e.message ?: "写入失败")
+                        ErrorMessageRules.describeFailure("截图保存", display, e)
                     } finally {
                         frame.recycle()
                     }
                 } catch (e: Exception) {
-                    "截图失败：" + (e.message ?: "取帧失败")
+                    ErrorMessageRules.describeFailure("截图保存", display, e)
                 } finally {
                     runCatching { retriever?.release() }
                 }
