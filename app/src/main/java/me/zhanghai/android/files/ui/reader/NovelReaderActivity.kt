@@ -197,6 +197,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var tocRowHeightIndex by remember { mutableStateOf(TocRowHeight.restoreIndex(prefs.getInt(TocRowHeight.PREF_KEY, TocRowHeight.DEFAULT_INDEX))) }
     var barFontSizeIndex by remember { mutableStateOf(NovelBarFontSize.restoreIndex(prefs.getInt(NovelBarFontSize.PREF_KEY, NovelBarFontSize.DEFAULT_INDEX))) }
     var topBarFontSizeIndex by remember { mutableStateOf(NovelTopBarFontSize.restoreIndex(prefs.getInt(NovelTopBarFontSize.PREF_KEY, NovelTopBarFontSize.DEFAULT_INDEX))) }
+    var searchResultFontSizeIndex by remember { mutableStateOf(SearchResultFontSize.restoreIndex(prefs.getInt(SearchResultFontSize.PREF_KEY, SearchResultFontSize.DEFAULT_INDEX))) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
@@ -229,7 +230,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
             .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
-            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(TocRowHeight.PREF_KEY, tocRowHeightIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).putInt(NovelTopBarFontSize.PREF_KEY, topBarFontSizeIndex).apply()
+            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(TocRowHeight.PREF_KEY, tocRowHeightIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).putInt(NovelTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(SearchResultFontSize.PREF_KEY, searchResultFontSizeIndex).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -709,6 +710,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { topBarFontSizeIndex = NovelTopBarFontSize.step(topBarFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("搜索结果字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { searchResultFontSizeIndex = SearchResultFontSize.step(searchResultFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(SearchResultFontSize.label(searchResultFontSizeIndex), color = palette.text)
+                                TextButton(onClick = { searchResultFontSizeIndex = SearchResultFontSize.step(searchResultFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("底栏字号", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelBarFontSize.label(barFontSizeIndex), color = palette.text)
@@ -937,8 +944,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         showFullTextSearch = false
                                     }.padding(vertical = 8.dp)
                                 ) {
-                                    Text(hit.chapterTitle, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(hit.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(hit.chapterTitle, fontSize = SearchResultFontSize.titleSpOf(searchResultFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(hit.snippet, fontSize = SearchResultFontSize.spOf(searchResultFontSizeIndex).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

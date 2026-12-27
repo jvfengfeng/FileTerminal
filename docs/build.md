@@ -1231,3 +1231,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（ListSpacing 独立于 GridSpacing/ListRowHeight；PdfTopBarFontSize 键 top_bar_font_size 与 NovelTopBarFontSize 同名但分属 pdf_prefs/reader_prefs 不同文件；PlayerTopBarFontSize 独立于 PlayerBarFontSize）。
 - 数据兼容：仅新增可选偏好键 list_spacing/top_bar_font_size（pdf_prefs）/__player_top_bar_font_size__，旧数据回退默认（标准档/中档/中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行间间距三档、PDF 顶栏文件名缩放、播放器顶栏点击切档为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类在 MediaLibraryActivity/GroupPicker 已补、reader/player 同包无需 import）；本批未新增 Toast 调用。
+
+## 1.8.40 (85) — 网格标题字号、漫画顶栏字号、搜索结果字号
+
+### 任务 1：媒体库网格标题字号
+- 核查结论：书架网格卡片标题统一走 CardTitle（bodyMedium + FontWeight.Medium + 固定 lineHeight 18sp），五处卡片（ContinueCard/RecentCard/UngroupedItemCard/GroupFolderCard/GroupItemCard）均已带 titleLines 参数透传行数，但无字号档位；弹窗行列表标题另有 ListTitleLines 独立口径。本批新增纯逻辑 GridTitleFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版 bodyMedium 量级一致），lineHeightSpOf 同步 sp+2（默认 18sp 与旧版一致）。
+- 接入：MediaLibraryActivity 新增 gridTitleFontSizeIndex 状态（library_ui 新可选键 grid_title_font_size 全局单键两作用域共用，随继续专区行「网格标题」后「网格标题字号」按钮即时写盘，旧数据回退中档；import 已在调用文件核对补齐）；CardTitle 新增 titleFontSizeIndex 参数（默认中档）并改 fontSize/lineHeight 按档位，五卡签名同步加同名默认参数，主界面五处调用与分组详情 GroupItemCard 调用透传各自状态；分组详情页工具行同步加同一套「网格标题字号」按钮（详情页自读同一键）。列表标题行数、行高与间距不受本档影响。
+
+### 任务 2：漫画顶栏标题字号档位
+- 核查结论：漫画顶栏书名 Text 原用 titleMedium 无字号档位（currentBook.title 为空回退 name，本地与保险箱同一入口）；底栏中央文案另有 MangaBarFontSize 档位（12/14/16）。本批新增纯逻辑 MangaTopBarFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版 titleMedium 量级一致），restoreIndex/spOf/step/label。
+- 接入：MangaReaderActivity 新增 topBarFontSizeIndex 状态（manga_prefs 新可选键 top_bar_font_size，随 persist 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；顶栏书名改 fontSize=spOf(档位).sp 同步缩放；设置面板「底栏字号」上方新增「顶栏字号」一行（－/标签/＋）。底栏字号、底栏显示开关与书签列表不受影响。
+
+### 任务 3：小说全文搜索结果字号档位
+- 核查结论：全文搜索命中行为章节标题 labelLarge（单行省略）+ 命中摘录 bodySmall（两行省略）两层文案，无字号档位；正文 font_size 与目录字号为独立口径，书签摘录行沿用 bodySmall。本批新增纯逻辑 SearchResultFontSize：小/中/大三档摘录 sp（12/14/16，默认中档 14sp），章节行同步 titleSpOf=spOf+2（默认 16sp 与旧版 labelLarge 量级接近），保章节行大于摘录的层级。
+- 接入：NovelReaderActivity 新增 searchResultFontSizeIndex 状态（reader_prefs 新可选键 search_result_font_size，随 persistSettings 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；搜索弹窗命中行章节标题改 fontSize=titleSpOf(档位).sp、摘录改 fontSize=spOf(档位).sp 同步缩放（本地与保险箱同内存搜索结果口径，结果片段仍不落盘）；设置面板「顶栏字号」下方新增「搜索结果字号」一行（－/标签/＋）。正文、目录、书签列表与命中计数行不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch41Test：网格标题字号（14/16/18、默认中档 16sp、行高同步 16/18/20、非法回退、step 钳制）；漫画顶栏字号（14/16/18、默认中档 16sp、非法回退）；搜索结果字号（摘录 12/14/16、章节行 14/16/18 大于摘录、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（GridTitleFontSize 独立于 GridTitleLines、MangaTopBarFontSize 键 top_bar_font_size 与 PdfTopBarFontSize/NovelTopBarFontSize 同名但分属 manga_prefs/pdf_prefs/reader_prefs 不同文件；SearchResultFontSize 独立于 NovelBarFontSize/TocFontSize；五卡新增 titleFontSizeIndex 为带默认值的同名参数、无同签名重载）。
+- 数据兼容：仅新增可选偏好键 grid_title_font_size/top_bar_font_size（manga_prefs）/search_result_font_size，旧数据回退默认（均为中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（网格标题三档与行高同步、漫画顶栏书名缩放、搜索命中行双层缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 GridTitleFontSize 在 MediaLibraryActivity 已补 import、reader 两类与调用方同包无需 import）；本批未新增 Toast 调用。
