@@ -100,6 +100,7 @@ import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.NovelBookmark
 import me.zhanghai.android.files.library.BookmarkExport
+import me.zhanghai.android.files.library.ChapterCatalogExport
 import me.zhanghai.android.files.library.ReadingTimeEstimate
 import me.zhanghai.android.files.library.ChapterWordCount
 import me.zhanghai.android.files.ui.reader.ReadingSpeed
@@ -283,6 +284,22 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { hintText = "笔记已导出" }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { hintText = "导出失败：" + (e.message ?: "未知错误") }
+            }
+        }
+    }
+    // 章节清单导出（第 76 批）：文本由 ChapterCatalogExport 生成（保险箱书仅「第 N 章」位置、无路径/章名明文）
+    val catalogExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pending = (book?.let { currentBook ->
+            val chapters = ChapterCatalogExport.truncated((0 until currentBook.chapterCount).map { idx -> ChapterCatalogExport.Entry(currentBook.chapterTitle(idx), currentBook.chapterText(idx).length.toLong()) })
+            ChapterCatalogExport.format(key, currentBook.title, chapters)
+        }) ?: return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { hintText = "章节清单已导出" }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { hintText = "导出失败：" + (e.message ?: "未知错误") }
             }
@@ -1190,7 +1207,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCatalog = false }) { Text("关闭") }
+                Row {
+                    TextButton(onClick = { catalogExportLauncher.launch(ChapterCatalogExport.defaultFileName(key, current.title)) }) { Text(if (key.startsWith("v:")) "导出清单（仅位置）" else "导出章节清单") }
+                    TextButton(onClick = { showCatalog = false }) { Text("关闭") }
+                }
             }
         )
     }

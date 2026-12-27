@@ -291,6 +291,7 @@ private fun MediaLibraryRoot(
     var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaGroup?>(null) }
     var staleDetection by remember { mutableStateOf<StaleLibraryItems.Detection?>(null) }
+    var staleScopeResult by remember { mutableStateOf<StaleLibraryItems.ScopeResult?>(null) }
     var showStaleConfirm by remember { mutableStateOf(false) }
     var staleScanning by remember { mutableStateOf(false) }
     var showCacheDialog by remember { mutableStateOf(false) }
@@ -523,16 +524,17 @@ private fun MediaLibraryRoot(
                             scope.launch {
                                 staleScanning = true
                                 val detection = withContext(Dispatchers.IO) {
-                                    val keys = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, dataScope).map { it.key } }
-                                    StaleLibraryItems.detect(
-                                        keys = keys,
+                                    val items = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, dataScope) }
+                                    StaleLibraryItems.detectInScope(
+                                        items = items,
+                                        scope = dataScope,
                                         vaultUnlocked = unlocked,
                                         localExists = { path -> java.io.File(path).exists() },
                                         vaultNodeExists = { nodeId -> runCatching { ContentStores.vaultOrThrow.findNode(nodeId) != null }.getOrDefault(false) }
                                     )
                                 }
                                 staleScanning = false
-                                staleDetection = detection
+                                staleScopeResult = detection
                                 if (detection.hasStale) showStaleConfirm = true
                                 else notify("没有失效条目（已检测本地 " + detection.checkedLocalCount + " 项" + if (vaultScope) "、保险箱 " + detection.checkedVaultCount + " 项" else "")
                             }
@@ -951,17 +953,28 @@ private fun MediaLibraryRoot(
         )
     }
 
-    if (showStaleConfirm && staleDetection != null) {
-        val detection = staleDetection!!
+    if (showStaleConfirm && staleScopeResult != null) {
+        val detection = staleScopeResult!!
         AlertDialog(
             onDismissRequest = { showStaleConfirm = false },
             title = { Text("清理失效条目") },
-            text = { Text("检测到 " + detection.staleKeys.size + " 个失效条目（源文件已不存在）。清理将把它们移出媒体库并从所有分组移除，不会删除任何文件。确定清理吗？") },
+            text = {
+                Column {
+                    Text(StaleLibraryItems.confirmSummary(detection.stale.size))
+                    if (detection.stale.isNotEmpty()) {
+                        Column(modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                            for (st in detection.stale) {
+                                Text("· " + st.title + if (st.isVault) "（保险箱）" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val removed = MediaLibrary.removeFromLibrary(detection.staleKeys)
                     showStaleConfirm = false
-                    notify("已清理 " + removed + " 个失效条目")
+                    notify(StaleLibraryItems.resultLine(removed))
                 }) { Text("清理", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { showStaleConfirm = false }) { Text("取消") } }

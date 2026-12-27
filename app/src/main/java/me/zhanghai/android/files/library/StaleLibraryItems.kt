@@ -46,4 +46,66 @@ object StaleLibraryItems {
         }
         return Detection(stale.toList(), checkedLocal, checkedVault)
     }
+
+    /** 第 76 批：当前作用域扫描结果（失效条目展示项 + 已检测计数）。 */
+    data class StaleItem(
+        val key: String,
+        val title: String,
+        val isVault: Boolean
+    )
+
+    data class ScopeResult(
+        val stale: List<StaleItem>,
+        val checkedLocalCount: Int,
+        val checkedVaultCount: Int
+    ) {
+        val hasStale: Boolean get() = stale.isNotEmpty()
+        val staleKeys: List<String> get() = stale.map { it.key }
+    }
+
+    /**
+     * 按当前作用域扫描条目（先按 key 去重、保持输入顺序）：只检测 keyScope 与 [scope] 一致的条目，
+     * 另一作用域不计数、不判定；保险箱条目未解锁时不检测、不计数、不出现在结果中。
+     * 展示标题：条目标题非空用标题；本地为空回退路径末段；保险箱为空用占位「保险箱文件」不泄露原名。
+     */
+    fun detectInScope(
+        items: List<MediaItem>,
+        scope: String,
+        vaultUnlocked: Boolean,
+        localExists: (path: String) -> Boolean,
+        vaultNodeExists: (nodeId: String) -> Boolean
+    ): ScopeResult {
+        val seen = LinkedHashMap<String, MediaItem>()
+        for (item in items) {
+            if (item.key.isEmpty() || seen.containsKey(item.key)) continue
+            seen[item.key] = item
+        }
+        val stale = ArrayList<StaleItem>()
+        var checkedLocal = 0
+        var checkedVault = 0
+        for ((key, item) in seen) {
+            if (MediaLibrary.keyScope(key) != scope) continue
+            if (isVaultKey(key)) {
+                if (!vaultUnlocked) continue
+                checkedVault++
+                if (!vaultNodeExists(vaultNodeIdOf(key))) {
+                    stale.add(StaleItem(key, item.title.trim().ifEmpty { "保险箱文件" }, true))
+                }
+            } else {
+                checkedLocal++
+                if (!localExists(localPathOf(key))) {
+                    stale.add(StaleItem(key, item.title.trim().ifEmpty { localPathOf(key).substringAfterLast('/') }, false))
+                }
+            }
+        }
+        return ScopeResult(stale, checkedLocal, checkedVault)
+    }
+
+    /** 确认框汇总文案（纯逻辑版，与既有对话框文案一致）。 */
+    fun confirmSummary(count: Int): String =
+        if (count <= 0) "没有失效条目。"
+        else "检测到 " + count + " 个失效条目（源文件已不存在）。清理将把它们移出媒体库并从所有分组移除，不会删除任何文件。确定清理吗？"
+
+    /** 清理完成文案。 */
+    fun resultLine(removed: Int): String = "已清理 " + removed + " 个失效条目"
 }
