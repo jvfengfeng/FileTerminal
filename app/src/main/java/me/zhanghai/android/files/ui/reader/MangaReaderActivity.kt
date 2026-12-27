@@ -329,6 +329,15 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // 连续阅读休息提醒（三阅读器共用档位，独立 reader_rest_prefs）；满设定时长温和弹窗（声明见 persist 前）
     ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
 
+    fun saveProgress() {
+        val current = book ?: return
+        if (pageCount <= 0) return
+        MediaLibrary.setProgress(
+            key, MediaLibrary.TYPE_MANGA, current.title.ifBlank { name },
+            currentPage.toLong(), null, current.pageCount.toLong()
+        )
+    }
+
     fun isImageFolderLocal(dir: java.io.File): Boolean {
         val children = dir.listFiles() ?: return false
         return children.any { it.isFile && MangaBooks.isImageName(it.name) }
@@ -380,15 +389,6 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             context.startActivity(MangaReaderActivity.createLocalIntent(context, nx.key.removePrefix("f:"), nx.name))
         }
         onExit()
-    }
-
-    fun saveProgress() {
-        val current = book ?: return
-        if (pageCount <= 0) return
-        MediaLibrary.setProgress(
-            key, MediaLibrary.TYPE_MANGA, current.title.ifBlank { name },
-            currentPage.toLong(), null, current.pageCount.toLong()
-        )
     }
 
     LaunchedEffect(key) {
