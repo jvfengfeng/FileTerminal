@@ -689,6 +689,7 @@
     <string name="navigation_ftp_server" translatable="false">@string/ftp_server_title</string>
     <string name="navigation_trash" translatable="false">回收站</string>
     <string name="navigation_large_file_cleaner" translatable="false">大文件清理</string>
+    <string name="navigation_duplicate_files" translatable="false">重复文件</string>
     <string name="navigation_settings" translatable="false">@string/settings_title</string>
     <string name="navigation_about" translatable="false">@string/about_title</string>
 

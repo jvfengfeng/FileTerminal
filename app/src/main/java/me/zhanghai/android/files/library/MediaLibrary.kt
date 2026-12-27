@@ -135,6 +135,8 @@ object MediaLibrary {
     private val mangaBookmarks = LinkedHashMap<String, List<MangaBookmark>>()
     // 阅读日历按日累计（第61批）：key -> (yyyy-MM-dd -> 毫秒)。本地/保险箱按 key 隔离，落盘 library.json 可选 dailySpent 对象（旧文件无字段=空表）
     private val dailySpent = LinkedHashMap<String, MutableMap<String, Long>>()
+    // 阅读周目标（第69批）：作用域 -> 分钟数；缺失即无目标。落盘 library.json 可选 weeklyGoalMinutes 对象。
+    private val weeklyGoalMinutesByScope = HashMap<String, Int>()
     // PDF 书签：与漫画书签同策略，只含数字；保险箱条目上锁清内存、解锁重解析恢复
     private val pdfBookmarks = LinkedHashMap<String, List<PdfBookmark>>()
     // 视频时间点书签：与漫画/PDF 书签同策略，只含播放位置毫秒与创建时间；保险箱条目上锁清内存、解锁重解析恢复
@@ -270,6 +272,18 @@ object MediaLibrary {
     }
 
     /** 按作用域取阅读日历汇总（数字口径，保险箱条目上锁时界面已门控；本地界面只见本地 key 汇总）。 */
+    fun weeklyGoalMinutes(scope: String): Int = synchronized(lock) {
+        ReadingWeekGoal.normalizeGoalMinutes(weeklyGoalMinutesByScope[scope] ?: 0)
+    }
+
+    fun setWeeklyGoalMinutes(scope: String, minutes: Int) {
+        synchronized(lock) {
+            val normalized = ReadingWeekGoal.normalizeGoalMinutes(minutes)
+            if (normalized <= 0) weeklyGoalMinutesByScope.remove(scope) else weeklyGoalMinutesByScope[scope] = normalized
+            scheduleSaveLocked(); bump()
+        }
+    }
+
     fun dailySpentForScope(scope: String): Map<String, Long> = synchronized(lock) {
         val merged = LinkedHashMap<String, Long>()
         for ((k, inner) in dailySpent) {
@@ -1279,6 +1293,7 @@ object MediaLibrary {
             bookmarks.clear()
             mangaBookmarks.clear()
             dailySpent.clear()
+            weeklyGoalMinutesByScope.clear()
             pdfBookmarks.clear()
             mangaItemPrefs.clear()
             vaultNoteCipher.clear()
@@ -1494,6 +1509,13 @@ object MediaLibrary {
             }
             videoBookmarks.clear(); videoBookmarks.putAll(newVideoBookmarks)
             dailySpent.clear(); dailySpent.putAll(newDailySpent)
+            val newWeeklyGoals = HashMap<String, Int>()
+            val wgObj = root.optJSONObject("weeklyGoalMinutes") ?: JSONObject()
+            for (scopeKey in wgObj.keys()) {
+                val normalizedGoal = ReadingWeekGoal.normalizeGoalMinutes(wgObj.optInt(scopeKey, 0))
+                if (normalizedGoal > 0) newWeeklyGoals[scopeKey] = normalizedGoal
+            }
+            weeklyGoalMinutesByScope.clear(); weeklyGoalMinutesByScope.putAll(newWeeklyGoals)
             val newMangaPrefs = HashMap<String, MangaItemPrefs>()
             val mpObj = root.optJSONObject("mangaPrefs") ?: JSONObject()
             for (key in mpObj.keys()) {
@@ -1627,6 +1649,12 @@ object MediaLibrary {
             dsSave.put(key, io)
         }
         if (dsSave.length() > 0) root.put("dailySpent", dsSave)
+        val wgSave = JSONObject()
+        for ((scopeKey, minutes) in weeklyGoalMinutesByScope) {
+            val normalizedGoal = ReadingWeekGoal.normalizeGoalMinutes(minutes)
+            if (normalizedGoal > 0) wgSave.put(scopeKey, normalizedGoal)
+        }
+        if (wgSave.length() > 0) root.put("weeklyGoalMinutes", wgSave)
         root.put("bookmarks", bmObj)
         val mbObj = JSONObject()
         for ((key, list) in mangaBookmarks) {

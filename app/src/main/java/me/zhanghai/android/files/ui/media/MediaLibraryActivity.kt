@@ -50,6 +50,7 @@ import me.zhanghai.android.files.library.BookmarkStats
 import me.zhanghai.android.files.library.RecentOpenStats
 import me.zhanghai.android.files.library.OverviewExport
 import me.zhanghai.android.files.library.ReadingCalendar
+import me.zhanghai.android.files.library.ReadingWeekGoal
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -272,6 +273,8 @@ private fun MediaLibraryRoot(
     var selectedSmartKind by rememberSaveable { mutableStateOf<String?>(null) }
     var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
     var showOverview by remember { mutableStateOf(false) }
+    var showWeekGoalDialog by remember { mutableStateOf(false) }
+    var weekGoalText by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAddLibraryDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaGroup?>(null) }
@@ -705,6 +708,15 @@ private fun MediaLibraryRoot(
                         Text(RecentOpenStats.summaryLine(RecentOpenStats.scopedCounts(overviewEntries, dataScope, System.currentTimeMillis())), style = MaterialTheme.typography.bodyMedium)
                         val calendarSummary = remember(version, dataScope, unlocked) { ReadingCalendar.summary(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis())) }
                         Text("今日 " + MediaLibraryQuery.formatSpent(calendarSummary.todayMs) + " · 本周 " + MediaLibraryQuery.formatSpent(calendarSummary.weekMs) + " · 连续阅读 " + calendarSummary.streakDays + " 天", style = MaterialTheme.typography.bodyMedium)
+                        val weekGoalProgress = remember(version, dataScope, unlocked) {
+                            ReadingWeekGoal.progress(MediaLibrary.dailySpentForScope(dataScope), MediaLibrary.weeklyGoalMinutes(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis()))
+                        }
+                        Text("阅读周目标：" + ReadingWeekGoal.summaryLine(weekGoalProgress), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {
+                            val currentGoal = MediaLibrary.weeklyGoalMinutes(dataScope)
+                            weekGoalText = if (currentGoal > 0) currentGoal.toString() else ""
+                            showWeekGoalDialog = true
+                        }) { Text("设置周目标") }
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             calendarSummary.weeks.forEach { week ->
                                 Column {
@@ -736,6 +748,35 @@ private fun MediaLibraryRoot(
                 }
                 TextButton(onClick = { showOverview = false }) { Text("关闭") }
             }
+        )
+    }
+
+    if (showWeekGoalDialog) {
+        AlertDialog(
+            onDismissRequest = { showWeekGoalDialog = false },
+            title = { Text("阅读周目标") },
+            text = {
+                Column {
+                    Text("请输入每周阅读目标分钟数；留空或填 0 表示不设目标。")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = weekGoalText,
+                        onValueChange = { weekGoalText = it.filter { ch -> ch.isDigit() }.take(6) },
+                        label = { Text("每周分钟数") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val parsed = weekGoalText.trim().toIntOrNull() ?: 0
+                    MediaLibrary.setWeeklyGoalMinutes(dataScope, parsed)
+                    showWeekGoalDialog = false
+                    notify("阅读周目标已保存")
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showWeekGoalDialog = false }) { Text("取消") } }
         )
     }
 
