@@ -1351,3 +1351,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（FilterChipFontSize 独立于 TagChipFontSize；PdfSettingRowHeight 与 PlayerSettingRowHeight 类名/包不同且 prefs 文件不同，键名 setting_row_height 与漫画/小说同名但分属不同文件、无冲突）。
 - 数据兼容：仅新增可选偏好键 filter_chip_font_size/setting_row_height（pdf_prefs）/__setting_row_height__，旧数据回退默认（均为中档/标准），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 通过（library 58、reader 6、ui 131，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 FilterChipFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader/player 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；PDF 设置行 14 行批量替换已计数核对（括号配平 0）、未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（筛选芯片三档、PDF 设置行高三档、播放器控制条切档为本批新增，重点复核）。
+
+## 1.8.46 (91) — 搜索框字号、两阅读器书签行高
+
+### 任务 1：媒体库搜索框字号档位
+- 核查结论：筛选栏顶部搜索输入框（LibraryToolsBar 内 OutlinedTextField，value=query，placeholder「搜索标题…」）此前走 Material 默认正文（bodyLarge≈16sp），无字号档位；分组详情页与弹窗内另有独立输入框。本批新增纯逻辑 LibrarySearchFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版默认正文一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryActivity 新增 librarySearchFontSizeIndex 状态（library_ui 新可选键 library_search_font_size 全局单键两作用域共用，随继续专区行「筛选芯片字号」后「搜索框字号」按钮即时写盘，旧数据回退中档；import 已在 MediaLibraryActivity 核对补齐，.sp 既有齐全）；LibraryToolsBar 签名新增参数 searchFontSizeIndex（默认中档），搜索框改 textStyle=bodyLarge.copy(fontSize=spOf(档位).sp) 且 placeholder 同步 fontSize（保留搜索图标/单行/圆角角口径），GroupsOverview 调用透传。分组详情搜索框、弹窗编辑输入框、筛选/标签芯片字号不受本档影响。
+
+### 任务 2：漫画书签行高档位
+- 核查结论：漫画书签弹窗行（页码主行 + 备注/时间两行辅行，行 padding vertical=8dp）此前无最小行高、由三行内容自然撑（约 48dp）；书签字号为独立口径。本批新增纯逻辑 MangaBookmarkRowHeight：紧凑/标准/宽松三档最小行高 dp（44/52/60，默认标准 52dp），restoreIndex/dpOf/step/label；基线高于设置行高（36/44/52），因书签行含多行辅行。
+- 接入：MangaReaderActivity 新增 bookmarkRowHeightIndex 状态（manga_prefs 新可选键 bookmark_row_height，随 persist 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；书签弹窗行 modifier 前置 Modifier.heightIn(min=dpOf(档位).dp) 再接原 fillMaxWidth/clickable/padding（点击跳转与备注/删除按钮不变），设置面板「书签字号」下方新增「书签行高」一行（－/标签/＋）。本地与保险箱漫画同适用；书签字号、设置面板行高与正文不受本档影响。
+
+### 任务 3：小说书签行高档位
+- 核查结论：小说书签弹窗行（章节主行 + 摘录两行 + 备注 + 时间辅行，行 padding vertical=8dp）此前无最小行高、由多行内容自然撑（约 56dp）；书签字号、目录行高均为独立口径。本批新增纯逻辑 NovelBookmarkRowHeight：紧凑/标准/宽松三档最小行高 dp（44/52/60，默认标准 52dp），restoreIndex/dpOf/step/label，与漫画同数值口径但分属 reader_prefs。
+- 接入：NovelReaderActivity 新增 bookmarkRowHeightIndex 状态（reader_prefs 新可选键 bookmark_row_height，随 persistSettings 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；书签弹窗行 modifier 前置 Modifier.heightIn(min=dpOf(档位).dp) 再接原 fillMaxWidth/clickable/padding（筛选搜索框与跳转/备注/删除不变），设置面板「书签字号」下方新增「书签行高」一行（－/标签/＋）。本地与保险箱小说同适用；书签字号、设置面板行高、目录行高与正文不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch47Test：搜索框字号（14/16/18、非法回退、step 钳制、递增）；漫画书签行高（44/52/60、非法回退）；小说书签行高（44/52/60、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（LibrarySearchFontSize 独立于其它字号类；MangaBookmarkRowHeight 与 NovelBookmarkRowHeight 键名同为 bookmark_row_height 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；与各自 SettingRowHeight 数值基线不同、无同签名重载）。
+- 数据兼容：仅新增可选偏好键 library_search_font_size/bookmark_row_height（manga_prefs）/bookmark_row_height（reader_prefs），旧数据回退默认（均为中档/标准），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 通过（library 59、reader 6、ui 133，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 LibrarySearchFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（搜索框三档与占位符同步、两书签行高三档切换为本批新增，重点复核）。

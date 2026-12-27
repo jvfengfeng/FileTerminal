@@ -17,6 +17,7 @@ import me.zhanghai.android.files.library.SubtitleFontSize
 import me.zhanghai.android.files.library.GroupHeaderFontSize
 import me.zhanghai.android.files.library.TagChipFontSize
 import me.zhanghai.android.files.library.FilterChipFontSize
+import me.zhanghai.android.files.library.LibrarySearchFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -735,6 +736,7 @@ private fun GroupsOverview(
     var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     var tagChipFontSizeIndex by remember(type, scope) { mutableStateOf(TagChipFontSize.restoreIndex(prefs.getInt(TagChipFontSize.PREF_KEY, TagChipFontSize.DEFAULT_INDEX))) }
     var filterChipFontSizeIndex by remember(type, scope) { mutableStateOf(FilterChipFontSize.restoreIndex(prefs.getInt(FilterChipFontSize.PREF_KEY, FilterChipFontSize.DEFAULT_INDEX))) }
+    var librarySearchFontSizeIndex by remember(type, scope) { mutableStateOf(LibrarySearchFontSize.restoreIndex(prefs.getInt(LibrarySearchFontSize.PREF_KEY, LibrarySearchFontSize.DEFAULT_INDEX))) }
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
@@ -819,6 +821,7 @@ private fun GroupsOverview(
                 onShowSortMenuChange = { showSortMenu = it },
                 tagChipFontSizeIndex = tagChipFontSizeIndex,
                 filterChipFontSizeIndex = filterChipFontSizeIndex,
+                searchFontSizeIndex = librarySearchFontSizeIndex,
                 tagFilters = allTags,
                 tagCounts = tagStats.associate { it.name to it.count },
                 selectedTags = selectedTags,
@@ -902,6 +905,11 @@ private fun GroupsOverview(
                     Text("筛选芯片字号 " + FilterChipFontSize.label(filterChipFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     FilterChipFontSize.LABELS.indices.forEach { i ->
                         TextButton(onClick = { filterChipFontSizeIndex = i; prefs.edit().putInt(FilterChipFontSize.PREF_KEY, i).apply() }) { Text(FilterChipFontSize.label(i), color = if (filterChipFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("搜索框字号 " + LibrarySearchFontSize.label(librarySearchFontSizeIndex), style = MaterialTheme.typography.labelMedium)
+                    LibrarySearchFontSize.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { librarySearchFontSizeIndex = i; prefs.edit().putInt(LibrarySearchFontSize.PREF_KEY, i).apply() }) { Text(LibrarySearchFontSize.label(i), color = if (librarySearchFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
@@ -2013,6 +2021,7 @@ private fun LibraryToolsBar(
     onShowSortMenuChange: (Boolean) -> Unit,
     tagChipFontSizeIndex: Int = TagChipFontSize.DEFAULT_INDEX,
     filterChipFontSizeIndex: Int = FilterChipFontSize.DEFAULT_INDEX,
+    searchFontSizeIndex: Int = LibrarySearchFontSize.DEFAULT_INDEX,
     tagFilters: List<String> = emptyList(),
     tagCounts: Map<String, Int> = emptyMap(),
     selectedTags: Set<String> = emptySet(),
@@ -2031,7 +2040,8 @@ private fun LibraryToolsBar(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("搜索标题…") },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = LibrarySearchFontSize.spOf(searchFontSizeIndex).sp),
+            placeholder = { Text("搜索标题…", fontSize = LibrarySearchFontSize.spOf(searchFontSizeIndex).sp) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "搜索") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),

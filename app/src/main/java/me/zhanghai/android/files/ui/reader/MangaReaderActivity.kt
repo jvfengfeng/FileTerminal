@@ -223,6 +223,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var topBarFontSizeIndex by remember(key) { mutableStateOf(MangaTopBarFontSize.restoreIndex(prefs.getInt(MangaTopBarFontSize.PREF_KEY, MangaTopBarFontSize.DEFAULT_INDEX))) }
     var bookmarkFontSizeIndex by remember(key) { mutableStateOf(MangaBookmarkFontSize.restoreIndex(prefs.getInt(MangaBookmarkFontSize.PREF_KEY, MangaBookmarkFontSize.DEFAULT_INDEX))) }
     var settingRowHeightIndex by remember(key) { mutableStateOf(MangaSettingRowHeight.restoreIndex(prefs.getInt(MangaSettingRowHeight.PREF_KEY, MangaSettingRowHeight.DEFAULT_INDEX))) }
+    var bookmarkRowHeightIndex by remember(key) { mutableStateOf(MangaBookmarkRowHeight.restoreIndex(prefs.getInt(MangaBookmarkRowHeight.PREF_KEY, MangaBookmarkRowHeight.DEFAULT_INDEX))) }
     LaunchedEffect(brightnessIndex) {
         val a = activity.window.attributes; a.screenBrightness = MangaBrightness.valueOf(brightnessIndex); activity.window.attributes = a
     }
@@ -298,7 +299,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).putInt(MangaBarFontSize.PREF_KEY, barFontSizeIndex).putBoolean(MangaBarVisible.PREF_KEY, barVisibleEnabled).putInt(MangaTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(MangaBookmarkFontSize.PREF_KEY, bookmarkFontSizeIndex).putInt(MangaSettingRowHeight.PREF_KEY, settingRowHeightIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).putInt(MangaBarFontSize.PREF_KEY, barFontSizeIndex).putBoolean(MangaBarVisible.PREF_KEY, barVisibleEnabled).putInt(MangaTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(MangaBookmarkFontSize.PREF_KEY, bookmarkFontSizeIndex).putInt(MangaSettingRowHeight.PREF_KEY, settingRowHeightIndex).putInt(MangaBookmarkRowHeight.PREF_KEY, bookmarkRowHeightIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -744,6 +745,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(MangaBookmarkFontSize.label(bookmarkFontSizeIndex), color = Color.White)
                             TextButton(onClick = { bookmarkFontSizeIndex = MangaBookmarkFontSize.step(bookmarkFontSizeIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
+                        SettingRow("书签行高") {
+                            TextButton(onClick = { bookmarkRowHeightIndex = MangaBookmarkRowHeight.step(bookmarkRowHeightIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaBookmarkRowHeight.label(bookmarkRowHeightIndex), color = Color.White)
+                            TextButton(onClick = { bookmarkRowHeightIndex = MangaBookmarkRowHeight.step(bookmarkRowHeightIndex, 1); persist() }) { Text("＋", color = Color.White) }
+                        }
                         SettingRow("底栏字号") {
                             TextButton(onClick = { barFontSizeIndex = MangaBarFontSize.step(barFontSizeIndex, -1); persist() }) { Text("－", color = Color.White) }
                             Text(MangaBarFontSize.label(barFontSizeIndex), color = Color.White)
@@ -770,7 +776,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         AlertDialog(onDismissRequest = { showMangaBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
             if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.pageIndex }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                         currentPage = b.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)); showMangaBookmarks = false
                     }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
