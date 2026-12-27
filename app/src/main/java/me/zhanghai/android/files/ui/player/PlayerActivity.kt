@@ -88,6 +88,9 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -281,6 +284,26 @@ private fun PlayerRoot(
     }
     var subtitlePromptVideo by remember { mutableStateOf<String?>(null) }
     var subtitlePromptedVideos by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 本地外挂字幕 shifted 副本缓存（第 63 批）：按「原字幕路径|延迟ms」键缓存文件内容，供延迟调整后免重复生成；仅本地文件，不触保险箱明文
+    val shiftedSubtitleCache = remember { mutableMapOf<String, String>() }
+    fun shiftedSubtitleUri(subPath: String, offsetMs: Int): Uri? {
+        if (offsetMs == 0) return Uri.fromFile(File(subPath))
+        val isVtt = subPath.endsWith(".vtt", ignoreCase = true)
+        val ext = if (isVtt) ".vtt" else ".srt"
+        val cacheFile = File(activity.cacheDir, "subshift_" + (subPath.hashCode().toString(16)) + ext)
+        val cacheKey = subPath + "|" + offsetMs
+        try {
+            val shifted = shiftedSubtitleCache.getOrPut(cacheKey) {
+                val original = File(subPath).readText(Charsets.UTF_8)
+                SubtitleTimeShift.shift(original, isVtt, offsetMs)
+            }
+            cacheFile.writeText(shifted, Charsets.UTF_8)
+            return Uri.fromFile(cacheFile)
+        } catch (e: Exception) {
+            return Uri.fromFile(File(subPath))
+        }
+    }
+    fun subtitleDelayFor(id: String): Int = SubtitleDelay.restore(progressStore.prefs.contains(SubtitleDelay.prefKey(keyOf(id))), progressStore.prefs.getLong(SubtitleDelay.prefKey(keyOf(id)), 0L))
     fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = queueIds.map { id ->
         val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
         val builder = MediaItem.Builder().setUri(uri).setMediaId(keyOf(id))
@@ -290,7 +313,8 @@ private fun PlayerRoot(
                 val subName = subPath.substringAfterLast('/')
                 val lang = VideoSubtitles.languageOf(id, subName)
                 val mime = VideoSubtitles.mimeTypeFor(subName) ?: MimeTypes.TEXT_VTT
-                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(subPath)))
+                val delayMs = subtitleDelayFor(id)
+                MediaItem.SubtitleConfiguration.Builder(shiftedSubtitleUri(subPath, delayMs) ?: Uri.fromFile(File(subPath)))
                     .setMimeType(mime)
                     .setLabel(subName)
                     .setLanguage(lang.ifEmpty { null })
@@ -389,6 +413,15 @@ private fun PlayerRoot(
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
     var introSkipIndex by remember { mutableStateOf(IntroSkip.restoreIndex(progressStore.prefs.getInt(IntroSkip.PREF_KEY, IntroSkip.DEFAULT_INDEX))) }
     var hasSubtitleTrack by remember { mutableStateOf(false) }
+    // 第 63 批：当前条目轨道信息（由 onTracksChanged 映射）与字幕来源模式（会话内存、切集重置）
+    var currentTrackInfos by remember { mutableStateOf<List<MediaTracks.TrackInfo>>(emptyList()) }
+    var subtitleSourceMode by remember { mutableStateOf(SubtitleSourceMode.MODE_NONE) }
+    var chosenEmbeddedText by remember { mutableStateOf<MediaTracks.TrackInfo?>(null) }
+    var externalSubtitleLoaded by remember { mutableStateOf(false) }
+    var subtitleDelayMenu by remember { mutableStateOf(false) }
+    var trackMenu by remember { mutableStateOf(false) }
+    val currentSubtitleDelay: Int = subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })
+    fun refreshSubtitleDelayHint() { hint = SubtitleDelay.label(subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })) }
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
@@ -554,6 +587,70 @@ private fun PlayerRoot(
         hint = "队列已清空，只保留当前集"
     }
 
+    // 第 63 批：音轨/内嵌字幕选轨（选内嵌停外挂、选外挂停内嵌；关字幕两者皆停）
+    fun applyTextTrackSelection(embeddedTrack: MediaTracks.TrackInfo?) {
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (embeddedTrack == null) {
+            // 关闭内嵌字幕：外挂模式下不改变外挂选择；非外挂模式清空内嵌字幕选择并禁用文本轨
+            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !SubtitleSourceMode.isExternalActive(subtitleSourceMode))
+            subtitleSourceMode = SubtitleSourceMode.modeForClosed()
+            chosenEmbeddedText = null
+        } else {
+            val tg = player.currentTracks.groups.getOrNull(embeddedTrack.groupIndex)?.getMediaTrackGroup() ?: return
+            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            builder.addOverride(TrackSelectionOverride(tg, embeddedTrack.trackIndex))
+            subtitleSourceMode = SubtitleSourceMode.modeForEmbeddedSelection()
+            chosenEmbeddedText = embeddedTrack
+            externalSubtitleLoaded = false
+            hint = "已选内嵌字幕（外挂已停）"
+        }
+        player.setTrackSelectionParameters(builder.build())
+    }
+    fun applyExternalSubtitleSelection() {
+        // 选外挂：停内嵌（清空文本 override 并禁用内嵌轨选择后，只保留外挂轨默认选中需重建条目）
+        val wasLoaded = externalSubtitleLoaded
+        val builder = player.trackSelectionParameters.buildUpon()
+        builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+        player.setTrackSelectionParameters(builder.build())
+        subtitleSourceMode = SubtitleSourceMode.modeForExternalSelection()
+        chosenEmbeddedText = null
+        hint = if (wasLoaded) "已选外挂字幕（内嵌已停）" else "当前条目尚未加载外挂字幕"
+    }
+    fun applyAudioTrackSelection(track: MediaTracks.TrackInfo) {
+        val tg = player.currentTracks.groups.getOrNull(track.groupIndex)?.getMediaTrackGroup() ?: return
+        val builder = player.trackSelectionParameters.buildUpon()
+        builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+        builder.addOverride(TrackSelectionOverride(tg, track.trackIndex))
+        player.setTrackSelectionParameters(builder.build())
+        hint = MediaTracks.describe(track, track.trackIndex)
+    }
+    fun applySubtitleDelay(deltaSteps: Int) {
+        val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
+        val newDelay = SubtitleDelay.step(subtitleDelayFor(id), deltaSteps)
+        progressStore.prefs.edit().putLong(SubtitleDelay.prefKey(keyOf(id)), newDelay.toLong()).apply()
+        hint = SubtitleDelay.label(newDelay)
+        // 以新延迟的 shifted 副本重建当前条目外挂字幕（保留位置与播放状态）
+        val pos = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        player.setMediaItems(buildMediaItems(id), player.currentMediaItemIndex, pos)
+        player.prepare()
+        player.playWhenReady = wasPlaying
+    }
+    fun resetSubtitleDelay() {
+        val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
+        progressStore.prefs.edit().putLong(SubtitleDelay.prefKey(keyOf(id)), 0L).apply()
+        hint = SubtitleDelay.label(0)
+        val pos = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        player.setMediaItems(buildMediaItems(id), player.currentMediaItemIndex, pos)
+        player.prepare()
+        player.playWhenReady = wasPlaying
+    }
+
     fun touch() {
         interactionTick++
     }
@@ -580,6 +677,24 @@ private fun PlayerRoot(
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 // 当前条目是否存在可选字幕轨（供字幕开关禁用口径与可见性判断）
                 hasSubtitleTrack = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.length > 0 }
+                // 第 63 批：映射当前条目轨道信息（语言/标题/声道/角色/选择状态），供选轨菜单；
+                // 外挂字幕轨按 label=文件名识别（buildMediaItems 设 label=subName），其余字幕轨视为内嵌
+                val infos = ArrayList<MediaTracks.TrackInfo>()
+                tracks.groups.forEachIndexed { gi, group ->
+                    if (group.type == C.TRACK_TYPE_AUDIO || group.type == C.TRACK_TYPE_TEXT) {
+                        for (ti in 0 until group.length) {
+                            val fmt = group.getTrackFormat(ti)
+                            val isExt = group.type == C.TRACK_TYPE_TEXT && (fmt.label?.endsWith(".srt", ignoreCase = true) == true || fmt.label?.endsWith(".vtt", ignoreCase = true) == true)
+                            infos.add(MediaTracks.TrackInfo(group.type, gi, ti, fmt.language ?: "", fmt.label ?: "", fmt.roleFlags, fmt.channelCount, fmt.sampleMimeType ?: "", isExt, group.isTrackSelected(ti), group.isTrackSupported(ti)))
+                        }
+                    }
+                }
+                currentTrackInfos = infos
+                // 互斥收敛：外挂模式下若追踪到外挂轨被选而内嵌轨未被选等，以播放器实际选择为准微调模式
+                val extSel = infos.firstOrNull { it.kind == MediaTracks.KIND_TEXT && it.isExternal && it.isSelected }
+                val embSel = infos.firstOrNull { it.kind == MediaTracks.KIND_TEXT && !it.isExternal && it.isSelected }
+                if (extSel != null && externalSubtitleLoaded) subtitleSourceMode = SubtitleSourceMode.MODE_EXTERNAL
+                else if (embSel != null) subtitleSourceMode = SubtitleSourceMode.MODE_EMBEDDED
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -650,6 +765,8 @@ private fun PlayerRoot(
                     clearSegmentLoop()
                     return
                 }
+                subtitleSourceMode = SubtitleSourceMode.MODE_NONE
+                chosenEmbeddedText = null
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
                 outroSkipFired = false
                 clearSegmentLoop()
@@ -1182,6 +1299,37 @@ private fun PlayerRoot(
                         }) {
                             Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color.Gray else Color.White)
                         }
+                        Box {
+                            TextButton(enabled = SubtitleDelay.isAdjustable(externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })), onClick = { subtitleDelayMenu = true; touch() }) {
+                                Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFF8AB4F8) else Color.White)
+                            }
+                            DropdownMenu(expanded = subtitleDelayMenu, onDismissRequest = { subtitleDelayMenu = false }) {
+                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1))) }, onClick = { applySubtitleDelay(-1); subtitleDelayMenu = false; touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1))) }, onClick = { applySubtitleDelay(1); subtitleDelayMenu = false; touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel()) }, onClick = { resetSubtitleDelay(); subtitleDelayMenu = false; touch() })
+                            }
+                        }
+                        Box {
+                            TextButton(enabled = MediaTracks.hasMultipleTracks(currentTrackInfos), onClick = { trackMenu = true; touch() }) {
+                                Text("轨道", color = if (MediaTracks.hasMultipleTracks(currentTrackInfos)) Color(0xFF8AB4F8) else Color.Gray)
+                            }
+                            DropdownMenu(expanded = trackMenu, onDismissRequest = { trackMenu = false }) {
+                                if (!MediaTracks.hasMultipleTracks(currentTrackInfos)) {
+                                    DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { trackMenu = false })
+                                } else {
+                                    MediaTracks.audioTracks(currentTrackInfos).forEachIndexed { idx, tr ->
+                                        DropdownMenuItem(text = { Text(MediaTracks.describe(tr, idx) + if (tr.isSelected) "  ✓" else "") }, onClick = { applyAudioTrackSelection(tr); trackMenu = false; touch() })
+                                    }
+                                    MediaTracks.embeddedTextTracks(currentTrackInfos).forEachIndexed { idx, tr ->
+                                        DropdownMenuItem(text = { Text(MediaTracks.describe(tr, idx) + if (tr.isSelected && SubtitleSourceMode.isEmbeddedActive(subtitleSourceMode)) "  ✓" else "") }, onClick = { applyTextTrackSelection(tr); trackMenu = false; touch() })
+                                    }
+                                    if (externalSubtitleLoaded) {
+                                        DropdownMenuItem(text = { Text("外挂字幕" + if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "  ✓" else "") }, onClick = { applyExternalSubtitleSelection(); trackMenu = false; touch() })
+                                    }
+                                    DropdownMenuItem(text = { Text("关闭内嵌字幕") }, onClick = { applyTextTrackSelection(null); trackMenu = false; touch() })
+                                }
+                            }
+                        }
                         TextButton(onClick = {
                             outroSkipIndex = OutroSkip.step(outroSkipIndex, 1)
                             progressStore.prefs.edit().putInt(OutroSkip.PREF_KEY, outroSkipIndex).apply()
@@ -1233,6 +1381,8 @@ private fun PlayerRoot(
                     subtitlePromptVideo = null
                     val pos = player.currentPosition
                     val index = player.currentMediaItemIndex
+                    externalSubtitleLoaded = true
+                    subtitleSourceMode = SubtitleSourceMode.modeForExternalSelection()
                     player.setMediaItems(buildMediaItems(videoId), index, pos)
                     player.prepare()
                     player.play()

@@ -1,0 +1,103 @@
+package me.zhanghai.android.files.ui.player
+
+/** 音轨/字幕轨描述与选择口径的纯逻辑（第 63 批）：与 Media3 类型解耦，便于单测。
+ *  kind：音频=1（C.TRACK_TYPE_AUDIO）、字幕=3（C.TRACK_TYPE_TEXT），视频不列入。
+ *  source：外挂字幕与内嵌字幕互斥口径见 SubtitleSourceMode；轨道选择状态由调用方映射进来。 */
+object MediaTracks {
+    const val KIND_AUDIO = 1
+    const val KIND_TEXT = 3
+
+    const val ROLE_DESCRIBES_VIDEO = 1 shl 9
+    const val ROLE_CAPTION = 1 shl 6
+    const val ROLE_FORCED = 1 shl 1
+
+    data class TrackInfo(
+        val kind: Int,
+        val groupIndex: Int,
+        val trackIndex: Int,
+        val language: String,
+        val label: String,
+        val roleFlags: Int,
+        val channelCount: Int,
+        val sampleMimeType: String,
+        val isExternal: Boolean,
+        val isSelected: Boolean,
+        val isSupported: Boolean
+    ) {
+        fun id(): String = kind.toString() + ":" + groupIndex + ":" + trackIndex
+    }
+
+    fun channelText(channelCount: Int): String = when (channelCount) {
+        1 -> "单声道"
+        2 -> "双声道"
+        in 3..16 -> channelCount.toString() + " 声道"
+        else -> ""
+    }
+
+    fun describe(t: TrackInfo, fallbackIndex: Int): String {
+        val parts = ArrayList<String>()
+        val lang = t.language.trim()
+        if (lang.isNotEmpty()) parts.add(lang)
+        val lab = t.label.trim()
+        if (lab.isNotEmpty() && lab != lang) parts.add(lab)
+        if (t.kind == KIND_AUDIO) {
+            val ch = channelText(t.channelCount)
+            if (ch.isNotEmpty()) parts.add(ch)
+        }
+        if ((t.roleFlags and ROLE_DESCRIBES_VIDEO) != 0) parts.add("解说")
+        if ((t.roleFlags and ROLE_CAPTION) != 0) parts.add("听障字幕")
+        if ((t.roleFlags and ROLE_FORCED) != 0) parts.add("强制")
+        if (t.isExternal) parts.add("外挂")
+        val prefix = if (t.kind == KIND_AUDIO) "音轨" else "字幕轨"
+        val suffix = if (parts.isEmpty()) ("#" + (fallbackIndex + 1)) else parts.joinToString(" · ")
+        return prefix + " " + suffix
+    }
+
+    fun audioTracks(tracks: List<TrackInfo>): List<TrackInfo> = tracks.filter { it.kind == KIND_AUDIO }
+
+    fun textTracks(tracks: List<TrackInfo>): List<TrackInfo> = tracks.filter { it.kind == KIND_TEXT }
+
+    fun embeddedTextTracks(tracks: List<TrackInfo>): List<TrackInfo> =
+        tracks.filter { it.kind == KIND_TEXT && !it.isExternal }
+
+    fun externalTextTracks(tracks: List<TrackInfo>): List<TrackInfo> =
+        tracks.filter { it.kind == KIND_TEXT && it.isExternal }
+
+    fun hasMultipleTracks(tracks: List<TrackInfo>): Boolean =
+        audioTracks(tracks).size > 1 || embeddedTextTracks(tracks).isNotEmpty()
+
+    fun menuHint(tracks: List<TrackInfo>): String =
+        if (hasMultipleTracks(tracks)) "" else "无可切换音轨/内嵌字幕轨"
+
+    fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
+        textTracks(tracks).firstOrNull { it.isSelected }
+
+    fun selectedAudioTrack(tracks: List<TrackInfo>): TrackInfo? =
+        audioTracks(tracks).firstOrNull { it.isSelected }
+}
+
+/** 字幕来源互斥纯逻辑（第 63 批）：选内嵌则停外挂、选外挂则停内嵌；关闭字幕两者皆停。
+ *  mode 仅会话内存（不持久化），切集按新条目重新判定；外挂指已加载的本地外挂字幕轨。 */
+object SubtitleSourceMode {
+    const val MODE_NONE = 0
+    const val MODE_EMBEDDED = 1
+    const val MODE_EXTERNAL = 2
+
+    fun modeForEmbeddedSelection(): Int = MODE_EMBEDDED
+    fun modeForExternalSelection(): Int = MODE_EXTERNAL
+    fun modeForClosed(): Int = MODE_NONE
+
+    fun isEmbeddedActive(mode: Int): Boolean = mode == MODE_EMBEDDED
+    fun isExternalActive(mode: Int): Boolean = mode == MODE_EXTERNAL
+
+    fun shouldSelect(mode: Int, isExternal: Boolean, isChosenTrack: Boolean): Boolean {
+        if (!isChosenTrack) return false
+        return if (isExternal) mode == MODE_EXTERNAL else mode == MODE_EMBEDDED
+    }
+
+    fun label(mode: Int): String = when (mode) {
+        MODE_EMBEDDED -> "内嵌字幕"
+        MODE_EXTERNAL -> "外挂字幕"
+        else -> "字幕关"
+    }
+}

@@ -1,0 +1,64 @@
+package me.zhanghai.android.files.ui.player
+
+import java.util.Locale
+
+/** 外挂字幕文件时间偏移（shifted 副本）：只改时间戳、保留原文，生成新字幕内容供 Media3 按新时间显示。
+ *  支持 SRT 与 WebVTT；无法识别的行原样保留；负偏移钳制到 0（不产生负时间戳）。
+ *  偏移语义与 SubtitleDelay 一致：正=延后、负=提前。仅用于本地外挂字幕文件，不触保险箱明文。 */
+object SubtitleTimeShift {
+    private val SRT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2}),(\\d{3})")
+    private val VTT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2})\\.(\\d{3})|(\\d{2}):(\\d{2})\\.(\\d{3})")
+
+    fun shiftSrt(content: String, offsetMs: Int): String {
+        if (offsetMs == 0) return content
+        return content.split("\n").joinToString("\n") { line ->
+            SRT_TIME.replace(line) { m ->
+                val ms = shiftedMs(parseSrt(m), offsetMs)
+                formatSrt(ms)
+            }
+        }
+    }
+
+    fun shiftVtt(content: String, offsetMs: Int): String {
+        if (offsetMs == 0) return content
+        return content.split("\n").joinToString("\n") { line ->
+            if (line.startsWith("WEBVTT")) line else VTT_TIME.replace(line) { m ->
+                val ms = shiftedMs(parseVtt(m), offsetMs)
+                formatVtt(ms)
+            }
+        }
+    }
+
+    fun shift(content: String, isVtt: Boolean, offsetMs: Int): String =
+        if (isVtt) shiftVtt(content, offsetMs) else shiftSrt(content, offsetMs)
+
+    fun shiftedCue(startMs: Long, endMs: Long, offsetMs: Int): LongArray {
+        val s = (startMs + offsetMs).coerceAtLeast(0L)
+        val e = (endMs + offsetMs).coerceAtLeast(s)
+        return longArrayOf(s, e)
+    }
+
+    private fun shiftedMs(ms: Long, offsetMs: Int): Long = (ms + offsetMs).coerceAtLeast(0L)
+
+    private fun parseSrt(m: MatchResult): Long =
+        (m.groupValues[1].toLong() * 3600 + m.groupValues[2].toLong() * 60 + m.groupValues[3].toLong()) * 1000 + m.groupValues[4].toLong()
+
+    private fun parseVtt(m: MatchResult): Long {
+        val g = m.groupValues
+        return if (g[1].isNotEmpty()) {
+            (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + g[4].toLong()
+        } else {
+            (g[5].toLong() * 60 + g[6].toLong()) * 1000 + g[7].toLong()
+        }
+    }
+
+    private fun formatSrt(ms: Long): String {
+        val totalSec = ms / 1000
+        return String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", totalSec / 3600, (totalSec % 3600) / 60, totalSec % 60, ms % 1000)
+    }
+
+    private fun formatVtt(ms: Long): String {
+        val totalSec = ms / 1000
+        return String.format(Locale.ROOT, "%02d:%02d.%03d", totalSec / 60, totalSec % 60, ms % 1000)
+    }
+}

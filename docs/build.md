@@ -1600,3 +1600,18 @@
 #### 单测与约束核对
 - 新增 vault/BmeBatch62Test：恰好30天边界、时钟回拨、恢复目标与重名编号、子树计数、顶层项判定。独立 kotlinc 编译运行 OK (5 tests)（含 ContentModels/VaultIndex/android.jar 协程依赖；中途修正 1 处单测自身期望后复跑通过）。
 - 硬约束：master 未动、未 commit/push、暗码下限 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（回收站 blob 仍密文）、向后兼容（索引仅新增可选字段）。风险：①子树成员 trashedAt 为 0，恢复仅允许顶层项；②purgeExpiredTrash 在解锁同步执行，过期项多时会有短暂耗时；③媒体库 v: 条目在移入回收站时保留，恢复后仍有效，彻底删除时清理。
+
+### 1.8.60（105）第 63 批（BME 分支，未提交）：外挂字幕延迟微调 + 内嵌音轨/字幕轨选择
+
+#### 功能 1：外挂字幕延迟微调（-5s~+5s，0.5s 步进，按条目记忆）
+- 纯逻辑 ui/player/SubtitleDelay：MIN/MAX/STEP 钳制与吸附、step、restore（缺键 0、超限钳制）、label（字幕延迟 +0.5s / -2.0s / 0s）、prefKey 以条目 scopeKey 隔离（f:绝对路径 / v:nodeId，本地与保险箱天然隔离）、isAdjustable 口径（无外挂禁用）。
+- 纯逻辑 ui/player/SubtitleTimeShift：SRT/WebVTT 时间戳整体平移生成 shifted 副本（无法识别行原样、负偏移钳制到 0 不产生负时间戳）、shiftedCue 纯判定。仅本地外挂字幕文件落缓存（subshift_<hash>），保险箱视频不扫描外挂、不落明文；延迟按条目存 player_progress（__subtitle_delay__ 加 scopeKey，Long 毫秒，新可选键向后兼容）。
+- 界面 PlayerActivity：底部字幕区新增「字幕延迟 …」按钮（下拉含 -0.5s/+0.5s 与重置），当前集外挂已加载或有候选时可用。调整后以新延迟副本 setMediaItems 重建当前条目并保留位置/播放态；切集后按钮按新条目键读各自延迟（恢复值为调度时显示）。
+
+#### 功能 2：内嵌音轨/字幕轨选择（与外挂互斥）
+- 纯逻辑 ui/player/MediaTracks：TrackInfo（kind/组/轨/语言/标题/roleFlags/声道/mime/外挂/选中/支持）、describe（语言·标题·声道·解说/听障/强制/外挂，兜底 #n）、channelText、audio/text/embedded/external 过滤、hasMultipleTracks/menuHint（无多轨提示）、selected*；ui/player/SubtitleSourceMode：MODE_NONE/EMBEDDED/EXTERNAL 与 shouldSelect 互斥口径（选内嵌停外挂、选外挂停内嵌、关字幕皆停）。
+- 界面 PlayerActivity：新增「轨道」按钮，无多轨时禁用。菜单列当前条目全部音轨（可切换）与内嵌字幕轨（可选/关闭内嵌字幕），外挂已加载时额外有「外挂字幕」项。选轨走 Media3 1.3.1 真实 API：player.trackSelectionParameters.buildUpon() + clearOverridesOfType/setTrackTypeDisabled/addOverride(TrackSelectionOverride) + setTrackSelectionParameters（已核 1.3.1 源码签名：Player.getCurrentTracks/getTrackSelectionParameters/setTrackSelectionParameters、Tracks.Group.getTrackFormat/isTrackSelected/isTrackSupported、TrackSelectionParameters.Builder.buildUpon/setOverrideForType/clearOverridesOfType/setTrackTypeDisabled）。轨道信息由既有 onTracksChanged 映射（外挂轨按 label 文件名后缀识别，会话内 mode 随实际选择收敛；切集重置 mode 与已选内嵌）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch63Test：延迟钳制/吸附/负步进/恢复/条目键隔离/文案、外挂 SRT 与 VTT 平移（含负延迟钳 0）、shiftedCue 钳制、轨道描述（声道/语言/标题/解说/听障/兜底）、选态过滤与无多轨提示、内外互斥 shouldSelect 全分支。独立 kotlinc 编译运行验证（沙箱无 Gradle/android.jar 完整环境时以 CI :app:testDebugUnitTest 复核）。
+- 硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（延迟与选轨仅本地文件/会话内存，保险箱条目延迟键 v: 隔离且无外挂副本）、向后兼容（player_progress 仅新增可选键，旧数据延迟回退 0、选轨默认播放器自选）。已知边界：外挂与内嵌同时存在时靠 override 与模式互斥收敛，首次自动选择听播放器默认，模式由 onTracksChanged 实际选中轨校正。
