@@ -24,6 +24,7 @@ import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.RandomOnePicker
+import me.zhanghai.android.files.library.RecentWatched
 import me.zhanghai.android.files.library.LibraryGlobalSearch
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -126,6 +127,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
@@ -276,6 +278,7 @@ private fun MediaLibraryRoot(
     var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
     var showOverview by remember { mutableStateOf(false) }
     var showRandomOne by remember { mutableStateOf(false) }
+    var showRecentWatched by remember { mutableStateOf(false) }
     var randomOneEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var randomOneAllEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var randomOneCandidates by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
@@ -499,6 +502,9 @@ private fun MediaLibraryRoot(
                             showRandomOne = true
                         }) {
                             Icon(Icons.Filled.Shuffle, contentDescription = "随机一本")
+                        }
+                        IconButton(onClick = { showRecentWatched = true }) {
+                            Icon(Icons.Filled.History, contentDescription = "视频最近观看")
                         }
                         IconButton(onClick = { showAddLibraryDialog = true }) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
@@ -763,6 +769,53 @@ private fun MediaLibraryRoot(
                     TextButton(onClick = { overviewExportLauncher.launch("fileterminal-overview.txt") }) { Text("导出统计") }
                 }
                 TextButton(onClick = { showOverview = false }) { Text("关闭") }
+            }
+        )
+    }
+
+    if (showRecentWatched) {
+        val list = remember(version, dataScope, showRecentWatched) { MediaLibrary.recentWatchedOf(dataScope) }
+        AlertDialog(
+            onDismissRequest = { showRecentWatched = false },
+            title = { Text("视频最近观看（" + list.size + "）") },
+            text = {
+                if (list.isEmpty()) {
+                    Text("还没有观看记录。播放视频后会自动出现在这里。")
+                } else {
+                    Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        list.forEach { w ->
+                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Text(w.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    RecentWatched.lineOf(w) + " · " + formatTime(w.updatedAt),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Row {
+                                    TextButton(onClick = {
+                                        showRecentWatched = false
+                                        openItem(w.key, w.title, MediaLibrary.TYPE_VIDEO)
+                                    }) { Text("续播") }
+                                    TextButton(onClick = {
+                                        if (MediaLibrary.removeRecentWatched(w.key)) notify("已移除该条观看记录")
+                                    }) { Text("移除", color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (list.isNotEmpty()) {
+                        TextButton(onClick = {
+                            if (MediaLibrary.clearRecentWatched(dataScope) > 0) notify("已清空全部观看记录")
+                            showRecentWatched = false
+                        }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+                    }
+                    TextButton(onClick = { showRecentWatched = false }) { Text("关闭") }
+                }
             }
         )
     }

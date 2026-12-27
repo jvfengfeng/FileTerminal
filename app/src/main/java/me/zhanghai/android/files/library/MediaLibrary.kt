@@ -145,6 +145,8 @@ object MediaLibrary {
     private val vaultNoteCipher = HashMap<String, String>()
     // 单漫画条目阅读偏好：key -> 偏好（模式/方向/适应方式）；未登记时阅读器回退全局 manga_prefs 默认
     private val mangaItemPrefs = HashMap<String, MangaItemPrefs>()
+    // 视频最近观看（第71批）：key -> 最近观看记录；从 progress 派生展示，上限 30 条按更新时间裁剪
+    private val recentWatched = LinkedHashMap<String, RecentWatchedEntry>()
     private val lock = Any()
     // 后台单线程写盘：合并高频更新，避免在 UI 线程做 JSON 序列化 + fsync
     private val writerLock = Any()
@@ -479,7 +481,7 @@ object MediaLibrary {
 
     /** 把条目移出媒体库：同时从所有分组中移除。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
-        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key)
+        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
         runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
         var changed = libraryItems.remove(key) != null
         for (record in groups.values) {
@@ -838,6 +840,11 @@ object MediaLibrary {
             val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
             val nowMs = System.currentTimeMillis()
             progress[key] = MediaProgress(key, type, memTitle, value, extra, nowMs, resolvedTotal)
+            if (type == TYPE_VIDEO) {
+                recentWatched[key] = RecentWatchedEntry(key, memTitle, value.coerceAtLeast(0L), resolvedTotal, nowMs)
+                val kept = RecentWatched.sorted(recentWatched.values.toList())
+                recentWatched.clear(); kept.forEach { recentWatched[it.key] = it }
+            }
             libraryItems[key]?.let { libraryItems[key] = it.copy(lastOpenedAt = nowMs) }
             scheduleSaveLocked()
             bump()
@@ -883,7 +890,7 @@ object MediaLibrary {
             if (progress.remove(key) != null) { hit = true; changed = true }
             if (titles.remove(key) != null) changed = true
             vaultTitleCipher.remove(key); vaultNoteCipher.remove(key)
-            bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key)
+            bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (hit) purged++
         }
@@ -896,7 +903,7 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
-            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key)
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
@@ -913,7 +920,7 @@ object MediaLibrary {
         var changed = false
         for (key in keys) {
             vaultTitleCipher.remove(key); vaultNoteCipher.remove(key)
-            bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key)
+            bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (progress.remove(key) != null) changed = true
             if (titles.remove(key) != null) changed = true
@@ -935,6 +942,24 @@ object MediaLibrary {
             .filter { it.type == type && keyScope(it.key) == scope }
             .sortedByDescending { it.updatedAt }
             .take(limit)
+    }
+
+    // ---- 视频最近观看（第71批） ----
+    fun recentWatchedOf(scope: String): List<RecentWatchedEntry> = synchronized(lock) {
+        RecentWatched.forScope(RecentWatched.sorted(recentWatched.values.toList()), scope)
+    }
+
+    fun removeRecentWatched(key: String): Boolean = synchronized(lock) {
+        if (recentWatched.remove(key) == null) return false
+        progress.remove(key)
+        scheduleSaveLocked(); bump(); true
+    }
+
+    fun clearRecentWatched(scope: String): Int = synchronized(lock) {
+        val keys = recentWatched.values.filter { keyScope(it.key) == scope }.map { it.key }
+        if (keys.isEmpty()) return 0
+        keys.forEach { recentWatched.remove(it); progress.remove(it) }
+        scheduleSaveLocked(); bump(); keys.size
     }
 
     /** 指定类型与作用域下的全部进度记录（供继续观看/百分比展示批量关联）。 */
@@ -1294,6 +1319,7 @@ object MediaLibrary {
             mangaBookmarks.clear()
             dailySpent.clear()
             weeklyGoalMinutesByScope.clear()
+            recentWatched.clear()
             pdfBookmarks.clear()
             mangaItemPrefs.clear()
             vaultNoteCipher.clear()

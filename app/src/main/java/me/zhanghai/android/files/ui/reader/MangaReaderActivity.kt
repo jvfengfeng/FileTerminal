@@ -92,6 +92,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MangaBookmark
+import me.zhanghai.android.files.library.MangaHighlightPages
 import me.zhanghai.android.files.library.MangaBookmarkExport
 import me.zhanghai.android.files.library.MangaBookmarkNote
 import me.zhanghai.android.files.library.MangaItemPrefs
@@ -648,10 +649,21 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        val currentHighlight = MangaHighlightPages.clampPage(currentPage, pageCount)
+                        val isHighlightedNow = remember(bookmarkSeq, currentHighlight, pageCount) { MangaHighlightPages.containsPage(MediaLibrary.mangaBookmarksOf(key), currentHighlight, pageCount) }
                         IconButton(onClick = {
-                            if (pageCount > 0) { MediaLibrary.addMangaBookmark(key, MangaBookmark(currentPage, pageCount, System.currentTimeMillis())); bookmarkSeq++ }
+                            if (pageCount > 0) {
+                                val page = MangaHighlightPages.clampPage(currentPage, pageCount)
+                                val target = MangaBookmark(page, pageCount, System.currentTimeMillis())
+                                if (MangaHighlightPages.containsPage(MediaLibrary.mangaBookmarksOf(key), page, pageCount)) {
+                                    MediaLibrary.removeMangaBookmark(key, target)
+                                } else {
+                                    MediaLibrary.addMangaBookmark(key, target)
+                                }
+                                bookmarkSeq++
+                            }
                         }) {
-                            Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = Color.White)
+                            Icon(if (isHighlightedNow) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = if (isHighlightedNow) "取消收藏本页" else "收藏本页", tint = Color.White)
                         }
                         IconButton(onClick = { showMangaBookmarks = true }) {
                             Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
@@ -889,7 +901,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.pageIndex }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
-                        currentPage = b.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0)); showMangaBookmarks = false
+                        currentPage = MangaHighlightPages.clampPage(b.pageIndex, pageCount); showMangaBookmarks = false
                     }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
