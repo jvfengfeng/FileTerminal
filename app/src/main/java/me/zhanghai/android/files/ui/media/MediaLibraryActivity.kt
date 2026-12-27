@@ -2511,7 +2511,7 @@ private fun AppCacheDialog(onDismiss: () -> Unit, onNotify: (String) -> Unit) {
             busy = false
             confirmCategory = null
             confirmAll = false
-            onNotify("已清理 " + res.deletedDirs + " 项" + if (res.failedDirs > 0) "，失败 " + res.failedDirs + " 项" else "" + "，约释放 " + CacheUsage.format(res.freedApproxBytes))
+            onNotify("已清理 " + res.deletedDirs + " 项" + (if (res.failedDirs > 0) "，失败 " + res.failedDirs + " 项" else "") + "，约释放 " + CacheUsage.format(res.freedApproxBytes))
         }
     }
     AlertDialog(

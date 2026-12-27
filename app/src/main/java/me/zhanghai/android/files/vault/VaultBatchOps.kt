@@ -16,7 +16,7 @@ object VaultBatchOps {
         val failedCount: Int get() = failed.size
         val skippedCount: Int get() = skipped.size
         fun headline(action: String): String {
-            val base = "$action 完成：成功 $success 项"
+            val base = "${action}完成：成功 $success 项"
             val parts = mutableListOf(base)
             if (failed.isNotEmpty()) parts += "失败 ${failed.size} 项"
             if (skipped.isNotEmpty()) parts += "跳过 ${skipped.size} 项"
