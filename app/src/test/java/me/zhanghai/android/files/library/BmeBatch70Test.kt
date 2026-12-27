@@ -4,6 +4,7 @@ import me.zhanghai.android.files.vault.VaultBatchRename
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,7 +143,8 @@ class BmeBatch70Test {
         val a = entry("f:/a.txt", "甲", 1L, 10L)
         val b = entry("f:/b.txt", "乙", 10L, 10L)
         val picked = RandomOnePicker.pick(listOf(a, b), MediaLibrary.SCOPE_LOCAL, kotlin.random.Random(42))
-        assertEquals("f:/a.txt", picked?.item.key)
+        assertNotNull(picked)
+        assertEquals("f:/a.txt", picked!!.item.key)
         // 保险箱作用域无本地候选 -> null
         assertNull(RandomOnePicker.pick(listOf(a), MediaLibrary.SCOPE_VAULT, kotlin.random.Random(42)))
     }
