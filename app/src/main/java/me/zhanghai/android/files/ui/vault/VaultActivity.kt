@@ -22,6 +22,7 @@ import me.zhanghai.android.files.vault.VaultImportCheck
 import me.zhanghai.android.files.vault.VaultExportCheck
 import me.zhanghai.android.files.library.FavoriteDirectories
 import me.zhanghai.android.files.library.MediaSize
+import me.zhanghai.android.files.library.LoadFeedback
 import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
@@ -64,6 +65,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -475,6 +477,11 @@ private fun VaultBrowserScreen(
     var batchRenameSeqStart by remember { mutableStateOf("1") }
     var batchRenameSeqWidth by remember { mutableStateOf("2") }
     var batchBusyText by remember { mutableStateOf<String?>(null) }
+    var batchBusyDone by remember { mutableStateOf(0) }
+    var batchBusyTotal by remember { mutableStateOf(0) }
+    var backupBusyDone by remember { mutableStateOf(0L) }
+    var backupBusyTotal by remember { mutableStateOf(0L) }
+    var backupCancelling by remember { mutableStateOf(false) }
     var exportStrategy by remember { mutableStateOf(VaultExportCheck.Strategy.AUTO_RENAME) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showBackupConfirm by remember { mutableStateOf(false) }
@@ -533,7 +540,7 @@ private fun VaultBrowserScreen(
     }
 
     fun startBackupExport() {
-        backupCancelRequested = false
+        backupCancelRequested = false; backupCancelling = false; backupBusyDone = 0L; backupBusyTotal = 0L
         backupBusyText = "正在导出加密备份…"
         scope.launch {
             val destDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
@@ -542,7 +549,7 @@ private fun VaultBrowserScreen(
             val result = withContext(Dispatchers.IO) {
                 VaultManager.exportEncryptedBackup(destDir, fileName, onProgress = { prog ->
                     scope.launch(Dispatchers.Main) {
-                        backupBusyText = "正在导出加密备份… ${prog.currentName}${if (prog.totalBytes > 0L) "（${prog.doneBytes}/${prog.totalBytes}）" else ""}"
+                        backupBusyDone = prog.doneBytes; backupBusyTotal = prog.totalBytes; backupBusyText = "正在导出加密备份… ${prog.currentName}${if (prog.totalBytes > 0L) "（${prog.doneBytes}/${prog.totalBytes}）" else ""}"
                     }
                 }) { backupCancelRequested }
             }
@@ -834,7 +841,7 @@ private fun VaultBrowserScreen(
                     )
                 }
             } else {
-                LazyColumn(
+                LazyColumn(state = rememberLazyListState(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
@@ -1655,10 +1662,10 @@ private fun VaultBrowserScreen(
                     showBatchDeleteConfirm = false
                     val ids = nodes.map { it.id }
                     scope.launch {
-                        batchBusyText = "正在删除…"
+                        batchBusyText = "正在删除…"; batchBusyDone = 0; batchBusyTotal = ids.size
                         val res = withContext(Dispatchers.IO) {
                             VaultManager.deleteMany(ids) { done, total, name ->
-                                scope.launch(Dispatchers.Main) { batchBusyText = "已删除 $done/$total 项 · $name" }
+                                scope.launch(Dispatchers.Main) { batchBusyDone = done; batchBusyTotal = total; batchBusyText = LoadFeedback.batchProgressLabel("已删除", done, total, name) }
                             }
                         }
                         batchBusyText = null
@@ -1730,11 +1737,11 @@ private fun VaultBrowserScreen(
                         val ids = VaultExportCheck.exportIds(checkedExportEntries)
                         showBatchExportConfirm = false
                         scope.launch {
-                            batchBusyText = "正在导出…"
+                            batchBusyText = "正在导出…"; batchBusyDone = 0; batchBusyTotal = ids.size
                             val summary = withContext(Dispatchers.IO) {
                                 val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                                 VaultManager.exportMany(ids, downloads) { done, total, name ->
-                                    scope.launch(Dispatchers.Main) { batchBusyText = "已导出 $done/$total 项 · $name" }
+                                    scope.launch(Dispatchers.Main) { batchBusyDone = done; batchBusyTotal = total; batchBusyText = LoadFeedback.batchProgressLabel("已导出", done, total, name) }
                                 }
                             }
                             batchBusyText = null
@@ -1769,12 +1776,17 @@ private fun VaultBrowserScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(busy)
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    val frac = LoadFeedback.fraction(backupBusyDone, backupBusyTotal)
+                    if (frac != null) {
+                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { backupCancelRequested = true }) { Text("取消") }
+                TextButton(enabled = LoadFeedback.cancelEnabled(true, backupCancelling), onClick = { backupCancelRequested = true; backupCancelling = true }) { Text(LoadFeedback.cancelLabel(backupCancelling)) }
             }
         )
     }
@@ -1849,7 +1861,12 @@ private fun VaultBrowserScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(busy)
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    val frac = LoadFeedback.fraction(batchBusyDone.toLong(), batchBusyTotal.toLong())
+                    if (frac != null) {
+                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                 }
             },
             confirmButton = {},
@@ -2142,14 +2159,14 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             when {
-                failed -> Text("无法解密或打开该文件", color = MaterialTheme.colorScheme.error)
-                isImage && bitmap == null -> CircularProgressIndicator()
+                failed -> Text(LoadFeedback.previewStateLabel(true, isImage), color = MaterialTheme.colorScheme.error)
+                isImage && bitmap == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(LoadFeedback.previewStateLabel(false, true), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 isImage -> Image(
                     bitmap = bitmap!!.asImageBitmap(),
                     contentDescription = node.name,
                     modifier = Modifier.fillMaxSize()
                 )
-                text == null -> CircularProgressIndicator()
+                text == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(LoadFeedback.previewStateLabel(false, false), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else -> Column(modifier = Modifier.fillMaxSize()) {
                     if (textTruncated) {
                         Text(

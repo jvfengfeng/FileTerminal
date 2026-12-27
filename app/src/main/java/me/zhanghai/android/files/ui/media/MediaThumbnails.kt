@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.LoadFeedback
 import me.zhanghai.android.files.reader.ImageDecodeRules
 import android.content.Context
 import android.graphics.Bitmap
@@ -336,12 +337,7 @@ private fun PlaceholderCover(type: String, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = when (type) {
-                MediaLibrary.TYPE_MANGA -> "漫"
-                MediaLibrary.TYPE_PDF -> "PDF"
-                MediaLibrary.TYPE_VIDEO -> "视频"
-                else -> "媒体"
-            },
+            text = LoadFeedback.placeholderLabel(type),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 11.sp
         )
