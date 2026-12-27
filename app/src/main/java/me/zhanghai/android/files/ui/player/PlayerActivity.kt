@@ -319,6 +319,7 @@ private fun PlayerRoot(
     var playerBarFontSizeIndex by remember { mutableStateOf(PlayerBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerBarFontSize.PREF_KEY, PlayerBarFontSize.DEFAULT_INDEX) else PlayerBarFontSize.DEFAULT_INDEX)) }
     var episodeFontSizeIndex by remember { mutableStateOf(EpisodeFontSize.restoreIndex(if (progressStore.prefs.contains(EpisodeFontSize.PREF_KEY)) progressStore.prefs.getInt(EpisodeFontSize.PREF_KEY, EpisodeFontSize.DEFAULT_INDEX) else EpisodeFontSize.DEFAULT_INDEX)) }
     var videoBookmarkFontSizeIndex by remember { mutableStateOf(VideoBookmarkFontSize.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkFontSize.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkFontSize.PREF_KEY, VideoBookmarkFontSize.DEFAULT_INDEX) else VideoBookmarkFontSize.DEFAULT_INDEX)) }
+    var settingRowHeightIndex by remember { mutableStateOf(PlayerSettingRowHeight.restoreIndex(if (progressStore.prefs.contains(PlayerSettingRowHeight.PREF_KEY)) progressStore.prefs.getInt(PlayerSettingRowHeight.PREF_KEY, PlayerSettingRowHeight.DEFAULT_INDEX) else PlayerSettingRowHeight.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
@@ -870,7 +871,7 @@ private fun PlayerRoot(
                         fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp,
                         modifier = Modifier.clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PlayerSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
                         if (ids.size > 1) {
                             IconButton(
                                 onClick = { switchItem(-1) },
@@ -975,6 +976,14 @@ private fun PlayerRoot(
                             touch()
                         }) {
                             Text(IntroSkip.label(introSkipIndex), color = if (IntroSkip.secondsOf(introSkipIndex) > 0) Color(0xFF8AB4F8) else Color.White)
+                        }
+                        TextButton(onClick = {
+                            settingRowHeightIndex = PlayerSettingRowHeight.next(settingRowHeightIndex)
+                            progressStore.prefs.edit().putInt(PlayerSettingRowHeight.PREF_KEY, settingRowHeightIndex).apply()
+                            hint = PlayerSettingRowHeight.label(settingRowHeightIndex)
+                            touch()
+                        }) {
+                            Text(PlayerSettingRowHeight.label(settingRowHeightIndex), color = if (settingRowHeightIndex != PlayerSettingRowHeight.DEFAULT_INDEX) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(onClick = {
                             autoNextEnabled = !autoNextEnabled

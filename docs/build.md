@@ -1331,3 +1331,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（TagChipFontSize 独立于 SubtitleFontSize/ListTitleFontSize；MangaSettingRowHeight 与 NovelSettingRowHeight 键名同为 setting_row_height 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；SettingRow 新增 minHeightDp 为带默认值的具名参数、无同签名重载）。
 - 数据兼容：仅新增可选偏好键 tag_chip_font_size/setting_row_height（manga_prefs）/setting_row_height（reader_prefs），旧数据回退默认（均为中档/标准），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 通过（library 57、reader 6、ui 129，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 TagChipFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；小说面板 20 行批量替换已计数核对（括号配平 0）、未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（筛选栏标签芯片三档、两设置面板行高三档切换为本批新增，重点复核）。
+
+## 1.8.45 (90) — 筛选芯片字号、PDF 与视频设置行高
+
+### 任务 1：媒体库筛选芯片字号档位
+- 核查结论：筛选栏（LibraryToolsBar）非标签芯片有两类：状态筛选芯片（全部/未开始/进行中/已读完/收藏）与开关芯片（只看 4 星以上/收藏置顶），均为 labelMedium（≈12sp）；标签行芯片为独立口径（TagChipFontSize，上批已调）。本批新增纯逻辑 FilterChipFontSize：小/中/大三档 sp（10/12/14，默认中档 12sp 与旧版一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryActivity 新增 filterChipFontSizeIndex 状态（library_ui 新可选键 filter_chip_font_size 全局单键两作用域共用，随继续专区行「标签芯片字号」后「筛选芯片字号」按钮即时写盘，旧数据回退中档；import 已在 MediaLibraryActivity 核对补齐，.sp 既有齐全）；LibraryToolsBar 签名新增参数 filterChipFontSizeIndex（默认中档），状态芯片与两开关芯片改 fontSize=spOf(档位).sp（选中态与文案不变），GroupsOverview 调用透传。标签芯片字号、排序/密度按钮与搜索框不受本档影响。
+
+### 任务 2：PDF 设置区行高档位
+- 核查结论：PDF 显示设置弹窗内为连续 Row 行（每页单独适应/滚动方向/分页吸附/页间距/页边距/顶栏字号/大纲字号/书签字号/页码栏显示/页码字号/休息提醒/夜间反色/亮度/每页时长，共 14 行），行内按钮自然撑高、无最小行高；「页面适应」标题与选项行不在本批范围。本批新增纯逻辑 PdfSettingRowHeight：紧凑/标准/宽松三档最小行高 dp（36/44/52，默认标准 44dp），restoreIndex/dpOf/step/label，与漫画/小说同数值口径但分属 pdf_prefs。
+- 接入：PdfReaderActivity 新增 settingRowHeightIndex 状态（pdf_prefs 新可选键 setting_row_height，随 persistPdfSettings 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；设置弹窗内 14 行 Row 统一加 Modifier.heightIn(min=dpOf(档位).dp)（页面适应选项行与弹窗外 Row 不含，已计数核对），「每页时长」行前新增「行高」一行（－/标签/＋）。本地与保险箱 PDF 同适用；正文、顶栏/页码栏与大纲/书签弹窗不受本档影响。
+
+### 任务 3：视频设置行高档位
+- 核查结论：播放器无独立设置面板，设置类入口为底部控制条按钮行（倍速菜单/画面比例/循环/字幕字号/字幕开关/片头片尾跳过/自动连播等 TextButton）与倍速 DropdownMenu 项，均无最小行高、由内容自然撑。本批新增纯逻辑 PlayerSettingRowHeight：紧凑/标准/宽松三档最小行高 dp（36/44/52，默认标准 44dp），restoreIndex/dpOf/step/next/label（next 以 step 钳制实现，到顶停留在宽松档）。
+- 接入：PlayerActivity 新增 settingRowHeightIndex 状态（player_progress 新可选键 __setting_row_height__，仿 EpisodeFontSize contains 读法，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；底部控制条按钮行加 Modifier.heightIn(min=dpOf(档位).dp) 并新增「紧凑/标准/宽松」按钮（点击以 next 钳制切档即时写盘并经既有 hint 提示，非默认档蓝色高亮，与画面比例/字幕等按钮同口径）。进度条、顶栏标题、选集与书签弹窗不受本档影响；倍速菜单项行高由 Material 默认控制、本批不改（行高档作用于其所在控制条行）。
+
+### 单测与约束核对
+- 新增 BmeBatch46Test：筛选芯片字号（10/12/14、非法回退、step 钳制、递增）；PDF 行高（36/44/52、非法回退）；播放器行高（36/44/52、非法回退、next 钳制到顶）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（FilterChipFontSize 独立于 TagChipFontSize；PdfSettingRowHeight 与 PlayerSettingRowHeight 类名/包不同且 prefs 文件不同，键名 setting_row_height 与漫画/小说同名但分属不同文件、无冲突）。
+- 数据兼容：仅新增可选偏好键 filter_chip_font_size/setting_row_height（pdf_prefs）/__setting_row_height__，旧数据回退默认（均为中档/标准），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 通过（library 58、reader 6、ui 131，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 FilterChipFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader/player 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；PDF 设置行 14 行批量替换已计数核对（括号配平 0）、未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（筛选芯片三档、PDF 设置行高三档、播放器控制条切档为本批新增，重点复核）。
