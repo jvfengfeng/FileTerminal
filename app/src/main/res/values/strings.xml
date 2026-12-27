@@ -736,7 +736,8 @@
     <string name="settings_locale_title">Language</string>
     <string name="settings_theme_color_title">Theme color</string>
     <string name="settings_theme_color_summary">Color that appears most frequently in the app</string>
-    <string name="settings_material_design_3_title">Material Design 3</string>
+    <string name="settings_material_design_3_title">Material Design 3 style</string>
+    <string name="settings_material_design_3_summary">On = new Material Design 3 UI, off = legacy UI</string>
     <string name="settings_night_mode_title">Night mode</string>
     <string-array name="settings_night_mode_entries">
         <item>Follow system</item>
@@ -746,9 +747,13 @@
         <item>Based on battery saver</item>
     </string-array>
     <string name="settings_black_night_mode">Black night mode</string>
+    <string name="settings_black_night_mode_summary">Applies only when night mode is on; darker background, less power use</string>
     <string name="settings_file_list_animation_title">File list animation</string>
-    <string name="settings_file_name_ellipsize_title">Display long file name</string>
+    <string name="settings_file_list_animation_summary">Animation while the file list scrolls</string>
+    <string name="settings_file_name_ellipsize_title">Long file name display</string>
+    <string name="settings_file_name_ellipsize_summary">How an over-long name is truncated on one line (marquee = scrolls sideways)</string>
     <string name="settings_vault_auto_lock_delay_title">保险箱自动上锁延迟</string>
+    <string name="settings_vault_auto_lock_delay_summary">离开保险箱界面后多久自动上锁（不自动上锁 = 隐私风险自担）</string>
     <string-array name="settings_vault_auto_lock_delay_entries">
         <item>1 分钟（默认）</item>
         <item>5 分钟</item>
@@ -785,6 +790,7 @@
     <string name="settings_bookmark_directory_list_title" translatable="false">@string/settings_bookmark_directories_title</string>
     <string name="settings_bookmark_directory_list_empty" translatable="false">@string/settings_bookmark_directories_summary_empty</string>
     <string name="settings_root_strategy_title">Root access mode</string>
+    <string name="settings_root_strategy_summary">Root-only access can cause file-operation errors; you will be warned if operations are running</string>
     <plurals name="settings_root_strategy_message_format">
         <item quantity="one">You have %1$,d file operation running and changing root access mode now may result in unexpected error. Are you sure you want to change it now?</item>
         <item quantity="other">You have %1$,d file operations running and changing root access mode now may result in unexpected error. Are you sure you want to change it now?</item>
@@ -795,7 +801,9 @@
         <item>Root access only</item>
     </string-array>
     <string name="settings_archive_file_name_encoding_title">Archive file name encoding</string>
-    <string name="settings_open_apk_default_action_title">Open Android package</string>
+    <string name="settings_archive_file_name_encoding_summary">Change this (e.g. GBK) if extracted file names look garbled</string>
+    <string name="settings_open_apk_default_action_title">Default action for APK files</string>
+    <string name="settings_open_apk_default_action_summary">Install / view contents / ask every time</string>
     <string-array name="settings_open_apk_default_action_entries">
         <item>Install</item>
         <item>View contents</item>

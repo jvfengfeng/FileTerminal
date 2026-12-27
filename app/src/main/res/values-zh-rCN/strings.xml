@@ -577,7 +577,8 @@
     <string name="settings_locale_title">语言</string>
     <string name="settings_theme_color_title">主题色</string>
     <string name="settings_theme_color_summary">应用中最常见的颜色</string>
-    <string name="settings_material_design_3_title">质感设计 3</string>
+    <string name="settings_material_design_3_title">Material Design 3 界面风格</string>
+    <string name="settings_material_design_3_summary">开启后使用新版界面风格（关闭 = 旧版界面）</string>
     <string name="settings_night_mode_title">夜间模式</string>
     <string-array name="settings_night_mode_entries">
         <item>跟随系统</item>
@@ -587,8 +588,11 @@
         <item>基于省电模式</item>
     </string-array>
     <string name="settings_black_night_mode">黑色夜间模式</string>
+    <string name="settings_black_night_mode_summary">仅夜间模式开启时生效，背景更黑更省电</string>
     <string name="settings_file_list_animation_title">文件列表动画</string>
-    <string name="settings_file_name_ellipsize_title">显示长文件名</string>
+    <string name="settings_file_list_animation_summary">列表滚动时的动画效果</string>
+    <string name="settings_file_name_ellipsize_title">长文件名显示方式</string>
+    <string name="settings_file_name_ellipsize_summary">文件名过长放不下一行时如何截断（滚动 = 自动横向滚动）</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>省略开头</item>
         <item>省略中间</item>
@@ -614,6 +618,7 @@
     <string name="settings_bookmark_directories_title">书签文件夹</string>
     <string name="settings_bookmark_directories_summary_empty">无书签文件夹</string>
     <string name="settings_root_strategy_title">Root 访问模式</string>
+    <string name="settings_root_strategy_summary">仅 root 访问可能导致文件操作异常；切换时若有文件操作在运行会先提示确认</string>
     <string-array name="settings_root_strategy_entries">
         <item>仅普通访问</item>
         <item>自动</item>
@@ -623,7 +628,9 @@
         <item quantity="other">您有 %1$,d 个正在运行的文件操作，因此现在更改 root 访问模式可能会导致意外错误。您确定要现在更改它吗？</item>
     </plurals>
     <string name="settings_archive_file_name_encoding_title">归档文件名编码</string>
-    <string name="settings_open_apk_default_action_title">打开 Android 安装包</string>
+    <string name="settings_archive_file_name_encoding_summary">解压压缩包时文件名乱码时改编码（如 GBK）</string>
+    <string name="settings_open_apk_default_action_title">点开 APK 时默认动作</string>
+    <string name="settings_open_apk_default_action_summary">安装 / 查看包内容 / 每次先询问</string>
     <string-array name="settings_open_apk_default_action_entries">
         <item>安装</item>
         <item>查看内容</item>
@@ -631,6 +638,14 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">显示 PDF 文档缩略图</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">可能导致应用在旧版 Android 上不稳定</string>
+    <string name="settings_vault_auto_lock_delay_title">保险箱自动上锁延迟</string>
+    <string name="settings_vault_auto_lock_delay_summary">离开保险箱界面后多久自动上锁（不自动上锁 = 隐私风险自担）</string>
+    <string-array name="settings_vault_auto_lock_delay_entries">
+        <item>1 分钟（默认）</item>
+        <item>5 分钟</item>
+        <item>15 分钟</item>
+        <item>不自动上锁</item>
+    </string-array>
     <string name="settings_read_remote_files_for_thumbnail_title">读取远程文件以显示缩略图</string>
 
     <string name="about_title">关于</string>

@@ -577,7 +577,8 @@
     <string name="settings_locale_title">語言</string>
     <string name="settings_theme_color_title">主題色</string>
     <string name="settings_theme_color_summary">應用程式中最常見的色彩</string>
-    <string name="settings_material_design_3_title">質感設計 3</string>
+    <string name="settings_material_design_3_title">Material Design 3 介面風格</string>
+    <string name="settings_material_design_3_summary">開啟後使用新版介面風格（關閉 = 舊版介面）</string>
     <string name="settings_night_mode_title">夜間模式</string>
     <string-array name="settings_night_mode_entries">
         <item>跟隨系統</item>
@@ -587,8 +588,11 @@
         <item>基於省電模式</item>
     </string-array>
     <string name="settings_black_night_mode">黑色夜間模式</string>
+    <string name="settings_black_night_mode_summary">僅夜間模式開啟時生效，背景更黑更省電</string>
     <string name="settings_file_list_animation_title">檔案列表動畫</string>
-    <string name="settings_file_name_ellipsize_title">顯示長檔案名稱</string>
+    <string name="settings_file_list_animation_summary">列表捲動時的動畫效果</string>
+    <string name="settings_file_name_ellipsize_title">長檔案名稱顯示方式</string>
+    <string name="settings_file_name_ellipsize_summary">檔案名稱過長放不下一行時如何截斷（捲動 = 自動橫向捲動）</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>省略開頭</item>
         <item>省略中間</item>
@@ -603,6 +607,7 @@
     <string name="settings_bookmark_directories_title">書籤資料夾</string>
     <string name="settings_bookmark_directories_summary_empty">無書籤資料夾</string>
     <string name="settings_root_strategy_title">Root 存取模式</string>
+    <string name="settings_root_strategy_summary">僅 root 存取可能導致檔案操作異常；切換時若有檔案作業在執行會先提示確認</string>
     <string-array name="settings_root_strategy_entries">
         <item>僅普通存取</item>
         <item>自動</item>
@@ -612,7 +617,9 @@
         <item quantity="other">您有 %1$,d 個正在執行的檔案作業，因此現在變更 root 存取模式可能會導致未預期的錯誤。您確定要現在變更它嗎？</item>
     </plurals>
     <string name="settings_archive_file_name_encoding_title">封存檔名稱編碼</string>
-    <string name="settings_open_apk_default_action_title">開啟 Android 套件</string>
+    <string name="settings_archive_file_name_encoding_summary">解壓縮包時檔案名稱亂碼時改編碼（如 GBK）</string>
+    <string name="settings_open_apk_default_action_title">點開 APK 時預設動作</string>
+    <string name="settings_open_apk_default_action_summary">安裝 / 查看包內容 / 每次先詢問</string>
     <string-array name="settings_open_apk_default_action_entries">
         <item>安裝</item>
         <item>查看內容</item>
@@ -620,6 +627,14 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">顯示 PDF 文件縮圖</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">可能導致應用程式在舊版 Android 上不穩定</string>
+    <string name="settings_vault_auto_lock_delay_title">保險箱自動上鎖延遲</string>
+    <string name="settings_vault_auto_lock_delay_summary">離開保險箱介面後多久自動上鎖（不自動上鎖 = 隱私風險自擔）</string>
+    <string-array name="settings_vault_auto_lock_delay_entries">
+        <item>1 分鐘（預設）</item>
+        <item>5 分鐘</item>
+        <item>15 分鐘</item>
+        <item>不自動上鎖</item>
+    </string-array>
     <string name="settings_read_remote_files_for_thumbnail_title">讀取遠端檔案以顯示縮圖</string>
 
     <string name="about_title">關於</string>

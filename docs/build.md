@@ -2215,3 +2215,22 @@ CI #173 修复：Manga/Player 外层 catch 中未声明的 display 改传 null �
 CI 修复（第95批后）：PlayerActivity 去掉版本敏感的 setPrioritizeTimeAndSizeThresholds，仅保留各版本均有的 setBufferDurationsMs，版本保持 1.8.92（137）不变。
 
 CI #176 修复：PlayerActivity 的 DefaultLoadControl import 由错误的 .source. 包名改为 androidx.media3.exoplayer.DefaultLoadControl，版本保持 1.8.92（137）不变。
+
+### 1.8.93（138）第 96 批（BME 分支，未提交）：设置与入口重复/难找排查（清单）与文案级修复
+
+> 设置/入口可达性批：先列清单再只修真实问题，不加新大功能、不加字号间距类设置；文案改动保持向后兼容（不改 pref key/默认值/条目值）。暗码 6 位与节流保留、无新增网络权限、保险箱不落明文。
+
+#### 排查清单（位置 + 问题）与修法
+
+1. 【真实，已修】开关无摘要、当前状态/含义看不清（settings.xml + 三语言 strings.xml）：Material Design 3、黑色夜间模式、文件列表动画 三个 SwitchPreferenceCompat 无 android:summary，状态只能靠右侧滑块位置辨认，关掉时用户不知道自己关了什么、Material Design 3 开/关分别是什么界面风格全凭猜；且三者 defaultValue 随版本不同（values-v31 起 Material Design 3 默认 true、其余 false），无摘要时新装用户无从判断当前值。修法：为三项补 summary（开/关含义直写，如「开启后使用新版界面风格（关闭 = 旧版界面）」），三语言同步。改完即时生效且有摘要可读，不涉及持久化变更。
+2. 【真实，已修】多项菜单设置无摘要、选完不知道当前值（settings.xml）：长文件名显示方式（原题「显示长文件名」易被误读为开关）、归档文件名编码、打开 APK 默认动作、保险箱自动上锁延迟、Root 访问模式 五项均无 android:summary，useSimpleSummaryProvider 在部分条目上只在选完后显示已选项字，改之前/返回设置页看不到当前档位（尤其自动上锁「不自动上锁」档无警告字样极易误选）。修法：① 五项补 summary 并在摘要写明当前档位语义与风险（自动上锁摘要注明「不自动上锁 = 隐私风险自担」；Root 摘要注明仅 root 访问可能导致文件操作异常、切换时会先提示确认）；② 长文件名标题由「显示长文件名」改为「长文件名显示方式」（en "Long file name display"，说明摘要补「滚动 = 自动横向滚动」）；③ APK 项标题由「打开 Android 安装包」改为「点开 APK 时默认动作」（en "Default action for APK files"）。三语言同步。
+3. 【核查合格，不改】重复入口：设置页唯一入口在导航抽屉 menuItems（NavigationItems.kt 单个 IntentMenuItem 指向 SettingsActivity），主界面/阅读器/播放器/保险箱/媒体库内未发现第二处直达同一设置页的入口；StoragesPreference/StandardDirectoriesPreference/BookmarkDirectoriesPreference 是设置页内的子页入口（带实时摘要 observer：可见存储名列表、已启用标准文件夹标题、书签名列表，均在 onAttached 注册、onDetached 注销，回设置页摘要即刷新），与抽屉内存储/标准文件夹导航条目分工不同（一个管显隐/排序，一个是直达目录），不属重复，保留。文件列表菜单里的「显示隐藏文件」checkable 项（action_show_hidden_files，FileListFragment 读 Settings.FILE_LIST_SHOW_HIDDEN_FILES 并回写勾选状态）、排序/视图单选组（single checkableBehavior + isChecked 回写含路径级覆盖提示）都是就地切换入口且状态可见、无第二设置页副本，不动。CREATE_ARCHIVE_TYPE 仅在新建归档对话框内出现亦无重复。
+4. 【核查合格，不改】危险设置混排与即时确认：Root 访问模式（settings.xml 行为类）已有运行中文件操作计数警告（RootStrategyPreference.onClick 读取 FileJobService.runningJobCount，>0 时弹 plurals 警告对话框、确认才 super.onClick()），本批仅补摘要把风险前置到选择前；PDF 缩略图（前 v28）开关已有不稳定警告摘要且仅在 <28 版本可见（values-v28 覆盖 pref_visible_show_pdf_thumbnail_pre_28=false），混排风险低，不另加分区。保险箱自动上锁选「不自动上锁」属用户显式选择，本批用摘要警示而非加二次确认弹窗（避免打扰每次切换）。
+5. 【核查合格，不改】设置改完反馈与返回丢失：SettingLiveData 基类经 defaultSharedPreferences 落盘并注册 OnSharedPreferenceChangeListener（onSharedPreferenceChanged 按 key 重新 loadValue），ListPreference/SwitchPreferenceCompat 本身即时写盘并回显（菜单项摘要经 useSimpleSummaryProvider 显示已选条目）；主题类（ThemeColor/Material Design 3/NightMode/BlackNight）经 SettingsPreferenceFragment 四个 observer 调 CustomThemeHelper/NightModeHelper.sync() 即时 recreate 生效，locale 经 LocalePreference + onResume notifyChanged 刷新摘要；FILE_LIST_PERSISTENT_DRAWER_OPEN 在横屏持久抽屉布局下由 FileListFragment 观察并切换抽屉展开，非设置页项、无丢失问题。抽屉说明：本批核查未发现「改完返回设置丢失」实锤（SharedPreferences apply 落盘 + LiveData 按 key 自刷新）。设置页内三个列表型 Preference 一律 isPersistent=false + observer 实时刷新摘要，回页不 stale。
+6. 【核查合格，不改】其一：zh-rCN/zh-rTW 两份语言包缺 settings_vault_auto_lock_delay_* 两串（回落默认语言串，用户侧显示为中文条目，本批在修法 2 中已顺带补齐两语言条目——属文案补齐非逻辑改动）。其二：残留 pref key_read_remote_files_for_thumbnail（donottranslate_prefs.xml + 三语言 title 串）无任何代码/设置页引用，属上游历史残留死配置；删除需动资源且无用户可见收益（入口本就不存在），本批仅记录不删，避免无谓 diff。其三：设置页内无第二处字号/间距类设置，符合本批约束。
+
+#### 单测与约束核对
+
+- 新增 settings/BmeBatch96SettingsSummaryTest（4 tests），断言全手工核算（脚本复算过 normalize/delayMs/shouldAutoLock/labelIndex 对 60/300/900/0 及非法值 61/-5/9999 全格）：VaultAutoLock 档位与非法值回退默认、下标-秒数-毫秒换算（60000/300000/900000、0=null）、shouldAutoLock 仅 0 档 false、labelIndex 与档位表位置一致；另含开关开/关文案下标纯判定（true=0、false=1）互补两格。Int/Long 对齐：秒数与毫秒均为 Long、字面量带 L 后缀、delayMsFor 返回 Long? 用 ?.toLong() 对齐断言。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需 CI 复核。
+- 文案改动面：仅 settings.xml 补 8 处 summary 属性 + 3 份 strings.xml（default/zh-rCN/zh-rTW）补摘要串、改 2 处标题；不改任何 pref key、默认值、entryValues/条目顺序、权限与逻辑代码，故向后兼容且无新增编译面（无新 import、无 produceState、无 java.time、无新图标、未新增字号间距设置）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容。
