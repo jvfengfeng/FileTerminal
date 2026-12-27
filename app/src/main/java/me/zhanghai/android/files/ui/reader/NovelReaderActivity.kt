@@ -314,6 +314,13 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
+    fun stopSpeaking() {
+        ttsHolder[0]?.stop()
+        speaking = false
+        lastUtteranceId = null
+        ttsSleepDeadlineMs = 0L
+    }
+
     // 朗读睡眠定时倒计时：朗读中按 1 秒轮询墙钟截止，到时停朗读并提示；停朗读/退出时协程取消
     LaunchedEffect(speaking, ttsSleepDeadlineMs) {
         if (!speaking || ttsSleepDeadlineMs <= 0L) return@LaunchedEffect
@@ -327,12 +334,6 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
-    fun stopSpeaking() {
-        ttsHolder[0]?.stop()
-        speaking = false
-        lastUtteranceId = null
-        ttsSleepDeadlineMs = 0L
-    }
 
     fun speakCurrentChapter() {
         val engine = ttsHolder[0] ?: return
