@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.MangaBookmark
 import me.zhanghai.android.files.library.MangaPageSpeed
 import me.zhanghai.android.files.library.MangaHighlightPages
@@ -792,7 +794,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             .padding(bottom = 110.dp)
                             .background(Color(0xF0222222))
                             .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .heightIn(max = 520.dp)
+                            .heightIn(max = ResponsiveLayout.dialogMaxHeightDp(520, LocalConfiguration.current.screenHeightDp, 56).dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {

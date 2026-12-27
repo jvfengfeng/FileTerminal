@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -102,6 +103,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.NovelBookmark
 import me.zhanghai.android.files.library.BookmarkExport
 import me.zhanghai.android.files.library.ChapterCatalogExport
@@ -765,7 +767,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 .padding(bottom = 64.dp)
                                 .background(palette.background.copy(alpha = 0.98f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                                .heightIn(max = 520.dp)
+                                .heightIn(max = ResponsiveLayout.dialogMaxHeightDp(520, LocalConfiguration.current.screenHeightDp, 56).dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {

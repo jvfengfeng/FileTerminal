@@ -2135,3 +2135,21 @@ CI #165 修复：DialogText.dedupTitleFromBody 去重时连同紧跟的「吗？
 - 新增 vault/BmeBatch91VaultBackupTest（5 tests，断言全手工核算）：dirExportSucceeded（空/全成功/中首尾失败）、lockCleanupComplete（三步全真与任一步缺失）、UnlockThrottle 边界回归（0..3 零延迟、4/5/6 次 1000/2000/4000L、100 次封顶 60000L、remainingMs 500L/0L）、VaultTrash 恢复命名与目标父回归（原名、(1)/(2) 编号、父失效/父在回收站/父为空回根）、VaultBackupRules manifest 往返 + compareManifest 全通过（101L problem=null）/EXTRA_FILE/SIZE_MISMATCH（99≠100 先于哈希）。Long 字段带 L 对齐。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（备份导入后旧缓存不命中、目录导出半成品清理、节流/恢复/清单回归）。
 - API 核对：两处修复均在 VaultManager 内部，无跨包新增调用、无新 import；VaultExportCheck 新增纯函数与 VaultManager 同包，无需补 import；无新图标、无 produceState 新增、无 java.time；变量先声明后用（failed 在循环前声明）；deleteRecursively 为既有用法。未新增字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（备份仍整库密文打包、导入仍密文替换、导出失败删半成品）、向后兼容（备份格式与成功导出路径不变，仅失败路径改为清理+失败上报）。
+
+### 1.8.89（134）第 92 批（BME 分支，未提交）：横屏/窄屏/窗口尺寸变化 UI 适配排查与修复（问题清单逐项）
+
+> 横屏/窄屏/分屏适配批：先列清单再逐个修真实存在的问题，未确认的记录结论不硬改。暂停新大功能、不加字号间距设置；本批仅新增响应式纯逻辑与三处接入，不改文案/数据/格式。
+
+#### 问题清单（位置 + 问题）与修法
+
+1. **【真实】媒体库智能分组详情/分组详情网格写死 3 列，分屏窄宽卡片过窄裁切（MediaLibraryActivity SmartGroupDetail/GroupDetail）**：两处 `GridCells.Fixed(3)` 不随宽度变化；分屏半宽（约 360dp）时内容宽 336dp、三列仅约 106dp/列（低于封面标题可读下限），标题/副标题被裁。主列表本就按用户密度设置 2–4 列（`gridColumns` 已持久化，横屏不自动增列尊重用户设置，核查保留）。本批新增纯逻辑 `library/ResponsiveLayout.columnsForWidth`（最小卡宽 120dp 逐列下探：期望 3 列在 360dp→2 列、411dp→3 列；期望 4 列在 360dp→2 列），两处详情网格改按 `LocalConfiguration.screenWidthDp` 计算列数后传入（变量先声明后用，SmartGroupDetail/GroupDetail 各两行，跨包 import 已补）。
+2. **【真实】筛选工具栏行在窄屏溢出挤压（MediaLibraryActivity LibraryToolsBar 第一行）**：四态 FilterChip + Spacer(weight) + 排序/密度/随便看看三组 TextButton 在普通横向一行内无横滑，窄屏/分屏下密度按钮与排序被挤出或与 Chip 重叠（同栏第二行筛选 Chip、标签行本就有横滑口径）。本批该行加 `horizontalScroll`（文件既有 import/用法），行内 `Spacer(Modifier.weight(1f))` 在横滑 Row 内会取无限宽改为固定 6dp 间隔；宽屏内容不超宽时横滑无效果、视觉不变。
+3. **【真实】小说/漫画设置面板横屏下高度超限遮挡正文入口（NovelReaderActivity/MangaReaderActivity 设置面板）**：两处面板 `heightIn(max = 520.dp)` + verticalScroll，横屏矮高（约 360dp）时面板占据几乎整屏高、把顶栏/底栏与面板确认入口推到屏外。PDF 设置为 AlertDialog 自带滚动（核查保留）、播放器底栏行本就横滑（核查保留）。本批两处 max 改走纯逻辑 `ResponsiveLayout.dialogMaxHeightDp(520, screenHeightDp, 56)`（取 min(期望, 屏高 56%) 并抬到下限 240dp：屏高 800→448、横屏 360→240、1200→520 不变）。
+4. **核查合格、未改（C：阅读器顶栏长标题挤按钮）**：视频/小说/漫画/PDF 四阅读器顶栏标题均为 `Modifier.weight(1f) + maxLines=1 + Ellipsis`，图标按钮固定在后不被标题挤掉（视频顶栏另含队列按钮，标题 weight 同理）。横屏控制栏为浮层半透明、点按即隐藏（既有口径），未发现遮挡正文不可恢复问题，不硬改。
+5. **核查合格、未改（D：播放器/漫画底栏横屏）**：播放器底栏第二行（上下集/小窗/倍速/定时/比例/AB 点/字幕）本就 `horizontalScroll`；漫画/PDF 底栏仅滑条一行全宽，无溢出项。
+6. **核查合格、未改（E：保险箱顶栏与弹窗）**：保险箱浏览顶栏标题 Column 居中 + 容量副行，窄屏下由 CenterAlignedTopAppBar 既有约束省略标题，不挤导航/操作图标（多选态操作虽多但属功能行既有口径，本批未见实测溢出证据，不删按钮）；保险箱/媒体库各列表弹窗均 `heightIn(max=420/460dp)` 且多为 LazyColumn 自带滚动，横屏 360dp 高时 AlertDialog 本身限制在窗口内（Material3 弹窗最大高度约束），内容区内部滚动保留，未改全局弹窗体系。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch92ResponsiveTest（3 tests，断言全手工核算）：columnsForWidth（360→2、411→3、800 保持期望 3、期望 4 时 360→2/600→4、200→1、未测量回退期望、期望 0 回退 1、间距 16 时 420→3/400→2、内边距吃满→1；均按 MIN_CARD_WIDTH_DP=120、内容宽=可用-24、间距总和=8*(n-1) 逐项手算）、isNarrowWidth/needsHorizontalScroll（419 真/420 假/0 假，需求大于可用为真、相等为假、边界回退）、dialogMaxHeightDp（520/800/56%=448、横屏 360→240 下限、1200→520、未测量 520、ratio 10 钳 30 与 95 钳 90、期望 100 抬下限 240）。Int 字段均为 Int（dp 整数），无 Long 涉。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（分屏 360dp 双列、横屏面板高度、窄屏工具栏横滑实测）。
+- API 核对（均为既有/真实 API 已 grep）：ResponsiveLayout 置于 library 包，MediaLibraryActivity/NovelReaderActivity/MangaReaderActivity 三处跨包 import 已逐一补（LocalConfiguration 为 Compose 既有 API；Manga 经 MediaLibrary import 行旁补、Novel 经 MediaLibrary import 行旁补、MediaLibrary 经 LocalContext import 行旁补）；仅用既有 horizontalScroll（MediaLibrary 文件已导入），无新图标、无 produceState 新增、无 java.time；变量先声明后用（smartWidthDp/smartColumns、detailWidthDp/detailSpacingDp/detailColumns 均在 LazyVerticalGrid 前声明）。未新增字号间距设置（既有密度/字号档位保留，本批只让列数下限自适应）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱界面本批未改，仅媒体库详情网格列数变化）、向后兼容（主列表用户列数设置不变；详情网格宽屏仍 3 列、窄屏才降列；设置面板竖屏 800dp 高时由 520 降为 448 为本批唯一可见变化——横屏防遮挡优先，竖屏仍可滚动看全，不丢设置项）。

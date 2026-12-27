@@ -176,6 +176,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1543,8 +1544,10 @@ private fun SmartGroupDetail(
     subtitleFontSizeIndex: Int,
     onOpenItem: (MediaItem) -> Unit
 ) {
+    val smartWidthDp = LocalConfiguration.current.screenWidthDp
+    val smartColumns = ResponsiveLayout.columnsForWidth(smartWidthDp, 3, 8, 24)
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(smartColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1614,8 +1617,11 @@ private fun GroupDetail(
             }
         }
     }
+    val detailWidthDp = LocalConfiguration.current.screenWidthDp
+    val detailSpacingDp = GridSpacing.horizontalDpOf(gridSpacingIndexDetail)
+    val detailColumns = ResponsiveLayout.columnsForWidth(detailWidthDp, 3, detailSpacingDp, 24)
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(detailColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing.horizontalDpOf(gridSpacingIndexDetail).dp),
@@ -2533,7 +2539,7 @@ private fun LibraryToolsBar(
         )
         Spacer(Modifier.height(8.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -2544,7 +2550,7 @@ private fun LibraryToolsBar(
                     label = { Text(filterLabel(f), fontSize = FilterChipFontSize.spOf(filterChipFontSizeIndex).sp) }
                 )
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
             Box {
                 TextButton(onClick = { onShowSortMenuChange(true) }) {
                     Text(sortLabel(sortOrder), style = MaterialTheme.typography.labelMedium)
