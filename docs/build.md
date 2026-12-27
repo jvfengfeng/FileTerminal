@@ -2057,3 +2057,29 @@
 - 新增 reader/BmeBatch87ReaderBoundsTest（4 tests，断言先手工核算）：chapterIndexClamped/safeChapterIndex（0/末/越界 99/负/count=0/count=1）、pageIndexClamped + pdfZeroPages/mangaEmpty（0/负/1 界）、videoZeroDuration + resumeMsClamped（无总量原样、负钳 0、超钳总长，Long 字面量带 L 对齐字段类型）、TxtBook 越界降级（空书单章「正文」、两章示例首/末/负/99 与正文「正文二」）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（越界书签不崩、零页 PDF/漫画、零时长视频提示）。
 - API 核对（均为既有/真实 API 已 grep）：ReaderBounds 置于 `reader` 包，四处调用文件（Novel/Manga/Pdf/Player）跨包 import 已逐一补（Novel_reader、Manga_reader、Pdf_reader、Player_reader）；无新增图标、无 produceState 新增（漫画重试既有 key3 未动）、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（PDF loadComplete 内零页 return 在大纲构建前，currentPage 钳制在 loaded 前）；未新增字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱 PDF 仍内存解密 fromBytes、保险箱漫画缓存口径未动；保险箱视频零时长同走 Media3 错误/无轨不落明文）、向后兼容（数据格式不变——仅少写零页/零时长残留进度、越界恢复钳到合法末页，历史进度照常读取）。
+### 1.8.85（130）第 88 批（BME 分支，未提交）：弹窗/对话框/下拉菜单/搜索筛选 UI 系统排查与修复（问题清单逐项）
+
+> UI 分辨不清/重叠/重复的系统排查批：先列清单再逐个修真实问题，未确认的记录结论不硬改。第 86–87 批与本批均未提交（共待提交三批 + CI #162 修复）。
+
+#### 问题清单（位置 + 问题）与修法
+
+1. **本地回收站「彻底删除/清空」确认按钮无危险色（TrashActivity 158/176 行）**：与同页行内「彻底删除」行按钮已为 error 色不一致，确认弹窗的两个不可恢复按钮原为普通色，易误点。本批两处改 error 色；「恢复」保持普通色（可逆）。纯判定由 `DialogText.isDangerousLabel`（新，`library` 包）统一口径：彻底删除/清空/清除/移出媒体库等归危险、移入回收站（可恢复）不归危险，单测覆盖。
+
+2. **保险箱行菜单「删除」无区分 + 图标重复（VaultActivity 行菜单 2025 行起）**：菜单内「删除」文字与删除图标原为普通色，与导出/重命名同色；「加入媒体库」与「移动到…」均用 Folder 图标、含义不清。本批删除项文字+图标改 error 色；加入媒体库改已导入的 LibraryAdd 图标（与移动的 Folder 区分，均为文件已导入图标，未新增图标导入）。其余菜单图标（Download/Edit/Fingerprint/PushPin/Delete）核查对齐正常，未改。
+
+3. **移入回收站确认按钮文案与标题不一致（VaultActivity deleteNode 对话框；LargeFileCleanActivity 移入回收站确认）**：标题「移入回收站」、正文说可恢复，确认按钮却写「删除」且为 error 色（像永久删除）。本批保险箱侧按钮改为「移入回收站」普通色，与标题/可逆性一致；本地清理侧保留「移入回收站」并显式 onSurface 普通色（DialogText 判定移入回收站非危险，口径同源）。执行逻辑（VaultManager.delete / FileJobService.trash）未变。
+
+4. **长文件名/组名无省略挤行（四处）**：①保险箱回收站行 `Text(node.name)` 无 maxLines/省略，副行（大小·删除时间·剩余天数）同样无限行，长名时与右侧「恢复/彻底删除」按钮同行挤压；②GroupPickerDialog 分组行 `Text(group.name)`；③批量加入分组行 `Text(g.name)`（MediaLibraryActivity 2813 行）。②③为 Checkbox+Spacer+Text 的 Row，Text 无 weight 时按内容宽，超长组名把行撑出弹窗。本批抽 `DialogText.ellipsizeOneLine`（纯逻辑，默认 28 字符截尾加省略号，<=limit 原样）+ 各行 maxLines=1/Ellipsis，②③ Text 加 weight(1f) 约束在行内；①回收站行名与副行均加单行省略。回收站行与本地 TrashEntryRow（已单行省略）核查后者正常未改。
+
+5. **标题与正文重复（TrashActivity 清空确认、VaultActivity 清空回收站确认）**：标题「清空回收站」+正文「确定清空回收站吗？…」同短语连出现两次。本批抽 `DialogText.dedupTitleFromBody`（纯逻辑：正文以「确定+标题」开头时替换为「确定继续吗？…」，未重复/标题为空原样）并接入两处；其余对话框标题/正文核查（如「彻底删除」标题+「确定彻底删除“名”吗？」为指名确认，后接对象名，非纯重复）保留，未硬改。
+
+6. **全局搜索作用域说明低对比度 + 空状态无下一步（MediaLibraryActivity 全局搜索对话框 695 行起）**：对话框内「仅搜索本地/保险箱媒体库，锁定时搜不到」为关键作用域说明，原 onSurfaceVariant 浅灰（深色模式下难读，本批改 onSurface）；空结果原只一句「没有匹配的条目。」无下一步。本批空状态文案改走 `DialogText.searchEmptyLine`（空查询给输入指引、无结果给「可换个关键词试试」）。其余搜索/筛选面核查：分组内搜索、标签筛选芯片、排序菜单均为既有控件（FilterChip/DropdownMenu 标准对齐、选中态由 Material3 提供），未发现图标文字重叠，未改；搜索结果行标题/副行原已有单行省略，保留。
+
+7. **加载状态只有圈无文字（核查结论，大多已合格）**：GroupPicker 两扫描对话框已有「正在查找…文件」+ 计数、保险箱导入全屏已有进度/速度/剩余、漫画/小说/PDF 加载圈为全屏居中单状态（无同屏文字需求， aria 级别可接受）。纯逻辑 `DialogText.loadingLine` 已备（空回「加载中…」、有对象回「正在加载X…」）并单测覆盖口径，但本批未强行给每个圈加字（避免全屏转圈旁堆字反而显得乱）；后续若实测某处需文字再接入。
+
+8. **其他核查结论（未改）**：媒体库下拉菜单危险项（移出媒体库/移出分组/移除记录）原已 error 色文字且部分带 error 图标，对齐正常；播放器/各阅读器顶栏 overflow 菜单图标文字标准 DropdownMenuItem 对齐（leadingIcon 间距由 Material3 保证），未发现重叠；深色模式灰字在前批已统一提亮（onSurfaceVariant 剩余多为对话框筛选说明/扫描提示等次要信息，按第 85 批口径保留，本批只提亮全局搜索作用域这一关键行）。重复入口核查：媒体库顶栏与行菜单的「加入分组/移出」为不同作用域入口（批量 vs 单条，文案已区分），未发现同义重复按钮，未删入口。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch88DialogTextTest（4 tests，断言先手工核算）：ellipsizeOneLine（空/原样/limit=5 时「abcdeX」→「abcd…」长 5、默认 28 边界 28 原样 29 截 28、limit<2 钳 2）、isDangerousLabel（彻底删除/清空/删除/清除/移出媒体库/删除回滚副本=true；移入回收站/恢复/取消/空/null=false）、dedupTitleFromBody（标题重复替换两例、未重复原样、空标题原样、标题含空格 trim）、searchEmptyLine/loadingLine/dangerConfirmLabel 纯文案口径。Long 无涉（Int 字符计数对齐）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（回收站长名省略、菜单危险色、移入回收站按钮文案）。
+- API 核对（均为既有/真实 API 已 grep）：DialogText 置于 `library` 包，VaultActivity/GroupPicker/MediaLibraryActivity/TrashActivity 四处跨包 import 已逐一补（VaultActivity 经 MediaLibrary 同组、TrashActivity 经 TextOverflow 后新增 import 行）；仅用文件已导入图标（VaultActivity LibraryAdd/Folder/Delete 均在原导入表）；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（回调内 ellipsize 在 Text 前求值无依赖后声明变量）；未新增字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱回收站行名省略仅显示层、数据未变）、向后兼容（仅文案/颜色/图标/截断显示逻辑，删除/恢复/加入分组等执行逻辑与数据格式不变）。

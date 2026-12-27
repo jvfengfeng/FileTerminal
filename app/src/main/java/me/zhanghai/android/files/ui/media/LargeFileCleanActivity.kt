@@ -259,7 +259,7 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                         candidates = candidates.filter { it.path !in selected }
                         selected = emptySet()
                     }
-                }) { Text("移入回收站") }
+                }) { Text("移入回收站", color = MaterialTheme.colorScheme.onSurface) }
             },
             dismissButton = { TextButton(onClick = { showTrashConfirm = false }) { Text("取消") } }
         )

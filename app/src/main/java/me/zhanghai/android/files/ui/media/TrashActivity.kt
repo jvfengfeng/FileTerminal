@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import me.zhanghai.android.files.library.DialogText
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -158,7 +159,7 @@ private fun TrashRoot(onExit: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("彻底删除") },
-            text = { Text("确定彻底删除“" + entry.name + "”吗？删除后无法恢复，媒体库中的过期记录将在下次检测时清除。") },
+            text = { Text("确定彻底删除“" + DialogText.ellipsizeOneLine(entry.name) + "”吗？删除后无法恢复，媒体库中的过期记录将在下次检测时清除。") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
@@ -167,7 +168,7 @@ private fun TrashRoot(onExit: () -> Unit) {
                         reload()
                         notify(if (ok) "已彻底删除" else "删除失败")
                     }
-                }) { Text("彻底删除") }
+                }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } }
         )
@@ -176,7 +177,7 @@ private fun TrashRoot(onExit: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showClearAll = false },
             title = { Text("清空回收站") },
-            text = { Text("确定清空回收站全部条目吗？清空后无法恢复。") },
+            text = { Text(DialogText.dedupTitleFromBody("清空回收站", "确定清空回收站全部条目吗？清空后无法恢复。")) },
             confirmButton = {
                 TextButton(onClick = {
                     showClearAll = false
@@ -185,7 +186,7 @@ private fun TrashRoot(onExit: () -> Unit) {
                         reload()
                         notify("已清空 " + n + " 项")
                     }
-                }) { Text("清空") }
+                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { showClearAll = false }) { Text("取消") } }
         )

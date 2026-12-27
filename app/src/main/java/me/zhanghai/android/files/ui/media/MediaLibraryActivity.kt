@@ -43,6 +43,7 @@ import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.CardInfoDedup
 import me.zhanghai.android.files.library.ProgressSummaryText
+import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.library.SmartGroups
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -708,12 +709,12 @@ private fun MediaLibraryRoot(
                     Text(
                         if (vaultScope) "仅搜索保险箱媒体库（解锁后）；锁定时搜不到保险箱条目。" else "仅搜索本地媒体库，不包含保险箱条目。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     if (globalSearchQuery.isBlank()) {
-                        Text("输入关键词后开始搜索。", modifier = Modifier.padding(vertical = 8.dp))
+                        Text(DialogText.searchEmptyLine(true, false), modifier = Modifier.padding(vertical = 8.dp))
                     } else if (sections.isEmpty()) {
-                        Text("没有匹配的条目。", modifier = Modifier.padding(vertical = 8.dp))
+                        Text(DialogText.searchEmptyLine(false, true), modifier = Modifier.padding(vertical = 8.dp))
                     } else {
                         LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                             for (sec in sections) {
@@ -2810,7 +2811,7 @@ private fun BatchGroupPickerDialog(
                         Row(modifier = Modifier.fillMaxWidth().clickable { checked = if (isChecked) checked - g.id else checked + g.id }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = isChecked, onCheckedChange = { checked = if (isChecked) checked - g.id else checked + g.id })
                             Spacer(Modifier.width(4.dp))
-                            Text(g.name)
+                            Text(DialogText.ellipsizeOneLine(g.name), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         }
                     }
                 }

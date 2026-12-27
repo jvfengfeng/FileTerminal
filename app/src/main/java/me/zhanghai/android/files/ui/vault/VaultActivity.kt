@@ -148,6 +148,7 @@ import me.zhanghai.android.files.ui.reader.MangaReaderActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
 import me.zhanghai.android.files.library.MediaScanner
 import me.zhanghai.android.files.ui.reader.NovelReaderActivity
@@ -1195,7 +1196,7 @@ private fun VaultBrowserScreen(
                     } else {
                         scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
                     }
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text("移入回收站") }
             },
             dismissButton = {
                 TextButton(onClick = { deleteNode = null }) { Text("取消") }
@@ -1224,8 +1225,8 @@ private fun VaultBrowserScreen(
                         val delText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt))
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Column(Modifier.weight(1f)) {
-                                Text(node.name)
-                                Text((if (node.isDirectory) "文件夹" else formatSize(node.size)) + " · 删除于 " + delText + " · " + VaultTrash.remainingText(node.trashedAt, nowForTrash))
+                                Text(DialogText.ellipsizeOneLine(node.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text((if (node.isDirectory) "文件夹" else formatSize(node.size)) + " · 删除于 " + delText + " · " + VaultTrash.remainingText(node.trashedAt, nowForTrash), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             TextButton(onClick = {
                                 if (VaultManager.restoreFromTrash(node.id)) { trashSeq++; scope.launch { snackbarHostState.showSnackbar("已恢复") } }
@@ -1265,7 +1266,7 @@ private fun VaultBrowserScreen(
         AlertDialog(
             onDismissRequest = { confirmEmptyTrash = false },
             title = { Text("清空回收站") },
-            text = { Text("确定清空回收站吗？其中全部条目将被彻底删除，不可恢复。") },
+            text = { Text(DialogText.dedupTitleFromBody("清空回收站", "确定清空回收站吗？其中全部条目将被彻底删除，不可恢复。")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEmptyTrash = false
@@ -2026,7 +2027,7 @@ private fun VaultNodeRow(
                     if (onJoinGroup != null) {
                         DropdownMenuItem(
                             text = { Text("加入媒体库") },
-                            leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Filled.LibraryAdd, contentDescription = null) },
                             onClick = {
                                 menu = false
                                 onJoinGroup()
@@ -2063,8 +2064,8 @@ private fun VaultNodeRow(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("删除") },
-                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                         onClick = { menu = false; onDelete() }
                     )
                 }

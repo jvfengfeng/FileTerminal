@@ -12,6 +12,7 @@ import me.zhanghai.android.files.library.SubtitleFontSize
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryAddResult
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.library.MediaGroup
 import me.zhanghai.android.files.library.MediaCandidate
 import androidx.compose.foundation.clickable
@@ -109,7 +110,7 @@ fun GroupPickerDialog(
                             }
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(group.name)
+                        Text(DialogText.ellipsizeOneLine(group.name), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                 }
                 Spacer(Modifier.height(12.dp))

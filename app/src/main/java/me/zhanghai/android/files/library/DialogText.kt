@@ -1,0 +1,53 @@
+package me.zhanghai.android.files.library
+
+/** 第 88 批：弹窗/菜单文案纯逻辑。集中「长名省略、危险操作判定、标题正文去重」口径，
+ *  供各对话框下拉菜单共用，避免每处自行拼接导致超长名撑爆行、危险按钮与普通按钮同色、标题与正文重复同一短语。 */
+object DialogText {
+
+    /** 长文件名/组名单行省略阈值（字符数）：超过截尾加省略号，保证行内按钮不被挤出。 */
+    const val LONG_NAME_LIMIT = 28
+
+    /** 单行截断：<=limit 原样；>limit 取前 limit-1 字符 + 省略号（保证含省略号长度==limit）。空串原样。 */
+    fun ellipsizeOneLine(text: String, limit: Int = LONG_NAME_LIMIT): String {
+        val lim = limit.coerceAtLeast(2)
+        if (text.length <= lim) return text
+        return text.take(lim - 1) + "…"
+    }
+
+    /** 危险操作判定：永久删除/清空/移出类文案归一为危险（需 error 色与普通按钮区分）。
+     *  依据可逆性：移入回收站（可恢复）不算危险，与彻底删除/清空（不可恢复）区分。 */
+    fun isDangerousLabel(label: String?): Boolean {
+        val t = (label ?: "").trim()
+        if (t.isEmpty()) return false
+        if (t == "移入回收站") return false
+        return t.contains("彻底删除") || t.contains("清空") || t == "删除回滚副本" ||
+            t == "删除" || t == "清除" || t == "清理" || t == "移出" || t.contains("移出媒体库") ||
+            t.contains("移除记录") || t.contains("清除进度") || t.contains("清除记录")
+    }
+
+    /** 标题与正文去重：正文若以标题原样开头（例如标题「清空回收站」+正文「确定清空回收站吗？…」）
+     *  第二个短语重复，改为「确定继续吗？…」口径由调用方拼；本函数只做判定与正文首句替换返回，
+     *  未重复时原样返回，标题为空时原样返回。 */
+    fun dedupTitleFromBody(title: String, body: String): String {
+        val t = title.trim()
+        if (t.isEmpty()) return body
+        val prefix = "确定" + t
+        return if (body.startsWith(prefix)) "确定继续吗？" + body.substring(prefix.length) else body
+    }
+
+    /** 危险确认按钮文案与正文不对调口径：按钮只报动作，永久性写在正文，本函数保证三处一致返回。 */
+    fun dangerConfirmLabel(action: String): String = action.trim()
+
+    /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
+    fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
+        queryBlank -> "输入关键词后开始搜索。"
+        resultEmpty -> "没有匹配的条目，可换个关键词试试。"
+        else -> ""
+    }
+
+    /** 加载状态文案（已有圈时补文字，避免只有圈不知在加载什么）。 */
+    fun loadingLine(what: String): String {
+        val w = what.trim()
+        return if (w.isEmpty()) "加载中…" else "正在加载" + w + "…"
+    }
+}
