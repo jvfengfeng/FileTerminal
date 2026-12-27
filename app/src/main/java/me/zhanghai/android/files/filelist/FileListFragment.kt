@@ -1402,16 +1402,33 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         if (!file.attributes.isDirectory && file.path.isLinuxPath &&
             (MangaBooks.isMangaArchive(file.name) ||
-                (MangaBooks.extensionOf(file.name) == "zip" &&
-                    MangaBooks.zipContainsImages(file.path.toFile())))
+                MangaBooks.extensionOf(file.name) == "zip")
         ) {
-            startActivity(
-                MangaReaderActivity.createLocalIntent(
-                    requireContext(), file.path.toFile().absolutePath, file.name
-                )
-            )
+            // 第 103 批：zip 是否含图片需打开归档扫条目表，原在主线程同步执行，大 zip 点击会掉帧/卡顿。
+            // 已知漫画归档直接打开；普通 .zip 改到 IO 线程判定后再分发（含图片走漫画阅读器、否则走普通打开路径），
+            // 判定完成前不启动任何界面，避免双击竞态重复打开。
+            val name = file.name
+            val path = file.path.toFile()
+            if (MangaBooks.isMangaArchive(name)) {
+                startActivity(MangaReaderActivity.createLocalIntent(requireContext(), path.absolutePath, name))
+            } else {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val hasImages = withContext(Dispatchers.IO) { MangaBooks.zipContainsImages(path) }
+                    if (!isAdded) return@launch
+                    if (hasImages) {
+                        startActivity(MangaReaderActivity.createLocalIntent(requireContext(), path.absolutePath, name))
+                    } else {
+                        openFileAfterZipCheck(file)
+                    }
+                }
+            }
             return
         }
+        openFileAfterZipCheck(file)
+    }
+
+    /** zip 含图判定（IO 线程）未命中图片时的普通打开路径，与 openFile 后半段同口径。 */
+    private fun openFileAfterZipCheck(file: FileItem) {
         if (file.isListable) {
             navigateTo(file.listablePath)
             return

@@ -304,6 +304,40 @@ object MangaBooks {
         }
     }
 
+    /**
+     * 进程启动清理的后台版本（第 103 批）：仅在缓存根目录下做一次轻量列举来抬升内存代次
+     * （列举本身是单目录、数量有限），实际删除旧保险箱明文缓存目录放到调用方后台线程执行，
+     * 避免启动路径在主线程同步 deleteRecursively 大目录树拖慢冷启动。代次抬升必须同步完成：
+     * 之后新缓存使用 >= maxGen 的代次，旧目录（代次 < 新 maxGen 的目录在下次上锁清理时
+     * 仍会被代次比较纳入，或在本函数后台删除范围内）不会被误用为当前代次。
+     * 调用方须在后台线程调用本函数；返回旧目录列表由调用方自行删除（或忽略，留待下次启动/上锁清理）。
+     */
+    fun resetVaultCacheOnProcessStartLight(context: Context): List<File> {
+        val dirs = cacheRoot(context.applicationContext).listFiles().orEmpty()
+        val picked = staleVaultDirs(dirs)
+        synchronized(cacheGenLock) {
+            if (vaultCacheGen < picked.maxGen) vaultCacheGen = picked.maxGen
+        }
+        return picked.staleDirs
+    }
+
+    /** 启动清理的纯选择逻辑：从缓存根目录条目中挑出保险箱遗留目录（varc_/x_v_ 前缀且为目录）、
+     *  并算出名字中代次的最大值（无法解析按 -1 计，不抬升代次）；local 缓存 x_l_ 与普通文件不入选。 */
+    fun staleVaultDirs(entries: List<File>): StaleVaultPick {
+        var maxGen = currentVaultGen()
+        val stale = ArrayList<File>()
+        for (dir in entries) {
+            val name = dir.name
+            if (!name.startsWith("varc_") && !name.startsWith("x_v_")) continue
+            val gen = generationOf(name)
+            if (gen > maxGen) maxGen = gen
+            if (dir.isDirectory) stale.add(dir)
+        }
+        return StaleVaultPick(stale, maxGen)
+    }
+
+    data class StaleVaultPick(val staleDirs: List<File>, val maxGen: Int)
+
     /** 清理某个 key 对应的解包/归档缓存（保险箱节点被删除时调用）。 */
     fun evictCache(context: Context, key: String) {
         runCatching {

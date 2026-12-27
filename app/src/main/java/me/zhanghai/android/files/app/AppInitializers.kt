@@ -34,12 +34,18 @@ val appInitializers = listOf(
     ::createNotificationChannels, ::initializeVault
 )
 
+private var pendingVaultStaleDirs: List<java.io.File> = emptyList()
+
 private fun initializeVault() {
     // 组合根是唯一同时知道保险箱实现、阅读器缓存与媒体缩略图的生命周期位置。
     // 必须在 VaultManager.init() 前注册，因为 init 会立即清理上一进程遗留的保险箱明文缓存。
     VaultCacheHooks.install(object : VaultCacheHandler {
         override fun onProcessStart(context: Context) {
-            MangaBooks.resetVaultCacheOnProcessStart(context)
+            // 第 103 批：启动路径只同步抬升代次（单目录列举），旧明文缓存目录的递归删除
+            // 放到下方 pruneCache 同一个后台线程串行执行，避免主线程冷启动被大目录删除拖慢。
+            // 代次已在本函数内抬升，后台删除完成前新缓存不会使用旧代次目录名。
+            val stale = MangaBooks.resetVaultCacheOnProcessStartLight(context)
+            pendingVaultStaleDirs = stale
         }
 
         override fun onBeforeLock(context: Context): (() -> Unit)? {
@@ -62,6 +68,9 @@ private fun initializeVault() {
     MediaLibrary.init(application)
     // 启动时在后台清理过期的漫画解包/归档缓存（TTL + 容量上限）
     Thread({
+        // 先删上一进程遗留的保险箱明文缓存（代次已在主线程抬升），再走常规 TTL/容量清理
+        pendingVaultStaleDirs.forEach { dir -> runCatching { dir.deleteRecursively() } }
+        pendingVaultStaleDirs = emptyList()
         runCatching { MangaBooks.pruneCache(application) }
     }, "MangaCachePrune").apply { isDaemon = true }.start()
 }
