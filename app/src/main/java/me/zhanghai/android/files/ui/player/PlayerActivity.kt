@@ -315,6 +315,7 @@ private fun PlayerRoot(
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
     var outroSkipIndex by remember { mutableStateOf(OutroSkip.restoreIndex(progressStore.prefs.getInt(OutroSkip.PREF_KEY, OutroSkip.DEFAULT_INDEX))) }
+    var playerTopBarFontSizeIndex by remember { mutableStateOf(PlayerTopBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerTopBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerTopBarFontSize.PREF_KEY, PlayerTopBarFontSize.DEFAULT_INDEX) else PlayerTopBarFontSize.DEFAULT_INDEX)) }
     var playerBarFontSizeIndex by remember { mutableStateOf(PlayerBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerBarFontSize.PREF_KEY, PlayerBarFontSize.DEFAULT_INDEX) else PlayerBarFontSize.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
@@ -785,10 +786,10 @@ private fun PlayerRoot(
                 Text(
                     text = names.getOrNull(currentIndex) ?: "",
                     color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = PlayerTopBarFontSize.spOf(playerTopBarFontSizeIndex).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).clickable { playerTopBarFontSizeIndex = PlayerTopBarFontSize.next(playerTopBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerTopBarFontSize.PREF_KEY, playerTopBarFontSizeIndex).apply(); hint = PlayerTopBarFontSize.label(playerTopBarFontSizeIndex); touch() }
                 )
                 IconButton(onClick = { captureScreenshot() }, enabled = !screenshotBusy) {
                     Icon(Icons.Filled.PhotoCamera, contentDescription = if (VideoScreenshot.canScreenshot(keyOf(ids.getOrElse(currentIndex) { ids[startIndex] }))) "截图保存到相册" else "保险箱视频禁止截图", tint = Color.White)

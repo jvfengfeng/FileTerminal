@@ -12,6 +12,7 @@ import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.GridTitleLines
 import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.GridSpacing
+import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -723,6 +724,7 @@ private fun GroupsOverview(
     var gridTitleLinesIndex by remember(type, scope) { mutableStateOf(GridTitleLines.restoreIndex(prefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
     var listTitleLinesIndex by remember(type, scope) { mutableStateOf(ListTitleLines.restoreIndex(prefs.getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX))) }
     var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
+    var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
@@ -867,6 +869,11 @@ private fun GroupsOverview(
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
                     GridSpacing.LABELS.indices.forEach { i ->
                         TextButton(onClick = { gridSpacingIndex = i; prefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(GridSpacing.label(i), color = if (gridSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("列表间距 " + ListSpacing.label(listSpacingIndex), style = MaterialTheme.typography.labelMedium)
+                    ListSpacing.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { listSpacingIndex = i; prefs.edit().putInt(ListSpacing.PREF_KEY, i).apply() }) { Text(ListSpacing.label(i), color = if (listSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)

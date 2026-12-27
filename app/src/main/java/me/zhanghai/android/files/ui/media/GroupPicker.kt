@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.media
 import me.zhanghai.android.files.library.MediaScanner
 import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.ListTitleLines
+import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryAddResult
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MediaGroup
@@ -149,6 +150,7 @@ fun AddToLibraryDialog(
 ) {
     val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
     val titleLines = ListTitleLines.linesOf(ListTitleLines.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX)))
+    val listSpacingDp = ListSpacing.dpOf(ListSpacing.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX)))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     val existing = remember(type, scope) {
@@ -204,7 +206,7 @@ fun AddToLibraryDialog(
                             .heightIn(max = 360.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        rows.forEach { row ->
+                        rows.forEachIndexed { rowIndex, row ->
                             val isChecked = row.key in checked
                             val toggle = {
                                 checked = if (isChecked) checked - row.key else checked + row.key
@@ -231,6 +233,7 @@ fun AddToLibraryDialog(
                                     )
                                 }
                             }
+                            if (rowIndex < rows.lastIndex && listSpacingDp > 0) Spacer(Modifier.height(listSpacingDp.dp))
                         }
                     }
                 }
@@ -263,6 +266,7 @@ fun AddToGroupDialog(
 ) {
     val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
     val titleLines = ListTitleLines.linesOf(ListTitleLines.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX)))
+    val listSpacingDp = ListSpacing.dpOf(ListSpacing.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX)))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     val existing = remember(group.id) {
@@ -318,7 +322,7 @@ fun AddToGroupDialog(
                             .heightIn(max = 360.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        rows.forEach { row ->
+                        rows.forEachIndexed { rowIndex, row ->
                             val isChecked = row.key in checked
                             val toggle = {
                                 checked = if (isChecked) checked - row.key else checked + row.key
@@ -345,6 +349,7 @@ fun AddToGroupDialog(
                                     )
                                 }
                             }
+                            if (rowIndex < rows.lastIndex && listSpacingDp > 0) Spacer(Modifier.height(listSpacingDp.dp))
                         }
                     }
                 }

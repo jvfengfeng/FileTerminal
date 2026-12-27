@@ -1211,3 +1211,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（GridSpacing 独立于 ListRowHeight、MangaBarVisible 键名 bar_visible 与 PdfBarVisible 同名但分属 manga_prefs/pdf_prefs 不同文件）。
 - 数据兼容：仅新增可选偏好键 grid_spacing/bar_visible（manga_prefs）/top_bar_font_size，旧数据回退默认（标准档/开/中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（网格横竖间距三档、漫画底栏关时顶栏设置恢复、顶栏书名章节同步缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（详情页自读同一偏好键）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
+
+## 1.8.39 (84) — 列表间距、PDF 顶栏字号、视频顶栏字号
+
+### 任务 1：媒体库列表行间间距档位
+- 核查结论：弹窗候选列表（添加到媒体库/添加到分组）为竖排 Column + 固定行高行（ListRowHeight），行与行之间无额外间距（仅行内竖直 padding 2dp），无法靠既有 Arrangement 调节。本批新增纯逻辑 ListSpacing：紧凑/标准/宽松三档行后间距 dp（0/4/8，默认标准档 4dp），restoreIndex/dpOf/step/label。
+- 接入：MediaLibraryActivity 新增 listSpacingIndex 状态（library_ui 新可选键 list_spacing 全局单键两作用域共用，随继续专区行「列表间距」按钮即时写盘，旧数据回退标准档；import 已在 MediaLibraryActivity 与 GroupPicker 两文件逐一核对补齐）；GroupPicker 两弹窗自读同一偏好键（与 ListRowHeight/ListTitleLines 弹窗自读同口径），rows 改 forEachIndexed 并在非末行后加 Spacer(height=dpOf(档位).dp)（紧凑档 0 时不渲染、末行不追加避免底部多余空白）。网格间距（GridSpacing）、列表行高与标题行数不受本档影响。
+
+### 任务 2：PDF 顶栏标题字号档位
+- 核查结论：PDF 顶栏文件名 Text 原用 titleMedium 无字号档位（name 为本地文件名或保险箱节点名，同一入口）；顶栏页码另有 PdfPageLabelSize 档位。本批新增纯逻辑 PdfTopBarFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版 titleMedium 量级一致）、restoreIndex/spOf/step/label。
+- 接入：PdfReaderActivity 新增 topBarFontSizeIndex 状态（pdf_prefs 新可选键 top_bar_font_size，随 persistPdfSettings 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；顶栏文件名改 fontSize=spOf(档位).sp 同步缩放（本地与保险箱同一 name 口径、保险箱文件名口径不变）；设置对话框「页码栏显示」上方新增「顶栏字号」一行（－/标签/＋）。顶栏页码字号、设置与正文不受影响。
+
+### 任务 3：视频顶栏标题字号档位
+- 核查结论：播放器顶栏视频名 Text 原用 titleMedium 无字号档位；控制条时间文案已有 PlayerBarFontSize 点击循环切档（第 39 批）为同控制条条式入口口径。本批新增纯逻辑 PlayerTopBarFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版 titleMedium 一致），restoreIndex/spOf/step/next/label，持久化键 __player_top_bar_font_size__（player_progress）。
+- 接入：PlayerActivity 新增 playerTopBarFontSizeIndex 状态（键缺失回退中档、非法回退默认档；同包无需 import，.sp/clickable 既有齐全）；顶栏标题改 fontSize=spOf(档位).sp，点击标题循环切换下一档并写盘 + hint 显示档位名（与控制条时间切档同一 touch/hint 链）；集数计数「1/N」与顶栏按钮不受本档影响。控制条时间字号（PlayerBarFontSize 独立键）与字幕字号独立。
+
+### 单测与约束核对
+- 新增 BmeBatch40Test：列表间距（0/4/8dp、默认标准 4dp、非法回退、step 钳制、label、递增）；PDF 顶栏字号（14/16/18、默认中档 16sp、非法回退）；视频顶栏字号（14/16/18、默认中档 16sp、next 钳制不回绕）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（ListSpacing 独立于 GridSpacing/ListRowHeight；PdfTopBarFontSize 键 top_bar_font_size 与 NovelTopBarFontSize 同名但分属 pdf_prefs/reader_prefs 不同文件；PlayerTopBarFontSize 独立于 PlayerBarFontSize）。
+- 数据兼容：仅新增可选偏好键 list_spacing/top_bar_font_size（pdf_prefs）/__player_top_bar_font_size__，旧数据回退默认（标准档/中档/中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行间间距三档、PDF 顶栏文件名缩放、播放器顶栏点击切档为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类在 MediaLibraryActivity/GroupPicker 已补、reader/player 同包无需 import）；本批未新增 Toast 调用。

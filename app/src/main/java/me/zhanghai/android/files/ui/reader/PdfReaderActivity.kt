@@ -154,6 +154,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pageMarginIndex by remember(key) { mutableStateOf(PdfPageMargin.restoreIndex(prefs.getInt(PdfPageMargin.PREF_KEY_CHIP, PdfPageMargin.DEFAULT_INDEX))) }
     var pageLabelSizeIndex by remember(key) { mutableStateOf(PdfPageLabelSize.restoreIndex(prefs.getInt(PdfPageLabelSize.PREF_KEY, PdfPageLabelSize.DEFAULT_INDEX))) }
     var barVisible by remember(key) { mutableStateOf(PdfBarVisible.restore(prefs.contains(PdfBarVisible.PREF_KEY), prefs.getBoolean(PdfBarVisible.PREF_KEY, PdfBarVisible.DEFAULT_ENABLED))) }
+    var topBarFontSizeIndex by remember(key) { mutableStateOf(PdfTopBarFontSize.restoreIndex(prefs.getInt(PdfTopBarFontSize.PREF_KEY, PdfTopBarFontSize.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -176,6 +177,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(PdfPageMargin.PREF_KEY_CHIP, pageMarginIndex)
             .putInt(PdfPageLabelSize.PREF_KEY, pageLabelSizeIndex)
             .putBoolean(PdfBarVisible.PREF_KEY, barVisible)
+            .putInt(PdfTopBarFontSize.PREF_KEY, topBarFontSizeIndex)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -352,7 +354,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 Text(
                     text = name,
                     color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = PdfTopBarFontSize.spOf(topBarFontSizeIndex).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -428,6 +430,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfPageMargin.label(pageMarginIndex))
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, 1); persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("顶栏字号", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { topBarFontSizeIndex = PdfTopBarFontSize.step(topBarFontSizeIndex, -1); persistPdfSettings() }) { Text("－") }
+                            Text(PdfTopBarFontSize.label(topBarFontSizeIndex))
+                            TextButton(onClick = { topBarFontSizeIndex = PdfTopBarFontSize.step(topBarFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("页码栏显示", modifier = Modifier.weight(1f))
