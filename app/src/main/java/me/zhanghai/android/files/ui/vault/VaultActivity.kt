@@ -22,6 +22,7 @@ import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
 import me.zhanghai.android.files.vault.VaultTrash
 import me.zhanghai.android.files.vault.UnlockAuditLog
+import me.zhanghai.android.files.vault.VaultSpaceAnalysis
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Search
 import me.zhanghai.android.files.core.media.MediaFileClassifier
@@ -81,6 +82,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -454,6 +456,8 @@ private fun VaultBrowserScreen(
     var showRollbackDeleteConfirm by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showUnlockLog by remember { mutableStateOf(false) }
+    var showSpaceAnalysis by remember { mutableStateOf(false) }
+    var spaceSeq by remember { mutableStateOf(0) }
     var unlockLogSeq by remember { mutableStateOf(0) }
     var confirmClearUnlockLog by remember { mutableStateOf(false) }
     var trashSeq by remember { mutableStateOf(0) }
@@ -678,6 +682,9 @@ private fun VaultBrowserScreen(
                         }
                         IconButton(onClick = { unlockLogSeq++; showUnlockLog = true }) {
                             Icon(Icons.Filled.History, contentDescription = "解锁记录")
+                        }
+                        IconButton(onClick = { spaceSeq++; showSpaceAnalysis = true }) {
+                            Icon(Icons.Filled.Storage, contentDescription = "空间分析")
                         }
                         var backupMenuOpen by remember { mutableStateOf(false) }
                         Box {
@@ -1247,6 +1254,79 @@ private fun VaultBrowserScreen(
         )
     }
 
+    if (showSpaceAnalysis) {
+        val report = remember(spaceSeq, showSpaceAnalysis, version) { VaultManager.spaceAnalysis() }
+        AlertDialog(
+            onDismissRequest = { showSpaceAnalysis = false },
+            title = { Text("空间分析") },
+            text = {
+                Column {
+                    if (report == null) {
+                        Text("保险箱已锁定，无法查看空间分析。")
+                    } else if (report.fileCount == 0 && report.trashFileCount == 0) {
+                        Text("保险箱是空的。")
+                        Text(VaultSpaceAnalysis.summaryLine(report), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text(
+                            "总占用 " + formatSize(report.totalBytes) + "（明文）",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            VaultSpaceAnalysis.summaryLine(report),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("按类型", style = MaterialTheme.typography.titleSmall)
+                        for (stat in report.byKind) {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                Text(
+                                    VaultSpaceAnalysis.kindLine(stat),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(formatSize(stat.bytes), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            Text("回收站", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                report.trashFileCount.toString() + " 个文件 · " + formatSize(report.trashBytes),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        if (report.largest.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("最大的文件（点击定位）", style = MaterialTheme.typography.titleSmall)
+                            LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                                items(report.largest, key = { it.id }) { entry ->
+                                    val path = VaultManager.path(entry.parentId)
+                                    val pathLabel = if (path.isEmpty()) "根目录" else path.joinToString("/") { it.name }
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            currentDirId = entry.parentId
+                                            showSpaceAnalysis = false
+                                        }.padding(vertical = 6.dp)
+                                    ) {
+                                        Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            formatSize(entry.size) + " · " + pathLabel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSpaceAnalysis = false }) { Text("关闭") } }
+        )
+    }
     if (confirmClearUnlockLog) {
         AlertDialog(
             onDismissRequest = { confirmClearUnlockLog = false },

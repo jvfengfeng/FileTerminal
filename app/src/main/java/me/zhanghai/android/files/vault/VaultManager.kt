@@ -728,6 +728,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
     }
 
+    /** 空间分析纯逻辑入口（第 68 批）：只读索引元数据，不解密 blob；锁定/无索引返回 null。回收站条目单列标记。 */
+    fun spaceAnalysis(): VaultSpaceAnalysis.Report? = synchronized(lock) {
+        val idx = index ?: return null
+        val entries = idx.allNodes().map { node -> VaultSpaceAnalysis.entryOf(node, idx.inTrash(node)) }
+        VaultSpaceAnalysis.analyze(entries)
+    }
+
     fun stats(): VaultStats? = synchronized(lock) {
         val idx = index ?: return null
         val nodes = idx.activeNodes()

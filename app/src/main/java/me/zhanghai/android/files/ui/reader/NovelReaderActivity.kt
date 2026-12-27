@@ -63,6 +63,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Surface
@@ -1125,7 +1126,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         onValueChange = { catalogQuery = it },
                         label = { Text("按章节标题搜索") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            if (catalogQuery.isNotEmpty()) {
+                                IconButton(onClick = { catalogQuery = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+                                }
+                            }
+                        }
                     )
                     Spacer(Modifier.height(8.dp))
                     if (visibleIndices.isEmpty()) {

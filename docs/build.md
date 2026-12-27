@@ -1681,3 +1681,20 @@
 - 新增 filejob/BmeBatch67Test（4 tests）：安全路径与穿越拒绝（含反斜杠、盘符、空段归一）、清单（空文件夹、符号链接跳过计数、重名编号含大小写、unsafe 计 skipped、总字节）、唯一名（包名/条目/目录）、冲突判定（NONE/SKIP/REPLACE/RENAME/默认）与 applyAll 映射及文案。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（纯逻辑断言、Job 真机读写、对话框取消回调）。
 - API 核对（均为标准库/既有真实 API）：java.util.zip.ZipFile/ZipOutputStream/ZipEntry（既有 ZipFile 用法）、File.relativeTo/copyTo（kotlin.io）、File.toPath、Path.toFile/loadFileItem/exists（既有扩展）、FileJob.showConflictDialog/CopyMoveType（既有，跨文件可见性由 private 改 internal，未改行为）、postNotification（既有扩展）。无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用，跨包 import 已核。
 - 硬约束：master 未动、未 commit/未 push（保持 BME 工作区未提交态待用户确认）、暗码下限 6 位与解锁节流保留、无新增网络权限/依赖、保险箱不落明文（本批仅本地路径，isLinuxPath 门控；备份目录在目标目录内、成功即删）、向后兼容。已知边界：①符号链接在 ZIP 打包中跳过；②覆盖备份仅备份被覆盖的同名文件本身；③多选粘贴解压仍走既有 CopyFileJob（冲突对话框语义一致，清理为既有语义）。
+
+### 1.8.65（110）第 68 批（BME 分支，未提交）：保险箱空间分析 + 小说目录搜索补强
+
+#### 功能 1：保险箱空间分析（只读索引元数据，锁定时不可见）
+- 入口：VaultActivity 顶栏新增 Storage 图标按钮（回收站旁，状态变量 showSpaceAnalysis/spaceSeq 均在调用前声明）。弹窗仅在解锁浏览器界面可见：VaultManager.spaceAnalysis() 锁定/无索引返回 null 时对话框显示「保险箱已锁定」且不展示任何数字，符合既有 stats() 口径。
+- 内容：总占用（明文总字节，含回收站）+ 文件/文件夹/回收站文件数概要（summaryLine）；按类型六行（视频/漫画/小说/PDF/图片/其它）大小与数量；回收站单列（文件数+字节，不进类型统计、不进最大文件）；最大的文件 Top10（点击定位到其父目录 currentDirId 并关弹窗）。
+- 纯逻辑 vault/VaultSpaceAnalysis：kindOf 复用 core MediaFileClassifier（isVideoName/isMangaFile 含 zip/isNovelFile/isPdfFile/isImageName，扩展名小写口径同既有），目录归 OTHER 但不计入文件类型统计；analyze 聚合 totalBytes/activeBytes/trashBytes、fileCount/folderCount/trashFileCount、byKind（六类全列、空类计 0）、largest（按 size 降序、同大小按名称小写升序再 id、TopN 钳制）；entryOf 对 VaultNode 做 size 非负钳制与 inTrash 标定（标定由 VaultManager 在锁内用 VaultIndex.inTrash 完成，纯逻辑不触索引内部）。只读 name/size/isDirectory/parentId 元数据，不解密 blob、不读 b/ 密文、不落盘；文件夹自身 size 按既有索引口径为 0 不计入。
+- 定位：点击大文件仅设置 currentDirId=entry.parentId（根为 null），与既有搜索命中定位同口径，不打开文件。
+
+#### 功能 2：小说目录搜索（既有实现补强：清空按钮）
+- 现状核对：第 6 批已实现目录搜索（NovelReaderActivity 目录 AlertDialog 内 OutlinedTextField「按章节标题搜索」+ reader/ChapterFilter.filteredIndices 大小写不敏感包含匹配、空关键词全目录、无结果空状态文案、点击跳章、当前章 ChapterProgress 高亮），本批不重复实现，仅补齐缺失的「清空恢复」显式入口。
+- 补强：搜索框 trailingIcon 在 catalogQuery 非空时显示 Close 图标，点击清空 catalogQuery（ChapterFilter 空关键词即不过滤，列表恢复全目录）；清空不触 chapterIndex，当前章高亮（ChapterProgress.State.CURRENT）与「（当前）」标记保持；既有 LaunchedEffect(showCatalog) 打开目录时 scrollToItem 当前章行为不变（过滤后 visibleIndices 的 LazyColumn 与 listState 共用系既有实现，本批未改其滚动语义）。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch68Test（6 tests）：空保险箱全零（六类全列）；类型归类（含 zip→漫画、目录→其它、大写扩展名）；聚合与 Top10（回收站文件单列不进类型/最大、总/活跃/回收站分项之和）；同大小排序与 TopN 钳制；ChapterFilter 空/空白关键词全目录、大小写、无结果、顺序保持；entryOf 负 size 钳制、summaryLine/kindLine/parentLabel 文案。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（重点：纯逻辑断言、VaultActivity 弹窗在真机上的定位、NovelReader 清空后滚动位置）。
+- API 核对（均为既有/真实 API）：MediaFileClassifier 五个判定函数（core 同源，vault 依赖 core 合法无循环）、VaultIndex.inTrash/allNodes（既有）、Icons.Filled.Storage（Material 标准图标，与 History/Folder 同属 filled 包；VaultActivity 逐个导入已补 import）、Icons.Filled.Close（NovelReaderActivity 已有 Icons/Icon/IconButton import 且 Close 为 filled 标准图标，已补 import）、VaultManager.path（既有，定位弹窗内取父链标签）、joinToString("/") 双引号字符串分隔符（第 132 批教训规避）。无 produceState 新增（目录弹窗用既有 remember/LaunchedEffect）、无 java.time、无 IntRange.isNotEmpty；变量先声明后用，跨包符号 VaultSpaceAnalysis 已补 VaultActivity import。
+- 硬约束：master 未动、未 commit/未 push（保持 BME 工作区未提交态待用户确认）、暗码下限 6 位与解锁节流保留、无新增网络权限/依赖、保险箱不落明文（空间分析只读内存索引元数据，弹窗受 FLAG_SECURE 既有界面约束且锁定返回 null 不显示）、向后兼容（仅新增只读入口与可选清空按钮，不改索引/章节数据格式）。已知边界：①空间分析字节为明文口径（与顶栏既有 stats 明文/密文分列不同，弹窗内以「（明文）」标注，密文总体积仍看顶栏）；②类型归类为扩展名口径（zip 一律归漫画，与既有 isMangaFile 含 zip 口径一致，普通 zip 也计入漫画类）；③目录搜索过滤后 LazyColumn 的 scrollToItem 仍按 chapterIndex 绝对下标滚动（既有行为），过滤状态下打开目录可能滚至列表末尾附近，清空后恢复全目录但不自动回滚定位。
