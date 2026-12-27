@@ -185,7 +185,8 @@
 
         <activity
             android:name="me.zhanghai.android.files.ui.player.PlayerActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|smallScreenSize|screenLayout|keyboardHidden"
+            android:supportsPictureInPicture="true"
             android:exported="false"
             android:label="@string/app_name"
             android:theme="@style/Theme.MaterialFiles.Material3" />

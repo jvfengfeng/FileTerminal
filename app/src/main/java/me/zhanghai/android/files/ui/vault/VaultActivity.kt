@@ -6,6 +6,8 @@
 package me.zhanghai.android.files.ui.vault
 
 import me.zhanghai.android.files.vault.VaultUnlockError
+import me.zhanghai.android.files.vault.VaultChangePasscodeResult
+import me.zhanghai.android.files.vault.PasscodeChange
 import me.zhanghai.android.files.vault.VaultRenameStatus
 import me.zhanghai.android.files.vault.VaultRenameResult
 import me.zhanghai.android.files.vault.VaultNode
@@ -420,6 +422,7 @@ private fun VaultBrowserScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    var showChangePasscode by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler {
@@ -561,6 +564,9 @@ private fun VaultBrowserScreen(
                             onExit()
                         }) {
                             Icon(Icons.Filled.Lock, contentDescription = "立即上锁")
+                        }
+                        IconButton(onClick = { showChangePasscode = true }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "修改暗码")
                         }
                     }
                 },
@@ -893,6 +899,25 @@ private fun VaultBrowserScreen(
                         onPendingConsumed()
                     }
                 ) { Text("取消") }
+            }
+        )
+    }
+
+    if (showChangePasscode) {
+        ChangePasscodeDialog(
+            onDismiss = { showChangePasscode = false },
+            onResult = { result ->
+                showChangePasscode = false
+                val message = when (result) {
+                    VaultChangePasscodeResult.SUCCESS -> "暗码已修改，下次解锁请用新暗码"
+                    VaultChangePasscodeResult.WRONG_OLD_PASSCODE -> "旧暗码不正确"
+                    VaultChangePasscodeResult.NEW_TOO_SHORT -> "新暗码至少 6 位"
+                    VaultChangePasscodeResult.SAME_AS_OLD -> "新暗码不能与旧暗码相同"
+                    VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT -> "保险箱未解锁或不存在"
+                    VaultChangePasscodeResult.TOO_MANY_ATTEMPTS -> "尝试次数过多，请稍后再试（连续失败 ${VaultManager.unlockFailureCount} 次）"
+                    VaultChangePasscodeResult.WRITE_FAILED -> "修改失败：头部保存失败，旧暗码仍然有效"
+                }
+                scope.launch { snackbarHostState.showSnackbar(message) }
             }
         )
     }
@@ -1361,4 +1386,79 @@ private fun decodeText(bytes: ByteArray): String {
             String(bytes, Charsets.ISO_8859_1)
         }
     }
+}
+
+/** 修改暗码对话框：旧/新/确认三输入（密码遮罩），两次新暗码一致才提交；Argon2 在后台线程，处理中防重复点击。 */
+@Composable
+private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePasscodeResult) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var oldPass by remember { mutableStateOf("") }
+    var newPass by remember { mutableStateOf("") }
+    var confirmPass by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var formError by remember { mutableStateOf<PasscodeChange.ChangeFormError?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("修改暗码") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = oldPass, onValueChange = { oldPass = it }, label = { Text("旧暗码") },
+                    singleLine = true, enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = newPass, onValueChange = { newPass = it }, label = { Text("新暗码（至少 6 位）") },
+                    singleLine = true, enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = confirmPass, onValueChange = { confirmPass = it }, label = { Text("再输入一次新暗码") },
+                    singleLine = true, enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (formError != null) {
+                    Text(
+                        when (formError) {
+                            PasscodeChange.ChangeFormError.NEW_TOO_SHORT -> "新暗码至少 6 位"
+                            PasscodeChange.ChangeFormError.SAME_AS_OLD -> "新暗码不能与旧暗码相同"
+                            PasscodeChange.ChangeFormError.CONFIRM_MISMATCH -> "两次输入的新暗码不一致"
+                            else -> "请检查输入"
+                        },
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (busy) Text("正在修改暗码，请稍候…", style = MaterialTheme.typography.labelMedium)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    if (busy) return@TextButton
+                    val formErr = PasscodeChange.validateInputs(oldPass, newPass, confirmPass)
+                    if (formErr != null) {
+                        formError = formErr
+                        return@TextButton
+                    }
+                    busy = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            try {
+                                VaultManager.changePasscode(oldPass, newPass)
+                            } catch (e: Exception) {
+                                VaultChangePasscodeResult.WRITE_FAILED
+                            }
+                        }
+                        busy = false
+                        onResult(result)
+                    }
+                }
+            ) { Text(if (busy) "修改中…" else "确认修改") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } }
+    )
 }

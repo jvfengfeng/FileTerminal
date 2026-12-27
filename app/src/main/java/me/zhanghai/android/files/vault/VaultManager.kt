@@ -389,6 +389,60 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
     }
 
+    /**
+     * 修改暗码：已解锁时保持会话（主密钥不变，只换头部包裹），但仍须验证旧暗码。
+     * 顺序：节流检查 -> 新暗码长度/与旧相同（纯校验，不触盘、不计节流）-> unwrap 旧暗码校验（错计节流，与解锁同一计数；
+     * 成功清节流）-> 新 salt+现有 Argon2 参数派生新 KEK 重包裹同一主密钥 -> writeAtomically 原子替换 vault.json。
+     * 写盘失败时旧头部完好、内存 header/masterKey 不变；成功后内存 header 同步替换，当前会话继续可用。
+     * 本函数会做两次 Argon2 派生，调用方必须在后台线程调用。
+     */
+    fun changePasscode(oldPasscode: String, newPasscode: String): VaultChangePasscodeResult = synchronized(lock) {
+        val currentHeader = header ?: return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
+        val mk = masterKey ?: return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
+        if (!_unlocked.value) return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
+        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis()) > 0) {
+            return VaultChangePasscodeResult.TOO_MANY_ATTEMPTS
+        }
+        if (!PasscodeChange.isValidNew(newPasscode)) return VaultChangePasscodeResult.NEW_TOO_SHORT
+        if (oldPasscode == newPasscode) return VaultChangePasscodeResult.SAME_AS_OLD
+        val unwrapped = try {
+            VaultHeader.unwrapMasterKey(currentHeader, oldPasscode)
+        } catch (e: VaultUnsupportedException) {
+            return VaultChangePasscodeResult.WRITE_FAILED
+        } catch (e: Exception) {
+            return VaultChangePasscodeResult.WRITE_FAILED
+        }
+        if (unwrapped == null) {
+            recordUnlockFailureLocked()
+            return VaultChangePasscodeResult.WRONG_OLD_PASSCODE
+        }
+        // unwrap 成功即证明旧暗码正确：与被包裹的主密钥比对应一致（不一致视为头部损坏，拒绝继续）
+        fun bytesEqual(a: ByteArray, b: ByteArray): Boolean {
+            if (a.size != b.size) return false
+            var diff = 0
+            for (i in a.indices) diff = diff or (a[i].toInt() xor b[i].toInt())
+            return diff == 0
+        }
+        if (!bytesEqual(unwrapped, mk)) {
+            unwrapped.fill(0)
+            return VaultChangePasscodeResult.WRITE_FAILED
+        }
+        unwrapped.fill(0)
+        val newHeader = try {
+            VaultHeader.rewrapMasterKey(currentHeader, mk, newPasscode)
+        } catch (e: Exception) {
+            return VaultChangePasscodeResult.WRITE_FAILED
+        }
+        try {
+            writeAtomically(headerFile, newHeader.toJson().toByteArray(Charsets.UTF_8))
+        } catch (e: Exception) {
+            return VaultChangePasscodeResult.WRITE_FAILED
+        }
+        header = newHeader
+        clearThrottleLocked()
+        VaultChangePasscodeResult.SUCCESS
+    }
+
     /** 最近一次解锁失败的原因（暗码错误 / 数据损坏 / 参数不支持 / 内存不足）。 */
     @Volatile
     var lastUnlockError: VaultUnlockError = VaultUnlockError.NONE

@@ -1411,3 +1411,21 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（BottomNavFontSize 独立于其它字号类；MangaTocRowHeight 键 toc_row_height 与小说 TocRowHeight 键名同为 toc_row_height 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；SearchResultRowHeight 用独立键 search_result_row_height）。
 - 数据兼容：仅新增可选偏好键 bottom_nav_font_size/toc_row_height（manga_prefs）/search_result_row_height，旧数据回退默认（均为中档/标准），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 通过（library 61、reader 6、ui 137，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 BottomNavFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（导航字号经 GroupsOverview 回传根状态、漫画跳页行高与小说搜索结果行高切换为本批新增，重点复核）。
+
+## 1.8.49（94）第 52 批（大功能批）：保险箱修改暗码 + 视频画中画 PiP（未提交）
+
+### 功能 1：保险箱修改暗码
+- 核查结论：原无改暗码入口；现有 unlock 已有节流（连续失败 3 次后指数退避封顶 60 秒、持久化 throttle.json、成功清零）与 VaultHeader.unwrapMasterKey（旧暗码派生 KEK 后 AES-GCM 解包裹）。本批复用同一节流计数，不另设绕过路。
+- 实现：VaultManager.changePasscode(old,new) 同步执行，顺序为 未解锁/无保险箱 -> 节流未到期拒绝 -> 新暗码长度<6/与旧相同（纯校验不计节流不写盘）-> unwrap 校验旧暗码（错计入同一节流并返回 WRONG_OLD_PASSCODE；成功与内存主密钥常量时间比对后清零临时副本）-> VaultHeader.rewrapMasterKey 新随机 salt+头部现有 Argon2 参数派生新 KEK 重包裹同一主密钥（主密钥不变，索引/全部 blob 不重加密，KEK 用后清零）-> writeAtomically 原子替换 vault.json。写盘或派生失败返回 WRITE_FAILED 且内存 header 不变、旧头部完好；成功后内存 header 同步、清节流、当前会话保持可用。结果枚举区分 SUCCESS/WRONG_OLD_PASSCODE/NEW_TOO_SHORT/SAME_AS_OLD/NOT_UNLOCKED_OR_NO_VAULT/TOO_MANY_ATTEMPTS/WRITE_FAILED；纯校验抽 PasscodeChange（MIN_LENGTH=6 与现有下限一致，validateInputs 判定太短/相同/确认不一致）。
+- UI：VaultActivity 顶栏锁定按钮旁新增「修改暗码」编辑图标；ChangePasscodeDialog 三个密码遮罩输入框（旧/新/确认），提交前校验两次新暗码一致，处理中禁用防重复点击，调用在 Dispatchers.IO（两次 Argon2 不卡主线程），按结果给准确中文 Snackbar，成功文案为「暗码已修改，下次解锁请用新暗码」。
+- 取舍说明：改暗码成功才清节流（写盘失败时旧暗码仍有效且失败计数保留）；旧暗码错误与解锁错误共用计数，攻击者无法借改暗码无限试探。
+
+### 功能 2：视频画中画 PiP
+- 核查结论：Manifest PlayerActivity 原 configChanges 已含 orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden，缺 smallScreenSize，本批补齐并加 supportsPictureInPicture="true"。VaultManager 会话计数只看 vaultUiCount（onVaultUiStarted/onVaultUiStopped 的在屏计数，归零才启动自动上锁倒计时）；进入 PiP 不走 onStop，故保险箱视频进 PiP 后计数仍>=1、不会误触发上锁，退出小窗回后台才正常 onStop 并按既有倒计时上锁，未削弱上锁安全。FLAG_SECURE 在 PiP 期间仍挂在窗口上（系统拒绝截屏/录屏的 secure 标志），小窗画面本身仍为全屏解出帧经系统 PiP 面板呈现，未额外落明文。
+- 实现：PlayerActivity 新增 pipPlayer（PlayerRoot 注册、销毁置空）/pipState 镜像；onUserLeaveHint 在播放中自动 enterPictureInPictureMode（API 26+ 守卫，低版本直接返回不崩）；宽高比取 ExoPlayer.videoSize，拿不到由 PictureInPictureSupport.clampRatio 回退 16:9 并钳制到约 0.42~2.39；控制条倍速前新增「小窗」按钮，仅 deviceSupportsPip()（API26+ 且 FEATURE_PICTURE_IN_PICTURE）时显示，暂停时也可手动进入；onPictureInPictureModeChanged 同步 pipState，PiP 中隐藏顶栏/控制条、禁止单击唤出与自动隐藏计时干扰，退出恢复；播放、续播/进度保存逻辑未改。
+- 纯逻辑：新增 PictureInPictureSupport（clampRatio/canEnterPip/shouldEnterOnUserLeave），尺寸无效不是进入门槛（内部兜底），判定只看 API+设备支持+正在播放。
+
+### 单测与约束核对
+- 新增 library/BmeBatch50Test：PasscodeChange 长度下限（含 5/6 位边界）、太短/相同/确认不一致/优先级判定；PictureInPictureSupport 比例钳制（16:9 透传、双零回退 16:9、单零钳制、超宽 3840x1080->3840x1607、竖屏超窄 1080x3840->1613x3840、1:1 透传，均已手算）与 canEnterPip/shouldEnterOnUserLeave 矩阵。
+- 扩充 vault/VaultHeaderAndIndexTest（Robolectric）：rewrapMasterKey 低成本参数（iterations=1、memoryKiB=8MiB 下限）往返——新暗码能解出同一主密钥、旧暗码解不开、chunkSize 不变、新 salt 与旧不同。
+- 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=11、library=61、reader=6、ui=138，循环 0）、git diff --check 通过、触及文件括号配平复核。Gradle wrapper 在本机未就绪，未跑 JVM 单测/构建/模拟器，需 CI 复核（重点：改暗码对话框、PiP 进出与保险箱小窗不误上锁）。硬约束：暗码下限 6 位不变、节流保留、无新增网络权限/依赖、保险箱不落明文、旧数据兼容（头部版本与 JSON 结构不变，仅换 salt+包裹密文）。

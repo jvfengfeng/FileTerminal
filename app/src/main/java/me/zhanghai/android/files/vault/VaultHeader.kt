@@ -62,6 +62,36 @@ internal data class VaultHeader(
             return header to masterKey
         }
 
+        /** 用新暗码重新包裹同一把主密钥：新随机 salt，Argon2 参数沿用现有头部参数。
+         *  主密钥本身不变；新 KEK 用后清零副本。参数可传低成本档供单测（生产传现有头部参数）。 */
+        fun rewrapMasterKey(
+            header: VaultHeader,
+            masterKey: ByteArray,
+            newPasscode: String,
+            iterations: Int = header.iterations,
+            memoryKiB: Int = header.memoryKiB,
+            parallelism: Int = header.parallelism
+        ): VaultHeader {
+            if (!VaultCrypto.hasEnoughHeapForArgon2(memoryKiB)) {
+                throw VaultUnsupportedException("Not enough heap for Argon2")
+            }
+            val salt = VaultCrypto.randomBytes(VaultCrypto.SALT_BYTES)
+            val kek = try {
+                VaultCrypto.deriveKey(newPasscode, salt, iterations, memoryKiB, parallelism)
+            } catch (e: OutOfMemoryError) {
+                throw VaultUnsupportedException("Out of memory while deriving key")
+            }
+            val wrapped = try {
+                VaultCrypto.seal(kek, masterKey, WRAP_AAD)
+            } finally {
+                kek.fill(0)
+            }
+            return VaultHeader(
+                CURRENT_VERSION, salt, iterations, memoryKiB, parallelism,
+                wrapped, header.chunkSize
+            )
+        }
+
         /** 解析并严格校验头部字段边界，损坏/不支持的头部抛出异常。 */
         fun fromJson(json: String): VaultHeader {
             val obj = JSONObject(json)

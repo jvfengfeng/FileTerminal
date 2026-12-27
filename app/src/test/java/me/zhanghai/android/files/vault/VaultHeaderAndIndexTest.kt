@@ -2,6 +2,7 @@ package me.zhanghai.android.files.vault
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -28,6 +29,19 @@ class VaultHeaderAndIndexTest {
         val unwrapped = VaultHeader.unwrapMasterKey(parsed, "test-pass-123")
         assertArrayEquals(masterKey, unwrapped)
         assertNull(VaultHeader.unwrapMasterKey(parsed, "wrong-pass"))
+    }
+
+    @Test fun rewrapChangesPasscodeKeepsMasterKey() {
+        // 低成本 Argon2 参数（iterations=1, memoryKiB=8MiB 下限）避免 CI 变慢；生产走头部原参数
+        val (header, masterKey) = VaultHeader.create("test-pass-123")
+        val rewrapped = VaultHeader.rewrapMasterKey(header, masterKey, "new-pass-456", iterations = 1, memoryKiB = VaultCrypto.MIN_MEMORY_KIB, parallelism = 1)
+        val parsed = VaultHeader.fromJson(rewrapped.toJson())
+        assertArrayEquals(masterKey, VaultHeader.unwrapMasterKey(parsed, "new-pass-456"))
+        assertNull(VaultHeader.unwrapMasterKey(parsed, "test-pass-123"))
+        assertEquals(header.chunkSize, parsed.chunkSize)
+        assertEquals(1, parsed.iterations)
+        assertEquals(VaultCrypto.MIN_MEMORY_KIB, parsed.memoryKiB)
+        assertFalse(parsed.salt.contentEquals(header.salt))
     }
 
     @Test fun fromJsonRejectsOutOfRangeParams() {

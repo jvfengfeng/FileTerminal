@@ -12,7 +12,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -140,6 +144,45 @@ class PlayerActivity : AppActivity() {
     }
 
     private var isVault = false
+
+    /** PiP 状态镜像给 Compose：进入 PiP 隐藏控制条/顶栏，退出恢复（播放与进度逻辑不受影响）。 */
+    internal var pipState = mutableStateOf(false)
+    /** Activity 侧可读的播放器引用（由 PlayerRoot 注册），供 onUserLeaveHint / 小窗按钮判断正在播放与视频尺寸。 */
+    internal var pipPlayer: ExoPlayer? = null
+
+    /** 设备是否支持 PiP（API 26+ 且系统功能在）：低版本直接 false，不崩。 */
+    internal fun deviceSupportsPip(): Boolean =
+        Build.VERSION.SDK_INT >= PictureInPictureSupport.MIN_API_PIP &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    /** 尝试进入小窗：API 26+ 守卫 + 正在播放 + 宽高比钳制；尺寸拿不到时 clampRatio 回退 16:9。 */
+    internal fun enterPipIfPlaying(): Boolean {
+        if (Build.VERSION.SDK_INT < PictureInPictureSupport.MIN_API_PIP) return false
+        val p = pipPlayer ?: return false
+        if (!PictureInPictureSupport.canEnterPip(Build.VERSION.SDK_INT, deviceSupportsPip(), true)) return false
+        val vs = p.videoSize
+        val (w, h) = PictureInPictureSupport.clampRatio(vs.width, vs.height)
+        return try {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(w, h)).build()
+            )
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // 播放中按 Home / 切后台时自动小窗；保险箱视频同样：进入 PiP 不走 onStop，
+        // vaultUiCount 不递减、自动上锁不触发（见 docs/build.md 1.8.49 核查结论）。
+        if (pipPlayer?.isPlaying == true) enterPipIfPlaying()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onPictureInPictureModeChanged(isInPip: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPip, newConfig)
+        pipState.value = isInPip
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -270,6 +313,9 @@ private fun PlayerRoot(
                 playWhenReady = true
             }
     }
+    // 注册播放器给 Activity，供自动小窗与小窗按钮使用；组合销毁时 DisposableEffect 已 release，Activity 引用随之失效无泄漏放大
+    (activity as? PlayerActivity)?.pipPlayer = player
+
     fun saveProgress() {
         val item = player.currentMediaItem ?: return
         val pos = player.currentPosition.coerceAtLeast(0L)
@@ -297,6 +343,7 @@ private fun PlayerRoot(
 
     DisposableEffect(player) {
         onDispose {
+            (activity as? PlayerActivity)?.pipPlayer = null
             saveProgress()
             player.release()
         }
@@ -309,6 +356,7 @@ private fun PlayerRoot(
     var position by remember { mutableStateOf(0L) }
     var duration by remember { mutableStateOf(0L) }
     var controlsVisible by remember { mutableStateOf(true) }
+    val inPip: Boolean = (activity as? PlayerActivity)?.pipState?.value ?: false
     var interactionTick by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
     var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
@@ -572,8 +620,8 @@ private fun PlayerRoot(
     }
 
     // 播放中自动隐藏控制栏
-    LaunchedEffect(controlsVisible, isPlaying, interactionTick) {
-        if (controlsVisible && isPlaying) {
+    LaunchedEffect(controlsVisible, isPlaying, interactionTick, inPip) {
+        if (controlsVisible && !inPip && isPlaying) {
             delay(4000)
             controlsVisible = false
         }
@@ -644,8 +692,7 @@ private fun PlayerRoot(
                 .pointerInput(player) {
                     detectTapGestures(
                         onTap = {
-                            controlsVisible = !controlsVisible
-                            touch()
+                            if (!inPip) { controlsVisible = !controlsVisible; touch() }
                         },
                         onDoubleTap = { togglePlay() },
                         onLongPress = {
@@ -773,7 +820,7 @@ private fun PlayerRoot(
             }
         }
 
-        if (controlsVisible && errorText == null) {
+        if (controlsVisible && !inPip && errorText == null) {
             // 顶部栏
             Row(
                 modifier = Modifier
@@ -893,6 +940,11 @@ private fun PlayerRoot(
                                     contentDescription = "下一个",
                                     tint = if (currentIndex < ids.size - 1) Color.White else Color.Gray
                                 )
+                            }
+                        }
+                        if ((activity as? PlayerActivity)?.deviceSupportsPip() == true) {
+                            TextButton(onClick = { (activity as? PlayerActivity)?.enterPipIfPlaying(); touch() }) {
+                                Text("小窗", color = Color.White)
                             }
                         }
                         Box {
