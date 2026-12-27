@@ -99,6 +99,7 @@ object LibraryGlobalSearch {
             .thenByDescending { it.favorite }
             .thenByDescending { it.addedAt }
             .thenBy { it.title.lowercase(Locale.ROOT) }
+            .thenBy { it.key }
     )
 
     fun totalHits(sections: List<Section>): Int = sections.sumOf { it.hits.size }

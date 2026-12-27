@@ -37,7 +37,7 @@ object VaultSearch {
             return parts.joinToString(" / ")
         }
         return nodes.filter { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
-            .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) }.thenBy { it.id })
             .take(MAX_RESULTS)
             .map { Hit(it, pathLabel(it)) }
     }

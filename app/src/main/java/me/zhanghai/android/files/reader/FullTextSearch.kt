@@ -25,11 +25,34 @@ object FullTextSearch {
     /** 把空白折叠为单空格并限长，供片段展示（纯内存，不落盘）。 */
     fun normalizeWhitespace(text: String): String = text.replace(Regex("\\s+"), " ").trim()
 
+    /** 把原文字符偏移映射到折叠空白后的文本偏移：原文中 offset 之前每段连续空白只算 1 个空格
+     *  （与 normalizeWhitespace 的 \s+ 折叠口径一致），避免长空白段（空行/缩进）让偏移越界或错位。 */
+    fun flatOffsetOf(text: String, offset: Int): Int {
+        val limit = offset.coerceIn(0, text.length)
+        var out = 0
+        var pendingSpace = false
+        var started = false
+        var i = 0
+        while (i < limit) {
+            val ch = text[i]
+            if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\u000B' || ch == '\u000C') {
+                if (started) pendingSpace = true
+            } else {
+                if (pendingSpace) { out++; pendingSpace = false }
+                out++
+                started = true
+            }
+            i++
+        }
+        return out
+    }
+
     fun snippetOf(text: String, offset: Int, keywordLength: Int): String {
         val flat = normalizeWhitespace(text)
         val kwLen = keywordLength.coerceAtLeast(0)
-        val from = (offset - CONTEXT_CHARS).coerceAtLeast(0)
-        val to = (offset + kwLen + CONTEXT_CHARS).coerceAtMost(flat.length)
+        val at = flatOffsetOf(text, offset).coerceIn(0, flat.length)
+        val from = (at - CONTEXT_CHARS).coerceIn(0, flat.length)
+        val to = (at + kwLen + CONTEXT_CHARS).coerceIn(from, flat.length)
         val core = flat.substring(from, to)
         val prefix = if (from > 0) "…" else ""
         val suffix = if (to < flat.length) "…" else ""

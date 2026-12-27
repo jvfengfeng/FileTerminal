@@ -117,14 +117,38 @@ object MediaLibraryQuery {
 
     /** 排序：加入时间倒序（默认）/ 标题升序 / 最近进度 / 进度百分比倒序（无百分比排最后）。 */
     fun sort(entries: List<MediaEntry>, order: MediaSortOrder): List<MediaEntry> = when (order) {
-        MediaSortOrder.ADDED_DESC -> entries.sortedByDescending { it.item.addedAt }
-        MediaSortOrder.TITLE_ASC -> entries.sortedBy { it.item.title.lowercase(Locale.ROOT) }
-        MediaSortOrder.PROGRESS_RECENT -> entries.sortedByDescending { it.progress?.updatedAt ?: 0L }
-        MediaSortOrder.PROGRESS_PERCENT -> entries.sortedByDescending { it.percent ?: -1 }
-        MediaSortOrder.RATING_DESC -> entries.sortedWith(compareByDescending<MediaEntry> { it.item.rating }.thenByDescending { it.item.addedAt })
+        MediaSortOrder.ADDED_DESC -> entries.sortedWith(
+            compareByDescending<MediaEntry> { it.item.addedAt }
+                .thenBy { it.item.title.lowercase(Locale.ROOT) }
+                .thenBy { it.item.key }
+        )
+        MediaSortOrder.TITLE_ASC -> entries.sortedWith(
+            compareBy<MediaEntry> { it.item.title.lowercase(Locale.ROOT) }
+                .thenByDescending { it.item.addedAt }
+                .thenBy { it.item.key }
+        )
+        MediaSortOrder.PROGRESS_RECENT -> entries.sortedWith(
+            compareByDescending<MediaEntry> { it.progress?.updatedAt ?: 0L }
+                .thenByDescending { it.item.addedAt }
+                .thenBy { it.item.title.lowercase(Locale.ROOT) }
+                .thenBy { it.item.key }
+        )
+        MediaSortOrder.PROGRESS_PERCENT -> entries.sortedWith(
+            compareByDescending<MediaEntry> { it.percent ?: -1 }
+                .thenByDescending { it.progress?.updatedAt ?: 0L }
+                .thenByDescending { it.item.addedAt }
+                .thenBy { it.item.title.lowercase(Locale.ROOT) }
+                .thenBy { it.item.key }
+        )
+        MediaSortOrder.RATING_DESC -> entries.sortedWith(
+            compareByDescending<MediaEntry> { it.item.rating }
+                .thenByDescending { it.item.addedAt }
+                .thenBy { it.item.title.lowercase(Locale.ROOT) }
+                .thenBy { it.item.key }
+        )
         MediaSortOrder.SIZE_DESC -> entries.sortedWith(Comparator { a: MediaEntry, b: MediaEntry ->
             MediaSize.compareForSort(a.item.sizeBytes, a.item.addedAt, b.item.sizeBytes, b.item.addedAt)
-        })
+        }.thenBy { it.item.title.lowercase(Locale.ROOT) }.thenBy { it.item.key })
     }
 
     /** 「最近添加」专区：按加入媒体库时间（addedAt）倒序取前 [limit]。 */
@@ -152,7 +176,7 @@ object MediaLibraryQuery {
     fun filterByTag(entries: List<MediaEntry>, tag: String): List<MediaEntry> {
         val n = tag.trim().lowercase(Locale.ROOT)
         if (n.isEmpty()) return entries
-        return entries.filter { n in it.item.tags }
+        return entries.filter { TagFilter.matchesAll(it.item.tags, listOf(n)) }
     }
 
     /**

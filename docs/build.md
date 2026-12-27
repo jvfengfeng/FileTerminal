@@ -2310,3 +2310,22 @@ CI #181 修复：FilePropertiesTabFragment.kt 恢复 `import androidx.core.view.
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（VaultActivity 仅换顶栏入口图标，加密与界面会话口径不变）、向后兼容（仅视觉图标更名，无功能/数据/持久化变更）。
 
 CI 修复（第 100 批后）：逐个核对新图标先例——LibraryBooks/Label/StickyNote2/DriveFileRenameOutline/Check 在第 100 批前全仓零成功使用先例（pre-100 全仓仅 CheckCircle 与 List 有先例），为防当前 material-icons-extended 版本缺名/包名风险全部回退：Vault 媒体库入口 LibraryBooks→LibraryAdd（同族既有先例）、MediaLibrary 编辑标签/备注/重命名 Label/StickyNote2/DriveFileRenameOutline→Edit（原图标）、标记已读新增 Check→删回原无图标；保留有先例的 List（书签列表三处，Novel/Pdf 原已导入、Manga 新增同包名导入有先例）。IconSemantics 与单测为纯 Kotlin 逻辑、无图标依赖，复核 kindFor 十四映射与三对状态文案断言正确、跨包无新增引用，不改。版本保持 1.8.97（142）不变。
+
+### 1.8.98（143）第 101 批（BME 分支，未提交）：搜索/筛选正确性排查（清单）与两处实锤修复
+
+> 搜索正确性批：排查查询含正则特殊字符、大小写/全半角/繁简、空查询与纯空格、多关键词组合、筛选叠加、排序稳定性、保险箱锁定泄露、搜索结果点击错位；先列清单再只修真实存在的 1-2 个最严重问题。暂停新大功能、不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最严重】小说全文搜索片段偏移在长空白段后越界崩溃（reader/FullTextSearch.kt snippetOf）：search 在原文上找命中偏移 at 后，snippetOf 把原文 offset 直接用在折叠空白（\\s+→单空格+trim）后的 flat 文本上取子串；章节中空行/缩进构成长空白段（如段尾 60 个换行后出现关键词）时，from=offset-24 可大于 flat.length，substring(from, to) 触发 StringIndexOutOfBoundsException，且短于 24 的空白差也会让片段窗口错位、关键词不在片段中心（点击命中 fraction 定位用原文比例本身正确，错位仅在片段展示与崩溃）。修法：新增 flatOffsetOf 纯函数把原文偏移按与 normalizeWhitespace 相同的折叠口径映射（连续空白段计 1 空格、前置空白不计、pending 空格在下一非空白计入），snippetOf 改用映射后偏移并把 from/to 钳到 [0,length] 且保证 from<=to；search 的 charOffset/fraction 仍用原文偏移不变。脚本复算：a+60换行+keyword 时原文偏移 61 映射为 1、片段 a keyword tail 不崩；既有 hello world / keyword rest 两例片段不变。
+2. 【真实，已修-次严重】媒体库排序同键时次序依赖输入顺序（library/MediaLibraryQuery.kt sort 的 ADDED_DESC/TITLE_ASC/PROGRESS_RECENT/PROGRESS_PERCENT 单键排序）：Kotlin 排序稳定只保证保持输入序，输入序来自 libraryItems 的 LinkedHashMap/分组拼装顺序（同一 addedAt/title/percent 条目在不同回填路径下输入序可变），同名/同时间条目排序结果可跳。RATING_DESC/SIZE_DESC 已有次键（addedAt）故相对好；本批给全部排序补确定性次键链：主排序值同值时依次按 addedAt 倒序（TITLE/PROGRESS 系）、标题小写升序、key 升序；SIZE_DESC 在既有 size+addedAt 比较器后再接标题+key。连带 VaultSearch 结果同名时补 id 次键、LibraryGlobalSearch.sortHits 末尾补 key 次键（同 rank/收藏/addedAt/标题完全相同条目次序确定）。既有 sortOrders/favoriteFirst 单测（各键互不相同/标题互不相同）复算不受影响。另 filterByTag 规范化不一致一并顺修：此前只规范化查询标签却直比存储标签（tags 直读 library.json 含历史未规范化值时 SciFi 大小写不一致会漏命中），改走 TagFilter.matchesAll 与 filterByTags 同口径（两边 trim+小写）。
+3. 【核查合格，不改】正则特殊字符：媒体库/全局/备注/保险箱/字幕/全文搜索全部为字面 contains/indexOf（NoteSearch.tokensOf 仅以常量 Regex(\\s+) 分词、从不把用户词编译成模式；FullTextSearch/SubtitleSearch 的正则均为固定常量），查询 a.c 只命中含 a.c 字面、不误命中 abc，* + ? [ ] 均字面匹配不崩溃（新增单测锁定）。
+4. 【核查合格，不改】大小写：全部搜索入口统一 lowercase(Locale.ROOT) 双边转小写（含土耳其 i 陷阱）；全半角/繁简之间无归一化层（Unicode 全半角折叠与繁简转换均需映射表/字典，项目无既有依赖且离线约束下不引入），搜「Ａ」不命中「A」、搜「繁」不命中「简」属已知口径而非 bug——用户以实际字符查询即可命中、标题展示不改写，不硬改。
+5. 【核查合格，不改】空查询/纯空格：媒体库 search 空词返全量、全局搜索空词返空、保险箱/全文/字幕空词返空、三处语义各由界面空状态文案承接（保险箱输入框提示、全局搜索空行提示），纯空格经 trim+分词过滤行为一致；多关键词 AND：每词须在标题/备注（本地）或标题/分组/标签（全局，跨字段可组合）出现，分词由 NoteSearch.tokensOf 统一。
+6. 【核查合格，不改】筛选叠加：未分组区 search→filterByState→filterByMinRating→filterByTags→分组 key 集合 依次收窄（AND），各步纯函数互不覆盖；FAVORITES 与状态正交单独过滤，收藏置顶只在最终排序分区不丢条目；filterByTags(AND) 与 TagFilter.matchesAll 两边规范化一致（本批补 filterByTag 单标签同口径）。
+7. 【核查合格，不改】保险箱锁定泄露与结果点击：VaultManager.listAllNodes 锁定时 index 为 null 返空、VaultBrowserScreen 仅解锁渲染，搜索在内存明文节点上计算、锁定搜不到（不落盘明文）；保险箱条目标题锁定时 MediaLibrary 记 VAULT_LOCKED_TITLE 且备注不解密不参与匹配（NoteSearch 保险箱 key 备注恒空），全局搜索经 visible(key) 二次过滤；点击：保险箱命中按 node.id 打开文件夹/预览（currentDirId/parentId 由命中节点 id 驱动、非位置下标）、全局命中以 hit.key 打开、全文命中以 chapterIndex+fraction 跳转，均非列表位置索引，不存在错位打开条目实锤（命中列表 key 均用 node.id/key/chapterIndex+charOffset）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch101SearchCorrectnessTest（5 tests，断言全脚本手工复算）：正则字面量（a.c/*/+/[a] 与全文 a*b/[x]）、长空白片段不崩与 flatOffsetOf 映射值（61→1、前置空白→0、hello world 6→5）、排序同键确定性（Same 三条同 upd/pct 按 addedAt 倒序 a,m,z；Dup 同 added/title 按 key 1,2；倒序输入结果不变）、filterByTag 两边规范化、VaultSearch 同名 id 次序与字面 a.c。Int/Long 对齐（addedAt/updatedAt/pct 均为 Long 字面量后缀与 MediaItem/MediaProgress 字段一致）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核。
+- API 核对：flatOffsetOf/snippetOf 纯 Kotlin 无 Android 依赖；新单测跨包 import FullTextSearch/VaultNode/VaultSearch 已补齐（同包仅 MediaLibraryQuery/MediaItem）；VaultNode 构造参数序与 BmeBatch62Test 既有先例一致（id, parentId, name, isDirectory, size, lastModified, wrappedKey）。未新增 produceState、未用 java.time、未加图标、未加字号间距设置；改动均为纯逻辑函数与比较器，变量先声明后用不受影响。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（VaultSearch 仅改内存结果次键、VaultManager 解密口径不变）、向后兼容（排序结果在键不冲突时与旧版一致、搜索命中集合不变、仅长空白片段不再崩溃）。
