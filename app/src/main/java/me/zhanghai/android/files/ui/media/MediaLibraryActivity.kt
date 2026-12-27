@@ -528,8 +528,8 @@ private fun MediaLibraryRoot(
                         IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
                         IconButton(onClick = { exportListLauncher.launch("fileterminal-library-list.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出条目清单") }
                         IconButton(onClick = { tagExportLauncher.launch("fileterminal-tags.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出标签清单") }
-                        IconButton(onClick = { videoPlaylistExportLauncher.launch("fileterminal-video-playlist.txt") }) { Icon(Icons.Filled.PlaylistPlay, contentDescription = "导出视频播放列表") }
-                        IconButton(onClick = { videoPlaylistImportLauncher.launch(arrayOf("text/plain", "*/*")) }) { Icon(Icons.Filled.PlaylistAdd, contentDescription = "导入视频播放列表") }
+                        IconButton(onClick = { videoPlaylistExportLauncher.launch("fileterminal-video-playlist.txt") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出视频播放列表") }
+                        IconButton(onClick = { videoPlaylistImportLauncher.launch(arrayOf("text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入视频播放列表") }
                         IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
                         IconButton(onClick = { showOverview = true }) {
                             Icon(Icons.Filled.Assessment, contentDescription = "统计总览")
