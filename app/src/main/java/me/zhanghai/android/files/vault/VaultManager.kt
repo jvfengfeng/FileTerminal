@@ -22,6 +22,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.security.MessageDigest
 import android.util.Base64
 
 data class IngestProgress(
@@ -1331,6 +1335,414 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             if (!candidate.exists()) return candidate
             i++
         }
+    }
+
+    // ---- 加密备份导出/导入（第 59 批）：整库密文原样打包，不解密；快照口径见各函数注释 ----
+
+    data class BackupProgress(val doneBytes: Long, val totalBytes: Long, val currentName: String)
+
+    sealed class BackupExportResult {
+        data class Success(val file: File, val fileCount: Int, val totalBytes: Long) : BackupExportResult()
+        data class Failed(val message: String) : BackupExportResult()
+        object Cancelled : BackupExportResult()
+    }
+
+    sealed class BackupImportResult {
+        /** 校验通过、待用户确认的类型：仅元信息，不含文件内容；确认后走 [applyBackupImport]。 */
+        data class Validated(val manifest: VaultBackupRules.Manifest, val sourceName: String) : BackupImportResult()
+        data class Failed(val message: String) : BackupImportResult()
+    }
+
+    sealed class BackupApplyResult {
+        data class Success(val rollbackDir: File?) : BackupApplyResult()
+        data class Failed(val message: String, val rollbackDir: File?) : BackupApplyResult()
+    }
+
+    /**
+     * 一致性快照口径：导出期间要求「先上锁再打包」——本函数在全局锁内要求已解锁且保存索引落盘
+     * （内存索引与磁盘 index.bin 一致），随后复制 header/index/全部 blob 到私有临时目录作为不可变快照，
+     * 再在快照上算哈希并写 zip（后台线程、不持全局锁）；若期间上锁或索引变化，只影响当前保险箱
+     * 的内存态，不影响已复制的密文快照，导出的 zip 仍自洽。失败/取消清理快照与半成品 zip。
+     * 调用方在后台线程执行；[isCancelled] 每文件检查，取消返回 Cancelled 并删除半成品。
+     */
+    fun exportEncryptedBackup(
+        destDir: File,
+        fileName: String,
+        onProgress: (BackupProgress) -> Unit = {},
+        isCancelled: () -> Boolean = { false }
+    ): BackupExportResult {
+        // 1) 持锁快照：落盘索引 + 复制密文到临时目录（仅短暂拷贝，可接受短时持锁；大库拷贝期间界面短暂等待）
+        val snapshotDir = File(appContext.cacheDir, "vault_backup_snap_${System.nanoTime()}")
+        synchronized(lock) {
+            if (!_unlocked.value || masterKey == null || index == null) {
+                return BackupExportResult.Failed("保险箱未解锁")
+            }
+            if (ingestRunning) return BackupExportResult.Failed("保险箱正在导入文件，请稍后再导出备份")
+            try {
+                saveIndexLocked()
+            } catch (e: Exception) {
+                return BackupExportResult.Failed("保存当前索引失败，未导出备份")
+            }
+            if (!snapshotDir.mkdirs()) return BackupExportResult.Failed("无法创建备份临时目录")
+            // 只打包索引引用的密文：孤儿 blob（异常退出遗留）不进备份，避免备份与索引不一致而白带垃圾
+            val keepBlobNames = index!!.allNodes().filter { !it.isDirectory }.map { it.id + ".bin" }.toSet()
+            if (keepBlobNames.size > VaultBackupRules.MAX_BLOBS) {
+                runCatching { snapshotDir.deleteRecursively() }
+                return BackupExportResult.Failed("保险箱文件条目过多，无法导出备份")
+            }
+            val ok = try {
+                File(snapshotDir, HEADER_FILE).outputStream().use { out -> headerFile.inputStream().use { it.copyTo(out) } }
+                File(snapshotDir, INDEX_FILE).outputStream().use { out -> indexFile.inputStream().use { it.copyTo(out) } }
+                File(snapshotDir, BLOBS_DIR).mkdirs()
+                blobsDir.listFiles { f -> f.isFile && f.name.endsWith(".bin") && f.name in keepBlobNames }?.forEach { src ->
+                    File(snapshotDir, BLOBS_DIR).resolve(src.name).outputStream().use { out -> src.inputStream().use { it.copyTo(out) } }
+                }
+                true
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) {
+                runCatching { snapshotDir.deleteRecursively() }
+                return BackupExportResult.Failed("复制保险箱密文失败，未导出备份")
+            }
+        }
+        // 2) 锁外：对快照算 SHA-256 与写 zip；上锁不影响快照
+        val tmpZip = File(destDir, "$fileName.tmp")
+        var result: BackupExportResult? = null
+        try {
+            val files = ArrayList<VaultBackupRules.EntryInfo>()
+            var total = 0L
+            val headerSrc = File(snapshotDir, HEADER_FILE)
+            val indexSrc = File(snapshotDir, INDEX_FILE)
+            val blobFiles = File(snapshotDir, BLOBS_DIR).listFiles { f -> f.isFile && f.name.endsWith(".bin") }?.sortedBy { it.name } ?: emptyList()
+            val srcFiles = listOf(headerSrc, indexSrc) + blobFiles
+            for (src in srcFiles) {
+                if (isCancelled()) {
+                    runCatching { tmpZip.delete() }
+                    return BackupExportResult.Cancelled
+                }
+                val rel = if (src == headerSrc) HEADER_FILE else if (src == indexSrc) INDEX_FILE else "b/${src.name}"
+                val (hash, size) = sha256OfFile(src) { done -> onProgress(BackupProgress(done, totalBytesOf(srcFiles), rel)) }
+                files.add(VaultBackupRules.EntryInfo(rel, size, hash))
+                total += size
+            }
+            val manifest = VaultBackupRules.Manifest(
+                formatVersion = VaultBackupRules.FORMAT_VERSION,
+                exportedAtMs = System.currentTimeMillis(),
+                headerVersion = headerVersionOf(headerSrc),
+                totalSizeBytes = VaultBackupRules.totalSize(files),
+                files = files
+            )
+            val destFile = File(destDir, fileName)
+            ZipOutputStream(tmpZip.outputStream()).use { zip ->
+                fun putFile(src: File?, entryName: String) {
+                    if (src == null) return
+                    zip.putNextEntry(ZipEntry(entryName))
+                    src.inputStream().use { input -> input.copyTo(zip) }
+                    zip.closeEntry()
+                }
+                putFile(headerSrc, HEADER_FILE)
+                putFile(indexSrc, INDEX_FILE)
+                blobFiles.forEach { putFile(it, "b/${it.name}") }
+                zip.putNextEntry(ZipEntry(VaultBackupRules.MANIFEST_NAME))
+                zip.write(VaultBackupRules.manifestToJson(manifest).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            java.io.FileOutputStream(tmpZip).use { it.fd.sync() }
+            if (isCancelled()) {
+                runCatching { tmpZip.delete() }
+                return BackupExportResult.Cancelled
+            }
+            // 同目录原子替换（POSIX rename 覆盖）；失败清理半成品不留残件
+            if (!tmpZip.renameTo(destFile)) {
+                runCatching { tmpZip.delete() }
+                return BackupExportResult.Failed("备份文件写入失败")
+            }
+            result = BackupExportResult.Success(destFile, files.size, manifest.totalSizeBytes)
+        } catch (e: Exception) {
+            runCatching { tmpZip.delete() }
+            result = BackupExportResult.Failed("导出备份失败：${e.message ?: "未知错误"}")
+        } finally {
+            runCatching { snapshotDir.deleteRecursively() }
+        }
+        return result ?: BackupExportResult.Failed("导出备份失败：未知错误")
+    }
+
+    private fun totalBytesOf(files: List<File>): Long = files.sumOf { runCatching { it.length() }.getOrDefault(0L) }
+
+    private fun headerVersionOf(headerFileSrc: File): Int = try {
+        VaultHeader.fromJson(headerFileSrc.readText(Charsets.UTF_8)).version
+    } catch (e: Exception) {
+        0
+    }
+
+    private fun sha256OfFile(file: File, onProgress: (Long) -> Unit = {}): Pair<String, Long> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var done = 0L
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buffer)
+                if (n <= 0) break
+                digest.update(buffer, 0, n)
+                done += n
+                onProgress(done)
+            }
+        }
+        val digestBytes = digest.digest()
+        val hex = StringBuilder(digestBytes.size * 2)
+        for (b in digestBytes) hex.append(String.format(Locale.ROOT, "%02x", b.toInt() and 0xFF))
+        return hex.toString() to done
+    }
+
+    /** 校验备份 zip（只读，不改动现有保险箱）：结构/manifest 格式版本/头部版本/逐文件校验和。
+     *  索引可解析性在不解密前提下只能查到：index.bin 非空且已通过 manifest 校验和——解密与节点结构
+     *  解析必须用备份暗码，留到导入后首次解锁时由既有 unlock 路径验证并给出损坏提示。 */
+    fun validateBackupZip(source: File, isCancelled: () -> Boolean = { false }): BackupImportResult = validateBackupStream(source, source.name, isCancelled)
+
+    private fun validateBackupStream(source: File, sourceName: String, isCancelled: () -> Boolean): BackupImportResult {
+        // 1) 流式枚举 zip 条目：路径穿越先拦截，记录条目名与大小（不解压写盘）
+        val names = LinkedHashMap<String, Long>()
+        var manifestText: String? = null
+        try {
+            ZipInputStream(source.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (isCancelled()) return BackupImportResult.Failed("已取消导入")
+                    val rawName = entry.name ?: ""
+                    val norm = VaultBackupRules.normalizeEntryPath(rawName)
+                        ?: return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.TRAVERSAL, rawName))
+                    if (norm == VaultBackupRules.MANIFEST_NAME) {
+                        val bytes = zip.readBytesCapped(VaultBackupRules.MAX_MANIFEST_BYTES)
+                            ?: return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.MANIFEST_INVALID, "清单过大"))
+                        manifestText = String(bytes, Charsets.UTF_8)
+                    } else {
+                        if (names.size > VaultBackupRules.MAX_BLOBS + 2) {
+                            return BackupImportResult.Failed("备份文件条目过多")
+                        }
+                        if (!VaultBackupRules.isAllowedBackupPath(norm)) {
+                            return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.TRAVERSAL, norm))
+                        }
+                        // 枚举阶段只数大小（流式读丢弃），校验和在解包阶段对临时副本计算，避免重复解压两遍逻辑分叉
+                        var sz = 0L
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zip.read(buf)
+                            if (n <= 0) break
+                            sz += n
+                            if (isCancelled()) return BackupImportResult.Failed("已取消导入")
+                        }
+                        names[norm] = sz
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+        } catch (e: Exception) {
+            return BackupImportResult.Failed("无法读取备份文件：${e.message ?: "不是有效的 zip"}")
+        }
+        val manifest = VaultBackupRules.parseManifest(manifestText)
+            ?: return BackupImportResult.Failed(VaultBackupRules.Problem.MANIFEST_INVALID.label)
+        if (!VaultBackupRules.isSupportedFormat(manifest)) {
+            return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.UNSUPPORTED_FORMAT, manifest.formatVersion.toString()))
+        }
+        if (!VaultBackupRules.isSupportedHeaderVersion(manifest.headerVersion)) {
+            return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.UNSUPPORTED_HEADER, manifest.headerVersion.toString()))
+        }
+        if (!names.containsKey(VaultBackupRules.HEADER_NAME) || !names.containsKey(VaultBackupRules.INDEX_NAME)) {
+            val missing = if (!names.containsKey(VaultBackupRules.HEADER_NAME)) VaultBackupRules.HEADER_NAME else VaultBackupRules.INDEX_NAME
+            return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.MISSING_REQUIRED, missing))
+        }
+        // 2) 解包到临时目录并逐文件算校验和比对（只读副本，不碰当前 vault/）
+        val unpackDir = File(appContext.cacheDir, "vault_backup_validate_${System.nanoTime()}")
+        try {
+            unpackDir.mkdirs()
+            val actual = ArrayList<VaultBackupRules.ActualFile>()
+            var writtenBytes = 0L
+            ZipInputStream(source.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (isCancelled()) return BackupImportResult.Failed("已取消导入")
+                    val norm = VaultBackupRules.normalizeEntryPath(entry.name) ?: return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.TRAVERSAL, entry.name))
+                    if (norm != VaultBackupRules.MANIFEST_NAME) {
+                        // 总量上限＝清单声明总量：声明虚高也不能借校验在 cache 写爆盘（清单本身也可能被改大，故再以阶段一实测总量收紧）
+                        val cap = minOf(manifest.totalSizeBytes, names.values.sum()) - writtenBytes
+                        if (cap < 0L) return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.SIZE_MISMATCH, norm))
+                        val dest = File(unpackDir, norm)
+                        dest.parentFile?.mkdirs()
+                        val writtenHere = dest.outputStream().use { out -> zip.copyCountingCapped(out, cap) }
+                        writtenBytes += writtenHere
+                        val (hash, size) = sha256OfFile(dest)
+                        actual.add(VaultBackupRules.ActualFile(norm, size, hash))
+                    } else {
+                        zip.readBytesCapped(VaultBackupRules.MAX_MANIFEST_BYTES)
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+            val cmp = VaultBackupRules.compareManifest(manifest.files, actual, manifest.totalSizeBytes)
+            if (cmp.problem != null) {
+                return BackupImportResult.Failed(VaultBackupRules.problemText(cmp.problem, cmp.detail))
+            }
+            // 头部实证：严格边界校验（VaultHeader.fromJson）+ 与清单声明的版本一致，不触暗码派生；
+            // 索引可解密性仍只能等导入后用备份暗码解锁时验证（校验和已证明密文与导出时一致）
+            val parsedHeader = try {
+                VaultHeader.fromJson(File(unpackDir, VaultBackupRules.HEADER_NAME).readText(Charsets.UTF_8))
+            } catch (e: Exception) {
+                return BackupImportResult.Failed("备份头部损坏或版本不受支持")
+            }
+            if (parsedHeader.version != manifest.headerVersion) {
+                return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.UNSUPPORTED_HEADER, parsedHeader.version.toString()))
+            }
+            return BackupImportResult.Validated(manifest, sourceName)
+        } catch (e: Exception) {
+            return BackupImportResult.Failed("校验备份完整性失败：${e.message ?: "未知错误"}")
+        } finally {
+            runCatching { unpackDir.deleteRecursively() }
+        }
+    }
+
+    /**
+     * 执行导入替换（调用方须已向用户确认覆盖）：
+     * 先上锁 → 当前 vault/ 目录整体改名为回滚副本 → 备份解包到临时目录再校验 → 原子替换为新的 vault/。
+     * 任一步失败：删除半成品新目录并把回滚副本改回原名（自动回滚），失败信息区回滚副本位置。
+     * 成功后保持锁定态并提示用备份暗码解锁；回滚副本保留在 filesDir 下 vault.rollback.<时间戳>，
+     * 删除需用户在界面确认（[deleteRollbackCopy]）。throttle.json 不随备份恢复（备份只含 header/index/blobs）。
+     */
+    fun applyBackupImport(source: File, isCancelled: () -> Boolean = { false }): BackupApplyResult {
+        if (isCancelled()) return BackupApplyResult.Failed("已取消导入", null)
+        // 先在锁外完整复验（manifest/路径/大小/校验和/头部，与 validateBackupZip 同口径）：
+        // 任一步失败都绝不触碰现有 vault/（含源文件在确认前被替换的情形）
+        val manifest = when (val v = validateBackupZip(source, isCancelled)) {
+            is BackupImportResult.Failed -> return BackupApplyResult.Failed(v.message, null)
+            is BackupImportResult.Validated -> v.manifest
+        }
+        synchronized(lock) {
+            if (ingestRunning) return BackupApplyResult.Failed("保险箱正在导入文件，无法导入备份", null)
+            // 导入前先收回会话：清内存主密钥/索引并通知订阅者卸下保险箱态，避免替换期间旧索引被读到。
+            // vaultUiCount 仍归界面持有（VaultActivity 在屏），不触发自动上锁倒计时；导入后保持锁定。
+            masterKey?.fill(0); masterKey = null; index = null; header = null
+            if (_unlocked.value) { _unlocked.value = false; VaultMetadataCiphers.notifyLocked() }
+            _hasVault.value = headerFile.exists()
+            bump()
+        }
+        val rollbackDir = File(appContext.filesDir, "vault.rollback.${System.currentTimeMillis()}")
+        val newDir = File(appContext.filesDir, "vault.new.${System.nanoTime()}")
+        var movedOld = false
+        try {
+            if (vaultDir.exists()) {
+                if (!vaultDir.renameTo(rollbackDir)) {
+                    return BackupApplyResult.Failed("无法备份现有保险箱，未导入", null)
+                }
+                movedOld = true
+            }
+            // 解包到临时新目录（路径穿越已在校验阶段拦截，此处再复核一遍）
+            if (!newDir.mkdirs()) {
+                if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                return BackupApplyResult.Failed("无法创建导入临时目录，已恢复原保险箱", null)
+            }
+            File(newDir, BLOBS_DIR).mkdirs()
+            var writtenTotal = 0L
+            ZipInputStream(source.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (isCancelled()) throw java.io.InterruptedIOException("cancelled")
+                    val norm = VaultBackupRules.normalizeEntryPath(entry.name)
+                        ?: throw IOException("备份包含非法路径条目：${entry.name}")
+                    if (!VaultBackupRules.isAllowedBackupPath(norm)) throw IOException("备份包含非法路径条目：$norm")
+                    if (norm != VaultBackupRules.MANIFEST_NAME) {
+                        val dest = File(newDir, norm)
+                        dest.parentFile?.mkdirs()
+                        val cap = manifest.totalSizeBytes - writtenTotal
+                        if (cap < 0L) throw IOException("备份文件超过清单声明的总大小")
+                        writtenTotal += dest.outputStream().use { out -> zip.copyCountingCapped(out, cap) }
+                    } else {
+                        zip.readBytesCapped(VaultBackupRules.MAX_MANIFEST_BYTES)
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+            // 节流状态保留：旧 vault 的 throttle.json 拷入新目录（备份不含节流，导入不应重置失败计数）
+            if (movedOld) {
+                val oldThrottle = File(rollbackDir, THROTTLE_FILE)
+                if (oldThrottle.isFile) {
+                    oldThrottle.inputStream().use { inp -> File(newDir, THROTTLE_FILE).outputStream().use { out -> inp.copyTo(out) } }
+                }
+            }
+            // 头部实证（严格边界）：失败回滚
+            try {
+                VaultHeader.fromJson(File(newDir, HEADER_FILE).readText(Charsets.UTF_8))
+            } catch (e: Exception) {
+                runCatching { newDir.deleteRecursively() }
+                if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                return BackupApplyResult.Failed("备份头部损坏或版本不受支持，已恢复原保险箱", null)
+            }
+            if (!File(newDir, INDEX_FILE).isFile || File(newDir, INDEX_FILE).length() <= 0L) {
+                runCatching { newDir.deleteRecursively() }
+                if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                return BackupApplyResult.Failed("备份缺少加密索引，已恢复原保险箱", null)
+            }
+            if (!newDir.renameTo(vaultDir)) {
+                runCatching { newDir.deleteRecursively() }
+                if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                return BackupApplyResult.Failed("替换保险箱失败，已恢复原保险箱", null)
+            }
+            synchronized(lock) {
+                _hasVault.value = headerFile.exists()
+                header = null; masterKey = null; index = null; _unlocked.value = false
+                loadThrottleLocked()
+                bump()
+            }
+            return BackupApplyResult.Success(rollbackDir.takeIf { movedOld })
+        } catch (e: java.io.InterruptedIOException) {
+            runCatching { newDir.deleteRecursively() }
+            if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+            return BackupApplyResult.Failed("已取消导入，已恢复原保险箱", null)
+        } catch (e: Exception) {
+            runCatching { newDir.deleteRecursively() }
+            if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+            return BackupApplyResult.Failed("导入备份失败：${e.message ?: "未知错误"}${if (movedOld) "，已恢复原保险箱" else ""}", null)
+        }
+    }
+
+    /** 删除导入回滚副本（须用户在界面明确确认后调用）。 */
+    fun deleteRollbackCopy(dir: File): Boolean {
+        val root = appContext.filesDir.canonicalFile
+        val target = dir.canonicalFile
+        // 仅允许删除 filesDir 下 vault.rollback.* 目录，防误删
+        val inRoot = target.path.startsWith(root.path + File.separator)
+        if (!inRoot || !target.name.startsWith("vault.rollback.")) return false
+        return runCatching { target.deleteRecursively() }.getOrDefault(false)
+    }
+
+    private fun java.util.zip.ZipInputStream.readBytesCapped(maxBytes: Long): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /** 流式拷贝并计数，上限超限抛 IOException（防畸形 zip 在校验/导入时写爆磁盘）；返回实际写入字节数。 */
+    private fun java.util.zip.ZipInputStream.copyCountingCapped(out: java.io.OutputStream, maxBytes: Long): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) throw IOException("备份文件超过清单声明的总大小")
+            out.write(buf, 0, n)
+        }
+        return total
     }
 
     // ---- 内部持久化 ----

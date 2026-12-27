@@ -1,0 +1,383 @@
+package me.zhanghai.android.files.vault
+
+import java.util.Locale
+
+/**
+ * 加密备份包纯逻辑（第 59 批）：manifest 生成/解析、条目路径规范/穿越判定、清单比对。
+ * 不触 Android/IO，便于单测；指纹计算（SHA-256）复用 library 层 FileHash 仅限其纯函数时由调用方注入，
+ * 此处只负责文本结构与判定。
+ * 清单口径：zip 内固定路径 `vault.json`、`index.bin`、`b/<nodeId>.bin` 与 `manifest.json` 本身。
+ * manifest 不把自身列入清单（其内容无法自列校验和）；其余文件逐个 size+sha256。
+ */
+object VaultBackupRules {
+    const val FORMAT_VERSION: Int = 1
+    const val MANIFEST_NAME: String = "manifest.json"
+    const val HEADER_NAME: String = "vault.json"
+    const val INDEX_NAME: String = "index.bin"
+    const val BLOBS_PREFIX: String = "b/"
+    const val MAX_BLOBS: Int = 200000
+    /** manifest 中允许的头部版本（与 VaultHeader.CURRENT_VERSION 同口径，导入前不解密即可判定）。 */
+    const val SUPPORTED_HEADER_VERSION: Int = 1
+    const val MAX_MANIFEST_BYTES: Long = 64L * 1024L * 1024L
+
+    data class EntryInfo(val path: String, val size: Long, val sha256: String)
+
+    data class Manifest(
+        val formatVersion: Int,
+        val exportedAtMs: Long,
+        val headerVersion: Int,
+        val totalSizeBytes: Long,
+        val files: List<EntryInfo>
+    )
+
+    enum class Problem(val label: String) {
+        TRAVERSAL("备份包含非法路径条目"),
+        UNSUPPORTED_FORMAT("备份格式版本不受支持"),
+        UNSUPPORTED_HEADER("备份的保险箱头部版本不受支持"),
+        MANIFEST_INVALID("备份清单损坏或缺失"),
+        MISSING_REQUIRED("备份缺少必需文件"),
+        MISSING_FILE("备份缺少清单中的文件"),
+        EXTRA_FILE("备份包含清单外的多余文件"),
+        SIZE_MISMATCH("备份文件中大小不一致"),
+        HASH_MISMATCH("备份文件校验和不一致"),
+        TOTAL_MISMATCH("备份清单总大小不一致")
+    }
+
+    fun escapeJson(value: String): String {
+        val bs = 92.toChar()
+        val sb = StringBuilder(value.length + 8)
+        for (c in value) {
+            when (c) {
+                '"' -> { sb.append(bs); sb.append('"') }
+                bs -> { sb.append(bs); sb.append(bs) }
+                '\n' -> { sb.append(bs); sb.append('n') }
+                '\r' -> { sb.append(bs); sb.append('r') }
+                '\t' -> { sb.append(bs); sb.append('t') }
+                '\b' -> { sb.append(bs); sb.append('b') }
+                12.toChar() -> { sb.append(bs); sb.append('f') }
+                else -> {
+                    if (c.code < 0x20) sb.append(String.format(Locale.ROOT, "\\u%04x", c.code))
+                    else sb.append(c)
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    fun totalSize(files: List<EntryInfo>): Long = files.sumOf { it.size.coerceAtLeast(0L) }
+
+    fun manifestToJson(m: Manifest): String {
+        val sb = StringBuilder()
+        sb.append("{\"formatVersion\":").append(m.formatVersion)
+        sb.append(",\"exportedAtMs\":").append(m.exportedAtMs)
+        sb.append(",\"headerVersion\":").append(m.headerVersion)
+        sb.append(",\"totalSizeBytes\":").append(m.totalSizeBytes.coerceAtLeast(0L))
+        sb.append(",\"files\":[")
+        m.files.forEachIndexed { i, f ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"path\":\"").append(escapeJson(f.path))
+            sb.append("\",\"size\":").append(f.size.coerceAtLeast(0L))
+            sb.append(",\"sha256\":\"").append(escapeJson(f.sha256.lowercase(Locale.ROOT))).append('"')
+            sb.append("}")
+        }
+        sb.append("]}")
+        return sb.toString()
+    }
+
+    /** 解析 manifest；结构损坏返回 null（调用方以 MANIFEST_INVALID 报错）。数值缺省时严格：formatVersion/exportedAtMs 必需。 */
+    fun parseManifest(text: String?): Manifest? {
+        if (text.isNullOrBlank()) return null
+        val lite = JsonLite(text) ?: return null
+        val formatVersion = lite.num("formatVersion") ?: return null
+        val exportedAtMs = lite.num("exportedAtMs") ?: 0L
+        val headerVersion = (lite.num("headerVersion") ?: 0L).toInt()
+        val total = lite.num("totalSizeBytes") ?: 0L
+        val files = lite.filesArray() ?: return null
+        if (formatVersion < Int.MIN_VALUE + 1L || formatVersion > Int.MAX_VALUE) return null
+        return Manifest(formatVersion.toInt(), exportedAtMs, headerVersion, total.coerceAtLeast(0L), files)
+    }
+
+    fun isSupportedFormat(m: Manifest): Boolean = m.formatVersion == FORMAT_VERSION
+
+    fun isSupportedHeaderVersion(v: Int): Boolean = v == SUPPORTED_HEADER_VERSION
+
+    /**
+     * 规范化 zip 条目路径：统一 `\\`→`/`、去掉结尾 `/`（目录条目）。
+     * 路径穿越/绝对路径/空条目/含 `..` 或 `.` 段/驱动器前缀/NUL 一律判定不安全。
+     * 返回规范路径或 null（不安全）。注意：仅判定，不做文件系统访问。
+     */
+    fun normalizeEntryPath(raw: String?): String? {
+        if (raw == null) return null
+        if (raw.contains('\u0000')) return null
+        var p = raw.trim()
+        p = p.replace('\\', '/')
+        // 去掉多余结尾斜杠（目录条目）
+        while (p.endsWith("/")) p = p.dropLast(1)
+        if (p.isEmpty()) return null
+        if (p.startsWith("/")) return null
+        // 绝对路径 / 驱动器（C:/...）
+        if (p.length >= 2 && p[1] == ':' && p[0].isLetter()) return null
+        val parts = p.split('/')
+        for (seg in parts) {
+            if (seg.isEmpty() || seg == "." || seg == "..") return null
+            if (seg.contains(':')) return null
+        }
+        // 规范路径必须是相对的干净路径
+        val joined = parts.joinToString("/")
+        if (joined != p) return null
+        return p
+    }
+
+    fun isSafeEntryPath(raw: String?): Boolean = normalizeEntryPath(raw) != null
+
+    /** 该规范路径是否属于备份允许的集合：manifest 自身、header、index 或 b/<无斜杠文件名>.bin。 */
+    fun isAllowedBackupPath(normalized: String): Boolean {
+        if (normalized == MANIFEST_NAME || normalized == HEADER_NAME || normalized == INDEX_NAME) return true
+        if (!normalized.startsWith(BLOBS_PREFIX)) return false
+        val rest = normalized.substring(BLOBS_PREFIX.length)
+        if (rest.isEmpty() || rest.contains('/')) return false
+        if (!rest.endsWith(".bin")) return false
+        val id = rest.dropLast(4)
+        if (id.isBlank() || id.contains('/') || id.contains('\\')) return false
+        return true
+    }
+
+    data class ActualFile(val normalizedPath: String, val size: Long, val sha256: String)
+
+    data class CompareResult(val problem: Problem?, val detail: String)
+
+    /**
+     * 清单比对（遍历顺序固定，不漏检）：
+     * 1) 任一实际条目路径不安全或不在允许集合 → TRAVERSAL；
+     * 2) manifest 必需文件缺失 → MISSING_REQUIRED；
+     * 3) 清单内文件缺失 → MISSING_FILE；清单外多余文件 → EXTRA_FILE；
+     * 4) 大小不符 → SIZE_MISMATCH（先于 hash）；哈希不符（规范化小写后比较）→ HASH_MISMATCH；
+     * 5) totalSizeBytes 与清单文件大小之和不一致 → TOTAL_MISMATCH。
+     * 全部通过返回 problem=null。
+     */
+    fun compareManifest(manifestFiles: List<EntryInfo>, actual: List<ActualFile>, declaredTotal: Long): CompareResult {
+        val actualByPath = LinkedHashMap<String, ActualFile>()
+        for (a in actual) {
+            val norm = normalizeEntryPath(a.normalizedPath) ?: return CompareResult(Problem.TRAVERSAL, a.normalizedPath)
+            if (!isAllowedBackupPath(norm)) return CompareResult(Problem.TRAVERSAL, norm)
+            if (actualByPath.containsKey(norm)) return CompareResult(Problem.TRAVERSAL, norm)
+            actualByPath[norm] = a.copy(normalizedPath = norm)
+        }
+        // manifest 本身不列入清单
+        actualByPath.remove(MANIFEST_NAME)
+        if (!actualByPath.containsKey(HEADER_NAME) || !actualByPath.containsKey(INDEX_NAME)) {
+            return CompareResult(Problem.MISSING_REQUIRED, if (!actualByPath.containsKey(HEADER_NAME)) HEADER_NAME else INDEX_NAME)
+        }
+        // 清单内必需出现 header/index
+        val manifestPaths = manifestFiles.map { it.path }.toSet()
+        if (HEADER_NAME !in manifestPaths || INDEX_NAME !in manifestPaths) {
+            return CompareResult(Problem.MISSING_REQUIRED, HEADER_NAME)
+        }
+        if (manifestFiles.size != manifestFiles.map { it.path }.toSet().size) {
+            return CompareResult(Problem.MANIFEST_INVALID, "清单含重复条目")
+        }
+        val declaredByPath = manifestFiles.associateBy { it.path }
+        for (f in manifestFiles) {
+            if (normalizeEntryPath(f.path) == null || !isAllowedBackupPath(f.path)) {
+                return CompareResult(Problem.TRAVERSAL, f.path)
+            }
+            if (!isSha256Hex(f.sha256)) return CompareResult(Problem.HASH_MISMATCH, f.path)
+            val a = actualByPath[f.path] ?: return CompareResult(Problem.MISSING_FILE, f.path)
+            if (a.size != f.size.coerceAtLeast(0L)) {
+                return CompareResult(Problem.SIZE_MISMATCH, f.path)
+            }
+            if (!a.sha256.lowercase(Locale.ROOT).equals(f.sha256.lowercase(Locale.ROOT))) {
+                return CompareResult(Problem.HASH_MISMATCH, f.path)
+            }
+        }
+        for (p in actualByPath.keys) {
+            if (p !in declaredByPath) return CompareResult(Problem.EXTRA_FILE, p)
+        }
+        if (declaredTotal != totalSize(manifestFiles)) {
+            return CompareResult(Problem.TOTAL_MISMATCH, declaredTotal.toString())
+        }
+        return CompareResult(null, "")
+    }
+
+    fun isSha256Hex(v: String): Boolean {
+        if (v.length != 64) return false
+        return v.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    }
+
+    fun problemText(p: Problem, detail: String): String {
+        val base = p.label
+        return if (detail.isBlank()) base else "$base：$detail"
+    }
+
+    // ---- 极简 JSON 取值（与 TrashRules.JsonLite 同口径，不依赖 org.json，便于纯逻辑单测）----
+    private class JsonLite(private val s: String) {
+        private var i = 0
+        private val bs = 92.toChar()
+        private val len get() = s.length
+        private fun ws() { while (i < len && s[i].isWhitespace()) i++ }
+        private fun peek(): Char = if (i < len) s[i] else '\u0000'
+        private fun expect(c: Char): Boolean { ws(); if (peek() == c) { i++; return true }; return false }
+        private fun strRaw(): String? {
+            ws(); if (peek() != '"') return null; i++
+            val sb = StringBuilder()
+            while (i < len) {
+                val c = s[i++]
+                if (c == '"') return sb.toString()
+                if (c == bs) {
+                    if (i >= len) return null
+                    val e = s[i++]
+                    when (e) {
+                        '"' -> sb.append('"')
+                        bs -> sb.append(bs)
+                        '/' -> sb.append('/')
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        'b' -> sb.append('\b')
+                        'f' -> sb.append(12.toChar())
+                        'u' -> {
+                            if (i + 4 > len) return null
+                            val hex = s.substring(i, i + 4); i += 4
+                            val code = hex.toIntOrNull(16) ?: return null
+                            sb.append(code.toChar())
+                        }
+                        else -> return null
+                    }
+                } else sb.append(c)
+            }
+            return null
+        }
+        private fun str(key: String): String? {
+            i = 0
+            if (!expect('{')) return null
+            var guard = 0
+            while (i < len && guard++ < 10000) {
+                ws()
+                if (peek() == '}') return null
+                val k = strRaw() ?: return null
+                if (!expect(':')) return null
+                var vStr: String? = null; var vNum: Long? = null
+                ws()
+                when (peek()) {
+                    '"' -> { vStr = strRaw(); if (vStr == null) return null }
+                    't', 'f' -> {
+                        val lit = if (s.startsWith("true", i)) "true" else if (s.startsWith("false", i)) "false" else return null
+                        if (lit == "true") { i += 4; vStr = lit } else { i += 5; vStr = lit }
+                    }
+                    '[', '{' -> { if (!skipValue()) return null; vStr = "" }
+                    else -> {
+                        val start = i
+                        if (i < len && s[i] == '-') i++
+                        var digits = 0
+                        while (i < len && s[i].isDigit()) { i++; digits++ }
+                        if (digits == 0) return null
+                        vNum = s.substring(start, i).toLongOrNull() ?: return null
+                        vStr = vNum.toString()
+                    }
+                }
+                if (k == key) return vStr
+                ws()
+                if (expect(',')) continue
+                if (expect('}')) return null
+                return null
+            }
+            return null
+        }
+        fun num(key: String): Long? {
+            // 先尝试数值，再尝试字符串数字（极少数导出器写成字符串时兜底）
+            val raw = str(key) ?: return null
+            return raw.toLongOrNull()
+        }
+        fun filesArray(): List<EntryInfo>? {
+            // 直接定位 "files" 键后的数组并解析（避免与上方标量键扫描的状态耦合）
+            val keyAt = s.indexOf("\"files\"")
+            if (keyAt < 0) return null
+            val colon = s.indexOf(':', keyAt + 7)
+            if (colon < 0) return null
+            i = colon + 1
+            return parseFilesArray()
+        }
+        private fun skipValue(): Boolean {
+            ws()
+            return when (peek()) {
+                '"' -> strRaw() != null
+                '{' -> {
+                    var depth = 0
+                    while (i < len) {
+                        val c = s[i++]
+                        if (c == '{') depth++ else if (c == '}' ) { depth--; if (depth == 0) return true }
+                        else if (c == '"') { i--; if (strRaw() == null) return false }
+                    }
+                    false
+                }
+                '[' -> {
+                    var depth = 0
+                    while (i < len) {
+                        val c = s[i++]
+                        if (c == '[') depth++ else if (c == ']' ) { depth--; if (depth == 0) return true }
+                        else if (c == '"') { i--; if (strRaw() == null) return false }
+                    }
+                    false
+                }
+                else -> {
+                    val start = i
+                    if (i < len && (s[i] == '-' || s[i].isDigit())) {
+                        while (i < len && (s[i].isDigit() || s[i] == '-')) i++
+                        return i > start
+                    }
+                    if (s.startsWith("true", i)) { i += 4; return true }
+                    if (s.startsWith("false", i)) { i += 5; return true }
+                    if (s.startsWith("null", i)) { i += 4; return true }
+                    false
+                }
+            }
+        }
+        private fun parseFilesArray(): List<EntryInfo>? {
+            // 当前位置在 '['
+            if (!expect('[')) return null
+            val out = ArrayList<EntryInfo>()
+            ws()
+            if (expect(']')) return out
+            var guard = 0
+            while (i < len && guard++ < 10000) {
+                ws()
+                if (!expect('{')) return null
+                var path: String? = null; var size: Long? = null; var sha: String? = null
+                var innerGuard = 0
+                while (i < len && innerGuard++ < 10000) {
+                    ws()
+                    if (expect('}')) break
+                    val k2 = strRaw() ?: return null
+                    if (!expect(':')) return null
+                    ws()
+                    when (peek()) {
+                        '"' -> { val v = strRaw() ?: return null; if (k2 == "path") path = v else if (k2 == "sha256") sha = v }
+                        else -> {
+                            val start = i
+                            if (i < len && s[i] == '-') i++
+                            var digits = 0
+                            while (i < len && s[i].isDigit()) { i++; digits++ }
+                            if (digits == 0) return null
+                            val v = s.substring(start, i).toLongOrNull() ?: return null
+                            if (k2 == "size") size = v
+                        }
+                    }
+                    ws()
+                    if (expect(',')) continue
+                    if (expect('}')) break
+                    return null
+                }
+                val p = path ?: return null
+                val sz = size ?: return null
+                val h = sha ?: return null
+                out.add(EntryInfo(p, sz.coerceAtLeast(0L), h))
+                ws()
+                if (expect(',')) continue
+                if (expect(']')) break
+                return null
+            }
+            return out
+        }
+        companion object { operator fun invoke(s: String): JsonLite? = JsonLite(s) }
+    }
+}

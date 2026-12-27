@@ -1539,3 +1539,20 @@
 - 新增 library/BmeBatch56Test（顺延 BmeBatch55Test）：回收站过期边界（恰好 30 天整/超 1ms/非法时间/未来时间/分区保序）、恢复重名（无冲突/占用依次编号/多重扩展名保留/隐藏文件/空白名）、元数据往返（含引号转义）与损坏容错（空/非 JSON/缺字段/截断/缺名由原路径兜底/负大小钳 0）；智能分组（恰好 4 星/3 星不入/收藏正交、手动标记优先于进度、7 天整边界/超出 1ms/未来时间/无时间戳、本地与保险箱不混、空组不显示、标题行与只读说明文案逐字断言）。断言均手算，构造参数写全。独立 kotlinc 1.9.22 编译运行：OK (6 tests)。本机 android.jar 为损坏的占位文件，Medialibrary.kt 依赖未进独立编译范围，已按既有做法抽取数据类段做纯逻辑验证并逐项回读文案。
 - 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=69、reader=6、ui=146，循环 0）、git diff --check 通过。Gradle daemon 在本沙箱不可用，未跑 :app:testDebugUnitTest/完整构建/模拟器，需 CI 复核（重点：删除入回收站同卷/跨卷移动与失败回滚、回收站恢复重名与原目录重建、打开页面 30 天清理、智能分组总览与只读详情及保险箱解锁态显示、路径 toFile 口径）。硬约束：暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（回收站仅本地文件，保险箱文件不经此路径）、数据向后兼容（仅新增应用私有 trash/ 目录，未改 library.json/vault 格式）。
 - CI #112 修复说明（annotation 原文 FileJobs.kt:965:40 Type mismatch: inferred type is java.nio.file.Path! but java8.nio.file.Path was expected，compileDebugKotlin FAILED）：第 58 批 TrashFileJob 中 `targetFile.toPath()` 调的是 java.io.File 的 JDK 方法，返回 java.nio.file.Path，与全仓统一的 java8.nio.file.Path（回移植）不兼容，moveAtomically 期望后者故报错。改为仓内既有口径 `Paths.get(targetFile.absolutePath)`（java8.nio.file.Paths，FileJobs.kt 已 import），行为不变。顺带排查本批新增/改动文件（TrashStore/TrashActivity/TrashRules/SmartGroups/FileJobs 新增块及其余改动文件）均无 java.nio.file 混用，VaultActivity 的 java.nio.ByteBuffer 为既有合法引用。
+
+
+### 1.8.56（101）第 59 批（BME 分支，未提交）：保险箱加密备份导入导出 + 漫画预加载（续作收口）
+
+#### 功能 1：保险箱加密备份（仅密文，不落明文）
+- 导出：VaultManager.exportEncryptedBackup 在全局锁内 saveIndexLocked 后，把 vault.json/index.bin 与「索引引用的」b/*.bin（孤儿密文不进备份）复制到私有快照目录，锁外算 SHA-256 写 manifest.json 并打包 zip 到 Download（同目录 tmp+sync+rename 原子替换，取消/失败删除半成品）。备份内只有密文与清单，无任何明文、无网络权限新增。
+- 导入：VaultActivity 系统文件选择器（OpenDocument，不申请存储权限）把所选文件拷入私有 cache 后先 validateBackupZip：流式枚举拦截路径穿越/非允许集合/条目数上限 → 解析 manifest（格式版本=1、头部版本=1）→ 解包到临时目录逐文件核大小+SHA-256 与清单比对（缺必需文件、缺/多文件、大小/哈希/总大小不一致均拒绝；清单重复条目、空/非 hex 校验和拒绝）→ VaultHeader.fromJson 严格边界实证且版本须与清单一致。校验全程只读，不触现有 vault/，取消不破坏数据。
+- 应用：applyBackupImport 先锁外完整复验（防确认前源文件被替换）→ 锁内收回会话（清主密钥/索引、notifyLocked、重置 throttle 内存态读取保留）→ 当前 vault/ 整体 rename 为 vault.rollback.<ts> → 解包到 vault.new.<nano> 并按清单总量上限流式写入 → 头部复验 + index.bin 非空 → rename 为 vault/。任一步失败/取消：删除半成品并把回滚副本 rename 回原名（失败返回 rollbackDir=null，界面不误弹删除回滚副本；仅成功保留回滚副本供用户确认后删除，deleteRollbackCopy 限制只删 filesDir 下 vault.rollback.*）。旧 throttle.json 拷入新目录，导入不重置解锁节流；暗码下限 6 位与 UnlockThrottle 退避未改；备份格式与既有 vault.json/index.bin/b/ 结构向后兼容（导入后仍用备份暗码走原 unlock 路径）。
+- 纯逻辑 VaultBackupRules：manifest 生成/解析（极简 JSON 取值）、EntryInfo 总量、路径规范化（穿越/绝对/驱动器/空段/./NUL 拒绝）、允许集合（manifest.json/vault.json/index.bin/b/<id>.bin）、清单比对（TRAVERSAL→必需文件→缺/多→大小→哈希→总量，含重复条目与 sha256 hex 校验）。
+
+#### 功能 2：漫画预加载（只预解码后续页）
+- 纯逻辑 MangaPreload：单页预加载当前 spread 后 2 页、双页下一跨页、条漫视口下方 3 页，总页上限 MAX_PAGES=6；missingPages 过滤已缓存页；LruSim 模拟 LruCache put/get/淘汰（含单页超上限不缓存、evictExcept 跳页丢弃过期）。生产口径 MAX_BYTES=96MiB 与 MangaReaderActivity 原 (maxMemory/8) 上限取 min。
+- 集成：MangaReaderActivity 两处 LaunchedEffect 改用 MangaPreload 范围，withContext(IO) 内按 isActive 检查跳过过期任务；pager 模式额外预热上一跨页（回翻）并把缓存收敛到「当前 spread+预加载窗口+上一跨页」之外即 remove（跳页丢弃）；条漫只补视口下方页。不改现有翻页/进度/自动翻页逻辑。PageCache 补 snapshotKeys()（LruCache 无 snapshot()，原调用不可编译）。
+
+#### 单测与约束核对
+- BmeBatch59Test 由中断遗留的 BmeBatch57Test 更名对齐批次号（原类名与 59 批不符）：覆盖 manifest 往返、路径穿越/允许集合、大小/哈希/缺失/多余/总量不一致、空校验和、重复条目、重复 actual、大小写不敏感、单/双页（含 coverAlone）与条漫预加载范围、跳页重算、条漫跳页、LRU 张数/字节淘汰与续命、重复 put 不翻倍。独立 kotlinc 1.9.22 编译运行：OK (7 tests)。
+- 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=14、library=69、reader=7、ui=146，循环 0）、git diff --check 通过（exit 0）。沙箱无 Gradle daemon/android.jar 为损坏占位（APK 文件），未跑 :app:testDebugUnitTest/完整构建/模拟器，需 CI 复核（重点：导出/导入全流程、回滚副本删除、预加载在真机上的解码取消与内存）。硬约束：master 未动、未 commit/未 push（保持 BME 工作区未提交态待用户确认）、暗码下限 6 位与解锁节流保留、无新增网络权限/依赖、备份只打包密文不落明文、数据向后兼容。

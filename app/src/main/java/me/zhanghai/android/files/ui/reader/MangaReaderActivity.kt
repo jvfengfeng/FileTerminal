@@ -8,6 +8,7 @@ package me.zhanghai.android.files.ui.reader
 import me.zhanghai.android.files.reader.MangaBooks
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaPaging
+import me.zhanghai.android.files.reader.MangaPreload
 import me.zhanghai.android.files.core.content.ContentStores
 import android.app.Activity
 import android.content.Context
@@ -80,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -149,6 +152,8 @@ class MangaReaderActivity : AppActivity() {
 
 private class PageCache(maxBytes: Int) : LruCache<Int, Bitmap>(maxBytes) {
     override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
+    /** 当前缓存键的快照副本（LruCache 本身无 snapshot()，预加载薄逻辑需枚举现存页）。 */
+    fun snapshotKeys(): Set<Int> = synchronized(this) { keys.toSet() }
 }
 
 private data class PageLoadResult(val bitmap: Bitmap?, val error: String?)
@@ -306,7 +311,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     val cache = remember {
-        val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(96L * 1024 * 1024).toInt()
+        val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(MangaPreload.MAX_BYTES).toInt()
         PageCache(maxBytes)
     }
 
@@ -396,6 +401,17 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (ready && !barJumping && it != currentPage) currentPage = it.coerceIn(0, total - 1)
                             }
                         }
+                        // 条漫预加载视口下方若干页（纯逻辑口径；快速滚动时 LaunchedEffect 取消过期预加载）
+                        LaunchedEffect(listState.firstVisibleItemIndex, total) {
+                            val wanted = MangaPreload.pagesForStrip(listState.firstVisibleItemIndex, total)
+                            withContext(Dispatchers.IO) {
+                                val missing = MangaPreload.missingPages(wanted, cache.snapshotKeys(), total)
+                                for (idx in missing) {
+                                    if (!currentCoroutineContext().isActive) break
+                                    loadPageBitmap(currentBook, cache, idx)
+                                }
+                            }
+                        }
                         // 滑条/按钮改变 currentPage 后真正滚动（此前条漫从不滚动，故拖动无效）
                         LaunchedEffect(currentPage) {
                             if (barJumping) return@LaunchedEffect
@@ -453,14 +469,21 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                         }
-                        // 预加载相邻页（按 coverAlone 配对取下一 spread 的页）
+                        // 预加载下一页/跨页（第 59 批纯逻辑口径 MangaPreload；LaunchedEffect 随翻页取消过期预加载）
                         LaunchedEffect(pagerState.currentPage, perSpread, coverAlone) {
-                            val cp = pagerState.currentPage
-                            val nextPages = MangaPaging.pagesOfSpread(cp + 1, perSpread, total, coverAlone)
-                            val prevFirst = MangaPaging.firstPageOfSpread(cp - 1, perSpread, total, coverAlone)
+                            val wanted = MangaPreload.pagesForPager(pagerState.currentPage, perSpread, total, coverAlone)
+                            // 上一跨页首页一并预热（回翻）
+                            val prevPages = MangaPaging.pagesOfSpread(pagerState.currentPage - 1, perSpread, total, coverAlone)
                             withContext(Dispatchers.IO) {
-                                (nextPages + prevFirst).forEach { idx ->
-                                    if (idx in 0 until total) loadPageBitmap(currentBook, cache, idx)
+                                // 清理不在「当前 spread + 预加载窗口」内的旧页（跳页/快速翻页后）
+                                val keep = (MangaPaging.pagesOfSpread(pagerState.currentPage, perSpread, total, coverAlone) + wanted + prevPages).toSet()
+                                for (k in cache.snapshotKeys().toList()) {
+                                    if (k !in keep) cache.remove(k)
+                                }
+                                val missing = MangaPreload.missingPages(wanted + prevPages, cache.snapshotKeys(), total)
+                                for (idx in missing) {
+                                    if (!currentCoroutineContext().isActive) break
+                                    loadPageBitmap(currentBook, cache, idx)
                                 }
                             }
                         }

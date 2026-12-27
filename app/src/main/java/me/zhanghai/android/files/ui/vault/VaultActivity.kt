@@ -15,6 +15,7 @@ import me.zhanghai.android.files.vault.VaultRenameResult
 import me.zhanghai.android.files.vault.VaultNode
 import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
@@ -32,6 +33,8 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -436,6 +439,73 @@ private fun VaultBrowserScreen(
     var showBatchExportConfirm by remember { mutableStateOf(false) }
     var batchBusyText by remember { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showBackupConfirm by remember { mutableStateOf(false) }
+    var backupBusyText by remember { mutableStateOf<String?>(null) }
+    var backupCancelRequested by remember { mutableStateOf(false) }
+    var pendingImportFile by remember { mutableStateOf<File?>(null) }
+    var pendingImportManifest by remember { mutableStateOf<VaultBackupRules.Manifest?>(null) }
+    var pendingImportName by remember { mutableStateOf("") }
+    var showImportConfirm by remember { mutableStateOf(false) }
+    var showRollbackDeleteConfirm by remember { mutableStateOf(false) }
+    var rollbackDirForDelete by remember { mutableStateOf<File?>(null) }
+
+
+    // 加密备份导入选取：系统文件选择器（不申请存储权限）；选中后先校验再滚确认框
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusyText = "正在校验备份完整性…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val srcFile = copyUriToCache(context, uri)
+                    if (srcFile == null) {
+                        VaultManager.BackupImportResult.Failed("无法读取所选文件")
+                    } else {
+                        pendingImportFile = srcFile
+                        val v = VaultManager.validateBackupZip(srcFile) { backupCancelRequested }
+                        pendingImportName = srcFile.name
+                        v
+                    }
+                } catch (e: Exception) {
+                    VaultManager.BackupImportResult.Failed("校验备份失败：${e.message ?: "未知错误"}")
+                }
+            }
+            backupBusyText = null
+            when (result) {
+                is VaultManager.BackupImportResult.Validated -> {
+                    pendingImportManifest = result.manifest
+                    showImportConfirm = true
+                }
+                is VaultManager.BackupImportResult.Failed -> {
+                    pendingImportFile = null
+                    snackbarHostState.showSnackbar(result.message)
+                }
+            }
+        }
+    }
+
+    fun startBackupExport() {
+        backupCancelRequested = false
+        backupBusyText = "正在导出加密备份…"
+        scope.launch {
+            val destDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+            val fileName = "FileTerminal-vault-backup-$stamp.zip"
+            val result = withContext(Dispatchers.IO) {
+                VaultManager.exportEncryptedBackup(destDir, fileName, onProgress = { prog ->
+                    scope.launch(Dispatchers.Main) {
+                        backupBusyText = "正在导出加密备份… ${prog.currentName}${if (prog.totalBytes > 0L) "（${prog.doneBytes}/${prog.totalBytes}）" else ""}"
+                    }
+                }) { backupCancelRequested }
+            }
+            backupBusyText = null
+            when (result) {
+                is VaultManager.BackupExportResult.Success -> snackbarHostState.showSnackbar("备份已导出到 Download/${result.file.name}，请用原暗码妥善保管")
+                is VaultManager.BackupExportResult.Failed -> snackbarHostState.showSnackbar(result.message)
+                VaultManager.BackupExportResult.Cancelled -> snackbarHostState.showSnackbar("已取消导出备份")
+            }
+        }
+    }
 
     BackHandler {
         if (showSearch) {
@@ -590,6 +660,22 @@ private fun VaultBrowserScreen(
                         }
                         IconButton(onClick = { showVerify = true }) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = "完整性校验")
+                        }
+                        var backupMenuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { backupMenuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                            }
+                            DropdownMenu(expanded = backupMenuOpen, onDismissRequest = { backupMenuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("导出加密备份") },
+                                    onClick = { backupMenuOpen = false; showBackupConfirm = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("导入加密备份") },
+                                    onClick = { backupMenuOpen = false; importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
+                                )
+                            }
                         }
                     }
                 },
@@ -1086,6 +1172,98 @@ private fun VaultBrowserScreen(
             dismissButton = { TextButton(onClick = { showBatchExportConfirm = false }) { Text("取消") } }
         )
     }
+
+    if (showBackupConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBackupConfirm = false },
+            title = { Text("导出加密备份") },
+            text = { Text("将把保险箱头部、加密索引与全部密文原样打包为加密备份 zip 存到 Download。备份仍由原暗码保护，请妥善保管；请勿把暗码与备份文件放在一起。") },
+            confirmButton = {
+                TextButton(onClick = { showBackupConfirm = false; startBackupExport() }) { Text("开始导出") }
+            },
+            dismissButton = { TextButton(onClick = { showBackupConfirm = false }) { Text("取消") } }
+        )
+    }
+    backupBusyText?.let { busy ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("处理中") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(busy)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { backupCancelRequested = true }) { Text("取消") }
+            }
+        )
+    }
+    if (showImportConfirm) {
+        val manifest = pendingImportManifest
+        val srcName = pendingImportName
+        AlertDialog(
+            onDismissRequest = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile = null },
+            title = { Text("导入加密备份") },
+            text = {
+                Text(
+                    "备份校验通过（${srcName}）。导入将覆盖当前保险箱：现有保险箱数据会先自动另存为回滚副本，导入失败会自动恢复。成功后请使用该备份对应的暗码解锁。" +
+                        (manifest?.let { "\n\n备份导出时间：${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs))}，含 ${it.files.size} 个文件。" } ?: "")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showImportConfirm = false
+                    val src = pendingImportFile ?: return@TextButton
+                    backupBusyText = "正在导入备份…"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { VaultManager.applyBackupImport(src) { backupCancelRequested } }
+                        backupBusyText = null
+                        pendingImportFile = null
+                        pendingImportManifest = null
+                        when (result) {
+                            is VaultManager.BackupApplyResult.Success -> {
+                                snackbarHostState.showSnackbar("备份导入成功。请使用备份对应的暗码解锁保险箱。" + (result.rollbackDir?.let { "\n原保险箱回滚副本保留在应用私有目录：${it.name}，确认无误后可在保险箱内删除。" } ?: ""))
+                                onExit()
+                            }
+                            is VaultManager.BackupApplyResult.Failed -> {
+                                snackbarHostState.showSnackbar(result.message + (result.rollbackDir?.let { "\n回滚副本：${it.name}" } ?: ""))
+                                if (result.rollbackDir != null) {
+                                    rollbackDirForDelete = result.rollbackDir
+                                    showRollbackDeleteConfirm = true
+                                }
+                            }
+                        }
+                    }
+                }) { Text("确认导入") }
+            },
+            dismissButton = { TextButton(onClick = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile = null }) { Text("取消") } }
+        )
+    }
+    if (showRollbackDeleteConfirm) {
+        val dir = rollbackDirForDelete
+        AlertDialog(
+            onDismissRequest = { showRollbackDeleteConfirm = false; rollbackDirForDelete = null },
+            title = { Text("删除回滚副本") },
+            text = { Text("删除将永久移除导入前的原保险箱回滚副本（${dir?.name ?: ""}），无法恢复。确定要删除吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRollbackDeleteConfirm = false
+                    val d = dir
+                    rollbackDirForDelete = null
+                    if (d != null) {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { VaultManager.deleteRollbackCopy(d) }
+                            snackbarHostState.showSnackbar(if (ok) "回滚副本已删除" else "删除回滚副本失败")
+                        }
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showRollbackDeleteConfirm = false; rollbackDirForDelete = null }) { Text("取消") } }
+        )
+    }
+
     batchBusyText?.let { busy ->
         AlertDialog(
             onDismissRequest = {},
@@ -1652,4 +1830,20 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
         confirmButton = { TextButton(enabled = !running, onClick = onDismiss) { Text("关闭") } },
         dismissButton = { if (running) TextButton(onClick = { cancelRequested = true }) { Text("取消校验") } }
     )
+}
+
+/** 把系统选择器返回的 Uri 拷入应用 cache 供备份校验/导入读取（仅计算副本，导入完成后由调用方删除或随缓存清理）。 */
+private fun copyUriToCache(context: Context, uri: android.net.Uri): File? {
+    val dir = File(context.cacheDir, "vault_backup_in").apply { mkdirs() }
+    val safeName = "backup-${System.nanoTime()}.zip"
+    val dest = File(dir, safeName)
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { out -> input.copyTo(out) }
+        } ?: return null
+        dest
+    } catch (e: Exception) {
+        runCatching { dest.delete() }
+        null
+    }
 }
