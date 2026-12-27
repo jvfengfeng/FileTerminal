@@ -469,7 +469,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = Color.White)
                 }
                 IconButton(onClick = { showPdfBookmarks = true }) {
-                    Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
+                    Icon(Icons.Filled.List, contentDescription = "书签列表", tint = Color.White)
                 }
                 Box {
                     IconButton(onClick = { pdfTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }

@@ -108,6 +108,7 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -688,7 +689,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Icon(if (isHighlightedNow) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = if (isHighlightedNow) "取消收藏本页" else "收藏本页", tint = Color.White)
                         }
                         IconButton(onClick = { showMangaBookmarks = true }) {
-                            Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
+                            Icon(Icons.Filled.List, contentDescription = "书签列表", tint = Color.White)
                         }
                         Box {
                             IconButton(onClick = { mangaTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }

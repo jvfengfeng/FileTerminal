@@ -662,7 +662,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                             IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
-                            IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
+                            IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.List, contentDescription = "书签列表", tint = palette.text) }
                             IconButton(onClick = { addNoteOpen = true; addNoteText = "" }) { Icon(Icons.Filled.Edit, contentDescription = "记笔记", tint = palette.text) }
                             IconButton(onClick = { showFullTextSearch = true }) {
                                 Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)

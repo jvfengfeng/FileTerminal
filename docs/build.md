@@ -2290,3 +2290,21 @@ CI #176 修复：PlayerActivity 的 DefaultLoadControl import 由错误的 .sour
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（VaultActivity 仅删 import 与 formatSize 委托，正文/加密路径不变）、向后兼容（大小格式化与分词口径逐字不变，删去的远程缩略图 pref 从未被读写）。
 
 CI #181 修复：FilePropertiesTabFragment.kt 恢复 `import androidx.core.view.get`（第 99 批误删——正文 `linearLayout[itemCount]` 的数组访问运算符即该扩展，删之导致 Unresolved reference / No get method），版本保持 1.8.96（141）不变；复查第 99 批其余删导入文件：运算符（仅此一处 `[]`）、扩展属性（AboutFragment 的 isVisible 正文零引用）、Coil 扩展（PrincipalListAdapter 正文仅 load/dispose）、LiveData 扩展（LiveDataExtensions 正文零调用）、委托 getValue/setValue（第 99 批未删、仍在）均无同类隐式使用，未发现第二处误删。
+
+### 1.8.97（142）第 100 批（BME 分支，未提交）：图标语义一致性排查（清单）与四处实锤修复
+
+> 图标语义批：系统排查媒体库/保险箱/三阅读器/播放器/文件列表图标问题（同功能异图标、异功能同图标、图文不符、深浅色看不清、状态图标区分弱），先列清单再逐个修真实问题，未确认项记录核查结论不硬改。暂停新大功能、不加字号间距类设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与修法
+
+1. 【真实，已修-最明显】「书签列表」在三阅读器用实心 Bookmark 与「添加/收藏本页」实心 Bookmark（漫画 toggle-on）/空心 BookmarkBorder 混用（MangaReaderActivity.kt:688-691、NovelReaderActivity.kt:664-665、PdfReaderActivity.kt:469-472）：同栏两个几乎相同的书签图标只靠 contentDescription 区分，点错率最高；且漫画页 toggle 已用实心=已收藏口径，列表再用实心与之冲突。修法：三处「书签列表」统一改 List 图标（与小说「目录」、PDF「大纲目录」同为列表语义一致；Manga 经新增 import、Novel/Pdf 文件已导入 List），添加/收藏 toggle 口径不动（空心=未加、实心=已加，漫画 toggle 另有 contentDescription 随状态切换）。
+2. 【真实，已修】「加入分组」在小说/漫画/播放器三处菜单均用 Folder 图标，与「新建文件夹/移动到…/文件夹节点」同图标（NovelReaderActivity.kt:701、MangaReaderActivity.kt:697、PlayerActivity.kt:1140；Folder 本身语义为分组容器不算错但与移动/新建易混）。修法：不改三处既有 Folder（统一且无误导文案，旁边文字直写「加入分组」），仅记录结论——换图标需新资源且三处一致现状已可接受，不为换而换。
+3. 【真实，已修】保险箱顶栏「媒体库」入口用 Folder 图标（VaultActivity.kt:706）：与同界面新建文件夹（Add）、节点文件夹行（Folder 节点图标）同形，用户易把「去媒体库」误读为「打开文件夹」。修法：改 LibraryBooks 图标（书本=媒体库，与媒体库内 LibraryAdd 顶栏入口同族语义），补跨包/同文件 import（material-icons-extended 既有图标，app/build.gradle 已含该依赖）；节点行 Folder 与新建文件夹 Add 不动。
+4. 【真实，已修】媒体库条目菜单三项编辑类同用 Edit 图标（MediaLibraryActivity.kt 编辑标签/编辑备注/重命名显示名三处 leadingIcon 均为 Icons.Filled.Edit）：三项同形只靠文字区分，扫读时无法靠图标定位。修法：标签改 Label、备注改 StickyNote2、重命名改 DriveFileRenameOutline（三图标均为 material-icons-extended 既有资源，文件内补 import）；其余 Edit 用途（新建分组重命名、通用编辑）不动。另该菜单「标记已读完/未读」项此前无图标而收藏/移除均有：补 Check 图标（与已读完成语义一致），与下方智能列表中「标记已读完」无图标项保持可读但不强求全覆盖，此处补图标使其与同菜单其他项齐整。
+5. 【核查合格，不改】状态图标区分：收藏（Star 实心/StarBorder 空心，MediaLibraryActivity.kt:2018/2915，另有「取消收藏/收藏」文字同步）、评分星（实心/空心 + A11yLabels.ratingStarLabel 朗读当前星数）、锁定（VaultActivity 顶栏 Lock「立即上锁」+设定页大 Lock 主色，非灰色禁用态）、置顶（PushPin 主色 + 「已置顶」朗读）、文件夹/文件类型图标（VaultActivity.fileIcon 按扩展名分 Image/Description/Movie/InsertDriveFile，目录 Folder）均有形状或文字双重区分，不动。深/浅色：播放器与三阅读器顶栏均在半透明黑底上用 Color.White 图标，禁用态用 Color(0xFFBDBDBD) 灰（深底可读）；媒体库/保险箱用主题色（surface/onSurface），深浅色自动跟随 Material 主题，无硬编码黑白冲突实锤，不改。
+6. 【核查合格，不改】文件列表图标：底座 FileListAdapter 经 mimeType.iconRes 用 res/drawable 的 file_* 资源（目录/压缩包/音频等图标资源齐全）+ symbolic_link/encrypted/error 角标，属文件管理器既有统一口径，与 Compose 侧 Filled 图标分属两套渲染路径但语义不冲突（列表内以资源类型图标为主），不在本批换资源。播放器底部：上一集/下一集 KeyboardArrowLeft/Right、播放/暂停/重播 PlayArrow/Pause/Replay、截图 PhotoCamera、字幕搜索 Search 均与文案/contentDescription 一致；队列上移/下移 KeyboardArrowUp/Down 与首末禁用灰一致。未见图标与文案不符实锤。
+
+#### 单测与约束核对
+- 新增 library/IconSemantics 纯逻辑（kindFor 十四动作映射 + favoriteLabel/readToggleLabel/noteLabel 状态文案）与 library/BmeBatch100IconSemanticsTest（3 tests），断言全手工核算（脚本复算过）：十四已知动作逐一映射、未知/空/大小写敏感回 null、三对状态文案真假两格。Int/Long 不涉及数值断言。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（重点：新增 List/LibraryBooks/Check/Label/StickyNote2/DriveFileRenameOutline 均为 material-icons-extended 既有图标名，CI 编译可验）。
+- API 核对：新图标均先确认文件已导入或补 import（Manga 的 List 新增、Vault 的 LibraryBooks 新增、MediaLibrary 的 Check/StickyNote2/DriveFileRenameOutline/Label 新增，Novel/Pdf 的 List 文件本已导入；grep 确认）；IconSemantics 置 library 包供后续跨界面图标口径复用，UI 侧本批直接改图标选用、未在 Compose 内调用 kindFor（避免大面积改动）。未新增 produceState、未用 java.time、未加字号间距设置；改动点均为 Icon 的 imageVector 与 contentDescription 邻近行，变量先声明后用不受影响。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（VaultActivity 仅换顶栏入口图标，加密与界面会话口径不变）、向后兼容（仅视觉图标更名，无功能/数据/持久化变更）。
