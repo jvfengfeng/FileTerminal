@@ -111,11 +111,13 @@ class BmeBatch69Test {
 
     @Test fun weekGoalCrossWeekBoundary() {
         val sunday = ReadingCalendar.epochDayOf(2026, 12, 27)
-        // 2026-12-27 为周日：weekMs 只累计本周一到今天，上一周日不计入
+        // 2026-12-27 为周日（weekdayMon0=6），本周一为 2026-12-21：weekMs 只累计本周一到今天。
+        // 逐日数据（分钟）：2026-12-20 上周日 60（在本周开始前，不计入）、2026-12-27 本周日 30（计入）。
+        // 本周合计 = 30 分钟。本实现口径：ReadingCalendar.weekMs 从 mondayOf(today) 累加到 today，上周数据不计入。
         assertEquals(6, ReadingCalendar.weekdayMon0(sunday))
         val daily = dailyOf(
             listOf(
-                Pair(sunday - 1L, 60L * 60000L),
+                Pair(sunday - 7L, 60L * 60000L),
                 Pair(sunday, 30L * 60000L)
             )
         )
