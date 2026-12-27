@@ -21,6 +21,7 @@ import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
 import me.zhanghai.android.files.vault.VaultTrash
+import me.zhanghai.android.files.vault.UnlockAuditLog
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Search
 import me.zhanghai.android.files.core.media.MediaFileClassifier
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -450,6 +452,9 @@ private fun VaultBrowserScreen(
     var showImportConfirm by remember { mutableStateOf(false) }
     var showRollbackDeleteConfirm by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
+    var showUnlockLog by remember { mutableStateOf(false) }
+    var unlockLogSeq by remember { mutableStateOf(0) }
+    var confirmClearUnlockLog by remember { mutableStateOf(false) }
     var trashSeq by remember { mutableStateOf(0) }
     var purgeTrashNode by remember { mutableStateOf<VaultNode?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
@@ -670,6 +675,9 @@ private fun VaultBrowserScreen(
                         IconButton(onClick = { scope.launch { withContext(Dispatchers.IO) { VaultManager.purgeExpiredTrash() }; trashSeq++; showTrash = true } }) {
                             Icon(Icons.Filled.RestoreFromTrash, contentDescription = "回收站")
                         }
+                        IconButton(onClick = { unlockLogSeq++; showUnlockLog = true }) {
+                            Icon(Icons.Filled.History, contentDescription = "解锁记录")
+                        }
                         var backupMenuOpen by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { backupMenuOpen = true }) {
@@ -701,6 +709,14 @@ private fun VaultBrowserScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            if (VaultManager.lastUnlockHadFailureSinceLastSuccess) {
+                Text(
+                    "提示：上次成功解锁前有失败尝试，点顶部「解锁记录」查看详情。",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
             if (showSearch) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     OutlinedTextField(
@@ -1194,6 +1210,50 @@ private fun VaultBrowserScreen(
                 }) { Text("清空", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmEmptyTrash = false }) { Text("取消") } }
+        )
+    }
+
+    if (showUnlockLog) {
+        val logRecords = remember(unlockLogSeq, showUnlockLog, version) { VaultManager.unlockAuditRecords() }
+        AlertDialog(
+            onDismissRequest = { showUnlockLog = false },
+            title = { Text("解锁安全记录（" + logRecords.size + "）") },
+            text = {
+                Column {
+                    Text("仅记录时间与结果，不含暗码信息。最近 50 条。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (logRecords.isNotEmpty()) Row {
+                        val hint = UnlockAuditLog.anomalyHint(logRecords)
+                        if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { confirmClearUnlockLog = true }) { Text("清除记录", color = MaterialTheme.colorScheme.error) }
+                    }
+                    if (logRecords.isEmpty()) Text("暂无解锁记录。") else LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                        items(logRecords.reversed(), key = { it.atMs.toString() + ":" + it.result }) { rec ->
+                            val timeText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(rec.atMs))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Text(UnlockAuditLog.lineOf(rec) + " · " + timeText, style = MaterialTheme.typography.bodySmall, color = if (UnlockAuditLog.isFailure(rec.result)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showUnlockLog = false }) { Text("关闭") } }
+        )
+    }
+
+    if (confirmClearUnlockLog) {
+        AlertDialog(
+            onDismissRequest = { confirmClearUnlockLog = false },
+            title = { Text("清除解锁记录") },
+            text = { Text("确定清除全部解锁安全记录吗？仅删除时间与结果记录，不影响节流与暗码。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearUnlockLog = false
+                    VaultManager.clearUnlockAuditRecords()
+                    unlockLogSeq++
+                    scope.launch { snackbarHostState.showSnackbar("解锁记录已清除") }
+                }) { Text("清除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearUnlockLog = false }) { Text("取消") } }
         )
     }
 

@@ -15,6 +15,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding as layoutPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.AlertDialog
@@ -57,6 +67,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.barteksc.pdfviewer.PDFView
 import io.github.petretiandrea.pdfium.PdfDocument
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.GridView
 import com.github.barteksc.pdfviewer.listener.OnErrorListener
 import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
 import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
@@ -204,6 +216,11 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pdfView by remember { mutableStateOf<PDFView?>(null) }
     var showPdfBookmarks by remember { mutableStateOf(false) }
     var showPdfOutline by remember { mutableStateOf(false) }
+    var showPdfThumbs by remember { mutableStateOf(false) }
+    var thumbBatch by remember { mutableStateOf(0) }
+    val thumbCache = remember { PdfThumbnails.LruSim(PdfThumbnails.MAX_CACHED_PAGES) }
+    var thumbSeq by remember { mutableStateOf(0) }
+    val thumbBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
     var showPageJump by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
     var editingPdfBookmark by remember { mutableStateOf<PdfBookmark?>(null) }
@@ -307,11 +324,55 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
+    fun renderPdfThumb(page: Int): Bitmap? {
+        val srcFile: File;
+        var tempFile: File? = null
+        try {
+            if (key.startsWith("v:")) {
+                val bytes = pdfBytes ?: return null
+                tempFile = File.createTempFile("pdfthumb_", ".pdf", context.cacheDir)
+                tempFile.writeBytes(bytes)
+                srcFile = tempFile
+            } else {
+                srcFile = File(localPath ?: key.removePrefix("f:"))
+            }
+            return ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    if (page < 0 || page >= renderer.pageCount) return null
+                    renderer.openPage(page).use { pg ->
+                        val (tw, th) = PdfThumbnails.thumbSize(pg.width, pg.height)
+                        val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(AndroidColor.WHITE)
+                        pg.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bmp
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { tempFile?.delete() }
+        }
+    }
+    fun ensureThumb(page: Int) {
+        if (thumbCache.contains(page)) { thumbCache.get(page); return }
+        scope.launch(Dispatchers.IO) {
+            val bmp = renderPdfThumb(page) ?: return@launch
+            withContext(Dispatchers.Main) {
+                val evicted = thumbCache.put(page)
+                evicted.forEach { thumbBitmaps.remove(it)?.recycle() }
+                thumbBitmaps[page] = bmp
+                thumbSeq++
+            }
+        }
+    }
+
     BackHandler {
         when {
             showPdfSettings -> showPdfSettings = false
             showPageJump -> showPageJump = false
             showPdfOutline -> showPdfOutline = false
+            showPdfThumbs -> showPdfThumbs = false
             showPdfBookmarks -> showPdfBookmarks = false
             else -> onExit()
         }
@@ -388,6 +449,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
                 IconButton(onClick = { showPdfOutline = true }) {
                     Icon(Icons.Filled.List, contentDescription = "PDF 大纲/目录", tint = Color.White)
+                }
+                IconButton(onClick = { thumbBatch = PdfThumbnails.batchOf(currentPage, pageCount); showPdfThumbs = true }) {
+                    Icon(Icons.Filled.GridView, contentDescription = "页面缩略图", tint = Color.White)
                 }
                 IconButton(onClick = { showPdfSettings = true }) {
                     Icon(Icons.Filled.Settings, contentDescription = "PDF 显示设置", tint = Color.White)
@@ -549,6 +613,41 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfOutline = false }) { Text("关闭") } })
+            }
+
+            if (showPdfThumbs) {
+                val window = PdfThumbnails.loadWindow(thumbBatch * PdfThumbnails.PAGE_BATCH, pageCount)
+                AlertDialog(onDismissRequest = { showPdfThumbs = false }, title = { Text("页面缩略图 · " + PdfThumbnails.batchLabel(thumbBatch, pageCount)) }, text = {
+                    Column {
+                        // 窗口变化时为窗口内页触发懒加载（produceState 不在此对话框使用）
+                        LaunchedEffect(thumbBatch) {
+                            if (showPdfThumbs) window.forEach { pg -> ensureThumb(pg) }
+                        }
+                        if (window.isEmpty()) Text("暂无页面。", color = Color.Gray) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
+                            items(window.toList(), key = { it }) { pg ->
+                                val bmp = thumbBitmaps[pg]
+                                val isCurrent = pg == currentPage
+                                Column(modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = if (isCurrent) 0.18f else 0.06f)).clickable {
+                                    val target = pg.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                                    currentPage = target
+                                    pdfView?.jumpTo(target, false)
+                                    showPdfThumbs = false
+                                }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (bmp != null) {
+                                        Image(bitmap = bmp.asImageBitmap(), contentDescription = PdfThumbnails.pageLabel(pg), modifier = Modifier.fillMaxWidth().height(140.dp))
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp)) }
+                                    }
+                                    Text(PdfThumbnails.pageLabel(pg) + if (isCurrent) " ✓" else "", color = if (isCurrent) Color(0xFF8AB4F8) else Color.White, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Row {
+                            TextButton(enabled = thumbBatch > 0, onClick = { thumbBatch = (thumbBatch - 1).coerceAtLeast(0) }) { Text("上一批") }
+                            TextButton(enabled = PdfThumbnails.nextWindow(thumbBatch, pageCount).isNotEmpty(), onClick = { thumbBatch++ }) { Text("下一批") }
+                        }
+                    }
+                }, confirmButton = { TextButton(onClick = { showPdfThumbs = false }) { Text("关闭") } })
             }
 
             if (showPdfBookmarks) {

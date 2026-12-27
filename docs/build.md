@@ -1615,3 +1615,19 @@
 #### 单测与约束核对
 - 新增 library/BmeBatch63Test：延迟钳制/吸附/负步进/恢复/条目键隔离/文案、外挂 SRT 与 VTT 平移（含负延迟钳 0）、shiftedCue 钳制、轨道描述（声道/语言/标题/解说/听障/兜底）、选态过滤与无多轨提示、内外互斥 shouldSelect 全分支。独立 kotlinc 编译运行验证（沙箱无 Gradle/android.jar 完整环境时以 CI :app:testDebugUnitTest 复核）。
 - 硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（延迟与选轨仅本地文件/会话内存，保险箱条目延迟键 v: 隔离且无外挂副本）、向后兼容（player_progress 仅新增可选键，旧数据延迟回退 0、选轨默认播放器自选）。已知边界：外挂与内嵌同时存在时靠 override 与模式互斥收敛，首次自动选择听播放器默认，模式由 onTracksChanged 实际选中轨校正。
+
+### 1.8.61（106）第 64 批（BME 分支，未提交）：PDF 页面缩略图导航 + 保险箱解锁安全记录
+
+#### 功能 1：PDF 页面缩略图导航（懒加载、内存缓存上限、不落明文）
+- 纯逻辑 ui/reader/PdfThumbnails：loadWindow/batchCount/batchOf/nextWindow（以批为单位懒加载窗口，大文档不一次性全渲染）、thumbSize（最长边钳 360px）、pageLabel/batchLabel、LruSim（与生产缓存同口径的页数 LRU 模拟）、evictionsFor（保留窗口优先、淘汰窗口外最旧页，且不淘汰刚加入页）。
+- 界面 PdfReaderActivity：顶栏新增缩略图网格入口（GridView）。对话框为 3 列 LazyVerticalGrid，按批分页（PAGE_BATCH=24，上/下一批），每格显示页缩略图+页码、当前页高亮（✓ 与蓝色），点击 jumpTo 跳页。缩略图用框架 PdfRenderer 按页 render 到 Bitmap（同 PdfPageFetcher 既有模式，RENDER_MODE_FOR_DISPLAY），内存 LruCache 上限 MAX_CACHED_PAGES=48、淘汰时 recycle Bitmap；窗口页进入对话框时才触发懒加载，窗口外页不渲染。保险箱 PDF 复用内存 pdfBytes：仅写应用 cache 私有临时文件供 PdfRenderer 打开、渲染后立即删除，不落明文文件到外部存储；本地 PDF 直接从原路径打开。
+- 回退：对话框打开时 thumbBatch 定位到当前页所在批；返回键先关缩略图对话框再退阅读器（BackHandler 新增分支）。
+
+#### 功能 2：保险箱解锁安全记录（只存时间与结果，不存暗码）
+- 纯逻辑 vault/UnlockAuditLog：Record(atMs,result,consecutiveFailures)、MAX_RECORDS=50 裁剪、sanitize（负值钳制、空结果归 corrupted）、hasFailureSinceLastSuccess/failuresSinceLastSuccess（自上次成功以来失败次数）、isAnomalous/anomalyHint、lineOf、resultForError（VaultUnlockError 映射，节流拒绝单列）；不含任何暗码信息。
+- 存储 VaultManager：独立 unlock_log.json（应用私有 vault/ 目录，原子写入，同节流文件口径），旧版本无文件读为空表，向后兼容；节流（throttle.json）不变、独立并存。记录点：暗码错误（recordUnlockFailureLocked 后）、节流拒绝、成功（成功前先判定 lastUnlockHadFailureSinceLastSuccess 再写成功记录）；新建保险箱清旧记录。加载在 init 与节流同处。
+- 界面 VaultActivity：顶栏回收站旁新增「解锁记录」入口（History 图标）；浏览器顶部在 lastUnlockHadFailureSinceLastSuccess 为真时显示红色提示（上次成功解锁前有失败尝试，点顶部查看详情）；记录对话框列最近 50 条（时间+结果+连续失败次数，失败红色）、异常提示行与「清除记录」（二次确认，只删记录不影响节流/暗码）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch64Test：缩略图窗口/批次数/下一批/页码标签、尺寸钳制、LRU 淘汰与顺序、窗口保留淘汰；审计追加裁剪 50 条、清除、规范化、自上次成功以来失败计数、异常阈值、错误映射与行文案。独立 kotlinc 1.9.22 编译运行 OK (8 tests)（中途修正 evictionsFor 不淘汰新页、批次数期望后复跑通过；沙箱无完整 Android 依赖时 VaultUnlockError 以同名枚举桩编译纯逻辑，真实类已在 VaultManager 同包同源）。
+- API 核对：PdfRenderer/ParcelFileDescriptor/createBitmap 均为既有 PdfPageFetcher 用法；LazyVerticalGrid/GridCells 为既有 MediaLibraryActivity 用法；produceState 未在对话框新增使用（LaunchedEffect 单键）。硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱 PDF 缩略图只走内存+私有临时文件即删不落明文、数据向后兼容（仅新增可选 unlock_log.json）。

@@ -93,6 +93,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     // 解锁失败节流状态（连续失败次数 + 下次允许尝试时间）：明文落盘在应用私有目录仅用于节流，
     // 不含暗码/密钥；进程重启后仍生效，防止重启清零后继续快速试错。
     private const val THROTTLE_FILE = "throttle.json"
+    // 解锁安全记录（仅时间与结果，不含暗码任何信息）：与节流独立并存，独立文件向后兼容（无文件=空记录）
+    private const val UNLOCK_LOG_FILE = "unlock_log.json"
 
     private lateinit var appContext: Context
     private val lock = Any()
@@ -141,7 +143,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             }
             // 上一进程遗留的保险箱明文漫画缓存：进程重启后内存代次会归零，必须在解锁前全部清理，
             // 不能只依赖代次比较，否则旧进程的高代次目录会被永久跳过
-            synchronized(lock) { loadThrottleLocked() }
+            synchronized(lock) { loadThrottleLocked(); loadUnlockLogLocked() }
             // 自动上锁延迟设置变更时重新安排倒计时（存的是字符串秒数）
             runCatching {
                 appContext.getSharedPreferences(android.preference.PreferenceManager.getDefaultSharedPreferencesName(appContext), android.content.Context.MODE_PRIVATE)
@@ -299,6 +301,59 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         runCatching { throttleFile.delete() }
     }
 
+    // ---- 解锁安全记录（第 64 批：仅时间/结果/连续失败次数，永不记录暗码） ----
+    private val unlockLogFile: File get() = File(vaultDir, UNLOCK_LOG_FILE)
+
+    @Volatile
+    private var unlockLogRecords: List<UnlockAuditLog.Record> = emptyList()
+
+    @Volatile
+    var lastUnlockHadFailureSinceLastSuccess: Boolean = false
+        private set
+
+    fun unlockAuditRecords(): List<UnlockAuditLog.Record> = synchronized(lock) { unlockLogRecords }
+
+    fun clearUnlockAuditRecords(): Boolean = synchronized(lock) {
+        unlockLogRecords = UnlockAuditLog.cleared()
+        runCatching { unlockLogFile.delete() }
+        true
+    }
+
+    private fun loadUnlockLogLocked() {
+        unlockLogRecords = emptyList()
+        val f = unlockLogFile
+        if (!f.exists()) return
+        try {
+            val arr = org.json.JSONArray(f.readText(Charsets.UTF_8))
+            val out = ArrayList<UnlockAuditLog.Record>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(UnlockAuditLog.sanitize(o.optLong("t", 0L), o.optString("r", ""), o.optInt("f", 0)))
+            }
+            unlockLogRecords = UnlockAuditLog.trim(out)
+        } catch (e: Exception) {
+            unlockLogRecords = emptyList()
+        }
+    }
+
+    private fun persistUnlockLogLocked() {
+        val arr = org.json.JSONArray()
+        for (rec in unlockLogRecords) {
+            arr.put(org.json.JSONObject().put("t", rec.atMs).put("r", rec.result).put("f", rec.consecutiveFailures))
+        }
+        runCatching { writeAtomically(unlockLogFile, arr.toString().toByteArray(Charsets.UTF_8)) }
+    }
+
+    private fun recordUnlockAttemptLocked(result: String, consecutiveFailures: Int) {
+        val rec = UnlockAuditLog.Record(System.currentTimeMillis(), result, consecutiveFailures.coerceAtLeast(0))
+        unlockLogRecords = UnlockAuditLog.append(unlockLogRecords, rec)
+        persistUnlockLogLocked()
+    }
+
+    /** 本次成功前（不含本次成功记录）自上次成功以来是否有失败：成功分支在写入本次成功记录前判定。 */
+    private fun failureSinceLastSuccessBeforeSuccessLocked(): Boolean =
+        UnlockAuditLog.hasFailureSinceLastSuccess(unlockLogRecords)
+
     // ---- 会话 ----
 
     /** 保险箱界面（VaultActivity）的在屏计数：为 0 时开始 60 秒自动上锁倒计时。 */
@@ -370,6 +425,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             // 新保险箱索引为空：清理 blobs 目录里可能残留的旧密文
             runCatching { blobsDir.listFiles()?.forEach { it.delete() } }
             clearThrottleLocked()
+            unlockLogRecords = UnlockAuditLog.cleared()
+            runCatching { unlockLogFile.delete() }
             header = newHeader
             masterKey = mk
             index = newIndex
@@ -457,6 +514,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         lastUnlockError = VaultUnlockError.NONE
         if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis()) > 0) {
             lastUnlockError = VaultUnlockError.TOO_MANY_ATTEMPTS
+            recordUnlockAttemptLocked(UnlockAuditLog.RESULT_TOO_MANY_ATTEMPTS, unlockFailureCount)
             return false
         }
         val currentHeader = header ?: if (!headerFile.exists()) {
@@ -483,6 +541,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         } ?: run {
             // 暗码错误（或头部被篡改致 unwrap 失败）：计入连续失败并按策略退避后落盘
             recordUnlockFailureLocked()
+            recordUnlockAttemptLocked(UnlockAuditLog.RESULT_WRONG_PASSCODE, unlockFailureCount)
             lastUnlockError = VaultUnlockError.WRONG_PASSCODE
             return false
         }
@@ -503,6 +562,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
         // 索引已成功解密：清理不属于任何索引节点的孤儿密文（异常退出/中断导入遗留）
         cleanupOrphanBlobsLocked(loadedIndex)
+        lastUnlockHadFailureSinceLastSuccess = failureSinceLastSuccessBeforeSuccessLocked()
+        runCatching { recordUnlockAttemptLocked(UnlockAuditLog.RESULT_SUCCESS, 0) }
         clearThrottleLocked()
         header = currentHeader
         masterKey = mk
