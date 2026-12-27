@@ -794,6 +794,24 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         VaultRenameResult(VaultRenameStatus.RENAMED, unique)
     }
 
+    /** 置顶/取消置顶（第 66 批）：切换 pinnedAt 并保存索引，失败回滚内存值与磁盘一致；回收站条目不可置顶。 */
+    fun togglePin(nodeId: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val node = idx.get(nodeId) ?: return false
+        if (idx.inTrash(node)) return false
+        val old = node.pinnedAt
+        val next = VaultPin.toggleStamp(old, System.currentTimeMillis())
+        idx.setPinnedAt(nodeId, next)
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            idx.setPinnedAt(nodeId, old)
+            return false
+        }
+        bump()
+        true
+    }
+
     /**
      * 把节点移动到保险箱内的目标文件夹（targetParentId 为 null 表示根目录）。
      * 不能移动到自身或其子目录；目标位置重名时自动追加编号。

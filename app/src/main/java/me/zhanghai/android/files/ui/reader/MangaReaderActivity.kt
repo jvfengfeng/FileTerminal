@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.reader.MangaBooks
+import me.zhanghai.android.files.reader.MangaNextChapter
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaPaging
 import me.zhanghai.android.files.reader.MangaPreload
@@ -241,6 +242,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
+    var nextDecision by remember(key) { mutableStateOf<MangaNextChapter.Decision?>(null) }
+    var showNextDialog by remember { mutableStateOf(false) }
+    var nextCheckedKey by remember(key) { mutableStateOf<String?>(null) }
     var showPageJump by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var showMangaBookmarks by remember { mutableStateOf(false) }
@@ -325,6 +329,59 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // 连续阅读休息提醒（三阅读器共用档位，独立 reader_rest_prefs）；满设定时长温和弹窗（声明见 persist 前）
     ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
 
+    fun isImageFolderLocal(dir: java.io.File): Boolean {
+        val children = dir.listFiles() ?: return false
+        return children.any { it.isFile && MangaBooks.isImageName(it.name) }
+    }
+    fun computeNextDecision(): MangaNextChapter.Decision? {
+        val entries = ArrayList<MangaNextChapter.Entry>()
+        if (key.startsWith("v:")) {
+            val nodeId = key.removePrefix("v:")
+            val store = ContentStores.vault ?: return null
+            val node = store.findNode(nodeId) ?: return null
+            val siblings = store.listChildren(node.parentId)
+            for (s in siblings) {
+                val imgFolder = s.isDirectory && (store.listChildren(s.id).any { !it.isDirectory && MangaBooks.isImageName(it.name) })
+                entries.add(MangaNextChapter.Entry("v:" + s.id, s.name, s.isDirectory, false, imgFolder))
+            }
+        } else {
+            val path = key.removePrefix("f:")
+            val file = java.io.File(path)
+            val parent = file.parentFile ?: return null
+            val children = parent.listFiles() ?: return null
+            for (c in children) {
+                if (c.name.startsWith(".")) continue
+                entries.add(MangaNextChapter.Entry("f:" + c.absolutePath, c.name, c.isDirectory, false, c.isDirectory && isImageFolderLocal(c)))
+            }
+        }
+        return MangaNextChapter.nextOf(entries, key)
+    }
+    fun maybeOfferNextChapter(atStripBottom: Boolean) {
+        val total = pageCount
+        val atLast = if (atStripBottom) MangaNextChapter.isStripAtBottom(currentPage, total) else MangaNextChapter.isAtLastPage(currentPage, total)
+        if (!atLast || nextCheckedKey == key) return
+        nextCheckedKey = key
+        scope.launch(Dispatchers.IO) {
+            val decision = computeNextDecision()
+            withContext(Dispatchers.Main) {
+                nextDecision = decision
+                showNextDialog = true
+            }
+        }
+    }
+    fun openNextChapter() {
+        val decision = nextDecision ?: return
+        val nx = decision.next ?: return
+        saveProgress()
+        showNextDialog = false
+        if (nx.key.startsWith("v:")) {
+            context.startActivity(MangaReaderActivity.createVaultIntent(context, nx.key.removePrefix("v:"), nx.name))
+        } else {
+            context.startActivity(MangaReaderActivity.createLocalIntent(context, nx.key.removePrefix("f:"), nx.name))
+        }
+        onExit()
+    }
+
     fun saveProgress() {
         val current = book ?: return
         if (pageCount <= 0) return
@@ -356,10 +413,12 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         if (!ready) return@LaunchedEffect
         delay(700)
         saveProgress()
+        if (ready) maybeOfferNextChapter(false)
     }
 
     BackHandler {
         when {
+            showNextDialog -> showNextDialog = false
             showMangaBookmarks -> showMangaBookmarks = false
             showGroups -> showGroups = false
             showSettings -> showSettings = false
@@ -404,7 +463,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LaunchedEffect(Unit) { if (currentPage > 0) listState.scrollToItem(currentPage) }
                         LaunchedEffect(listState) {
                             snapshotFlow { listState.firstVisibleItemIndex }.collect {
-                                if (ready && !barJumping && it != currentPage) currentPage = it.coerceIn(0, total - 1)
+                                if (ready && !barJumping && it != currentPage) { currentPage = it.coerceIn(0, total - 1); if (MangaNextChapter.isStripAtBottom(currentPage, total)) maybeOfferNextChapter(true) }
                             }
                         }
                         // 条漫预加载视口下方若干页（纯逻辑口径；快速滚动时 LaunchedEffect 取消过期预加载）
@@ -674,6 +733,20 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             showPageJump = false
                         }) { Text("跳转") }
                     }, dismissButton = { TextButton(onClick = { showPageJump = false }) { Text("取消") } })
+                }
+
+                if (showNextDialog && nextDecision != null) {
+                    val decision = nextDecision!!
+                    AlertDialog(
+                        onDismissRequest = { showNextDialog = false },
+                        title = { Text("已读到最后一页") },
+                        text = { Text(MangaNextChapter.promptFor(decision)) },
+                        confirmButton = {
+                            if (decision.next != null) TextButton(onClick = { openNextChapter() }) { Text(MangaNextChapter.openLabel(decision)) }
+                            else TextButton(onClick = { showNextDialog = false }) { Text("知道了") }
+                        },
+                        dismissButton = { TextButton(onClick = { showNextDialog = false }) { Text("继续看本话" ) } }
+                    )
                 }
 
                 // 设置面板

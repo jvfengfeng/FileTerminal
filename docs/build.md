@@ -1646,3 +1646,19 @@
 #### 单测与约束核对
 - 新增 library/BmeBatch65Test（8 tests）：标题大小写不敏感命中、空关键词、分组命中与标签命中（含 matchedText/rank）、作用域隔离（本地/保险箱互不可见）、多词 AND 与分段顺序、收藏优先排序、分组名去重；大文件阈值筛选/降序/三档阈值/选中总大小与 summary 文案、跳过规则与格式化。独立 kotlinc 1.9.22 编译纯逻辑+桩运行 OK (8 tests)（修正 500MB 档规模期望后复跑通过）。
 - API 核对：OutlinedTextField/Checkbox/LazyColumn/LazyVerticalGrid/items/heightIn/LinearProgressIndicator 均为既有 MediaLibraryActivity/TrashActivity/VaultActivity 用法（跨包已补 LazyColumn+items+heightIn 与 LibraryGlobalSearch import）；Environment.getExternalStorageDirectory 同 MediaScanner.scanLocal；FileJobService.trash 同 FileListFragment.deleteFiles（Paths.get 为既有 java8 路径口径）。硬约束：master 未动、未 commit/push、暗码 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（全局搜索仅内存匹配，保险箱标题不解密不落盘）、向后兼容（仅新增可选界面与纯逻辑，不改 library.json 格式；大文件移入既有回收站可恢复）。
+
+### 1.8.63（108）第 66 批（BME 分支，未提交）：漫画下一话续读 + 保险箱条目置顶
+
+#### 功能 1：漫画下一话续读（读到最后一页提示同目录下一本）
+- 纯逻辑 reader/MangaNextChapter：Entry(key/name/isDirectory/isTrashed/isImageFolder) 候选注入；isMangaEntry 只认漫画归档（Classifier.isMangaFile）或图片文件夹目录，回收站条目排除；sortedManga 按既有 NaturalOrder 自然排序（ch2 在 ch10 前）；nextOf 按当前 key（忽略大小写/空白）找下一本，无下一本为 LAST、当前不在候选为 UNKNOWN_CURRENT；isAtLastPage/isStripAtBottom 末页判定（total<=0 为 false）；promptFor/openLabel 文案（有下一本「下一话：…/打开下一话」，无则「已是最后一话」）。
+- 界面 MangaReaderActivity：分页模式 currentPage 到末页（既有 700ms 保存进度后）与条漫滑到底（firstVisible 为末页）分别触发一次续读弹窗（nextCheckedKey 按 key 只提示一次）；弹窗显示下一话名或「已是最后一话」，confirm 打开下一话（先 saveProgress 再以 createLocalIntent/createVaultIntent 启动新阅读器并退出当前，与从媒体库打开同口径），dismiss 继续看本话；BackHandler 新增先关弹窗分支。候选计算在 IO 线程：本地扫同文件夹（跳隐藏、图片文件夹按含图片判定，口径同 MangaBooks.open）、保险箱扫同 parentId 子节点（深一层判图片文件夹，回收站条目天然不在 children 内）。
+- 说明：本地当前为单张图片打开时，currentKey 不在漫画候选中按「已是最后一话」提示，不把同目录单图当作下一本。
+
+#### 功能 2：保险箱条目置顶（加密索引保存、旧索引兼容）
+- 纯逻辑 vault/VaultPin：clampedPinnedAt（<=0 归 0）、isPinned、toggleStamp；compareNodes 置顶组在前、组内按 pinnedAt 倒序（最近置顶在前）再名称升序，非置顶保持既有「文件夹优先、名称升序」。
+- 存储 VaultIndex/VaultNode：新增 pinnedAt 字段（>0 才写入 JSON 的 pinnedAt，旧索引无字段读为 0，向后兼容，仍整体加密随 index.bin 落盘）；setPinnedAt 钳制；children(parentId) 改用 VaultPin.compareNodes 排序（搜索/回收站/媒体库的 listAllNodes 口径未变；全局搜索第 65 批按标题等排序不受影响）。VaultManager.togglePin：已进回收站不可置顶，内存先改、saveIndexLocked 失败回滚并返回 false，成功 bump 刷新界面，回收站条目同理不显示于普通 children。
+- 界面 VaultActivity：VaultNodeRow 新增 onTogglePin 菜单项（PushPin 图标，「置顶/取消置顶」按当前状态切换），已置顶行显示 PushPin 小图标；调用后 Snackbar 提示成功/失败（失败保留原排序，文案如实）。多选模式下菜单不渲染，置顶仅单条行菜单操作。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch66Test（4 tests）：自然排序且跳过非漫画/回收站（ch1→ch2→图片文件夹 ch3→ch10）、最后一话与未知当前项（含回收站当前项）、key 大小写不敏感、条漫到底判定与文案；置顶比较（置顶在文件夹组之前、时间倒序、名称稳定、非置顶既有口径）、钳制与 toggleStamp。独立 kotlinc 1.9.22 编译纯逻辑+桩运行 OK (4 tests)。
+- API 核对：NaturalOrder 与 Classifier.isMangaFile/isImageName 均为既有 MangaBooks 同源；ContentStores.vault.findNode/listChildren 同阅读器既有用法；AlertDialog/DropdownMenuItem/PushPin 为既有 VaultActivity/MangaReaderActivity 用法（跨包已补 MangaNextChapter 与 PushPin import）；produceState 未新增使用。硬约束：master 未动、未 commit/push、暗码 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（pinnedAt 随加密索引、续读仅内存节点名）、向后兼容（旧 index.bin 无 pinnedAt 读为未置顶）。

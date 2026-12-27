@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.AlertDialog
@@ -870,6 +871,12 @@ private fun VaultBrowserScreen(
                             onHashCheck = { hashNode = node },
                             onMove = { moveNodes = listOf(node) },
                             onDelete = { deleteNode = node },
+                            onTogglePin = {
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) { VaultManager.togglePin(node.id) }
+                                    snackbarHostState.showSnackbar(if (ok) (if (node.pinnedAt > 0L) "已取消置顶" else "已置顶") else "置顶操作失败")
+                                }
+                            },
                             onJoinGroup = mediaType?.let { type ->
                                 {
                                     groupPickerType = type
@@ -1527,7 +1534,8 @@ private fun VaultNodeRow(
     onMove: () -> Unit,
     onDelete: () -> Unit,
     onJoinGroup: (() -> Unit)? = null,
-    onHashCheck: (() -> Unit)? = null
+    onHashCheck: (() -> Unit)? = null,
+    onTogglePin: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -1547,6 +1555,10 @@ private fun VaultNodeRow(
             tint = if (node.isDirectory) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (node.pinnedAt > 0L) {
+            Icon(Icons.Filled.PushPin, contentDescription = "已置顶", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(4.dp))
+        }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -1600,6 +1612,13 @@ private fun VaultNodeRow(
                             text = { Text("哈希校验") },
                             leadingIcon = { Icon(Icons.Filled.Fingerprint, contentDescription = null) },
                             onClick = { menu = false; onHashCheck() }
+                        )
+                    }
+                    if (onTogglePin != null) {
+                        DropdownMenuItem(
+                            text = { Text(if (node.pinnedAt > 0L) "取消置顶" else "置顶") },
+                            leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
+                            onClick = { menu = false; onTogglePin() }
                         )
                     }
                     DropdownMenuItem(

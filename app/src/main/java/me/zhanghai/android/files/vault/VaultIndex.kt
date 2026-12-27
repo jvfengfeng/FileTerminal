@@ -19,7 +19,8 @@ class VaultNode(
     override val lastModified: Long,
     val wrappedKey: ByteArray?,
     var trashedAt: Long = 0L,
-    var originalParentId: String? = null
+    var originalParentId: String? = null,
+    var pinnedAt: Long = 0L
 ) : ContentNode {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -30,6 +31,7 @@ class VaultNode(
         put("mtime", lastModified)
         put("key", wrappedKey?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL)
         if (trashedAt > 0L) put("trashedAt", trashedAt)
+        if (pinnedAt > 0L) put("pinnedAt", pinnedAt)
         originalParentId?.let { put("origParent", it) }
     }
 
@@ -44,6 +46,7 @@ class VaultNode(
             wrappedKey = if (obj.isNull("key")) null
             else Base64.decode(obj.getString("key"), Base64.NO_WRAP),
             trashedAt = obj.optLong("trashedAt", 0L),
+            pinnedAt = VaultPin.clampedPinnedAt(obj.optLong("pinnedAt", 0L)),
             originalParentId = if (obj.isNull("origParent")) null else obj.optString("origParent").ifEmpty { null }
         )
     }
@@ -74,7 +77,9 @@ internal class VaultIndex {
 
     fun children(parentId: String?): List<VaultNode> =
         nodes.values.filter { it.parentId == parentId && !inTrash(it) }
-            .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .sortedWith(Comparator { a: VaultNode, b: VaultNode ->
+                VaultPin.compareNodes(a.pinnedAt, a.isDirectory, a.name, b.pinnedAt, b.isDirectory, b.name)
+            })
 
     /** 删除节点及其整个子树，返回被删除的节点。 */
     fun remove(nodeId: String): List<VaultNode> {
@@ -90,6 +95,10 @@ internal class VaultIndex {
 
     fun rename(nodeId: String, newName: String) {
         nodes[nodeId]?.name = newName
+    }
+
+    fun setPinnedAt(nodeId: String, pinnedAt: Long) {
+        nodes[nodeId]?.pinnedAt = VaultPin.clampedPinnedAt(pinnedAt)
     }
 
     /** 回滚用：仅移除单个节点（不递归子树）。 */
