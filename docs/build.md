@@ -2033,3 +2033,27 @@
 - 新增 library/BmeBatch86ProgressSummaryTest（4 tests，断言先手工核算）：chapterLine（0→第 1 章、12→第 13 章、负钳第 1 章两例）、pageLine/pdfLine（首/中/末页、越界 99 与等于 total 钳末页、负钳首页、无总量只页码且负钳下界、负 total 按无总量）、videoLine（0 与 -500→00:00、65000→01:05、3723000ms=3723s=62:03）、summary 分发四类型 + 未知类型回退。Long 字面量带 L 对齐。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（单条移出后继续观看专区无残留、越界历史进度展示已钳制）。
 - API 核对（均为既有/真实 API 已 grep）：ProgressSummaryText 置于 library 包与 MediaLibrary 同包直接引用 TYPE_* 常量、无跨包 import 变更；MediaLibraryActivity.progressSummary 改为单行委托（原 when 与 Locale 格式化逻辑移入纯逻辑，Locale.ROOT 口径保留）；MediaLibrary.removeFromLibrary 单参版补齐 `progress`/`titles`/`videoBookmarks` 三表清理与 changed 判定（变量 progressRemoved/titleRemoved 先声明后用）；无新增图标、无 produceState、无 java.time、无 IntRange.isNotEmpty；未新增字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（单条移出清 titles 反而减少保险箱标题明文残留，与红线一致；锁定时仍不可见条目）、向后兼容（数据格式不变——仅多清一条已无主的进度记录、展示侧多一层钳制，历史越界数据照常读取不迁移）。
+### 1.8.84（129）第 87 批（BME 分支，未提交）：阅读器/播放器边界 bug 排查与修复（越界崩溃、零页转圈、零时长误标已读）
+
+> 继续真实 bug 与健壮性批次：逐条核查任务所列边界，能确认的真实问题才修，核查无问题者记录结论不硬改。本批（含此前未提交的第 86 批与 CI #162 修复）均未 commit/push。
+
+#### 修了什么（逐项）
+
+1. **真实 bug：小说章节越界直索引崩溃（Books.kt TxtBook/EpubBook）**：`chapterTitle(index)`/`chapterText(index)` 原直拼 `chapters[index]`/`titles[index]`/`texts[index]`，index 越界（书签/搜索跳转/进度恢复带旧章节号、文件换版章节数变少等路径虽大多已 coerce，但书签行、段落复制、章节文本多处调用点任何一处漏钳即 IndexOutOfBounds 崩溃）。本批抽纯逻辑 `ReaderBounds`（新，`reader` 包）：`chapterIndexClamped`/`safeChapterIndex` 对 count<=0 返回 0 合法上界（避免 `coerceIn(0,-1)` 空区间抛 IllegalArgumentException——NovelReaderActivity 初始 `coerceIn(0, chapterCount-1)` 在 chapterCount=0 时即此风险，现由解析兜底保证 >=1，但钳制层不再依赖该前提）；Txt/Epub 两实现改 `getOrNull(safeIndex)` + 兜底标题「正文」/空正文，越界静默降级到首/末章。NovelReaderActivity 初始恢复、书签行两处点击、搜索命中跳转改用 `ReaderBounds`（变量先声明后用、跨包 import 已补）。
+
+2. **真实 bug：PDF 零页无限转圈（PdfReaderActivity.loadComplete）**：底层报告 `nbPages=0`（损坏/加密无页/空文件）时原仅 `pageCount=0; loaded=true`，界面停在空白 PDFView + 顶栏，`loaded` 后转圈消失但无任何错误说明，用户无从返回。加密/损坏走 `onError` 已有「无法打开 PDF：…」提示（核查保留）。本批零页改显式错误态「文件没有可读页面（可能已损坏、加密或为空）」+ 返回按钮。另修进度恢复越界：`loadComplete` 后若恢复页不在 `0 until nbPages` 则钳到末页并同步 `lastSavedPage`（原以越界页作 defaultPage 交给底层库，行为未定义）；退出保存守卫由 `currentPage!=lastSavedPage || pageCount==0` 改为 `pageCount>0 && currentPage!=lastSavedPage`（零页/未加载时不再以 0 总页覆盖写回一条残留进度）。
+
+3. **真实 bug：漫画零页空白 + 单页/损坏页核查**：`pageCount=0`（归档内无图片页）时原直接进正文渲染：条漫 items(0) 空白、分页 `spreadCount=0` 的 Pager 空白，均无说明。本批在 `ready` 后、渲染前加零页空状态分支「没有可读的图片页（文件可能已损坏或不含图片）」+ 返回；恢复页码改 `ReaderBounds.pageIndexClamped`（total<=0 返回 0，与既有 coerceAtLeast 口径等价但统一）。单页（total=1）核查结论（未改）：分页 spreadCount(1)=1、条漫 items(1) 单项、滑条/上下页按钮启停（next `currentPage<total-1`、prev `>0`）均正确；损坏单页走 `loadPageBitmap` bounds 校验返回「图片已损坏或格式不支持」+ `MangaPageImage` 失败态文案与重试按钮（produceState key3 未超，原样保留）。
+
+4. **真实 bug：视频零时长误标已读完（PlayerActivity）**：`STATE_ENDED` 原无条件写进度 `value=dur,total=dur`，零时长（损坏/空文件就绪即结束）写 0/0，媒体库 percent 对 total<=0 返回 null、状态判定 value=0 偏 UNREAD 但 recentWatched/进度记录被污染且续播位置被清。本批零时长不再写「已播完」进度、不清续播（`ReaderBounds.videoZeroDuration`）；`STATE_READY` 且 `duration` 精确为 0 时显式提示「文件可能已损坏或时长为零」（只认精确 0，`TIME_UNSET` 未知时长不误报）。损坏文件走 `onPlayerError` 已有提示「无法播放该视频（错误码名）」+ 返回（核查保留）；续播恢复越界已有 `ResumePrompt.resumePosition` 钳制到 [0,duration]（口径与本批 `resumeMsClamped` 一致，已核查未改其实现）。
+
+5. **核查无问题不改动（逐条记录）**：
+   - 小说首章/末章：上一章 `enabled=chapterIndex>0` + `coerceAtLeast(0)`、下一章 `index<chapterCount-1` + `coerceAtMost(count-1)`，首/末章按钮启停与点击均不越界；空章节（标题行后无正文）`chapterText` 返回空串，渲染段落列表为空走既有空正文路径，无崩溃。
+   - 字幕文件损坏：外挂字幕经 Media3 `SubtitleConfiguration` 加载，损坏时播放器轨加载失败不中断视频（`onPlayerError` 只对媒体错误整体报错，字幕轨失败由 ExoPlayer 内部降级无轨）；本地字幕搜索解析 `loadExternalSubtitleCues` 读失败/无命中均降级为空列表 + 界面「字幕已加载但解析不到台词」提示（既有口径核查保留）；`shiftedSubtitleUri` 读失败回退原文件 Uri。本批纯逻辑侧 `SubtitleSearch.parseCues` 空文本/不可识别时间行跳过整块不抛（既有，已核查），未硬改。
+   - 漫画损坏页单页重试：见第 3 项，已有失败态 + 重试（attempt 自增重跑 produceState），未改。
+   - PDF 加密提示：加密 PDF 由底层库 `onError` 提示「无法打开 PDF：…」（pdfium 报错含密码相关信息时原样透出 message），零页兜底为本批新增；未加密码输入框（属新功能，暂停大功能口径不做）。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch87ReaderBoundsTest（4 tests，断言先手工核算）：chapterIndexClamped/safeChapterIndex（0/末/越界 99/负/count=0/count=1）、pageIndexClamped + pdfZeroPages/mangaEmpty（0/负/1 界）、videoZeroDuration + resumeMsClamped（无总量原样、负钳 0、超钳总长，Long 字面量带 L 对齐字段类型）、TxtBook 越界降级（空书单章「正文」、两章示例首/末/负/99 与正文「正文二」）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（越界书签不崩、零页 PDF/漫画、零时长视频提示）。
+- API 核对（均为既有/真实 API 已 grep）：ReaderBounds 置于 `reader` 包，四处调用文件（Novel/Manga/Pdf/Player）跨包 import 已逐一补（Novel_reader、Manga_reader、Pdf_reader、Player_reader）；无新增图标、无 produceState 新增（漫画重试既有 key3 未动）、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（PDF loadComplete 内零页 return 在大纲构建前，currentPage 钳制在 loaded 前）；未新增字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱 PDF 仍内存解密 fromBytes、保险箱漫画缓存口径未动；保险箱视频零时长同走 Media3 错误/无轨不落明文）、向后兼容（数据格式不变——仅少写零页/零时长残留进度、越界恢复钳到合法末页，历史进度照常读取）。

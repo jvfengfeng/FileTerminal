@@ -9,6 +9,7 @@ import me.zhanghai.android.files.reader.MangaBooks
 import me.zhanghai.android.files.reader.MangaNextChapter
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaPaging
+import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.reader.MangaPreload
 import me.zhanghai.android.files.reader.MangaAutoCrop
 import me.zhanghai.android.files.core.content.ContentStores
@@ -402,7 +403,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             val loaded = withContext(Dispatchers.IO) { MangaBooks.open(context, key, name) }
             val saved = MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
             pageCount = loaded.pageCount
-            currentPage = saved.coerceIn(0, (loaded.pageCount - 1).coerceAtLeast(0))
+            currentPage = ReaderBounds.pageIndexClamped(saved, loaded.pageCount)
             book = loaded
             ready = true
         } catch (e: IOException) {
@@ -454,6 +455,16 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             }
             !ready || book == null -> {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = onBackground)
+            }
+            ReaderBounds.mangaEmpty(pageCount) -> {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("没有可读的图片页（文件可能已损坏或不含图片）", color = onBackground)
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = onExit) { Text("返回") }
+                }
             }
             else -> {
                 val currentBook = book!!

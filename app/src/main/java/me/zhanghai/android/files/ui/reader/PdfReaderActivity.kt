@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import java.util.Locale
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.reader.BookLoader
+import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.core.content.ContentStores
 import android.app.Activity
 import android.content.Context
@@ -293,6 +294,15 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 .onLoad(object : OnLoadCompleteListener {
                     override fun loadComplete(nbPages: Int) {
                         pageCount = nbPages
+                        if (ReaderBounds.pdfZeroPages(nbPages)) {
+                            errorText = "无法打开 PDF：文件没有可读页面（可能已损坏、加密或为空）"
+                            loaded = true
+                            return
+                        }
+                        if (currentPage !in 0 until nbPages) {
+                            currentPage = ReaderBounds.pageIndexClamped(currentPage, nbPages)
+                            lastSavedPage = currentPage
+                        }
                         loaded = true
                         fun toNode(b: PdfDocument.Bookmark): OutlineNode =
                             OutlineNode(b.title, b.pageIdx.toInt(), if (b.hasChildren()) b.children.map { toNode(it) } else emptyList())
@@ -327,7 +337,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     DisposableEffect(Unit) {
         onDispose {
             // 退出时补保存一次当前页（与最后一页回调去重，写盘由媒体库后台合并）
-            if (currentPage != lastSavedPage || pageCount == 0) {
+            if (pageCount > 0 && currentPage != lastSavedPage) {
                 MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
             }
             pdfView?.recycle()

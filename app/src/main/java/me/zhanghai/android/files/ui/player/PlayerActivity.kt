@@ -118,6 +118,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.library.VideoBookmark
 import me.zhanghai.android.files.library.VideoBookmarks
 import me.zhanghai.android.files.library.VideoBookmarkExport
@@ -724,6 +725,9 @@ private fun PlayerRoot(
 
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
+                if (state == Player.STATE_READY && player.duration == 0L && ReaderBounds.videoZeroDuration(player.duration) && errorText == null) {
+                    errorText = "无法播放该视频：文件可能已损坏或时长为零"
+                }
                 if (state == Player.STATE_READY && resumePromptShownFor == null) {
                     // 首个条目就绪后判断是否弹窗询问续播（只问一次，后续切集沿用各自保存位置自动续播）
                     val startId = ids.getOrNull(startIndex)
@@ -751,13 +755,16 @@ private fun PlayerRoot(
                 }
                 if (state == Player.STATE_ENDED) {
                     player.currentMediaItem?.mediaId?.let { key ->
-                        progressStore.put(key, 0L)
                         val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
-                        MediaLibrary.setProgress(
-                            key, MediaLibrary.TYPE_VIDEO,
-                            queueNames.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
-                            dur, null, dur
-                        )
+                        // 零时长（损坏/空文件已就绪即结束）：不写 0/0「已播完」进度，避免误标已读完
+                        if (!ReaderBounds.videoZeroDuration(dur)) {
+                            progressStore.put(key, 0L)
+                            MediaLibrary.setProgress(
+                                key, MediaLibrary.TYPE_VIDEO,
+                                queueNames.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
+                                dur, null, dur
+                            )
+                        }
                     }
                 }
             }

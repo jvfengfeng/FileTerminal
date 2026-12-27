@@ -175,11 +175,12 @@ class TxtBook(override val title: String, bytes: ByteArray) : Book {
 
     override val chapterCount: Int get() = chapters.size
 
-    override fun chapterTitle(index: Int): String = chapters[index].title
+    override fun chapterTitle(index: Int): String =
+        chapters.getOrNull(ReaderBounds.safeChapterIndex(index, chapters.size))?.title ?: "正文"
 
     override fun chapterText(index: Int): String {
-        val c = chapters[index]
-        return text.substring(c.start, c.end).trim()
+        val c = chapters.getOrNull(ReaderBounds.safeChapterIndex(index, chapters.size)) ?: return ""
+        return text.substring(c.start.coerceIn(0, text.length), c.end.coerceIn(c.start.coerceIn(0, text.length), text.length)).trim()
     }
 }
 
@@ -193,9 +194,11 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
 
     override val chapterCount: Int get() = titles.size
 
-    override fun chapterTitle(index: Int): String = titles[index]
+    override fun chapterTitle(index: Int): String =
+        titles.getOrNull(ReaderBounds.safeChapterIndex(index, titles.size)) ?: "正文"
 
-    override fun chapterText(index: Int): String = texts[index]
+    override fun chapterText(index: Int): String =
+        texts.getOrNull(ReaderBounds.safeChapterIndex(index, texts.size)) ?: ""
 
     private fun parse() {
         // 第一遍：只读取元数据文件（container.xml / *.opf / *.ncx），跳过封面图片等大资源，
