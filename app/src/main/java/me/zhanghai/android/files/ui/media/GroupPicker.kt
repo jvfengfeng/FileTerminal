@@ -8,6 +8,7 @@ import me.zhanghai.android.files.library.MediaScanner
 import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.ListTitleFontSize
+import me.zhanghai.android.files.library.SubtitleFontSize
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryAddResult
 import me.zhanghai.android.files.library.MediaLibrary
@@ -153,6 +154,7 @@ fun AddToLibraryDialog(
     val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
     val titleLines = ListTitleLines.linesOf(ListTitleLines.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX)))
     val titleFontSizeIndex = ListTitleFontSize.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleFontSize.PREF_KEY, ListTitleFontSize.DEFAULT_INDEX))
+    val subtitleFontSizeIndex = SubtitleFontSize.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))
     val listSpacingDp = ListSpacing.dpOf(ListSpacing.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX)))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
@@ -229,7 +231,7 @@ fun AddToLibraryDialog(
                                     Text(row.title, fontSize = ListTitleFontSize.spOf(titleFontSizeIndex).sp, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         row.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -270,6 +272,7 @@ fun AddToGroupDialog(
     val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
     val titleLines = ListTitleLines.linesOf(ListTitleLines.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX)))
     val titleFontSizeIndex = ListTitleFontSize.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleFontSize.PREF_KEY, ListTitleFontSize.DEFAULT_INDEX))
+    val subtitleFontSizeIndex = SubtitleFontSize.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))
     val listSpacingDp = ListSpacing.dpOf(ListSpacing.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX)))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
@@ -346,7 +349,7 @@ fun AddToGroupDialog(
                                     Text(row.title, fontSize = ListTitleFontSize.spOf(titleFontSizeIndex).sp, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         row.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

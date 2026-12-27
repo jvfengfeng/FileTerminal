@@ -198,6 +198,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var barFontSizeIndex by remember { mutableStateOf(NovelBarFontSize.restoreIndex(prefs.getInt(NovelBarFontSize.PREF_KEY, NovelBarFontSize.DEFAULT_INDEX))) }
     var topBarFontSizeIndex by remember { mutableStateOf(NovelTopBarFontSize.restoreIndex(prefs.getInt(NovelTopBarFontSize.PREF_KEY, NovelTopBarFontSize.DEFAULT_INDEX))) }
     var searchResultFontSizeIndex by remember { mutableStateOf(SearchResultFontSize.restoreIndex(prefs.getInt(SearchResultFontSize.PREF_KEY, SearchResultFontSize.DEFAULT_INDEX))) }
+    var bookmarkFontSizeIndex by remember { mutableStateOf(NovelBookmarkFontSize.restoreIndex(prefs.getInt(NovelBookmarkFontSize.PREF_KEY, NovelBookmarkFontSize.DEFAULT_INDEX))) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
@@ -230,7 +231,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
             .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
-            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(TocRowHeight.PREF_KEY, tocRowHeightIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).putInt(NovelTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(SearchResultFontSize.PREF_KEY, searchResultFontSizeIndex).apply()
+            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(TocRowHeight.PREF_KEY, tocRowHeightIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).putInt(NovelTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(SearchResultFontSize.PREF_KEY, searchResultFontSizeIndex).putInt(NovelBookmarkFontSize.PREF_KEY, bookmarkFontSizeIndex).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -716,6 +717,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { searchResultFontSizeIndex = SearchResultFontSize.step(searchResultFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("书签字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { bookmarkFontSizeIndex = NovelBookmarkFontSize.step(bookmarkFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(NovelBookmarkFontSize.label(bookmarkFontSizeIndex), color = palette.text)
+                                TextButton(onClick = { bookmarkFontSizeIndex = NovelBookmarkFontSize.step(bookmarkFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("底栏字号", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelBarFontSize.label(barFontSizeIndex), color = palette.text)
@@ -880,10 +887,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, (book?.chapterCount ?: 1) - 1); showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
-                            if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            if (NovelBookmarkNote.summary(b.note).isNotEmpty()) Text("备注：" + NovelBookmarkNote.summary(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall)
+                            Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
+                            if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
+                            if (NovelBookmarkNote.summary(b.note).isNotEmpty()) Text("备注：" + NovelBookmarkNote.summary(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
+                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = NovelBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp)
                         }
                         if (NovelBookmarkNote.canEdit(key)) TextButton(onClick = { editingNovelBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }

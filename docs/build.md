@@ -1271,3 +1271,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化（选集弹窗 names 仅内存显示、与顶栏标题同口径，不新增落盘字段）；新文件函数名互不重叠无泛型擦除同签名重载（ListTitleFontSize 独立于 ListTitleLines/GridTitleFontSize；PdfOutlineFontSize 独立于 PdfTopBarFontSize/PdfPageLabelSize；EpisodeFontSize 独立于 PlayerBarFontSize/PlayerTopBarFontSize；选集行点击复用既有 switchItem 无同签名重载）。
 - 数据兼容：仅新增可选偏好键 list_title_font_size/outline_font_size/__episode_font_size__，旧数据回退默认（均为中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行标题三档、大纲/书签双行同步缩放、选集弹窗切集与字号即时切换为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 ListTitleFontSize 在 MediaLibraryActivity/GroupPicker 已补、.sp 已在 GroupPicker 补齐，reader/player 两类与调用方同包无需 import）；本批未新增 Toast 调用。
+
+## 1.8.42 (87) — 副行字号、漫画书签字号、小说书签字号
+
+### 任务 1：媒体库副行字号档位
+- 核查结论：书架卡片副行为标签式小字统一口径——备注摘要/大小/最近打开/评分星/标签行/进度百分比（ProgressLine）与各卡底部进度/收藏-作用域行均为 labelSmall（≈11sp），来源分三类：共享 helper（NoteSummaryText/SizeText/RecentOpenedText/RatingStars/ProgressLine 签名无字号参数）、卡内联行（RecentCard 进度摘要、UngroupedItemCard 标签与收藏行、GroupFolderCard 计数行、GroupItemCard 来源行、ContinueCard 进度行）；弹窗列表行副标题为 bodySmall（≈12sp）独立口径。本批新增纯逻辑 SubtitleFontSize：小/中/大三档 sp（9/11/13，默认中档 11sp 与旧版 labelSmall 量级一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryActivity 新增 subtitleFontSizeIndex 状态（library_ui 新可选键 subtitle_font_size 全局单键两作用域共用，随继续专区行「列表标题字号」后「副行字号」按钮即时写盘，旧数据回退中档；import 已在 MediaLibraryActivity 与 GroupPicker 两文件逐一核对补齐，.sp 既有齐全）；五 helper 签名同步加 subtitleFontSizeIndex 默认参数并改 fontSize 按档位（样式由字号主导，保留原颜色/行数省略不变），五卡签名同步加同名默认参数，卡内全部 helper 调用（NoteSummaryText/SizeText/RecentOpenedText/RatingStars/ProgressLine）与六处内联副行（进度摘要/标签/收藏行/计数行/来源行）透传，调用方六处透传（两处 ContinueCard/RecentCard/UngroupedItemCard/GroupFolderCard 主界面与 GroupItemCard 分组详情；详情页工具行自读同一键）；GroupPicker 两弹窗自读同一偏好键，行副标题改 fontSize=spOf(档位).sp（保留 bodySmall 颜色/单行省略）。卡片/列表标题字号、统计行与弹窗内错误/计数字段不受本档影响。
+
+### 任务 2：漫画书签行字号档位
+- 核查结论：漫画书签弹窗行渲染为页码主行（加粗默认正文）+ 备注（labelSmall）+ 添加时间（labelSmall）辅行，无字号档位；顶栏/底栏字号另有独立档位。本批新增纯逻辑 MangaBookmarkFontSize：小/中/大三档主行 sp（14/16/18，默认中档 16sp 与旧版一致），辅行同步 secondarySp=spOf-5（默认 11sp 与旧版 labelSmall 一致），restoreIndex/spOf/secondarySp/step/label。
+- 接入：MangaReaderActivity 新增 bookmarkFontSizeIndex 状态（manga_prefs 新可选键 bookmark_font_size，随 persist 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；书签弹窗主行改 fontSize=spOf(档位).sp（保留 Bold）、备注/时间辅行改 fontSize=secondarySp(档位).sp（保留灰色）；设置面板「底栏字号」上方新增「书签字号」一行（－/标签/＋）。本地与保险箱漫画同适用（不改变页码口径）；顶栏/底栏字号与正文不受影响。
+
+### 任务 3：小说书签行字号档位
+- 核查结论：小说书签弹窗行渲染为章节主行（加粗默认正文）+ 摘录（bodySmall 两行省略）+ 备注（bodySmall）+ 添加时间（labelSmall）辅行，无字号档位；正文/目录/搜索结果字号均为独立口径。本批新增纯逻辑 NovelBookmarkFontSize：小/中/大三档主行 sp（14/16/18，默认中档 16sp 与旧版一致），摘录行 excerptSp=spOf-2（默认 14sp 与旧版 bodySmall 量级接近），时间辅行 secondarySp=spOf-5（默认 11sp），保主行大于摘录大于时间的层级，restoreIndex/spOf/excerptSp/secondarySp/step/label。
+- 接入：NovelReaderActivity 新增 bookmarkFontSizeIndex 状态（reader_prefs 新可选键 bookmark_font_size，随 persistSettings 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；书签弹窗章节主行改 fontSize=spOf(档位).sp（保留 Bold）、摘录与备注行改 fontSize=excerptSp(档位).sp、时间行改 fontSize=secondarySp(档位).sp；设置面板「搜索结果字号」下方新增「书签字号」一行（－/标签/＋）。本地与保险箱小说同适用，不改变筛选/定位口径；正文、目录、搜索结果与顶栏/底栏字号不受影响。
+
+### 单测与约束核对
+- 新增 BmeBatch43Test：副行字号（9/11/13、默认中档 11sp、非法回退、step 钳制、递增）；漫画书签字号（主行 14/16/18、辅行 9/11/13 小于主行、非法回退）；小说书签字号（主行 14/16/18、摘录 12/14/16、辅行 9/11/13 三层递减、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（SubtitleFontSize 独立于 GridTitleFontSize/ListTitleFontSize；MangaBookmarkFontSize 与 NovelBookmarkFontSize 键名同为 bookmark_font_size 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；五 helper 与五卡新增 subtitleFontSizeIndex均为带默认值的同名参数、无同签名重载）。
+- 数据兼容：仅新增可选偏好键 subtitle_font_size/bookmark_font_size（manga_prefs）/bookmark_font_size（reader_prefs），旧数据回退默认（均为中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（卡片副行三档与列表副标题同步、两书签弹窗三层缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 SubtitleFontSize 在 MediaLibraryActivity/GroupPicker 已补 import、.sp 均既有齐全，reader 两类与调用方同包无需 import）；ProgressLine(progress) 双匹配已改 replaceAll 核对、未新增 Toast 调用。

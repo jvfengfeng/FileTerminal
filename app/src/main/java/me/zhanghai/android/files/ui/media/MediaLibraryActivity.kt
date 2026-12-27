@@ -13,6 +13,7 @@ import me.zhanghai.android.files.library.GridTitleLines
 import me.zhanghai.android.files.library.GridTitleFontSize
 import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.ListTitleFontSize
+import me.zhanghai.android.files.library.SubtitleFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -727,6 +728,7 @@ private fun GroupsOverview(
     var gridTitleFontSizeIndex by remember(type, scope) { mutableStateOf(GridTitleFontSize.restoreIndex(prefs.getInt(GridTitleFontSize.PREF_KEY, GridTitleFontSize.DEFAULT_INDEX))) }
     var listTitleLinesIndex by remember(type, scope) { mutableStateOf(ListTitleLines.restoreIndex(prefs.getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX))) }
     var listTitleFontSizeIndex by remember(type, scope) { mutableStateOf(ListTitleFontSize.restoreIndex(prefs.getInt(ListTitleFontSize.PREF_KEY, ListTitleFontSize.DEFAULT_INDEX))) }
+    var subtitleFontSizeIndex by remember(type, scope) { mutableStateOf(SubtitleFontSize.restoreIndex(prefs.getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))) }
     var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
@@ -880,6 +882,11 @@ private fun GroupsOverview(
                         TextButton(onClick = { listTitleFontSizeIndex = i; prefs.edit().putInt(ListTitleFontSize.PREF_KEY, i).apply() }) { Text(ListTitleFontSize.label(i), color = if (listTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
+                    Text("副行字号 " + SubtitleFontSize.label(subtitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
+                    SubtitleFontSize.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { subtitleFontSizeIndex = i; prefs.edit().putInt(SubtitleFontSize.PREF_KEY, i).apply() }) { Text(SubtitleFontSize.label(i), color = if (subtitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
                     GridSpacing.LABELS.indices.forEach { i ->
                         TextButton(onClick = { gridSpacingIndex = i; prefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(GridSpacing.label(i), color = if (gridSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
@@ -897,13 +904,13 @@ private fun GroupsOverview(
                 }
             }
             items(continuing, key = { "c:" + it.item.key }) { entry ->
-                ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
+                ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
         if (!hasActiveFilter && recentAdded.isNotEmpty() && !multiSelectMode) {
             item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("最近添加（" + recentAdded.size + "）") }
             items(recentAdded, key = { "a:" + it.item.key }) { entry ->
-                ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
+                ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -943,7 +950,7 @@ private fun GroupsOverview(
                 }
             }
             items(recent, key = { "r:" + it.key }) { progress ->
-                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
+                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -974,6 +981,7 @@ private fun GroupsOverview(
                     coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp,
                     titleLines = GridTitleLines.linesOf(gridTitleLinesIndex),
                     titleFontSizeIndex = gridTitleFontSizeIndex,
+                    subtitleFontSizeIndex = subtitleFontSizeIndex,
                     progress = entryProgress,
                     selected = item.key in selectedKeys,
                     multiSelectMode = multiSelectMode,
@@ -1006,6 +1014,7 @@ private fun GroupsOverview(
                 coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp,
                 titleLines = GridTitleLines.linesOf(gridTitleLinesIndex),
                 titleFontSizeIndex = gridTitleFontSizeIndex,
+                subtitleFontSizeIndex = subtitleFontSizeIndex,
                 collageItems = groupItems.take(4),
                 itemCount = groupItems.size,
                 finishedCount = GroupStats.scopedCounts(MediaLibraryQuery.entries(groupItems, MediaLibrary.progresses(group.type, scope)), scope).finished,
@@ -1100,6 +1109,7 @@ private fun GroupDetail(
     var coverCornerIndexDetail by remember(group.id, scope) { mutableStateOf(CoverCorner.restoreIndex(groupUiPrefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
     var gridTitleLinesIndexDetail by remember(group.id, scope) { mutableStateOf(GridTitleLines.restoreIndex(groupUiPrefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
     var gridTitleFontSizeIndexDetail by remember(group.id, scope) { mutableStateOf(GridTitleFontSize.restoreIndex(groupUiPrefs.getInt(GridTitleFontSize.PREF_KEY, GridTitleFontSize.DEFAULT_INDEX))) }
+    var subtitleFontSizeIndexDetail by remember(group.id, scope) { mutableStateOf(SubtitleFontSize.restoreIndex(groupUiPrefs.getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))) }
     var gridSpacingIndexDetail by remember(group.id, scope) { mutableStateOf(GridSpacing.restoreIndex(groupUiPrefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     val groupScope = rememberCoroutineScope()
     val groupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
@@ -1186,6 +1196,7 @@ private fun GroupDetail(
                 coverCornerDp = CoverCorner.dpOf(coverCornerIndexDetail).dp,
                 titleLines = GridTitleLines.linesOf(gridTitleLinesIndexDetail),
                 titleFontSizeIndex = gridTitleFontSizeIndexDetail,
+                subtitleFontSizeIndex = subtitleFontSizeIndexDetail,
                 onClick = { onOpenItem(item) },
                 onRemove = { onRemoveItem(item) },
                 onJoinGroups = { pickerItem = item },
@@ -1210,7 +1221,7 @@ private fun GroupDetail(
 
 /** 最近记录的书架卡片：封面 + 角标 + 书名（两行）+ 进度 + 更多菜单（加入分组）。 */
 @Composable
-private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp, titleLines: Int = GridTitleLines.DEFAULT_LINES, titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
+private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp, titleLines: Int = GridTitleLines.DEFAULT_LINES, titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
@@ -1228,14 +1239,14 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(progress.title, titleLines, titleFontSizeIndex)
-        if (item != null) { NoteSummaryText(item); SizeText(item) }
-        RecentOpenedText(progress.updatedAt)
-        ProgressLine(progress)
+        if (item != null) { NoteSummaryText(item, subtitleFontSizeIndex); SizeText(item, subtitleFontSizeIndex) }
+        RecentOpenedText(progress.updatedAt, subtitleFontSizeIndex)
+        ProgressLine(progress, subtitleFontSizeIndex)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 progressSummary(progress),
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1320,24 +1331,24 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
 }
 
 @Composable
-private fun RatingStars(rating: Int) {
+private fun RatingStars(rating: Int, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     if (rating <= 0) return
-    Text("★".repeat(rating.coerceIn(1,5)) + "☆".repeat((5-rating).coerceIn(0,5)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+    Text("★".repeat(rating.coerceIn(1,5)) + "☆".repeat((5-rating).coerceIn(0,5)), fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
 }
 
 @Composable
-private fun RecentOpenedText(atMs: Long) {
+private fun RecentOpenedText(atMs: Long, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     val text = RecentOpenedFormat.format(atMs, System.currentTimeMillis())
     if (text.isNotEmpty()) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(text, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 
 @Composable
-private fun SizeText(item: MediaItem) {
+private fun SizeText(item: MediaItem, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     val text = MediaSize.format(item.sizeBytes)
     if (text.isNotEmpty()) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1362,10 +1373,10 @@ private fun DisplayNameEditDialog(key: String, currentTitle: String, onDismiss: 
 }
 
 @Composable
-private fun NoteSummaryText(item: MediaItem) {
+private fun NoteSummaryText(item: MediaItem, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     val summary = EntryNotes.summary(item.note)
     if (summary.isNotEmpty()) {
-        Text(summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(summary, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1407,6 +1418,7 @@ private fun UngroupedItemCard(
     coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     titleLines: Int = GridTitleLines.DEFAULT_LINES,
     titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX,
+    subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX,
     progress: MediaProgress? = null,
     selected: Boolean = false,
     multiSelectMode: Boolean = false,
@@ -1441,19 +1453,19 @@ private fun UngroupedItemCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title, titleLines, titleFontSizeIndex)
-        NoteSummaryText(item)
-        SizeText(item)
-        RecentOpenedText(progress?.updatedAt ?: item.lastOpenedAt)
-        RatingStars(item.rating)
+        NoteSummaryText(item, subtitleFontSizeIndex)
+        SizeText(item, subtitleFontSizeIndex)
+        RecentOpenedText(progress?.updatedAt ?: item.lastOpenedAt, subtitleFontSizeIndex)
+        RatingStars(item.rating, subtitleFontSizeIndex)
         if (item.tags.isNotEmpty()) {
-            Text(item.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.tags.joinToString(" ") { "#$it" }, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        ProgressLine(progress)
+        ProgressLine(progress, subtitleFontSizeIndex)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 (if (item.favorite) "★ 收藏 · " + if (vault) "保险箱" else "本地" else if (vault) "保险箱 · 未分组" else "本地 · 未分组") + if (item.spentMs > 0) " · 累计 " + MediaLibraryQuery.formatSpent(item.spentMs) else "",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1569,6 +1581,7 @@ private fun GroupFolderCard(
     coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     titleLines: Int = GridTitleLines.DEFAULT_LINES,
     titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX,
+    subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX,
     collageItems: List<MediaItem>,
     itemCount: Int,
     finishedCount: Int = 0,
@@ -1594,7 +1607,7 @@ private fun GroupFolderCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "共${itemCount}本" + if (finishedCount > 0) " · 已读完 $finishedCount" else "",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
@@ -1650,6 +1663,7 @@ private fun GroupItemCard(
     coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     titleLines: Int = GridTitleLines.DEFAULT_LINES,
     titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX,
+    subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     onJoinGroups: () -> Unit,
@@ -1672,14 +1686,14 @@ private fun GroupItemCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title, titleLines, titleFontSizeIndex)
-        NoteSummaryText(item)
-        SizeText(item)
-        RecentOpenedText(item.lastOpenedAt)
+        NoteSummaryText(item, subtitleFontSizeIndex)
+        SizeText(item, subtitleFontSizeIndex)
+        RecentOpenedText(item.lastOpenedAt, subtitleFontSizeIndex)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (vault) "保险箱" else "本地文件",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
@@ -1946,7 +1960,7 @@ private fun percentOf(p: MediaProgress?): Int? {
 
 /** 卡片底部进度条（总量已知时）：显示百分比与“已读完”状态。 */
 @Composable
-private fun ProgressLine(progress: MediaProgress?) {
+private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     val pct = percentOf(progress) ?: return
     Spacer(Modifier.height(4.dp))
     LinearProgressIndicator(
@@ -1956,7 +1970,7 @@ private fun ProgressLine(progress: MediaProgress?) {
     Spacer(Modifier.height(2.dp))
     Text(
         if (pct >= 100) "已读完 100%" else "进度 $pct%",
-        style = MaterialTheme.typography.labelSmall,
+        fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
@@ -2330,6 +2344,7 @@ private fun ContinueCard(
     coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
     titleLines: Int = GridTitleLines.DEFAULT_LINES,
     titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX,
+    subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMarkRead: () -> Unit,
@@ -2348,13 +2363,13 @@ private fun ContinueCard(
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title, titleLines, titleFontSizeIndex)
-        RatingStars(item.rating)
-        ProgressLine(entry.progress)
+        RatingStars(item.rating, subtitleFontSizeIndex)
+        ProgressLine(entry.progress, subtitleFontSizeIndex)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 entry.progress?.let { progressSummary(it) } ?: "未开始",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
