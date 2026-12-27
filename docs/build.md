@@ -2083,3 +2083,5 @@
 - 新增 library/BmeBatch88DialogTextTest（4 tests，断言先手工核算）：ellipsizeOneLine（空/原样/limit=5 时「abcdeX」→「abcd…」长 5、默认 28 边界 28 原样 29 截 28、limit<2 钳 2）、isDangerousLabel（彻底删除/清空/删除/清除/移出媒体库/删除回滚副本=true；移入回收站/恢复/取消/空/null=false）、dedupTitleFromBody（标题重复替换两例、未重复原样、空标题原样、标题含空格 trim）、searchEmptyLine/loadingLine/dangerConfirmLabel 纯文案口径。Long 无涉（Int 字符计数对齐）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（回收站长名省略、菜单危险色、移入回收站按钮文案）。
 - API 核对（均为既有/真实 API 已 grep）：DialogText 置于 `library` 包，VaultActivity/GroupPicker/MediaLibraryActivity/TrashActivity 四处跨包 import 已逐一补（VaultActivity 经 MediaLibrary 同组、TrashActivity 经 TextOverflow 后新增 import 行）；仅用文件已导入图标（VaultActivity LibraryAdd/Folder/Delete 均在原导入表）；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（回调内 ellipsize 在 Text 前求值无依赖后声明变量）；未新增字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱回收站行名省略仅显示层、数据未变）、向后兼容（仅文案/颜色/图标/截断显示逻辑，删除/恢复/加入分组等执行逻辑与数据格式不变）。
+
+CI #165 修复：DialogText.dedupTitleFromBody 去重时连同紧跟的「吗？」一并去掉，消除「确定继续吗？吗？…」双问句（原实现只替换「确定+标题」前缀）；同步更正 BmeBatch88DialogTextTest 两条手工算错的期望（彻底删除用例原误写未去重、清空空格用例原把双吗？错误输出写成期望），版本保持 1.8.85（130）不变。

@@ -32,7 +32,12 @@ object DialogText {
         val t = title.trim()
         if (t.isEmpty()) return body
         val prefix = "确定" + t
-        return if (body.startsWith(prefix)) "确定继续吗？" + body.substring(prefix.length) else body
+        if (!body.startsWith(prefix)) return body
+        // 替换掉「确定+标题」后，原正文紧跟的「吗？」属于被替换句子的问句收尾，需一并去掉，
+        // 避免拼出「确定继续吗？吗？…」；若其后还有对象名（「确定彻底删除"名"吗？」）则保留。
+        val rest = body.substring(prefix.length)
+        val trimmedRest = if (rest.startsWith("吗？")) rest.substring(2) else rest
+        return "确定继续吗？" + trimmedRest
     }
 
     /** 危险确认按钮文案与正文不对调口径：按钮只报动作，永久性写在正文，本函数保证三处一致返回。 */

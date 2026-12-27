@@ -43,13 +43,13 @@ class BmeBatch88DialogTextTest {
     @Test fun dedupTitle() {
         assertEquals("确定继续吗？其中全部条目将被彻底删除。",
             DialogText.dedupTitleFromBody("清空回收站", "确定清空回收站吗？其中全部条目将被彻底删除。"))
-        assertEquals("确定彻底删除吗？不可恢复。",
+        assertEquals("确定继续吗？不可恢复。",
             DialogText.dedupTitleFromBody("彻底删除", "确定彻底删除吗？不可恢复。"))
         // 未重复原样
         assertEquals("确定按此整理吗？", DialogText.dedupTitleFromBody("整理", "确定按此整理吗？"))
         assertEquals("确定清空吗？", DialogText.dedupTitleFromBody("", "确定清空吗？"))
         // 标题含空格先 trim
-        assertEquals("确定继续吗？吗？", DialogText.dedupTitleFromBody(" 清空 ", "确定清空吗？"))
+        assertEquals("确定继续吗？", DialogText.dedupTitleFromBody(" 清空 ", "确定清空吗？"))
     }
 
     private fun String.repeat(n: Int): String {
