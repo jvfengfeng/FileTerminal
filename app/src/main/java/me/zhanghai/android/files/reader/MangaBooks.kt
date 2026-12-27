@@ -318,13 +318,15 @@ object MangaBooks {
         synchronized(cacheGenLock) {
             if (vaultCacheGen < picked.maxGen) vaultCacheGen = picked.maxGen
         }
-        return picked.staleDirs
+        return picked.staleDirs // 代次下限即当前全局代次（vaultCacheGen 只增不减），无需另行抬升
     }
 
     /** 启动清理的纯选择逻辑：从缓存根目录条目中挑出保险箱遗留目录（varc_/x_v_ 前缀且为目录）、
      *  并算出名字中代次的最大值（无法解析按 -1 计，不抬升代次）；local 缓存 x_l_ 与普通文件不入选。 */
     fun staleVaultDirs(entries: List<File>): StaleVaultPick {
-        var maxGen = currentVaultGen()
+        // 纯函数从 0 起算（不读全局代次）：maxGen 只由本次条目决定，单测可确定性复算；
+        // Light 包装器再以全局代次为下限抬升（见 resetVaultCacheOnProcessStartLight）。
+        var maxGen = 0
         val stale = ArrayList<File>()
         for (dir in entries) {
             val name = dir.name

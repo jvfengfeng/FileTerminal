@@ -2365,3 +2365,5 @@ CI 修复（第 100 批后）：逐个核对新图标先例——LibraryBooks/La
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（loadThrottleLocked 同步读取路径未动）、无新增网络权限/依赖、保险箱不落明文（Light 版仅列举目录名+代次、后台删旧明文缓存与原同步删除等价且更晚，窗口内新缓存代次已抬升不复用旧名）、向后兼容（zip 打开结果不变、启动清理结果不变、旧同步函数保留）。
 
 CI 修复（#187）：`MangaBooks.resetVaultCacheOnProcessStartLight` 中 `listFiles()` 返回 `Array<out File!>` 与 `staleVaultDirs(List<File>)` 入参不匹配（`orEmpty()` 保留数组类型），改 `listFiles()?.toList().orEmpty()` 先转 List 再传；同批复查 AppInitializers 的 `List<File>` 状态与 FileListFragment 的协程/路径类型均一致无同类问题。版本保持 1.9.0（145）不变。
+
+CI 修复（第 103 批推送后仍红自查）：逐文件复核四个改动——MangaBooks 的 `object` 初始化仅含常量/分类器引用无 Android 副作用、AppInitializers 的 `List<java.io.File>` 状态与后台线程删除、FileListFragment 的 `viewLifecycleOwner.lifecycleScope + withContext(Dispatchers.IO)` 均与文件既有用法一致（import 已存在）、匿名 `object : File(name)` 子类在 JVM 单测合法；定位到真实风险为单测断言依赖全局代次：`staleVaultDirs` 原以 `currentVaultGen()` 为下限，`maxGen==99` 等断言在共享 JVM/其他测试抬升代次后可能失败，且第三个用例断言 `2 == size+size-1` 系手工复算错误（应为 1）。修法：`staleVaultDirs` 改纯函数（从 0 起算只由条目决定，Light 包装器仍在锁内以全局代次为下限抬升，行为等价）、第三用例改确定性复算（varc_1→maxGen 1、无保险箱条目→0）。版本保持 1.9.0（145）不变。

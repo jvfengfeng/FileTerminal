@@ -36,10 +36,15 @@ class BmeBatch103StartupCleanupTest {
         assertTrue(bad.staleDirs[0].name == "varc_x_hash")
     }
 
-    @Test fun staleSelectionMaxGenStartsAtCurrent() {
+    @Test fun staleSelectionMaxGenFromEntriesOnly() {
+        // 纯函数不读全局代次：同一输入两次结果一致，maxGen 只由条目决定（varc_1 -> 1）
         val a = MangaBooks.staleVaultDirs(listOf(dir("varc_1_a")))
         val b = MangaBooks.staleVaultDirs(listOf(dir("varc_1_a")))
+        assertEquals(1, a.maxGen)
         assertEquals(a.maxGen, b.maxGen)
-        assertEquals(2, a.staleDirs.size + b.staleDirs.size - 1)
+        assertEquals(1, a.staleDirs.size)
+        assertEquals(1, b.staleDirs.size)
+        // 无保险箱条目时 maxGen 为 0（不抬升）
+        assertEquals(0, MangaBooks.staleVaultDirs(listOf(dir("x_l_5_hash"))).maxGen)
     }
 }
