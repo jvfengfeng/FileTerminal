@@ -2085,3 +2085,18 @@
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱回收站行名省略仅显示层、数据未变）、向后兼容（仅文案/颜色/图标/截断显示逻辑，删除/恢复/加入分组等执行逻辑与数据格式不变）。
 
 CI #165 修复：DialogText.dedupTitleFromBody 去重时连同紧跟的「吗？」一并去掉，消除「确定继续吗？吗？…」双问句（原实现只替换「确定+标题」前缀）；同步更正 BmeBatch88DialogTextTest 两条手工算错的期望（彻底删除用例原误写未去重、清空空格用例原把双吗？错误输出写成期望），版本保持 1.8.85（130）不变。
+### 1.8.86（131）第 89 批（BME 分支，未提交）：媒体库性能与健壮性排查与修复（问题清单逐项）
+
+> 条目很多时的性能/健壮性批：先列清单再修最扎实的两处真实问题，未确认的记录结论不硬改。不加任何设置项。
+
+#### 问题清单（位置 + 问题）与修法
+
+1. **统计总览弹窗每次重组重复全量遍历 5 遍（MediaLibraryActivity 统计弹窗）**：评分分布/收藏/未分组/最近打开四项各以 `scopedDistribution/scopedCounts` 在组合里直接调用（无 remember），每项先按作用域过滤（复制一份列表）再遍历；弹窗每次重组（含进度类状态变化触发）四项全重算，条目越多抖动越明显。本批新增纯逻辑 `library/OverviewScopedStats` 一趟遍历同时累计四项（逐项口径与既有 scoped* 函数完全一致，含作用域隔离、评级钳制、dayDiff 口径），弹窗改 `remember(version, overviewEntries, dataScope, groupedKeysOverview)` 缓存结果后再取各 summaryLine 显示；既有 stats 函数本体保留，导出等其他调用方不受影响。
+2. **未分组区搜索每次按键重复组装条目 + 重复分词（MediaLibraryActivity `filteredUngrouped`）**：原实现每次键入都重新 `MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))`（重新 `associateBy` 组装条目并多一次同步全量进度扫描），且 `MediaLibraryQuery.search` 经 `NoteSearch.matches` 对每条目重复分词、转小写、造 Regex。本批改由已缓存的 `allEntries` 按未分组 key 集合取子集（新增纯逻辑 `MediaLibraryQuery.subsetByKeys`，条目顺序与原组装口径一致，后续搜索/筛选/排序链不变），并让 `search` 只分词一次后经新增 `NoteSearch.matchesTokens` 逐条匹配（`matches` 保留原签名委托实现，现有单测口径不变，保险箱备注仍不参与搜索、不解密）。
+3. **核查合格、未改（统计合并之外）**：① `MediaLibrary` 写盘已单线程后台 writer + dirty 合并 + 退避重试，高频进度更新不会每条都全量落盘，不必再改；② 封面/缩略图已有 24MB LruCache 与失败冷却（`MediaThumbnails`），无重复解码问题；③ `GroupsOverview` 内 `allEntries/stats/continuing/recentAdded/smartGroups/allTags/tagStats` 均已 `remember`，分组详情已读计数（行内 `scopedCounts`）属点击/打开详情时的一次性计算，量级小，不硬改；④ 顶部统计条 `scopeOverview` 已 `remember(version, scope)`；⑤ 保险箱列表无每次渲染全量排序（节点顺序由索引维护）；⑥ 全局搜索已有 `remember(seq, query, version)` 且为已解密内存标题匹配（保险箱备注不解密），无重复解密，仅随查询重过滤内存列表，量级可接受。
+4. **健壮性核查结论（未改）**：搜索/筛选链对空列表、空查询、未知作用域、越界评分均已有回退（空词原样返回、评分钳制 0..5、作用域非 vault 按本地口径），本批聚合函数同口径并以单测覆盖空列表；未发现因条目多而新增的崩溃面。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch89PerfTest（4 tests，断言先手工核算）：本地六条样本逐项手算评分（9 钳 5、和 13/3）、收藏 2/已读完 1、未分组 4/3、最近打开今日 1 近 7 共 2，并与既有四 scoped 函数逐项等价断言；保险箱样本（未来时间戳按今日、已分组计数）与空列表全零、未知作用域回退本地；`subsetByKeys` 顺序/空集/无匹配；`search` 多词 AND、大小写、本地备注命中、保险箱备注排除、空查询返回原列表引用。Long 字段（lastOpenedAt/spentMs）以 `L` 字面量对齐，Int 计数为 Int。沙箱无 kotlinc/Gradle 离线依赖，未跑 `:app:testDebugUnitTest`，需 CI 复核（统计弹窗与未分组搜索实测）。
+- API 核对（均为既有/真实 API 已 grep）：`OverviewScopedStats` 置于 `library` 包，MediaLibraryActivity 已补 import；仅在其原位置前移分组键/书签计数两个既有 remember 并新增 `scopedStats` 一处，无新图标、无 produceState、无 java.time（日期差仍走既有 `RecentOpenedFormat.dayDiff` 的 Calendar 口径）；变量先声明后用（ungroupedKeys 在 filteredUngrouped 之前、scopedStats 在四行文案之前）；`MediaLibraryQuery.search` 签名与空查询返回入参语义不变。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（统计与搜索均为内存计算，保险箱条目不解密备注）、向后兼容（仅计算路径优化，显示口径、排序、搜索语义与 library.json 格式不变）。

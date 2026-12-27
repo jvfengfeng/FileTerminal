@@ -77,13 +77,19 @@ object MediaLibraryQuery {
         return items.map { MediaEntry(it, byKey[it.key]) }
     }
 
+    /** 按 key 集合取子集（保持原顺序）：供已缓存全量条目的调用方按未分组等子集过滤复用，
+     *  避免每次按键都重新组装条目并重新拉取进度列表。keys 为空返回空列表。 */
+    fun subsetByKeys(entries: List<MediaEntry>, keys: Set<String>): List<MediaEntry> =
+        if (keys.isEmpty()) emptyList() else entries.filter { it.item.key in keys }
+
     /** 标题关键词搜索（不区分大小写、忽略空白切分多词 AND）；空查询返回原列表。 */
     fun search(entries: List<MediaEntry>, query: String): List<MediaEntry> {
-        val tokens = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        // 关键词分词只算一次（此前经 NoteSearch.matches 对每条目重复分词+转小写，条目多时按键全量放大）
+        val tokens = NoteSearch.tokensOf(query)
         if (tokens.isEmpty()) return entries
         return entries.filter { e ->
             // 标题恒参与匹配；备注仅本地条目参与（保险箱条目备注不解密、不参与搜索，见 NoteSearch）
-            NoteSearch.matches(e.item.key, e.item.title, e.item.note, query)
+            NoteSearch.matchesTokens(e.item.key, e.item.title, e.item.note, tokens)
         }
     }
 

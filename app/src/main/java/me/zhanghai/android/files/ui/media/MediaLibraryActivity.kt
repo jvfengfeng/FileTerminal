@@ -58,6 +58,7 @@ import me.zhanghai.android.files.library.UngroupedStats
 import me.zhanghai.android.files.library.BookmarkStats
 import me.zhanghai.android.files.library.RecentOpenStats
 import me.zhanghai.android.files.library.OverviewExport
+import me.zhanghai.android.files.library.OverviewScopedStats
 import me.zhanghai.android.files.library.ReadingCalendar
 import me.zhanghai.android.files.library.ReadingWeekGoal
 
@@ -762,15 +763,18 @@ private fun MediaLibraryRoot(
                 if (overview == null) Text("保险箱已锁定，无法查看统计。") else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
-                        Text(RatingStats.summaryLine(RatingStats.scopedDistribution(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
-                        Text(FavoriteStats.summaryLine(FavoriteStats.scopedCounts(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         val groupedKeysOverview = remember(version, dataScope) {
                             LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.groups(tp, dataScope) }.flatMap { g -> MediaLibrary.groupItems(g.id).map { it.key } }.toSet()
                         }
                         val bookmarkCountsOverview = remember(version) { MediaLibrary.bookmarkCountsByKey() }
-                        Text(UngroupedStats.summaryLine(UngroupedStats.scopedCounts(overviewEntries, dataScope, groupedKeysOverview)), style = MaterialTheme.typography.bodyMedium)
+                        val scopedStats = remember(version, overviewEntries, dataScope, groupedKeysOverview) {
+                            OverviewScopedStats.compute(overviewEntries, dataScope, groupedKeysOverview, System.currentTimeMillis())
+                        }
+                        Text(RatingStats.summaryLine(scopedStats.rating), style = MaterialTheme.typography.bodyMedium)
+                        Text(FavoriteStats.summaryLine(scopedStats.favorite), style = MaterialTheme.typography.bodyMedium)
+                        Text(UngroupedStats.summaryLine(scopedStats.ungrouped), style = MaterialTheme.typography.bodyMedium)
                         Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
-                        Text(RecentOpenStats.summaryLine(RecentOpenStats.scopedCounts(overviewEntries, dataScope, System.currentTimeMillis())), style = MaterialTheme.typography.bodyMedium)
+                        Text(RecentOpenStats.summaryLine(scopedStats.recent), style = MaterialTheme.typography.bodyMedium)
                         val calendarSummary = remember(version, dataScope, unlocked) { ReadingCalendar.summary(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis())) }
                         Text("今日 " + MediaLibraryQuery.formatSpent(calendarSummary.todayMs) + " · 本周 " + MediaLibraryQuery.formatSpent(calendarSummary.weekMs) + " · 连续阅读 " + calendarSummary.streakDays + " 天", style = MaterialTheme.typography.bodyMedium)
                         val weekGoalProgress = remember(version, dataScope, unlocked) {
@@ -1152,8 +1156,10 @@ private fun GroupsOverview(
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
     // 搜索/筛选/排序作用于“未分组”区：分组区保持原样，避免打乱已编排的分组拼贴
-    val filteredUngrouped = remember(ungrouped, queryText, stateFilter, sortOrder, selectedTags, onlyHighRating, favoriteFirst, groupFilterIdEffective, version) {
-        var base = MediaLibraryQuery.entries(ungrouped, MediaLibrary.progresses(type, scope))
+    val ungroupedKeys = remember(ungrouped) { ungrouped.map { it.key }.toSet() }
+    val filteredUngrouped = remember(ungroupedKeys, allEntries, queryText, stateFilter, sortOrder, selectedTags, onlyHighRating, favoriteFirst, groupFilterIdEffective, version) {
+        // 复用已缓存的全量条目按 key 取子集，避免每次按键都重新组装条目并重新拉取进度列表
+        var base = MediaLibraryQuery.subsetByKeys(allEntries, ungroupedKeys)
         base = MediaLibraryQuery.search(base, queryText)
         base = MediaLibraryQuery.filterByState(base, stateFilter)
         base = MediaLibraryQuery.filterByMinRating(base, if (onlyHighRating) 4 else 0)

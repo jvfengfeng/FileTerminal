@@ -13,8 +13,11 @@ object NoteSearch {
         query.orEmpty().trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     /** 单条是否命中：空关键词恒 true；每个词须在标题（保险箱条目仅标题）或本地备注中出现。 */
-    fun matches(key: String, title: String, note: String, query: String?): Boolean {
-        val tokens = tokensOf(query)
+    fun matches(key: String, title: String, note: String, query: String?): Boolean =
+        matchesTokens(key, title, note, tokensOf(query))
+
+    /** 同 matches 但关键词分词由调用方预先算好（批量搜索时每条目都走 matches 会重复分词/转小写）。 */
+    fun matchesTokens(key: String, title: String, note: String, tokens: List<String>): Boolean {
         if (tokens.isEmpty()) return true
         val titleLower = title.lowercase(Locale.ROOT)
         val noteLower = if (isVaultKey(key)) "" else note.lowercase(Locale.ROOT)
