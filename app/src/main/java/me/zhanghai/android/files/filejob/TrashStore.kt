@@ -51,7 +51,14 @@ object TrashStore {
             } catch (e: Exception) {
                 null
             }
-            val expired = entry == null || TrashRules.isExpired(entry.deletedAt, nowMs)
+            var payloadMissing = false
+            var payloadUnusable = false
+            if (entry != null) {
+                val payload = payloadFile(context, entry)
+                payloadMissing = !payload.exists()
+                payloadUnusable = !TrashRules.isUsable(entry, payload.exists(), payload.isDirectory)
+            }
+            val expired = entry == null || TrashRules.isExpired(entry.deletedAt, nowMs) || payloadMissing || payloadUnusable
             if (expired) {
                 deleteRecursively(d)
                 removed++

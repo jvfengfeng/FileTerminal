@@ -7,6 +7,7 @@ package me.zhanghai.android.files.filelist
 
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.asFileNameOrNull
+import me.zhanghai.android.files.util.FileNameRules
 
 abstract class FileNameDialogFragment : NameDialogFragment() {
     override val listener: Listener
@@ -22,6 +23,10 @@ abstract class FileNameDialogFragment : NameDialogFragment() {
         }
         if (name.asFileNameOrNull() == null) {
             binding.nameLayout.error = getString(R.string.file_name_error_invalid)
+            return false
+        }
+        if (FileNameRules.isTooLong(name)) {
+            binding.nameLayout.error = getString(R.string.file_name_error_too_long)
             return false
         }
         val listener = listener

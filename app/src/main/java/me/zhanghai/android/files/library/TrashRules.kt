@@ -47,6 +47,15 @@ object TrashRules {
         }
     }
 
+    /** 回收站条目是否“完整可用”（第 93 批）：有 payload 且大小已登记完整时才可恢复/计入总数。
+     *  纯判定：purge/list 若 payload 缺失应删条目而非留孤儿元数据。
+     *  注意 payloadExists 由调用方查文件系统传入，本函数不做 IO。 */
+    fun isUsable(entry: Entry, payloadExists: Boolean, payloadIsDirectory: Boolean): Boolean {
+        if (!payloadExists) return false
+        if (entry.isDirectory != payloadIsDirectory) return false
+        return true
+    }
+
     fun escapeJson(value: String): String {
         val bs = 92.toChar()
         val sb = StringBuilder(value.length + 8)

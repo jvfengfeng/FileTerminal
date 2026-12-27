@@ -2155,3 +2155,21 @@ CI #165 修复：DialogText.dedupTitleFromBody 去重时连同紧跟的「吗？
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱界面本批未改，仅媒体库详情网格列数变化）、向后兼容（主列表用户列数设置不变；详情网格宽屏仍 3 列、窄屏才降列；设置面板竖屏 800dp 高时由 520 降为 448 为本批唯一可见变化——横屏防遮挡优先，竖屏仍可滚动看全，不丢设置项）。
 
 CI #170 修复：MediaLibraryActivity 补 import me.zhanghai.android.files.library.ResponsiveLayout（其余引用文件 Manga/Novel 已有该 import，测试同包无需 import），版本保持 1.8.89（134）不变。
+
+### 1.8.90（135）第 93 批（BME 分支，未提交）：文件操作边界排查（清单）与两处实锤修复
+
+> 文件核心操作健壮性批：先列清单再只修真实存在的最严重问题，未确认项记录核查结论不硬改。暂停新大功能、不加字号间距设置；不改暗码6位/节流、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 结论）与修法
+
+1. 【真实，严重，已修】回收站跨卷复制中途失败留孤儿元数据+半成品 payload（filejob/FileJobs.kt TrashFileJob）：原流程先写 meta 落元数据，再原子移动，失败走跨卷复制。复制中途空间不足/校验失败/用户取消时异常直接抛出，已写的 meta 与残缺 payload 成孤儿条目，回收站列表会把它当可恢复项错误展示（恢复时才报丢失），且占空间不自动清；源文件因删源仅在复制全成后才走、未被误删。修法：给单条目移动/复制/删源套外层 try/catch（中断/IO 均先删条目清半成品再原样抛出，源不动可重试）；deleteRecursivelyPlain 补删后存在性校验（只读等删不掉时源仍在则抛 IOException 防假成功）；TrashStore.purgeExpired 增加 payload 缺失/类型不符（纯逻辑 TrashRules.isUsable）即清理兜底，孤儿条目下次打开回收站自清。
+2. 【真实，已修】重命名超长名（>255 字节）对话框不拦截、到 rename 才失败（filelist/FileNameDialogFragment）：原校验仅空名、特殊字符、重名三项；256 字节以上长名可输入、点确定才在 RenameFileJob 抛 ENAMETOOLONG 并弹无定位通用错误。修法：新增纯逻辑 util/FileNameRules（UTF-8 字节计数，上限255，以字节而非字符数为准，85 汉字=255 字节合法、86 汉字=258 超长）；对话框在特殊字符校验后加超长拦截并给新增明确字符串 file_name_error_too_long（默认/简中/繁中三份）。短名（含空格/中文/emoji）不受影响。
+3. 核查合格未改（复制/移动到自身子目录）：copyOrMove 已有双向守卫，目标在源内与源在目标内均弹明确对话框或跳过，不会递归自拷/自删。保留原口径。
+4. 核查合格未改（同名冲突）：copyOrMove 对已存在已有合并/替换/重命名/跳过/取消五路冲突对话框；重命名对话框有重名拦截。未发现覆盖无提示路径，不改。
+5. 核查合格未改（底层单文件失败残留）：Linux 与 Foreign 复制在失败时均删残缺目标，move 在删源失败时删已拷目标回滚。目录整体中途失败属既有跳过/重试对话框口径，与第1项不可恢复残留性质不同，不扩大改动。
+6. 核查合格未改（删除只读、空格/中文/emoji 路径、空文件夹/隐藏文件）：删除失败走重试/跳过/取消对话框并有只读存储提示，非静默吞错；路径链全程用 Path 不做字符串切分，空格/中文/emoji 口径合格；空目录正常遍历计数，隐藏文件随父目录处理。均无实锤不硬改。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch93FileNameTest（2 tests）与 library/BmeBatch93TrashUsableTest（1 test），断言全手工核算：UTF-8 计数（空0、abc3、单汉字3、a中b组合8、单emoji4、255个a=255、256个a=256、85汉字255、86汉字258、file.txt8）与边界；isUsable 六格。字节计数Int均为Int无Long涉；三处字符串资源已补，无悬空引用。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需CI复核（超长名拦截UI、回收站跨卷失败清理实测）。
+- API核对：FileNameRules 置于 util 包，FileNameDialogFragment 经跨包 import 补入；既有 exists/delete 扩展在 FileJobs 已导入，新变量先声明后用；无 produceState 新增、无 java.time、无新图标。未新增字号间距设置。
+- 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（回收站成功路径不变，仅失败时清理半成品；255字节内名行为不变）。

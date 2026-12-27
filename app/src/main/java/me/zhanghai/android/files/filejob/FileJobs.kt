@@ -962,15 +962,25 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
             val targetFile = TrashStore.payload(context, entry)
             val target = Paths.get(targetFile.absolutePath)
             try {
-                moveAtomically(source, target)
+                try {
+                    moveAtomically(source, target)
+                } catch (e: InterruptedIOException) {
+                    throw e
+                } catch (e: IOException) {
+                    // 跨卷/不支持原子移动：复制到回收站并校验大小后删源
+                    copyRecursivelyForTrash(source, targetFile)
+                    deleteRecursivelyPlain(source, null)
+                }
+                throwIfInterrupted()
             } catch (e: InterruptedIOException) {
+                // 用户取消：清理本次半成品条目（元数据+残缺 payload），源未删可重试。
+                runCatching { TrashStore.deleteEntry(context, entry) }
                 throw e
             } catch (e: IOException) {
-                // 跨卷/不支持原子移动：复制到回收站并校验大小后删源
-                copyRecursivelyForTrash(source, targetFile)
-                deleteRecursivelyPlain(source, null)
+                // 空间不足/校验失败等：删半成品条目防孤儿元数据，原文件不动（删源只在复制全成才走）。
+                runCatching { TrashStore.deleteEntry(context, entry) }
+                throw e
             }
-            throwIfInterrupted()
         }
     }
 
@@ -1011,6 +1021,10 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
                 return FileVisitResult.CONTINUE
             }
         })
+        // 只读等删不掉时 walkFileTree 不抛异常：第93批校验源是否还在，在则抛错防假成功（源仍在可重试）。
+        if (path.exists(LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("删除未完成，源仍存在：" + path.toString())
+        }
     }
 }
 
