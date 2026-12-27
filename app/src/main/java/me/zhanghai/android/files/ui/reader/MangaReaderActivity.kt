@@ -216,6 +216,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var brightnessIndex by remember(key) { mutableStateOf(MangaBrightness.restoreIndex(prefs.getInt(MangaBrightness.PREF_KEY, MangaBrightness.DEFAULT_INDEX))) }
     var readingTimeIndex by remember(key) { mutableStateOf(MangaReadingTime.restoreIndex(prefs.getInt(MangaReadingTime.PREF_KEY, MangaReadingTime.DEFAULT_INDEX))) }
     var pageLabelEnabled by remember(key) { mutableStateOf(MangaPageLabel.restore(prefs.contains(MangaPageLabel.PREF_KEY), prefs.getBoolean(MangaPageLabel.PREF_KEY, MangaPageLabel.DEFAULT_ENABLED))) }
+    var tapZoneIndex by remember(key) { mutableStateOf(MangaTapZone.restoreIndex(prefs.getInt(MangaTapZone.PREF_KEY, MangaTapZone.DEFAULT_INDEX))) }
     LaunchedEffect(brightnessIndex) {
         val a = activity.window.attributes; a.screenBrightness = MangaBrightness.valueOf(brightnessIndex); activity.window.attributes = a
     }
@@ -291,7 +292,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -470,12 +471,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(mode, rtl, total) {
+                                .pointerInput(mode, rtl, total, tapZoneIndex) {
                                     detectTapGestures(
                                         onTap = { offset ->
                                             val w = size.width
-                                            val goNext = if (rtl) offset.x < w * 0.3f else offset.x > w * 0.7f
-                                            val goPrev = if (rtl) offset.x > w * 0.7f else offset.x < w * 0.3f
+                                            val zone = MangaTapZone.zoneOf(tapZoneIndex, if (w > 0) offset.x / w else 0.5f, rtl)
+                                            val goNext = zone == MangaTapZone.Zone.NEXT
+                                            val goPrev = zone == MangaTapZone.Zone.PREV
                                             when {
                                                 goNext && pagerState.currentPage < spreadCount - 1 ->
                                                     scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
@@ -712,6 +714,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             MangaBrightness.LABELS.indices.forEach { i ->
                                 OptionButton(MangaBrightness.label(i), brightnessIndex == i) { brightnessIndex = i; persist() }
                             }
+                        }
+                        SettingRow("点击翻页区") {
+                            TextButton(onClick = { tapZoneIndex = MangaTapZone.step(tapZoneIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaTapZone.label(tapZoneIndex), color = Color.White)
+                            TextButton(onClick = { tapZoneIndex = MangaTapZone.step(tapZoneIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                         SettingRow("页码显示") {
                             OptionButton("关", !pageLabelEnabled) { pageLabelEnabled = MangaPageLabel.next(pageLabelEnabled); persist() }

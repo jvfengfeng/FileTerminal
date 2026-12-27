@@ -5,6 +5,7 @@
 package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaScanner
+import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.MediaLibraryAddResult
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MediaGroup
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -139,8 +143,10 @@ fun AddToLibraryDialog(
     type: String,
     scope: String,
     onDismiss: () -> Unit,
-    onSaved: (MediaLibraryAddResult) -> Unit
+    onSaved: (MediaLibraryAddResult) -> Unit,
+    listRowHeightIndex: Int = -1
 ) {
+    val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     val existing = remember(type, scope) {
@@ -204,12 +210,14 @@ fun AddToLibraryDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(ListRowHeight.rowDpOf(rowHeightIndex).dp)
                                     .clickable(onClick = toggle)
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(checked = isChecked, onCheckedChange = { toggle() })
                                 Spacer(Modifier.width(4.dp))
+                                MediaThumbnail(key = row.key, type = type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
@@ -248,8 +256,10 @@ fun AddToLibraryDialog(
 @Composable
 fun AddToGroupDialog(
     group: MediaGroup,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    listRowHeightIndex: Int = -1
 ) {
+    val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     val existing = remember(group.id) {
@@ -313,12 +323,14 @@ fun AddToGroupDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(ListRowHeight.rowDpOf(rowHeightIndex).dp)
                                     .clickable(onClick = toggle)
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(checked = isChecked, onCheckedChange = { toggle() })
                                 Spacer(Modifier.width(4.dp))
+                                MediaThumbnail(key = row.key, type = group.type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(

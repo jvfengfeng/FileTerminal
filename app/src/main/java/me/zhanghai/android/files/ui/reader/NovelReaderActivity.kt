@@ -194,6 +194,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var fontWeightIndex by remember { mutableStateOf(NovelFontWeight.restoreIndex(prefs.getInt(NovelFontWeight.PREF_KEY, NovelFontWeight.DEFAULT_INDEX))) }
     var tocFontSizeIndex by remember { mutableStateOf(TocFontSize.restoreIndex(prefs.getInt("toc_font_size_index", TocFontSize.DEFAULT_INDEX))) }
+    var barFontSizeIndex by remember { mutableStateOf(NovelBarFontSize.restoreIndex(prefs.getInt(NovelBarFontSize.PREF_KEY, NovelBarFontSize.DEFAULT_INDEX))) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
@@ -226,7 +227,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
             .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
-            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).apply()
+            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -625,7 +626,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(
                                 "${chapterIndex + 1} / ${current.chapterCount}",
                                 color = palette.text,
-                                style = MaterialTheme.typography.labelLarge
+                                fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp
                             )
                             TextButton(
                                 enabled = chapterIndex < current.chapterCount - 1,
@@ -640,14 +641,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(
                                 hintText!!,
                                 color = palette.text.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp)
                             )
                         } else if (autoScrollEnabled) {
                             Text(
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
-                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp)
                             )
                         }
@@ -698,6 +699,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(ParagraphSpacing.label(paragraphSpacingIndex), color = palette.text)
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("底栏字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(NovelBarFontSize.label(barFontSizeIndex), color = palette.text)
+                                TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("目录字号", color = palette.text, modifier = Modifier.width(52.dp))
@@ -949,7 +956,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     val chapterLine = ReadingTimeEstimate.chapterLine(ReadingTimeEstimate.chapterMinutes(chapterIndex, current.chapterCount, chapterChars, ReadingSpeed.cpmOf(readingSpeedIndex)))
                     Text(
                         "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes) + if (chapterLine.isNotEmpty()) " \u00b7 " + chapterLine else "",
-                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )

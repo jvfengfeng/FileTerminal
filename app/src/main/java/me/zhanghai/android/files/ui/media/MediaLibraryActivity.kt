@@ -8,6 +8,7 @@ import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
 import me.zhanghai.android.files.library.CoverCorner
+import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -715,6 +716,7 @@ private fun GroupsOverview(
     // 继续/最近专区数量档位：全局单键 continue_limit（不按作用域/类型分开），默认 12 条与旧版一致
     var continueLimitIndex by remember(type, scope) { mutableStateOf(ContinueLimit.restoreIndex(prefs.getInt(ContinueLimit.PREF_KEY, ContinueLimit.DEFAULT_INDEX))) }
     var coverCornerIndex by remember(type, scope) { mutableStateOf(CoverCorner.restoreIndex(prefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
+    var listRowHeightIndex by remember(type, scope) { mutableStateOf(ListRowHeight.restoreIndex(prefs.getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
@@ -839,6 +841,11 @@ private fun GroupsOverview(
                     Text("封面圆角 " + CoverCorner.label(coverCornerIndex), style = MaterialTheme.typography.labelMedium)
                     CoverCorner.LABELS.indices.forEach { i ->
                         TextButton(onClick = { coverCornerIndex = i; prefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(CoverCorner.label(i), color = if (coverCornerIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("列表行高 " + ListRowHeight.label(listRowHeightIndex), style = MaterialTheme.typography.labelMedium)
+                    ListRowHeight.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { listRowHeightIndex = i; prefs.edit().putInt(ListRowHeight.PREF_KEY, i).apply() }) { Text(ListRowHeight.label(i), color = if (listRowHeightIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)

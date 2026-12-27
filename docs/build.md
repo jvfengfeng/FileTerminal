@@ -1131,3 +1131,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（新文件函数名互不重叠）。
 - 数据兼容：仅新增可选偏好键 cover_corner/page_label/page_label_size，旧数据回退默认（中档 8dp/页码开/中档 14sp），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（封面半径透传、页码关时底栏文字消失、PDF 页码字号缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
+
+## 1.8.35 (80) — 媒体库列表行高、漫画点击翻页区、小说底栏字号
+
+### 任务 1：媒体库列表行高档位
+- 核查结论：媒体库主界面并无独立列表模式，仅 LazyVerticalGrid 书架网格（gridColumns 钳 2..4，入口在 LibraryToolsBar 列数切换），书架卡片与分组拼贴均为网格卡，无横向列表行渲染。本批新增纯逻辑 ListRowHeight：紧凑/标准/宽松三档行高 dp（56/72/88）与小封面尺寸 dp（36/44/52）同步映射，默认标准档 72dp/44dp。
+- 接入：主界面继续专区行（封面圆角旁）新增「列表行高」三档按钮，持久化 library_ui 新可选键 list_row_height（全局单键两作用域共用）；该档仅作用于弹窗内行列表——添加到媒体库/添加到分组两弹窗的候选行加 height(rowDp) 并在勾选框右侧加小封面 MediaThumbnail(size=coverDp, cornerRadius=4.dp)，弹窗缺省自读同一偏好键保证同一档位；网格列数与书架卡片不受影响。
+
+### 任务 2：漫画点击翻页区档位
+- 核查结论：分页点击翻页在分页 Box.pointerInput(mode, rtl, total) 的 detectTapGestures.onTap，现写死 offset.x 大于 w*0.7 为下一页、小于 w*0.3 为上一页（rtl 镜像），中间区 toggleBars()、双击缩放不变；该 Box 仅分页/双页分支共用，条漫为另一 LazyColumn 分支不经此手势。本批新增纯逻辑 MangaTapZone：窄/标准/宽三档左右热区边宽比例（0.15/0.30/0.40，默认标准 0.30 与旧版一致）、restore/step/label/zoneOf(x 比例)，zoneOf 钳 0..1、NaN 归中央、边界值归中央与旧版严格不等号一致、RTL 镜像。
+- 接入：MangaReaderActivity 新增 tapZoneIndex 状态（manga_prefs 新可选键 tap_zone，随 persist() 写盘，旧数据回退标准档）；onTap 改按 zoneOf 判定，pointerInput 键含 tapZoneIndex 以即时生效；设置面板「页码显示」上方新增「点击翻页区」一行（窄/标准/宽）。双页与单页同口径（共用同一 Box），条漫无点击翻页保持不变。
+
+### 任务 3：小说底栏字号档位
+- 核查结论：小说底部栏只有「上一章 / 章节进度（labelLarge）/ 下一章」，底栏上方另有 hintText/自动滚动状态小字（labelSmall）；预计时长文案不在底栏，而在目录弹窗头（ReadingTimeEstimate.estimate+chapterLine，labelSmall）。本批新增纯逻辑 NovelBarFontSize：小/中/大三档 sp（12/14/16，默认中档 14sp 与旧版量级一致）、restore/step/label。
+- 接入：NovelReaderActivity 新增 barFontSizeIndex 状态（reader_prefs 新可选键 bar_font_size，随 persistSettings() 写盘，旧数据回退中档）；底栏章节进度文案、底栏上方提示/自动滚动小字、目录弹窗头预计时长文案三处同步改 fontSize=spOf(档位).sp；设置面板「目录字号」上方新增「底栏字号」一行（－/标签/＋）。正文、目录行字号不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch36Test：列表行高手算（行高/封面同步档位、默认标准 72dp/44dp、非法回退、step 钳制）；点击分区手算（标准档边界 0.30/0.70 归中央与旧版一致、窄/宽档、RTL 镜像、钳制与 NaN 归中央，浮点带容差）；底栏字号手算（默认中档 14sp、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（Zone 枚举与三文件函数名互不重叠）。
+- 数据兼容：仅新增可选偏好键 list_row_height/tap_zone/bar_font_size，旧数据回退默认（标准档/标准档/中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行高与小封面、点击分区三档、底栏字号同步为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（弹窗自读同一偏好键而非引用主界面局部状态）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
