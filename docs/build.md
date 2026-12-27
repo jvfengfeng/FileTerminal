@@ -1371,3 +1371,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（LibrarySearchFontSize 独立于其它字号类；MangaBookmarkRowHeight 与 NovelBookmarkRowHeight 键名同为 bookmark_row_height 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；与各自 SettingRowHeight 数值基线不同、无同签名重载）。
 - 数据兼容：仅新增可选偏好键 library_search_font_size/bookmark_row_height（manga_prefs）/bookmark_row_height（reader_prefs），旧数据回退默认（均为中档/标准），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 通过（library 59、reader 6、ui 133，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 LibrarySearchFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（搜索框三档与占位符同步、两书签行高三档切换为本批新增，重点复核）。
+
+## 1.8.47 (92) — 顶栏标题字号、PDF 与视频书签行高
+
+### 任务 1：媒体库顶栏标题字号档位
+- 核查结论：媒体库根 Scaffold 顶栏（MediaLibraryRoot 内 CenterAlignedTopAppBar，title 为「媒体库」/「保险箱媒体库」二选一）此前走 Material 默认 titleLarge（≈22sp），无字号档位；设置按钮位于 GroupsOverview 内、与根顶栏不在同一 composable。本批新增纯逻辑 LibraryTopBarFontSize：小/中/大三档 sp（20/22/24，默认中档 22sp 与旧版一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryRoot 新增 topBarFontSizeIndex 状态（library_ui 新可选键 library_top_bar_font_size 全局单键两作用域共用，旧数据回退中档；import 已在 MediaLibraryActivity 核对补齐，.sp 既有齐全），顶栏标题改 fontSize=spOf(档位).sp；GroupsOverview 新增参数 topBarFontSizeIndex/onTopBarFontSizeChange（均带默认值），继续专区行「搜索框字号」后新增「顶栏标题字号」按钮组即时写盘并回传根状态。统计总览标题、类型 Tab、分组详情页头与卡片标题不受本档影响。
+
+### 任务 2：PDF 书签行高档位
+- 核查结论：PDF 书签弹窗行（页码主行 + 备注与时间两行辅行，行 layoutPadding vertical=8dp）此前无最小行高、由三行内容自然撑（约 48dp）；书签字号与大纲行为独立口径。本批新增纯逻辑 PdfBookmarkRowHeight：紧凑/标准/宽松三档最小行高 dp（44/52/60，默认标准 52dp），restoreIndex/dpOf/step/label，与漫画/小说书签行高同数值口径但分属 pdf_prefs。
+- 接入：PdfReaderActivity 新增 bookmarkRowHeightIndex 状态（pdf_prefs 新可选键 bookmark_row_height，随 persistPdfSettings 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；书签弹窗行 modifier 前置 Modifier.heightIn(min=dpOf(档位).dp) 再接原 fillMaxWidth/clickable/layoutPadding（跳转口径与备注/删除按钮不变），设置区「书签字号」下方新增「书签行高」一行（－/标签/＋）。本地与保险箱 PDF 同适用；书签字号、设置区行高与大纲不受本档影响。
+
+### 任务 3：视频书签行高档位
+- 核查结论：时间书签弹窗行（时间主行 + 可选备注辅行，行 padding vertical=8dp）此前无最小行高、自然撑高约 36dp；书签字号为独立口径。本批新增纯逻辑 VideoBookmarkRowHeight：紧凑/标准/宽松三档最小行高 dp（44/52/60，默认标准 52dp，与其余阅读器书签行高同口径），restoreIndex/dpOf/step/label。
+- 接入：PlayerActivity 新增 videoBookmarkRowHeightIndex 状态（player_progress 新可选键 __video_bookmark_row_height__，仿 EpisodeFontSize contains 读法，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；书签弹窗「书签字号」行下方新增「书签行高」一行（－/标签/＋即时写盘），弹窗行 modifier 前置 heightIn(min=dpOf(档位).dp) 再接原 fillMaxWidth/padding（点击跳转、备注/删除与导出不变）。选集行、书签字号与控制条行高不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch48Test：顶栏字号（20/22/24、非法回退、step 钳制、递增）；PDF 书签行高（44/52/60、非法回退）；视频书签行高（44/52/60、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（LibraryTopBarFontSize 独立于其它字号类；PdfBookmarkRowHeight 与漫画/小说类键名同为 bookmark_row_height 但分属 pdf_prefs/manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；VideoBookmarkRowHeight 用 __video_bookmark_row_height__ 独立键）。
+- 数据兼容：仅新增可选偏好键 library_top_bar_font_size/bookmark_row_height（pdf_prefs）/__video_bookmark_row_height__，旧数据回退默认（均为中档/标准），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 通过（library 60、reader 6、ui 135，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 LibraryTopBarFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader/player 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（顶栏三档经 GroupsOverview 回传根状态、PDF/视频书签行高三档切换为本批新增，重点复核）。

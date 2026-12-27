@@ -158,6 +158,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var outlineFontSizeIndex by remember(key) { mutableStateOf(PdfOutlineFontSize.restoreIndex(prefs.getInt(PdfOutlineFontSize.PREF_KEY, PdfOutlineFontSize.DEFAULT_INDEX))) }
     var bookmarkFontSizeIndex by remember(key) { mutableStateOf(PdfBookmarkFontSize.restoreIndex(prefs.getInt(PdfBookmarkFontSize.PREF_KEY, PdfBookmarkFontSize.DEFAULT_INDEX))) }
     var settingRowHeightIndex by remember(key) { mutableStateOf(PdfSettingRowHeight.restoreIndex(prefs.getInt(PdfSettingRowHeight.PREF_KEY, PdfSettingRowHeight.DEFAULT_INDEX))) }
+    var bookmarkRowHeightIndex by remember(key) { mutableStateOf(PdfBookmarkRowHeight.restoreIndex(prefs.getInt(PdfBookmarkRowHeight.PREF_KEY, PdfBookmarkRowHeight.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -184,6 +185,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(PdfOutlineFontSize.PREF_KEY, outlineFontSizeIndex)
             .putInt(PdfBookmarkFontSize.PREF_KEY, bookmarkFontSizeIndex)
             .putInt(PdfSettingRowHeight.PREF_KEY, settingRowHeightIndex)
+            .putInt(PdfBookmarkRowHeight.PREF_KEY, bookmarkRowHeightIndex)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -456,6 +458,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { bookmarkFontSizeIndex = PdfBookmarkFontSize.step(bookmarkFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                            Text("书签行高", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { bookmarkRowHeightIndex = PdfBookmarkRowHeight.step(bookmarkRowHeightIndex, -1); persistPdfSettings() }) { Text("－") }
+                            Text(PdfBookmarkRowHeight.label(bookmarkRowHeightIndex))
+                            TextButton(onClick = { bookmarkRowHeightIndex = PdfBookmarkRowHeight.step(bookmarkRowHeightIndex, 1); persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
                             Text("页码栏显示", modifier = Modifier.weight(1f))
                             TextButton(onClick = { barVisible = PdfBarVisible.next(barVisible); persistPdfSettings() }) { Text(PdfBarVisible.label(barVisible)) }
                         }
@@ -548,7 +556,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 AlertDialog(onDismissRequest = { showPdfBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
                     if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                         items(list, key = { it.pageIndex }) { b ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                                 val target = b.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
                                 currentPage = target
                                 pdfView?.jumpTo(target, false)

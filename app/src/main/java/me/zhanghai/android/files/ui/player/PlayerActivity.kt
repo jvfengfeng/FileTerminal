@@ -320,6 +320,7 @@ private fun PlayerRoot(
     var episodeFontSizeIndex by remember { mutableStateOf(EpisodeFontSize.restoreIndex(if (progressStore.prefs.contains(EpisodeFontSize.PREF_KEY)) progressStore.prefs.getInt(EpisodeFontSize.PREF_KEY, EpisodeFontSize.DEFAULT_INDEX) else EpisodeFontSize.DEFAULT_INDEX)) }
     var videoBookmarkFontSizeIndex by remember { mutableStateOf(VideoBookmarkFontSize.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkFontSize.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkFontSize.PREF_KEY, VideoBookmarkFontSize.DEFAULT_INDEX) else VideoBookmarkFontSize.DEFAULT_INDEX)) }
     var settingRowHeightIndex by remember { mutableStateOf(PlayerSettingRowHeight.restoreIndex(if (progressStore.prefs.contains(PlayerSettingRowHeight.PREF_KEY)) progressStore.prefs.getInt(PlayerSettingRowHeight.PREF_KEY, PlayerSettingRowHeight.DEFAULT_INDEX) else PlayerSettingRowHeight.DEFAULT_INDEX)) }
+    var videoBookmarkRowHeightIndex by remember { mutableStateOf(VideoBookmarkRowHeight.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkRowHeight.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkRowHeight.PREF_KEY, VideoBookmarkRowHeight.DEFAULT_INDEX) else VideoBookmarkRowHeight.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
@@ -1062,9 +1063,15 @@ private fun PlayerRoot(
                     Text(VideoBookmarkFontSize.label(videoBookmarkFontSizeIndex))
                     TextButton(onClick = { videoBookmarkFontSizeIndex = VideoBookmarkFontSize.step(videoBookmarkFontSizeIndex, 1); progressStore.prefs.edit().putInt(VideoBookmarkFontSize.PREF_KEY, videoBookmarkFontSizeIndex).apply() }) { Text("＋") }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("书签行高", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { videoBookmarkRowHeightIndex = VideoBookmarkRowHeight.step(videoBookmarkRowHeightIndex, -1); progressStore.prefs.edit().putInt(VideoBookmarkRowHeight.PREF_KEY, videoBookmarkRowHeightIndex).apply() }) { Text("－") }
+                    Text(VideoBookmarkRowHeight.label(videoBookmarkRowHeightIndex))
+                    TextButton(onClick = { videoBookmarkRowHeightIndex = VideoBookmarkRowHeight.step(videoBookmarkRowHeightIndex, 1); progressStore.prefs.edit().putInt(VideoBookmarkRowHeight.PREF_KEY, videoBookmarkRowHeightIndex).apply() }) { Text("＋") }
+                }
                 if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.positionMs }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = VideoBookmarkRowHeight.dpOf(videoBookmarkRowHeightIndex).dp).fillMaxWidth().padding(vertical = 8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, fontSize = VideoBookmarkFontSize.spOf(videoBookmarkFontSizeIndex).sp, modifier = Modifier.clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
                             if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), fontSize = VideoBookmarkFontSize.secondarySp(videoBookmarkFontSizeIndex).sp, color = Color.Gray)

@@ -18,6 +18,7 @@ import me.zhanghai.android.files.library.GroupHeaderFontSize
 import me.zhanghai.android.files.library.TagChipFontSize
 import me.zhanghai.android.files.library.FilterChipFontSize
 import me.zhanghai.android.files.library.LibrarySearchFontSize
+import me.zhanghai.android.files.library.LibraryTopBarFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -246,6 +247,8 @@ private fun MediaLibraryRoot(
     val version by MediaLibrary.version.collectAsStateWithLifecycle()
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
     val dataScope = if (vaultScope) MediaLibrary.SCOPE_VAULT else MediaLibrary.SCOPE_LOCAL
+    val topBarPrefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
+    var topBarFontSizeIndex by remember { mutableStateOf(LibraryTopBarFontSize.restoreIndex(topBarPrefs.getInt(LibraryTopBarFontSize.PREF_KEY, LibraryTopBarFontSize.DEFAULT_INDEX))) }
     if (vaultScope && !unlocked) {
         LaunchedEffect(Unit) { onExit() }
         return
@@ -437,7 +440,7 @@ private fun MediaLibraryRoot(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(if (vaultScope) "保险箱媒体库" else "媒体库") },
+                title = { Text(if (vaultScope) "保险箱媒体库" else "媒体库", fontSize = LibraryTopBarFontSize.spOf(topBarFontSizeIndex).sp) },
                 navigationIcon = {
                     IconButton(onClick = {
                         if (selectedGroupId != null) selectedGroupId = null else onExit()
@@ -528,7 +531,9 @@ private fun MediaLibraryRoot(
                     groupFilterId = rootGroupFilterId,
                     onGroupFilterChange = { rootGroupFilterId = it },
                     menuGroupId = menuGroupId,
-                    onMenuGroupIdChange = { menuGroupId = it }
+                    onMenuGroupIdChange = { menuGroupId = it },
+                    topBarFontSizeIndex = topBarFontSizeIndex,
+                    onTopBarFontSizeChange = { topBarFontSizeIndex = it; topBarPrefs.edit().putInt(LibraryTopBarFontSize.PREF_KEY, it).apply() }
                 )
             } else {
                 val group = remember(version, currentGroupId, type, dataScope) {
@@ -706,6 +711,8 @@ private fun GroupsOverview(
     onRename: (MediaGroup) -> Unit,
     onDelete: (MediaGroup) -> Unit,
     onFilterByGroup: (MediaGroup) -> Unit = {},
+    topBarFontSizeIndex: Int = LibraryTopBarFontSize.DEFAULT_INDEX,
+    onTopBarFontSizeChange: (Int) -> Unit = {},
     groupFilterId: String? = null,
     onGroupFilterChange: (String?) -> Unit = {},
     menuGroupId: String?,
@@ -910,6 +917,11 @@ private fun GroupsOverview(
                     Text("搜索框字号 " + LibrarySearchFontSize.label(librarySearchFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     LibrarySearchFontSize.LABELS.indices.forEach { i ->
                         TextButton(onClick = { librarySearchFontSizeIndex = i; prefs.edit().putInt(LibrarySearchFontSize.PREF_KEY, i).apply() }) { Text(LibrarySearchFontSize.label(i), color = if (librarySearchFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("顶栏标题字号 " + LibraryTopBarFontSize.label(topBarFontSizeIndex), style = MaterialTheme.typography.labelMedium)
+                    LibraryTopBarFontSize.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { onTopBarFontSizeChange(i) }) { Text(LibraryTopBarFontSize.label(i), color = if (topBarFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
