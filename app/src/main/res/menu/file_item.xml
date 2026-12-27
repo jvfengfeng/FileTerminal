@@ -68,6 +68,10 @@
         android:title="@string/file_item_action_hash_check" />
 
     <item
+        android:id="@+id/action_folder_usage"
+        android:title="@string/file_item_action_folder_usage" />
+
+    <item
         android:id="@+id/action_properties"
         android:title="@string/file_item_action_properties" />
 </menu>

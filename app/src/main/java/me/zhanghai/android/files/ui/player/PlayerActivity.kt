@@ -48,6 +48,10 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -259,6 +263,11 @@ private fun PlayerRoot(
     val progressStore = remember { PlayerProgress(activity) }
     fun keyOf(id: String): String = (if (isVault) "v:" else "f:") + id
 
+    // 连播队列（第 57 批）：会话内存可编辑队列，初始为传入列表；须在 buildMediaItems 之前声明以便按新队列重建播放列表
+    var queueIds by remember { mutableStateOf<List<String>>(ids) }
+    var queueNames by remember { mutableStateOf<List<String>>(names) }
+    var showQueue by remember { mutableStateOf(false) }
+    var pendingQueueSync by remember { mutableStateOf(false) }
     // 本地视频：只在同目录文件名层面逐集匹配外挂字幕（.srt/.vtt），不读取正文；保险箱视频不扫描明文字幕。
     // player 在 remember 中以初始 mediaItems 构建，故扫描须在构建 mediaItems 前同步完成（同目录 list 很快）；
     // 发现候选时弹提示，用户确认后以候选字幕重新 setMediaItems（保留当前索引/位置）。
@@ -272,7 +281,7 @@ private fun PlayerRoot(
     }
     var subtitlePromptVideo by remember { mutableStateOf<String?>(null) }
     var subtitlePromptedVideos by remember { mutableStateOf<Set<String>>(emptySet()) }
-    fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = ids.map { id ->
+    fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = queueIds.map { id ->
         val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
         val builder = MediaItem.Builder().setUri(uri).setMediaId(keyOf(id))
         if (!isVault && id == withSubtitlesFor) {
@@ -292,7 +301,7 @@ private fun PlayerRoot(
         }
         builder.build()
     }
-    val mediaItems = remember(ids) { buildMediaItems(null) }
+    val mediaItems = remember(queueIds) { buildMediaItems(null) }
 
     // 续播选择：保存位置与目标总时长在“继续播放/从头播放”弹窗出现前均为已知值（见下方 STATE_READY 监听），
     // 判定口径见 ResumePrompt（位置 <=1s 或距结尾 <1s 或总长未知均不提示）；本地与保险箱视频共用同一逻辑
@@ -329,10 +338,59 @@ private fun PlayerRoot(
             // 同步到媒体库“最近播放”
             MediaLibrary.setProgress(
                 key, MediaLibrary.TYPE_VIDEO,
-                names.getOrNull(player.currentMediaItemIndex) ?: key.substringAfterLast('/'),
+                queueNames.getOrNull(player.currentMediaItemIndex) ?: key.substringAfterLast('/'),
                 pos, null, if (hasDuration) dur else 0L
             )
         }
+    }
+
+    fun rebuildPlayerFromQueue(preservePosition: Boolean) {
+        val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
+        if (cur < 0) return
+        val pos = if (preservePosition) player.currentPosition.coerceAtLeast(0L) else progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L)
+        val wasReady = player.playWhenReady
+        player.setMediaItems(buildMediaItems(null), cur, pos)
+        player.prepare()
+        player.playWhenReady = wasReady
+        pendingQueueSync = false
+    }
+
+    fun onQueueRemove(idx: Int) {
+        val wasCurrent = idx == currentIndex
+        val edited = VideoQueue.removeAt(queueIds, currentIndex, idx)
+        val newNames = queueNames.filterIndexed { i, _ -> i != idx }
+        queueIds = edited.items
+        queueNames = newNames
+        currentIndex = edited.currentIndex
+        if (wasCurrent) {
+            // 移除当前集不打断正在播放：播放器列表先不动，播完由过渡监听按调整后队列跳下一集
+            pendingQueueSync = true
+            hint = "已从队列移除，当前集播完后跳到队列中的下一集"
+        } else {
+            rebuildPlayerFromQueue(true)
+            hint = "已从队列移除"
+        }
+    }
+
+    fun onQueueMove(idx: Int, delta: Int) {
+        val edited = VideoQueue.moveBy(queueIds, currentIndex, idx, delta)
+        if (edited.movedFrom < 0) return
+        val newNames = queueNames.toMutableList().apply { val m = removeAt(edited.movedFrom); add(edited.movedTo, m) }
+        queueIds = edited.items
+        queueNames = newNames
+        currentIndex = edited.currentIndex
+        if (!pendingQueueSync) rebuildPlayerFromQueue(true)
+        hint = "队列顺序已调整"
+    }
+
+    fun onQueueClear() {
+        val edited = VideoQueue.clearKeepingCurrent(queueIds, currentIndex)
+        val keepName = queueNames.getOrElse(VideoQueue.clampIndex(currentIndex, queueNames.size)) { "" }
+        queueIds = edited.items
+        queueNames = if (edited.items.isEmpty()) emptyList() else listOf(keepName)
+        currentIndex = edited.currentIndex
+        if (!pendingQueueSync) rebuildPlayerFromQueue(true)
+        hint = "队列已清空，只保留当前集"
     }
 
     LaunchedEffect(player) {
@@ -400,8 +458,8 @@ private fun PlayerRoot(
     // 视频书签导出：文本由 VideoBookmarkExport 生成（保险箱视频只时间点、不含视频名），经系统选择器写到用户自选 .txt
     val videoBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val bmKey = keyOf(ids.getOrElse(currentIndex) { ids[startIndex] })
-        val pending = VideoBookmarkExport.format(bmKey, names.getOrNull(currentIndex) ?: "", MediaLibrary.videoBookmarksOf(bmKey))
+        val bmKey = keyOf(queueIds.getOrElse(currentIndex) { ids[startIndex] })
+        val pending = VideoBookmarkExport.format(bmKey, queueNames.getOrNull(currentIndex) ?: "", MediaLibrary.videoBookmarksOf(bmKey))
         scope.launch(Dispatchers.IO) {
             try {
                 activity.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
@@ -415,13 +473,13 @@ private fun PlayerRoot(
     // 本地视频截图：以当前播放位置用 MediaMetadataRetriever 取帧写系统相册（MediaStore 两段式，无需存储权限）；
     // 保险箱视频禁止导出明文帧，只弹提示，不执行任何取帧/写盘动作
     fun captureScreenshot() {
-        val key = keyOf(ids.getOrElse(currentIndex) { ids[startIndex] })
+        val key = keyOf(queueIds.getOrElse(currentIndex) { ids[startIndex] })
         if (!VideoScreenshot.canScreenshot(key)) { showScreenshotVaultTip = true; return }
         if (screenshotBusy) return
         screenshotBusy = true
-        val path = ids.getOrElse(currentIndex) { ids[startIndex] }
+        val path = queueIds.getOrElse(currentIndex) { ids[startIndex] }
         val posMs = player.currentPosition.coerceAtLeast(0L)
-        val title = names.getOrNull(currentIndex) ?: "视频截图"
+        val title = queueNames.getOrNull(currentIndex) ?: "视频截图"
         scope.launch {
             val msg = withContext(Dispatchers.IO) {
                 var retriever: MediaMetadataRetriever? = null
@@ -471,6 +529,7 @@ private fun PlayerRoot(
 
     fun togglePlay() {
         if (player.playbackState == Player.STATE_ENDED) {
+            if (pendingQueueSync) { rebuildPlayerFromQueue(false); player.play(); touch(); return }
             player.seekTo(currentIndex, 0L)
             player.play()
         } else if (player.isPlaying) {
@@ -525,7 +584,7 @@ private fun PlayerRoot(
                         val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
                         MediaLibrary.setProgress(
                             key, MediaLibrary.TYPE_VIDEO,
-                            names.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
+                            queueNames.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
                             dur, null, dur
                         )
                     }
@@ -533,6 +592,22 @@ private fun PlayerRoot(
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // 队列已移除当前集但播放器仍在播原集：播完按调整后队列落位（连播开跳新下一集；连播关/播完本集定时停在本集结尾并同步列表）
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && pendingQueueSync) {
+                    pendingQueueSync = false
+                    val stopHere = VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled) == VideoPlayMode.OFF || SleepTimer.isEndOfEpisode(sleepOption)
+                    if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; hint = "播完本集，睡眠定时到时已暂停" }
+                    val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
+                    if (cur >= 0) {
+                        player.setMediaItems(buildMediaItems(null), cur, progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L))
+                        player.prepare()
+                        if (stopHere) player.pause() else player.play()
+                        currentIndex = cur
+                    }
+                    outroSkipFired = false
+                    interactionTick++
+                    return
+                }
                 // 连播关且单曲循环关时，播完当前条目不自动切下一集：回到上一集结尾暂停（互斥口径见 VideoAutoNext）
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && (VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled) == VideoPlayMode.OFF || SleepTimer.isEndOfEpisode(sleepOption)) && player.currentMediaItemIndex > currentIndex) {
                     val prev = currentIndex
@@ -546,7 +621,7 @@ private fun PlayerRoot(
                 outroSkipFired = false
                 interactionTick++
                 // 切到本地视频且同目录有同名字幕、尚未提示过该集时，提示可加载（确认后才真正加载）
-                val videoId = ids.getOrNull(player.currentMediaItemIndex)
+                val videoId = queueIds.getOrNull(player.currentMediaItemIndex)
                 if (!isVault && videoId != null && subtitleByVideo.containsKey(videoId) && videoId !in subtitlePromptedVideos) {
                     subtitlePromptedVideos = subtitlePromptedVideos + videoId
                     subtitlePromptVideo = videoId
@@ -582,9 +657,17 @@ private fun PlayerRoot(
     }
 
     fun switchItem(delta: Int) {
-        val next = (currentIndex + delta).coerceIn(0, ids.size - 1)
+        if (pendingQueueSync) {
+            val target = (currentIndex + delta).coerceIn(0, queueIds.size - 1)
+            currentIndex = target
+            rebuildPlayerFromQueue(false)
+            player.play()
+            touch()
+            return
+        }
+        val next = (currentIndex + delta).coerceIn(0, queueIds.size - 1)
         if (next == currentIndex) return
-        val key = keyOf(ids[next])
+        val key = keyOf(queueIds[next])
         val saved = progressStore.get(key)
         player.seekTo(next, saved.coerceAtLeast(0L))
         player.play()
@@ -609,7 +692,7 @@ private fun PlayerRoot(
                 touch()
             }
             // 片尾跳过：播放中且非拖动、剩余进入档位阈值且连播开时自动切下一集（每集只触发一次，守卫见 outroSkipFired）
-            if (player.isPlaying && !userSeeking && !outroSkipFired && !SleepTimer.isEndOfEpisode(sleepOption) && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, ids.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
+            if (player.isPlaying && !userSeeking && !outroSkipFired && !SleepTimer.isEndOfEpisode(sleepOption) && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, queueIds.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
                 outroSkipFired = true
                 switchItem(1)
             }
@@ -623,7 +706,7 @@ private fun PlayerRoot(
                         // 同步到媒体库“最近播放”
                         MediaLibrary.setProgress(
                             key, MediaLibrary.TYPE_VIDEO,
-                            names.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
+                            queueNames.getOrNull(currentIndex) ?: key.substringAfterLast('/'),
                             pos, null, dur
                         )
                     }
@@ -850,7 +933,7 @@ private fun PlayerRoot(
                     Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
                 }
                 Text(
-                    text = names.getOrNull(currentIndex) ?: "",
+                    text = queueNames.getOrNull(currentIndex) ?: "",
                     color = Color.White,
                     fontSize = PlayerTopBarFontSize.spOf(playerTopBarFontSizeIndex).sp,
                     maxLines = 1,
@@ -858,18 +941,21 @@ private fun PlayerRoot(
                     modifier = Modifier.weight(1f).clickable { playerTopBarFontSizeIndex = PlayerTopBarFontSize.next(playerTopBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerTopBarFontSize.PREF_KEY, playerTopBarFontSizeIndex).apply(); hint = PlayerTopBarFontSize.label(playerTopBarFontSizeIndex); touch() }
                 )
                 IconButton(onClick = { captureScreenshot() }, enabled = !screenshotBusy) {
-                    Icon(Icons.Filled.PhotoCamera, contentDescription = if (VideoScreenshot.canScreenshot(keyOf(ids.getOrElse(currentIndex) { ids[startIndex] }))) "截图保存到相册" else "保险箱视频禁止截图", tint = Color.White)
+                    Icon(Icons.Filled.PhotoCamera, contentDescription = if (VideoScreenshot.canScreenshot(keyOf(queueIds.getOrElse(currentIndex) { ids[startIndex] }))) "截图保存到相册" else "保险箱视频禁止截图", tint = Color.White)
                 }
-                IconButton(onClick = { if (playbackState != Player.STATE_IDLE) { val bmKey = keyOf(ids.getOrElse(currentIndex) { ids[startIndex] }); val added = MediaLibrary.addVideoBookmark(bmKey, VideoBookmark(player.currentPosition.coerceAtLeast(0L), System.currentTimeMillis())); hint = if (added) "已添加时间书签 " + VideoBookmarks.formatTime(player.currentPosition) else "该时间点已存书签"; videoBookmarkSeq++ }; touch() }) {
+                IconButton(onClick = { if (playbackState != Player.STATE_IDLE) { val bmKey = keyOf(queueIds.getOrElse(currentIndex) { ids[startIndex] }); val added = MediaLibrary.addVideoBookmark(bmKey, VideoBookmark(player.currentPosition.coerceAtLeast(0L), System.currentTimeMillis())); hint = if (added) "已添加时间书签 " + VideoBookmarks.formatTime(player.currentPosition) else "该时间点已存书签"; videoBookmarkSeq++ }; touch() }) {
                     Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加时间书签", tint = Color.White)
                 }
                 IconButton(onClick = { showVideoBookmarks = true; touch() }) { Text("书签", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                 IconButton(onClick = { showGroups = true }) {
                     Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
                 }
-                if (ids.size > 1) {
+                TextButton(onClick = { showQueue = true; touch() }) {
+                    Text(VideoQueue.buttonText(queueIds.size), color = Color.White)
+                }
+                if (queueIds.size > 1) {
                     Text(
-                        "${currentIndex + 1}/${ids.size}",
+                        "${currentIndex + 1}/${queueIds.size}",
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(end = 12.dp).clickable { showEpisodes = true; touch() }
@@ -934,7 +1020,7 @@ private fun PlayerRoot(
                         modifier = Modifier.clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PlayerSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
-                        if (ids.size > 1) {
+                        if (queueIds.size > 1) {
                             IconButton(
                                 onClick = { switchItem(-1) },
                                 enabled = currentIndex > 0
@@ -947,7 +1033,7 @@ private fun PlayerRoot(
                             }
                             IconButton(
                                 onClick = { switchItem(1) },
-                                enabled = currentIndex < ids.size - 1
+                                enabled = currentIndex < queueIds.size - 1
                             ) {
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight,
@@ -1112,7 +1198,7 @@ private fun PlayerRoot(
     }
 
     if (showEpisodes) {
-        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text("选集（${ids.size}）") }, text = {
+        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text("选集（${queueIds.size}）") }, text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("选集字号", modifier = Modifier.weight(1f))
@@ -1121,14 +1207,14 @@ private fun PlayerRoot(
                     TextButton(onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, 1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("＋") }
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
-                    items(ids.indices.toList(), key = { it }) { idx ->
+                    items(queueIds.indices.toList(), key = { it }) { idx ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
                             if (idx != currentIndex) switchItem(idx - currentIndex)
                             showEpisodes = false
                             touch()
                         }.padding(vertical = 8.dp)) {
                             Text((idx + 1).toString(), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
-                            Text(names.getOrNull(idx) ?: keyOf(ids[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (idx == currentIndex) Text("▶", fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -1137,8 +1223,32 @@ private fun PlayerRoot(
         }, confirmButton = { TextButton(onClick = { showEpisodes = false }) { Text("关闭") } })
     }
 
+    if (showQueue) {
+        AlertDialog(onDismissRequest = { showQueue = false }, title = { Text("连播队列（${queueIds.size}）") }, text = {
+            Column {
+                if (!VideoQueue.canManage(queueIds.size)) {
+                    Text(VideoQueue.emptyText(queueIds.size))
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                        items(queueIds.indices.toList(), key = { it }) { idx ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
+                                Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                if (idx == currentIndex) Text("▶", color = MaterialTheme.colorScheme.primary)
+                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移", tint = if (idx > 0) Color.White else Color.Gray) }
+                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移", tint = if (idx < queueIds.size - 1) Color.White else Color.Gray) }
+                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除", tint = Color.White) }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { onQueueClear(); touch() }) { Text("清空队列（只留当前集）") }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showQueue = false }) { Text("关闭") } })
+    }
+
     if (showVideoBookmarks) {
-        val bmKey = (if (isVault) "v:" else "f:") + ids.getOrElse(currentIndex) { ids[startIndex] }
+        val bmKey = (if (isVault) "v:" else "f:") + queueIds.getOrElse(currentIndex) { ids[startIndex] }
         val list = remember(videoBookmarkSeq, showVideoBookmarks, currentIndex) { MediaLibrary.videoBookmarksOf(bmKey) }
         AlertDialog(onDismissRequest = { showVideoBookmarks = false }, title = { Text("时间书签（${list.size}）") }, text = {
             Column {
@@ -1177,7 +1287,7 @@ private fun PlayerRoot(
 
     if (editingVideoBookmark != null) {
         val target = editingVideoBookmark!!
-        val bmKey = (if (isVault) "v:" else "f:") + ids.getOrElse(currentIndex) { ids[startIndex] }
+        val bmKey = (if (isVault) "v:" else "f:") + queueIds.getOrElse(currentIndex) { ids[startIndex] }
         var noteText by remember(target.positionMs, target.note) { mutableStateOf(target.note) }
         AlertDialog(onDismissRequest = { editingVideoBookmark = null }, title = { Text("书签备注 · " + VideoBookmarks.formatTime(target.positionMs)) }, text = {
             OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
@@ -1187,11 +1297,11 @@ private fun PlayerRoot(
     }
 
     if (showGroups) {
-        val key = (if (isVault) "v:" else "f:") + ids.getOrElse(currentIndex) { ids[startIndex] }
+        val key = (if (isVault) "v:" else "f:") + queueIds.getOrElse(currentIndex) { ids[startIndex] }
         GroupPickerDialog(
             type = MediaLibrary.TYPE_VIDEO,
             itemKey = key,
-            itemTitle = names.getOrNull(currentIndex) ?: "",
+            itemTitle = queueNames.getOrNull(currentIndex) ?: "",
             onDismiss = { showGroups = false }
         )
     }

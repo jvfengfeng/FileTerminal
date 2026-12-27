@@ -347,6 +347,8 @@ class FileListAdapter(
                 mediaLibraryTypeOf(file.name, file.mimeType.value) != null
         menu.findItem(R.id.action_hash_check).isVisible =
             !isDirectory && !isArchivePath && path.isLinuxPath
+        menu.findItem(R.id.action_folder_usage).isVisible =
+            isDirectory && !isArchivePath && path.isLinuxPath
         holder.popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.action_open_with -> {
@@ -411,6 +413,10 @@ class FileListAdapter(
                 }
                 R.id.action_hash_check -> {
                     listener.showHashCheckDialog(file)
+                    true
+                }
+                R.id.action_folder_usage -> {
+                    listener.showFolderUsageDialog(file)
                     true
                 }
                 else -> false
@@ -515,5 +521,6 @@ class FileListAdapter(
         fun createShortcut(file: FileItem)
         fun showPropertiesDialog(file: FileItem)
         fun showHashCheckDialog(file: FileItem)
+        fun showFolderUsageDialog(file: FileItem)
     }
 }

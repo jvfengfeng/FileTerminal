@@ -88,6 +88,7 @@ import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.ui.media.BatchRenameDialog
 import me.zhanghai.android.files.ui.media.FileHashDialog
+import me.zhanghai.android.files.ui.media.FolderUsageDialog
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
 import me.zhanghai.android.files.library.mediaLibraryTypeOf
 import me.zhanghai.android.files.reader.BookLoader
@@ -1556,6 +1557,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (!path.isLinuxPath) return
         val absPath = path.toFile().absolutePath
         val dialog = FileHashDialog.createDialog(requireContext(), file.name, absPath)
+        dialog.show()
+    }
+
+    override fun showFolderUsageDialog(file: FileItem) {
+        val path = file.path
+        if (!path.isLinuxPath) return
+        val absPath = path.toFile().absolutePath
+        val dialog = FolderUsageDialog.createDialog(requireContext(), absPath, file.name)
         dialog.show()
     }
 
