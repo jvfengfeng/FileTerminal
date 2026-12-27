@@ -576,6 +576,85 @@ object VaultManager : ContentStore, VaultMetadataCipher {
      * 密文体积为 b/ 目录下实际 .bin 文件长度之和（枚举通常很快）。
      * 锁定/无索引时返回 null，界面据此不展示任何数字。
      */
+    /**
+     * 完整性校验（只读，绝不修改索引/blob/头部）：遍历索引文件节点，逐个打开加密 blob 做流式解密
+     * （只数解密字节、内容丢弃不写盘），核对字节数与节点记录 size；目录节点只做父子引用完整性
+     * （孤儿判定见 VaultIntegrity.orphanIssues）。
+     * 取消/上锁：每个文件开始前检查 isCancelled() 与锁态（锁态在全局锁内复核且主密钥在此处只用拷贝，
+     * 上锁后拷贝立即清零并返回 NotUnlocked，不用已清零主密钥继续解密）。全程在调用方后台线程执行，
+     * 不持有全局锁做长解密——每文件用 masterKeyCopyLocked() 拷贝，校验后清零拷贝。
+     */
+    fun verifyIntegrity(
+        onProgress: (VaultVerifyProgress) -> Unit = {},
+        isCancelled: () -> Boolean = { false }
+    ): VaultIntegrity.Result {
+        val snapshot: List<VaultNode>
+        synchronized(lock) {
+            if (!_unlocked.value || masterKey == null || index == null) return VaultIntegrity.Result.NotUnlocked
+            snapshot = index!!.allNodes()
+        }
+        val files = snapshot.filter { !it.isDirectory }
+        val orphanIssues = VaultIntegrity.orphanIssues(snapshot.map { IntegrityNodeView(it.id, it.parentId, it.name, it.isDirectory) })
+        val fileIssues = mutableListOf<VaultIntegrity.Issue>()
+        val buffer = ByteArray(64 * 1024)
+        var checked = 0
+        for (node in files) {
+            onProgress(VaultVerifyProgress(checked, files.size, node.name))
+            if (isCancelled()) {
+                return VaultIntegrity.Result.Cancelled(checked, files.size, fileIssues + orphanIssues)
+            }
+            val outcome: VaultIntegrity.FileOutcome
+            // 每文件在全局锁内取主密钥拷贝与节点最新快照；已上锁则安全中止（拷贝清零后绝不再用）
+            val mkCopy: ByteArray?
+            synchronized(lock) { mkCopy = if (_unlocked.value) masterKey?.copyOf() else null }
+            if (mkCopy == null) return VaultIntegrity.Result.NotUnlocked
+            outcome = try {
+                verifyOneFile(node, mkCopy, buffer)
+            } finally { mkCopy.fill(0) }
+            buffer.fill(0)
+            VaultIntegrity.issueOf(node.name, outcome)?.let(fileIssues::add)
+            checked++
+        }
+        onProgress(VaultVerifyProgress(checked, files.size, ""))
+        return VaultIntegrity.summarize(checked, fileIssues, orphanIssues)
+    }
+
+    private fun verifyOneFile(node: VaultNode, mkCopy: ByteArray, buffer: ByteArray): VaultIntegrity.FileOutcome {
+        val blob = File(blobsDir, "${node.id}.bin")
+        if (!blob.exists()) return VaultIntegrity.FileOutcome.BlobMissing
+        val wrapped = node.wrappedKey ?: return VaultIntegrity.FileOutcome.DecryptFailed
+        val dek = try {
+            VaultCrypto.open(mkCopy, wrapped, "$DEK_AAD_PREFIX${node.id}".toByteArray())
+        } catch (e: Exception) {
+            return VaultIntegrity.FileOutcome.DecryptFailed
+        }
+        // reader.close() 会清零 dek，此处登记 finally 兜底（重复 fill 无害）
+        var actual = 0L
+        return try {
+            val chunkSize = header?.chunkSize ?: VaultCrypto.DEFAULT_CHUNK_SIZE
+            VaultFileReader(blob, dek, node.size, chunkSize).use { reader ->
+                while (true) {
+                    val n = reader.read(buffer, 0, buffer.size)
+                    if (n < 0) break
+                    actual += n.toLong()
+                }
+            }
+            // 密文长度应与明文分块数严格对应（末块可短）；多/少字节视为大小不一致（解密已通过认证）
+            val fullChunks = node.size / chunkSize
+            val rem = node.size % chunkSize
+            val expectedCipher = fullChunks * (chunkSize + VaultCrypto.TAG_BYTES) + if (rem > 0) rem + VaultCrypto.TAG_BYTES else 0L
+            if (blob.length() != expectedCipher) {
+                VaultIntegrity.FileOutcome.SizeMismatch(actualBytes = actual, expectedBytes = node.size)
+            } else {
+                VaultIntegrity.sizeOutcome(actual, node.size)
+            }
+        } catch (e: Exception) {
+            VaultIntegrity.FileOutcome.DecryptFailed
+        } finally {
+            dek.fill(0)
+        }
+    }
+
     fun stats(): VaultStats? = synchronized(lock) {
         val idx = index ?: return null
         val nodes = idx.allNodes()

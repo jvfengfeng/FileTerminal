@@ -34,7 +34,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -280,12 +283,25 @@ fun AddToGroupDialog(
         MediaLibrary.groupItems(group.id).associate { it.key to it.title }
     }
     var checked by remember(group.id) { mutableStateOf(existing.keys) }
+    var scanDirs by remember { mutableStateOf(0) }
+    var scanFound by remember { mutableStateOf(0) }
+    var scanCancelled by remember { mutableStateOf(false) }
+    var scanCancelFlag by remember { mutableStateOf(false) }
+    val scanScope = rememberCoroutineScope()
 
+    DisposableEffect(group.id) { onDispose { scanCancelFlag = true } }
     LaunchedEffect(group.id) {
-        candidates = withContext(Dispatchers.IO) {
-            MediaScanner.scan(group.scope, group.type)
+        val outcome = withContext(Dispatchers.IO) {
+            MediaScanner.scanOutcome(group.scope, group.type,
+                onProgress = { d, f -> scanScope.launch(Dispatchers.Main) { scanDirs = d; scanFound = f } },
+                isCancelled = { scanCancelFlag })
         }
-        loading = false
+        // 弹窗关闭（DisposableEffect 已置取消）时不要回写已销毁界面的状态；用户点「取消扫描」时正常填充部分结果
+        if (!scanCancelFlag || outcome.cancelled) {
+            candidates = outcome.results
+            scanCancelled = outcome.cancelled
+            loading = false
+        }
     }
 
     val rows = remember(candidates, existing, group.type) {
@@ -308,15 +324,22 @@ fun AddToGroupDialog(
         title = { Text("添加内容 · ${group.name}") },
         text = {
             if (loading) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("正在查找${typeLabel}文件…")
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在查找${typeLabel}文件… 已扫描 $scanDirs 个目录，找到 $scanFound 项")
+                    }
+                    TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
             } else if (rows.isEmpty()) {
-                Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。")
+                Column {
+                    if (scanCancelled) Text("已取消，显示部分结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。")
+                }
             } else {
                 Column {
+                    if (scanCancelled) Text("已取消，显示部分结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         "勾选要加入分组的内容（已选 ${checked.size} 项）",
                         style = MaterialTheme.typography.bodySmall,

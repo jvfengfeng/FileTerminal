@@ -1430,3 +1430,20 @@
 - 新增 library/BmeBatch50Test：PasscodeChange 长度下限（含 5/6 位边界）、太短/相同/确认不一致/优先级判定；PictureInPictureSupport 比例钳制（16:9 透传、双零回退 16:9、单零钳制、超宽 3840x1080->3840x1607、竖屏超窄 1080x3840->1613x3840、1:1 透传，均已手算）与 canEnterPip/shouldEnterOnUserLeave 矩阵。
 - 扩充 vault/VaultHeaderAndIndexTest（Robolectric）：rewrapMasterKey 低成本参数（iterations=1、memoryKiB=8MiB 下限）往返——新暗码能解出同一主密钥、旧暗码解不开、chunkSize 不变、新 salt 与旧不同。
 - 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=11、library=61、reader=6、ui=138，循环 0）、git diff --check 通过、触及文件括号配平复核。Gradle wrapper 在本机未就绪，未跑 JVM 单测/构建/模拟器，需 CI 复核（重点：改暗码对话框、PiP 进出与保险箱小窗不误上锁）。硬约束：暗码下限 6 位不变、节流保留、无新增网络权限/依赖、保险箱不落明文、旧数据兼容（头部版本与 JSON 结构不变，仅换 salt+包裹密文）。
+
+## 1.8.50（95）第 53 批（大功能批）：保险箱完整性校验 + MediaScanner 扫描进度与取消（未提交）
+
+### 功能 1：保险箱完整性校验
+- 核查结论：原无校验入口；现有 unlock 后索引全量在内存（allNodes），每文件节点含独立 DEK 包裹与记录 size，blob 为分块 AES-GCM 密文（明文经 VaultFileReader 按块解密、切换块清零缓存）。本批只读复用该读取链，不新增解密路径，确保口径与预览/导出一致。
+- 实现：VaultManager.verifyIntegrity(onProgress,isCancelled) 在调用方后台线程执行：先在全局锁内取节点快照并复核解锁态；每个文件开始前查取消与锁态（锁内取主密钥拷贝，已上锁立即清零拷贝外路径返回 NotUnlocked，不用已清零密钥继续解密）；流式解密只数实际字节（64KiB 缓冲、逐文件清零、内容丢弃不写盘、不整文件载入），核对解密字节数与节点 size，并额外核对密文文件长度与分块期望长度；blob 不存在记 BLOB_MISSING、无包裹密钥/认证失败记 DECRYPT_FAILED、长度或字节数不一致记 SIZE_MISMATCH。目录只做父子引用完整性（parentId 缺失/指向文件/自引用记 ORPHAN_NODE）。结果区分 Complete(checked,issues) / Cancelled(checked,total,issues) / NotUnlocked；取消时已检结果保留并立即停。纯逻辑抽 VaultIntegrity（orphanIssues/issueOf/sizeOutcome/summarize/kindLabel，节点用最小视图 IntegrityNodeView，不依赖 Android 类型）。
+- UI：VaultActivity 顶栏修改暗码旁新增「完整性校验」图标；对话框后台线程执行，显示进度条、「已校验 x/y · 当前文件名」与「取消校验」按钮，关闭中也不能误关（running 时拦截 dismiss），完成后全好显示「全部完好：已校验 N 个文件，未发现问题」，有问题则摘要 + 可滚动问题列表逐项（文件名：问题类型中文）；上锁中止给明确提示「保险箱未解锁或已上锁，校验已安全中止」。
+- 取舍：校验期间若用户手动上锁，当前正在解密的文件在下一个文件开始前安全中止（已解密完的该文件结果计入）；极端情况下上锁发生在单文件解密中途，主密钥拷贝仍可把该文件读完——但 dek 与缓冲在 finally/逐文件清零，下一文件必停，不会用已清零主密钥继续。
+
+### 功能 2：MediaScanner 扫描进度与取消
+- 核查结论：原 scan(scope,type) 本地 DFS 与保险箱遍历均无回调，上限 30000 目录/500 结果且判定逻辑（图片文件夹继续下钻、隐藏/Android 跳过等）都在循环内。本批仅在循环边界插入检查，判定与排序未动。
+- 实现：新增 scanOutcome(scope,type,onProgress?,isCancelled) 与结果载体 ScanProgress.ScanOutcome(results,cancelled)；旧 scan(scope,type) 改为调 scanOutcome 的 .results，多层默认参数保证旧调用点行为逐字节不变。本地 DFS 每轮先查 isCancelled、再报告节流进度；保险箱遍历每节点查取消（目录数计为已遍历节点数）。节流纯逻辑抽 ScanProgress.shouldReport（每 50 个目录一次、首批强制、finished 强制、cancelled 不再报告）。
+- UI：AddToGroupDialog 改用 scanOutcome，扫描行显示「已扫描 X 个目录，找到 Y 项」与「取消扫描」按钮；取消后填充部分结果并在列表上方/空态提示「已取消，显示部分结果」；DisposableEffect 在弹窗关闭时置取消标志，避免后台继续扫描与回写已销毁界面状态。另一处 AddToLibraryDialog 仍用旧 scan，未改行为。
+
+### 单测与约束核对
+- 新增 library/BmeBatch51Test（顺延 BmeBatch50Test）：孤儿判定（正常树零问题、父缺失/父为文件/自引用各记、排序与标签）；单文件分类（Ok/缺失/解密失败/大小不一致双向）与 summarize 合并、全部完好文案；Cancelled/NotUnlocked 结果结构；ScanProgress 节流边界（0 强制、49 不报、50 报、100 报、finished 强制、cancelled 压制）；ScanOutcome 部分结果携带；取消谓词在第 3 次检查为真时提前停（只处理 2 项）模拟扫描循环。断言均手算，构造参数写全。
+- 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=12、library=62、reader=6、ui=138，循环 0）、git diff --check 通过、触及文件括号配平与逐文件 import 复核。Gradle wrapper 在本机仍未就绪，未跑 JVM 单测/构建/模拟器，需 CI 复核（重点：大保险箱校验耗时与取消、上锁中止、本地整盘扫描进度刷新频率）。硬约束：暗码下限 6 位与节流未改、无新增网络权限/依赖、校验不落明文、只读不改索引/blob/头部、旧 scan 调用点多层默认参数行为不变。

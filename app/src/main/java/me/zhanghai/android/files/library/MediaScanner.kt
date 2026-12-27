@@ -26,17 +26,37 @@ object MediaScanner {
 
     fun isVideoName(name: String): Boolean = MediaFileClassifier.isVideoName(name)
 
-    /** 按作用域与分类扫描可加入分组的媒体文件。需在后台线程调用。 */
+    /** 按作用域与分类扫描可加入分组的媒体文件。需在后台线程调用。旧签名保留：不传参时行为与从前一致。 */
     fun scan(scope: String, type: String): List<MediaCandidate> =
-        if (scope == MediaLibrary.SCOPE_VAULT) scanVault(type) else scanLocal(type)
+        scanOutcome(scope, type).results
 
-    private fun scanVault(type: String): List<MediaCandidate> {
-        val vault = ContentStores.vault ?: return emptyList()
-        if (!vault.unlocked.value) return emptyList()
+    /**
+     * 带进度与取消的扫描：onProgress 按 ScanProgress 节流触发（已扫描目录数/已找到候选数，
+     * 保险箱作用域目录数计为已遍历的索引节点数）；isCancelled 在 DFS 每层循环前检查，
+     * 为 true 时尽快停下并返回已找到的部分结果（cancelled=true）。不传参时等价于旧 scan。
+     */
+    fun scanOutcome(
+        scope: String,
+        type: String,
+        onProgress: ((scannedDirs: Int, found: Int) -> Unit)? = null,
+        isCancelled: () -> Boolean = { false }
+    ): ScanProgress.ScanOutcome =
+        if (scope == MediaLibrary.SCOPE_VAULT) scanVault(type, onProgress, isCancelled) else scanLocal(type, onProgress, isCancelled)
+
+    private fun scanVault(type: String, onProgress: ((Int, Int) -> Unit)? = null, isCancelled: () -> Boolean = { false }): ScanProgress.ScanOutcome {
+        val vault = ContentStores.vault ?: return ScanProgress.ScanOutcome(emptyList(), false)
+        if (!vault.unlocked.value) return ScanProgress.ScanOutcome(emptyList(), false)
         val all = vault.listAllNodes()
         val byParent = all.groupBy { it.parentId }
         val out = mutableListOf<MediaCandidate>()
+        var visited = 0
+        var cancelled = false
         for (node in all) {
+            visited++
+            if (onProgress != null && ScanProgress.shouldReport(visited, out.size, false, false)) {
+                onProgress(visited, out.size)
+            }
+            if (isCancelled()) { cancelled = true; break }
             if (node.isDirectory) {
                 if (type == MediaLibrary.TYPE_MANGA) {
                     val pages = byParent[node.id].orEmpty().count {
@@ -67,22 +87,27 @@ object MediaScanner {
                 )
             }
         }
-        return out.sortedBy { it.title.lowercase(Locale.ROOT) }
+        return ScanProgress.ScanOutcome(out.sortedBy { it.title.lowercase(Locale.ROOT) }, cancelled)
     }
 
-    private fun scanLocal(type: String): List<MediaCandidate> {
+    private fun scanLocal(type: String, onProgress: ((Int, Int) -> Unit)? = null, isCancelled: () -> Boolean = { false }): ScanProgress.ScanOutcome {
         val root = try {
             Environment.getExternalStorageDirectory()
         } catch (e: Exception) {
             null
-        } ?: return emptyList()
+        } ?: return ScanProgress.ScanOutcome(emptyList(), false)
         val out = mutableListOf<MediaCandidate>()
         val stack = ArrayDeque<File>()
         stack.add(root)
         var visited = 0
+        var cancelled = false
         while (stack.isNotEmpty() && visited < MAX_LOCAL_DIRS && out.size < MAX_LOCAL_RESULTS) {
+            if (isCancelled()) { cancelled = true; break }
             val dir = stack.removeLast()
             visited++
+            if (onProgress != null && ScanProgress.shouldReport(visited, out.size, false, false)) {
+                onProgress(visited, out.size)
+            }
             val children = try {
                 dir.listFiles()
             } catch (e: Exception) {
@@ -117,7 +142,7 @@ object MediaScanner {
                 }
             }
         }
-        return out.sortedBy { it.title.lowercase(Locale.ROOT) }
+        return ScanProgress.ScanOutcome(out.sortedBy { it.title.lowercase(Locale.ROOT) }, cancelled)
     }
 
     private fun matchesName(type: String, name: String): Boolean = when (type) {

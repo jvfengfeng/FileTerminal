@@ -8,6 +8,8 @@ package me.zhanghai.android.files.ui.vault
 import me.zhanghai.android.files.vault.VaultUnlockError
 import me.zhanghai.android.files.vault.VaultChangePasscodeResult
 import me.zhanghai.android.files.vault.PasscodeChange
+import me.zhanghai.android.files.vault.VaultIntegrity
+import me.zhanghai.android.files.vault.VaultVerifyProgress
 import me.zhanghai.android.files.vault.VaultRenameStatus
 import me.zhanghai.android.files.vault.VaultRenameResult
 import me.zhanghai.android.files.vault.VaultNode
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
@@ -423,6 +426,7 @@ private fun VaultBrowserScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showChangePasscode by remember { mutableStateOf(false) }
+    var showVerify by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler {
@@ -567,6 +571,9 @@ private fun VaultBrowserScreen(
                         }
                         IconButton(onClick = { showChangePasscode = true }) {
                             Icon(Icons.Filled.Edit, contentDescription = "修改暗码")
+                        }
+                        IconButton(onClick = { showVerify = true }) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = "完整性校验")
                         }
                     }
                 },
@@ -920,6 +927,10 @@ private fun VaultBrowserScreen(
                 scope.launch { snackbarHostState.showSnackbar(message) }
             }
         )
+    }
+
+    if (showVerify) {
+        VaultVerifyDialog(onDismiss = { showVerify = false })
     }
 
     if (showNewFolderDialog) {
@@ -1460,5 +1471,77 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
             ) { Text(if (busy) "修改中…" else "确认修改") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/** 完整性校验对话框：后台线程流式解密校验，显示进度条+当前文件，校验中可取消；完成后展示摘要与可滚动问题列表。 */
+@Composable
+private fun VaultVerifyDialog(onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var progress by remember { mutableStateOf<VaultVerifyProgress?>(null) }
+    var result by remember { mutableStateOf<VaultIntegrity.Result?>(null) }
+    var cancelRequested by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                VaultManager.verifyIntegrity(
+                    onProgress = { p -> scope.launch(Dispatchers.Main) { progress = p } },
+                    isCancelled = { cancelRequested }
+                )
+            }
+            running = false
+            result = res
+        }
+    }
+    DisposableEffect(Unit) { onDispose { cancelRequested = true } }
+    AlertDialog(
+        onDismissRequest = { if (!running) onDismiss() },
+        title = { Text("完整性校验") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (running) {
+                    val p = progress
+                    Text(if (p == null) "正在开始校验…" else "已校验 ${p.checkedFiles}/${p.totalFiles} · ${if (p.currentName.isEmpty()) "…" else p.currentName}")
+                    if (p != null && p.totalFiles > 0) {
+                        LinearProgressIndicator(progress = { p.checkedFiles.toFloat() / p.totalFiles.toFloat() }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    TextButton(onClick = { cancelRequested = true }) { Text("取消校验") }
+                } else {
+                    when (val res = result) {
+                        is VaultIntegrity.Result.Complete -> {
+                            if (res.issues.isEmpty()) {
+                                Text(VaultIntegrity.completeSummary(res.checkedFiles), style = MaterialTheme.typography.titleSmall)
+                            } else {
+                                Text("校验完成：已校验 ${res.checkedFiles} 个文件，发现 ${res.issues.size} 个问题", style = MaterialTheme.typography.titleSmall)
+                            }
+                            if (res.issues.isNotEmpty()) {
+                                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                                    res.issues.forEach { issue ->
+                                        Text("· ${issue.fileName}：${VaultIntegrity.kindLabel(issue.kind)}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                        is VaultIntegrity.Result.Cancelled -> {
+                            Text("已取消：检了 ${res.checkedFiles}/${res.totalFiles}")
+                            if (res.issues.isNotEmpty()) {
+                                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                                    res.issues.forEach { issue ->
+                                        Text("· ${issue.fileName}：${VaultIntegrity.kindLabel(issue.kind)}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                        VaultIntegrity.Result.NotUnlocked -> Text("保险箱未解锁或已上锁，校验已安全中止。")
+                        null -> Text("正在校验…")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !running, onClick = onDismiss) { Text("关闭") } },
+        dismissButton = { if (running) TextButton(onClick = { cancelRequested = true }) { Text("取消校验") } }
     )
 }
