@@ -26,10 +26,10 @@ class BmeBatch53Test {
 
     @Test fun groupingAndKeepPriority() {
         val groups = DuplicateDetection.findDuplicates(listOf(
-            e("f:/a/Story.txt"),
-            e("f:/b/story .txt"),
-            e("f:/c/STORY", progress = true),
-            e("f:/d/Other.txt"),
+            e("f:/a/Story.txt", "Story.txt"),
+            e("f:/b/story .txt", "story .txt"),
+            e("f:/c/STORY", "STORY", progress = true),
+            e("f:/d/Other.txt", "Other.txt"),
             e("v:1", "Story.txt", scope = "vault"),
             e("v:2", "Story2.txt", scope = "vault")
         ))
@@ -44,10 +44,10 @@ class BmeBatch53Test {
 
     @Test fun crossScopeAndTypeNeverMerge() {
         val groups = DuplicateDetection.findDuplicates(listOf(
-            e("f:/a/Same.txt", type = "novel"),
+            e("f:/a/Same.txt", "Same.txt", type = "novel"),
             e("v:9", "Same.txt", scope = "vault", type = "novel"),
-            e("f:/b/Same.txt", type = "manga"),
-            e("f:/c/Same.txt", type = "novel")
+            e("f:/b/Same.txt", "Same.txt", type = "manga"),
+            e("f:/c/Same.txt", "Same.txt", type = "novel")
         ))
         assertEquals(1, groups.size)
         assertEquals("novel", groups[0].type)
