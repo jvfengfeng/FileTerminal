@@ -518,7 +518,17 @@ private fun PlayerRoot(
         }
     }
 
-    // 进度轮询 + 定期保存续播位置
+    fun switchItem(delta: Int) {
+        val next = (currentIndex + delta).coerceIn(0, ids.size - 1)
+        if (next == currentIndex) return
+        val key = keyOf(ids[next])
+        val saved = progressStore.get(key)
+        player.seekTo(next, saved.coerceAtLeast(0L))
+        player.play()
+        touch()
+    }
+
+    // 进度轮询 + 定期保存续播位置（片尾跳过在轮询内调用 switchItem，故切集函数须声明在前）
     LaunchedEffect(player) {
         var saveCounter = 0
         while (true) {
@@ -560,16 +570,6 @@ private fun PlayerRoot(
     }
 
     BackHandler { onExit() }
-
-    fun switchItem(delta: Int) {
-        val next = (currentIndex + delta).coerceIn(0, ids.size - 1)
-        if (next == currentIndex) return
-        val key = keyOf(ids[next])
-        val saved = progressStore.get(key)
-        player.seekTo(next, saved.coerceAtLeast(0L))
-        player.play()
-        touch()
-    }
 
     if (resumePromptPosition != null) {
         val pos = resumePromptPosition!!
