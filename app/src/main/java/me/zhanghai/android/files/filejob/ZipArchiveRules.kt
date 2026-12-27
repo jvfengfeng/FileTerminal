@@ -17,7 +17,7 @@ object ZipArchiveRules {
         if (normalized.startsWith('/')) return false
         if (normalized.length >= 2 && normalized[1] == ':') return false
         for (part in normalized.split('/')) {
-            if (part == '..') return false
+            if (part == "..") return false
         }
         return true
     }
@@ -31,8 +31,8 @@ object ZipArchiveRules {
         val parts = mutableListOf<String>()
         for (part in normalized.split('/')) {
             when (part) {
-                '', '.' -> Unit
-                '..' -> return null
+                "", "." -> Unit
+                ".." -> return null
                 else -> parts.add(part)
             }
         }
@@ -49,14 +49,14 @@ object ZipArchiveRules {
         val isDir = desired.endsWith('/')
         val core = if (isDir) desired.dropLast(1) else desired
         val slash = core.lastIndexOf('/')
-        val dirPart = if (slash >= 0) core.substring(0, slash + 1) else ''
+        val dirPart = if (slash >= 0) core.substring(0, slash + 1) else ""
         val base = if (slash >= 0) core.substring(slash + 1) else core
         val dot = base.lastIndexOf('.')
         val stem = if (dot > 0) base.substring(0, dot) else base
-        val ext = if (dot > 0) base.substring(dot) else ''
+        val ext = if (dot > 0) base.substring(dot) else ""
         var i = 1
         while (true) {
-            val candidate = dirPart + stem + ' (' + i.toString() + ')' + ext + if (isDir) '/' else ''
+            val candidate = dirPart + stem + " (" + i.toString() + ")" + ext + if (isDir) '/' else ""
             if (candidate.lowercase(Locale.ROOT) !in lowerTaken) return candidate
             i++
         }
@@ -66,10 +66,10 @@ object ZipArchiveRules {
         if (!exists(desired)) return desired
         val dot = desired.lastIndexOf('.')
         val stem = if (dot > 0) desired.substring(0, dot) else desired
-        val ext = if (dot > 0) desired.substring(dot) else ''
+        val ext = if (dot > 0) desired.substring(dot) else ""
         var i = 1
         while (true) {
-            val candidate = stem + ' (' + i.toString() + ')' + ext
+            val candidate = stem + " (" + i.toString() + ")" + ext
             if (!exists(candidate)) return candidate
             i++
         }
@@ -120,9 +120,9 @@ object ZipArchiveRules {
     fun autoRenamedName(desired: String, taken: Set<String>): String = uniqueEntryName(desired, taken)
 
     fun conflictLabel(action: ConflictAction, targetName: String): String = when (action) {
-        ConflictAction.NONE -> ''
-        ConflictAction.SKIP -> '跳过 ' + targetName
-        ConflictAction.REPLACE -> '覆盖 ' + targetName
-        ConflictAction.RENAME -> '重命名 ' + targetName
+        ConflictAction.NONE -> ""
+        ConflictAction.SKIP -> "跳过 " + targetName
+        ConflictAction.REPLACE -> "覆盖 " + targetName
+        ConflictAction.RENAME -> "重命名 " + targetName
     }
 }
