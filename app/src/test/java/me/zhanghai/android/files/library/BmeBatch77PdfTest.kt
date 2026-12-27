@@ -28,8 +28,8 @@ class BmeBatch77PdfTest {
         // 手工核算：current=9,total=10 -> 剩余 10-9-1=0 -> 已读完；spent=300000ms=300s -> 文案含累计（formatSpent: 300秒>=60 <3600 -> 5分钟）
         val fin = PdfReadingStats.statsOf(300_000L, currentPage = 9, totalPages = 10)
         assertTrue(fin.finished)
-        assertEquals(0, fin.remainingSeconds)
-        assertEquals(0, fin.remainingMinutes)
+        assertEquals(0L, fin.remainingSeconds)
+        assertEquals(0L, fin.remainingMinutes)
         assertEquals("已读完 · 累计 5分钟", PdfReadingStats.summaryLine(fin))
         // 中途：current=4,total=10,spent=250000ms=250s，已翻页=5 -> 页速 250/5=50 秒/页；剩余 5 页 -> 250s -> 四舍五入 4 分钟（250/60=4.166->4）
         val mid = PdfReadingStats.statsOf(250_000L, currentPage = 4, totalPages = 10)
