@@ -206,6 +206,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
     var ttsPitch by remember { mutableStateOf(TtsSettings.restorePitch(prefs.getFloat(TtsSettings.PREF_PITCH, TtsSettings.DEFAULT_PITCH))) }
+    // 朗读睡眠定时（第 55 批）：与语速/音调独立共存；手动停朗读即取消本次定时，退出阅读器随组合取消
+    var ttsSleepOption by remember { mutableStateOf(TtsSleepTimer.valueOf(TtsSleepTimer.restoreIndex(prefs.getInt(TtsSleepTimer.PREF_KEY, TtsSleepTimer.OFF)))) }
+    var ttsSleepDeadlineMs by remember { mutableStateOf(0L) }
     // 自动滚动：开关与速度持久化在 reader_prefs，下次打开自动恢复（非法速度经 AutoScrollSettings 恢复到合法档位）
     var autoScrollEnabled by remember { mutableStateOf(prefs.getBoolean(AutoScrollSettings.PREF_ENABLED, false)) }
     var autoScrollSpeed by remember { mutableStateOf(AutoScrollSettings.restoreSpeed(prefs.getInt(AutoScrollSettings.PREF_SPEED, AutoScrollSettings.DEFAULT_SPEED_PX_PER_SEC))) }
@@ -230,7 +233,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     fun persistSettings() {
         prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent).putInt(NovelSideMargin.PREF_KEY, sideMarginIndex).putInt(ReaderBrightness.PREF_KEY, brightnessIndex).putInt(ReadingSpeed.PREF_KEY, readingSpeedIndex)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
-            .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
+            .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch).putInt(TtsSleepTimer.PREF_KEY, ttsSleepOption)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
             .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
@@ -311,10 +314,24 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
+    // 朗读睡眠定时倒计时：朗读中按 1 秒轮询墙钟截止，到时停朗读并提示；停朗读/退出时协程取消
+    LaunchedEffect(speaking, ttsSleepDeadlineMs) {
+        if (!speaking || ttsSleepDeadlineMs <= 0L) return@LaunchedEffect
+        while (true) {
+            if (TtsSleepTimer.isExpired(ttsSleepDeadlineMs, System.currentTimeMillis())) {
+                stopSpeaking()
+                hintText = "朗读定时到时，已停止朗读"
+                break
+            }
+            delay(1000)
+        }
+    }
+
     fun stopSpeaking() {
         ttsHolder[0]?.stop()
         speaking = false
         lastUtteranceId = null
+        ttsSleepDeadlineMs = 0L
     }
 
     fun speakCurrentChapter() {
@@ -333,6 +350,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (i == 0) started = result == TextToSpeech.SUCCESS
         }
         speaking = started
+        if (started && TtsSleepTimer.isEnabled(ttsSleepOption) && ttsSleepDeadlineMs <= 0L) {
+            ttsSleepDeadlineMs = System.currentTimeMillis() + TtsSleepTimer.durationMs(ttsSleepOption)
+        }
     }
 
     // 加载书籍与初始进度
@@ -858,6 +878,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch + 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("高", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                                Text("朗读定时", color = palette.text, modifier = Modifier.width(52.dp))
+                                TtsSleepTimer.OPTIONS.forEach { value ->
+                                    TextButton(onClick = {
+                                        ttsSleepOption = value
+                                        ttsSleepDeadlineMs = if (speaking && TtsSleepTimer.isEnabled(value)) System.currentTimeMillis() + TtsSleepTimer.durationMs(value) else 0L
+                                        persistSettings()
+                                    }) { Text(TtsSleepTimer.label(value), color = if (ttsSleepOption == value) MaterialTheme.colorScheme.primary else palette.text) }
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
                                 Text("休息提醒", color = palette.text, modifier = Modifier.width(52.dp))

@@ -804,6 +804,25 @@ object MediaLibrary {
         removed
     }
 
+    /** 重复清理专用：完整移除条目及其进度、标题、分组引用、书签、封面等关联数据（不删源文件/保险箱节点）。返回实际移除的条目数。 */
+    fun removeEntriesCompletely(keys: Collection<String>): Int = synchronized(lock) {
+        var removed = 0
+        var changed = false
+        for (key in keys) {
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key)
+            bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key)
+            runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
+            if (progress.remove(key) != null) changed = true
+            if (titles.remove(key) != null) changed = true
+            if (libraryItems.remove(key) != null) { removed++; changed = true }
+            for (record in groups.values) {
+                if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); changed = true }
+            }
+        }
+        if (changed) { scheduleSaveLocked(); bump() }
+        removed
+    }
+
     fun recent(
         type: String,
         limit: Int = 30,

@@ -381,6 +381,10 @@ private fun PlayerRoot(
     // 本批新画面比例四档（适配/填充/16:9/4:3）替代旧拉伸入口，独立键 __aspect_index__，旧数据回退适配
     var aspectIndex by remember { mutableStateOf(VideoAspect.restoreIndex(progressStore.prefs.getInt(VideoAspect.PREF_KEY, VideoAspect.DEFAULT_INDEX))) }
     var speedMenu by remember { mutableStateOf(false) }
+    var sleepMenu by remember { mutableStateOf(false) }
+    // 睡眠定时（第 55 批）：仅当前会话内存状态，退出播放器随组合取消，不持久化、不后台残留；分钟定时为系统墙钟截止时刻（手动暂停不取消，到时暂停并清除；重新设档才再计时）
+    var sleepOption by remember { mutableStateOf(SleepTimer.OFF) }
+    var sleepDeadlineMs by remember { mutableStateOf(0L) }
     var showGroups by remember { mutableStateOf(false) }
     var userSeeking by remember { mutableStateOf(false) }
     var sliderValue by remember { mutableStateOf(0f) }
@@ -530,11 +534,12 @@ private fun PlayerRoot(
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // 连播关且单曲循环关时，播完当前条目不自动切下一集：回到上一集结尾暂停（互斥口径见 VideoAutoNext）
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled) == VideoPlayMode.OFF && player.currentMediaItemIndex > currentIndex) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && (VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled) == VideoPlayMode.OFF || SleepTimer.isEndOfEpisode(sleepOption)) && player.currentMediaItemIndex > currentIndex) {
                     val prev = currentIndex
                     player.pause()
                     player.seekTo(prev, (player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L))
                     currentIndex = prev
+                    if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; hint = "播完本集，睡眠定时到时已暂停" }
                     return
                 }
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
@@ -594,8 +599,17 @@ private fun PlayerRoot(
             val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
             position = pos
             duration = dur
+            // 睡眠定时到时：暂停并提示，清除本次定时（手动暂停不取消该墙钟截止；退出播放器时协程随组合取消）
+            if (SleepTimer.isExpired(sleepDeadlineMs, System.currentTimeMillis())) {
+                sleepDeadlineMs = 0L
+                sleepOption = SleepTimer.OFF
+                player.pause()
+                hint = "睡眠定时到时，已暂停播放"
+                controlsVisible = true
+                touch()
+            }
             // 片尾跳过：播放中且非拖动、剩余进入档位阈值且连播开时自动切下一集（每集只触发一次，守卫见 outroSkipFired）
-            if (player.isPlaying && !userSeeking && !outroSkipFired && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, ids.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
+            if (player.isPlaying && !userSeeking && !outroSkipFired && !SleepTimer.isEndOfEpisode(sleepOption) && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, ids.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
                 outroSkipFired = true
                 switchItem(1)
             }
@@ -974,6 +988,25 @@ private fun PlayerRoot(
                                             progressStore.prefs.edit().putFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.restore(value)).apply()
                                             player.setPlaybackSpeed(longPressController.onBaseSpeedChanged(value))
                                             speedMenu = false
+                                            touch()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Box {
+                            TextButton(onClick = { sleepMenu = true; touch() }) {
+                                Text(SleepTimer.buttonText(sleepOption, SleepTimer.remainingMs(sleepDeadlineMs, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFF8AB4F8) else Color.White)
+                            }
+                            DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
+                                SleepTimer.OPTIONS.forEach { value ->
+                                    DropdownMenuItem(
+                                        text = { Text(SleepTimer.label(value) + if (value == sleepOption) "  ✓" else "") },
+                                        onClick = {
+                                            sleepOption = value
+                                            sleepDeadlineMs = if (SleepTimer.isTimedMinutes(value)) System.currentTimeMillis() + SleepTimer.durationMs(value) else 0L
+                                            sleepMenu = false
+                                            hint = SleepTimer.label(value)
                                             touch()
                                         }
                                     )

@@ -99,7 +99,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.ContentCopy
 import me.zhanghai.android.files.library.CacheUsage
+import me.zhanghai.android.files.library.DuplicateDetection
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -122,6 +124,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
@@ -270,6 +273,7 @@ private fun MediaLibraryRoot(
     var showStaleConfirm by remember { mutableStateOf(false) }
     var staleScanning by remember { mutableStateOf(false) }
     var showCacheDialog by remember { mutableStateOf(false) }
+    var showDuplicateDialog by remember { mutableStateOf(false) }
     var menuGroupId by remember { mutableStateOf<String?>(null) }
 
     fun visible(key: String): Boolean =
@@ -493,6 +497,9 @@ private fun MediaLibraryRoot(
                         IconButton(onClick = { showCacheDialog = true }) {
                             Icon(Icons.Filled.CleaningServices, contentDescription = "缓存管理")
                         }
+                        IconButton(onClick = { showDuplicateDialog = true }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "重复检测")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -655,6 +662,15 @@ private fun MediaLibraryRoot(
 
     if (showCacheDialog) {
         AppCacheDialog(onDismiss = { showCacheDialog = false }, onNotify = { msg -> notify(msg) })
+    }
+
+    if (showDuplicateDialog) {
+        DuplicateEntriesDialog(
+            type = type,
+            scope = dataScope,
+            onDismiss = { showDuplicateDialog = false },
+            onNotify = { msg -> notify(msg) }
+        )
     }
 
     if (showStaleConfirm && staleDetection != null) {
@@ -2559,4 +2575,85 @@ private fun AppCacheDialog(onDismiss: () -> Unit, onNotify: (String) -> Unit) {
             dismissButton = { TextButton(onClick = { confirmCategory = null }) { Text("取消") } }
         )
     }
+}
+
+/** 重复检测对话框（第 55 批）：当前 scope+type 内按规范化标题分组，单选保留一条，其余确认后完整移除媒体库记录（不删源文件/保险箱节点）。 */
+@Composable
+private fun DuplicateEntriesDialog(type: String, scope: String, onDismiss: () -> Unit, onNotify: (String) -> Unit) {
+    val items = remember(type, scope) { MediaLibrary.libraryItems(type, scope) }
+    val progressesByKey = remember(type, scope) { MediaLibrary.progresses(type, scope).associateBy { it.key } }
+    val groups = remember(items, progressesByKey) {
+        DuplicateDetection.findDuplicates(items.map { item ->
+            DuplicateDetection.EntryView(
+                key = item.key,
+                title = item.title,
+                scope = scope,
+                type = item.type,
+                hasProgress = progressesByKey.containsKey(item.key),
+                favorite = item.favorite,
+                rating = item.rating,
+                tagCount = item.tags.size,
+                lastOpenedAt = item.lastOpenedAt
+            )
+        })
+    }
+    var keepByGroupId by remember(groups) { mutableStateOf(groups.associate { it.groupId to it.suggestedKeepKey }) }
+    val removable = DuplicateDetection.removableKeys(groups, keepByGroupId)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("重复检测") },
+        text = {
+            if (groups.isEmpty()) {
+                Text(DuplicateDetection.emptyText())
+            } else {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    groups.forEach { group ->
+                        Text(
+                            group.entries.firstOrNull()?.title ?: group.normalizedTitle,
+                            modifier = Modifier.padding(top = 10.dp),
+                            fontWeight = FontWeight.Bold
+                        )
+                        group.entries.forEach { entry ->
+                            val progress = progressesByKey[entry.key]
+                            val summary = buildString {
+                                append(if (entry.key.startsWith("v:")) "保险箱" else "本地")
+                                append(" · ")
+                                append(if (progress != null) progressSummary(progress) else "无进度")
+                                if (entry.favorite) append(" · 已收藏")
+                                if (entry.rating > 0) append(" · 评分 " + entry.rating)
+                                if (entry.tagCount > 0) append(" · " + entry.tagCount + " 个标签")
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable { keepByGroupId = keepByGroupId + (group.groupId to entry.key) }
+                            ) {
+                                RadioButton(selected = keepByGroupId[group.groupId] == entry.key, onClick = { keepByGroupId = keepByGroupId + (group.groupId to entry.key) })
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(summary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (entry.key == group.suggestedKeepKey) Text("建议保留", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    Text(DuplicateDetection.confirmText(removable.size), modifier = Modifier.padding(top = 12.dp))
+                }
+            }
+        },
+        confirmButton = {
+            if (groups.isEmpty()) {
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            } else {
+                TextButton(
+                    enabled = removable.isNotEmpty(),
+                    onClick = {
+                        val removed = MediaLibrary.removeEntriesCompletely(removable)
+                        onDismiss()
+                        onNotify("已移除 " + removed + " 条重复记录")
+                    }
+                ) { Text("移除重复记录", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        dismissButton = { if (groups.isNotEmpty()) TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }

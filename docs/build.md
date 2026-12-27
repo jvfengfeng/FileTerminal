@@ -1469,3 +1469,18 @@
 - 逐文件 import 复核：VaultActivity 新增 VaultBatchOps 已补 import（Download/Delete 图标原有）、MediaLibrary 原有；MediaLibraryActivity 新增 CleaningServices 与 library.CacheUsage 已补 import（same-package 的 AppCacheManager 无需 import）、Row/Alignment/Arrangement/Dispatchers/withContext/LaunchedEffect 原有齐全；AppCacheManager 的 CacheUsage/MangaBooks/MediaThumbnails 导入完整；触及文件括号配平 0。
 - 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=63、reader=6、ui=139，循环 0）、git diff --check 通过。本环境 Gradle wrapper 分发包缺失且网络不可达（下载 gradle-8.4 时 SSL 失败），未跑 :app:testDebugUnitTest/构建/模拟器，需 CI 复核（重点：多选批量删除的媒体库清理、批量导出上锁中止、缓存清理后漫画重打开）。
 - CI 修复说明（annotation 因 GitHub API 限流不可见）：自查本批 diff 后确认 BmeBatch52Test 三处 headline 断言与实现口径不一致——实现为「$action 完成：…」（动作与「完成」间有空格）而断言期望「删除完成：…」，已将实现改为「${action}完成：…」（用花括号模板避开中文跟随 $ 变量名时解析为长变量名的坑）使文案与断言一致；另修复缓存清理完成提示的字符串拼接优先级错误（if-else 的 else 分支吞掉了「约释放」片段），已加括号使失败数与释放量始终拼接。其余自查项（新符号 import、CleaningServices 图标在 1.6.0/1.6.2 均存在、format/summarize/scanDir 口径、Long 字面量断言重载）经核查无误，未改。
+
+## 1.8.52（97）第 55 批（大功能批）：媒体库重复检测与清理 + 睡眠定时器（视频/小说朗读）（未提交）
+
+### 功能 1：媒体库重复条目检测与清理
+- 核查结论：MediaLibrary 数据在 library.json：libraryItems（key/type/title/收藏/评分/标签/最近打开等）、groups 分组引用、progress 进度表、titles 标题表、各类书签。key 格式 f:<绝对路径>/v:<nodeId>，作用域由 key 前缀判定（MediaTypes.keyScope）。现有失效清理仅按源文件存在性；移出逻辑 removeFromLibrary 仅清条目/分组/书签/偏好/封面/密文标题备注，进度与标题表故意保留（批量移除对话框文案为「进度记录会保留」），故本批不改其口径，另新增 removeEntriesCompletely 专用完整清理（条目+分组引用+进度+标题+书签+偏好+封面，一次落盘），绝不删源文件/保险箱节点。
+- 纯逻辑：新增 library/DuplicateDetection。规范化=先全角转半角（U+FF01–U+FF5E→ASCII、U+3000→空格，含全角句点转 . 后扩展名可去）、trim、去扩展名（最后一个 . 且不在开头）、折叠连续空白为单个空格、Locale.ROOT 小写。分组键=scope+type+规范化标题，本地/保险箱与不同类型绝不跨组合并，空标题跳过，单条不算重复。建议保留排序：有进度 > 收藏 > 评分高 > 标签多 > 最近打开新 > key 升序（确定性）。removableKeys 按 groupId 取用户改选保留项，非法值回落建议项。确认文案与空提示为纯逻辑函数，与单测逐字对齐（已逐字回读实现核对）。
+- UI：媒体库顶栏在「清理失效条目」「缓存管理」旁新增「重复检测」（ContentCopy 图标）。弹窗按当前 scope+type（四个类型分别检测展示为各组）列出重复组：每组标题、各条来源（本地/保险箱）、进度摘要（复用 progressSummary）、收藏/评分/标签摘要，RadioButton 单选保留默认建议项并标注「建议保留」；底部确认文案写明移除媒体库记录及关联数据、不会删除任何实际文件或保险箱内容；无重复显示「没有发现重复条目」仅关闭按钮。确认后调 removeEntriesCompletely 并 Snackbar 报告实际移除数。
+
+### 功能 2：睡眠定时器（视频 + 小说朗读）
+- 视频：新增 ui/player/SleepTimer 纯逻辑（关/15/30/60 分钟/播完本集）。PlayerActivity 控制条倍速旁新增「定时」菜单（DropdownMenu 同倍速模式），按钮文案实时显示剩余分钟/播完本集；分钟定时为墙钟截止时刻，在既有 250ms 轮询中判到期→暂停、提示「睡眠定时到时，已暂停播放」、清除本次定时并关闭。手动暂停不取消截止（仍按墙钟到期，只是已暂停时到期仅清除并提示）；播完本集时片尾跳过与自动过渡均停留本集（与连播关口径一致，回到本集结尾暂停），并清除定时提示。定时仅会话内存状态（remember），退出播放器随组合协程取消、不持久化、不后台残留；不新增服务/权限。
+- 小说：新增 ui/reader/TtsSleepTimer 纯逻辑（关/15/30/60 分钟，独立 PREF_KEY 存于 reader_prefs，与 TtsSettings 语速/音调共存）。NovelReaderActivity 设置面板语速行下方新增「朗读定时」一行四档；开始朗读且未设截止时自动起算截止，朗读中 1 秒轮询协程到时调 stopSpeaking 并提示「朗读定时到时，已停止朗读」；手动停朗读（stopSpeaking）即清截止，退出阅读器随组合取消。
+
+### 单测与约束核对
+- 新增 library/BmeBatch53Test（顺延 BmeBatch52Test）：规范化（去扩展名含全角句点、空白折叠含全角空格/制表符、全半角括号、全角字母数字标点、开头点不算扩展名、空标题）；分组与建议保留（进度优先、收藏/评分/标签/最近链、跨 scope 不合并、跨 type 不合并、单条不成组）；removableKeys 默认/改选/非法回落；重复确认与空提示文案逐字断言；SleepTimer（选项/恢复/下一档/标签/时长/剩余钳制/到期边界/播完本集判定/按钮文案含向上取整）；TtsSleepTimer（选项/标签/启用/时长/剩余/到期）。断言均手算，构造参数写全；写完已回读实现字符串逐字核对（无空格差异）。
+- 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=64、reader=6、ui=141，循环 0）、git diff --check 通过；纯逻辑已用独立 kotlinc 1.9.22 编译运行全部断言口径通过（含回读文案的实际输出）。Gradle daemon 在本沙箱不可用，未跑 :app:testDebugUnitTest/构建/模拟器，需 CI 复核（重点：重复弹窗滚动与单选态、播放器定时菜单与播完本集停留、朗读定时到时停止）。硬约束：暗码 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（重复检测仅当前作用域内展示，跨 scope 不合并）、数据向后兼容（仅新增 reader_prefs 一个整数键，旧文件无键回落关）。
