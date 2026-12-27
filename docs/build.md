@@ -2100,3 +2100,20 @@ CI #165 修复：DialogText.dedupTitleFromBody 去重时连同紧跟的「吗？
 - 新增 library/BmeBatch89PerfTest（4 tests，断言先手工核算）：本地六条样本逐项手算评分（9 钳 5、和 13/3）、收藏 2/已读完 1、未分组 4/3、最近打开今日 1 近 7 共 2，并与既有四 scoped 函数逐项等价断言；保险箱样本（未来时间戳按今日、已分组计数）与空列表全零、未知作用域回退本地；`subsetByKeys` 顺序/空集/无匹配；`search` 多词 AND、大小写、本地备注命中、保险箱备注排除、空查询返回原列表引用。Long 字段（lastOpenedAt/spentMs）以 `L` 字面量对齐，Int 计数为 Int。沙箱无 kotlinc/Gradle 离线依赖，未跑 `:app:testDebugUnitTest`，需 CI 复核（统计弹窗与未分组搜索实测）。
 - API 核对（均为既有/真实 API 已 grep）：`OverviewScopedStats` 置于 `library` 包，MediaLibraryActivity 已补 import；仅在其原位置前移分组键/书签计数两个既有 remember 并新增 `scopedStats` 一处，无新图标、无 produceState、无 java.time（日期差仍走既有 `RecentOpenedFormat.dayDiff` 的 Calendar 口径）；变量先声明后用（ungroupedKeys 在 filteredUngrouped 之前、scopedStats 在四行文案之前）；`MediaLibraryQuery.search` 签名与空查询返回入参语义不变。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（统计与搜索均为内存计算，保险箱条目不解密备注）、向后兼容（仅计算路径优化，显示口径、排序、搜索语义与 library.json 格式不变）。
+### 1.8.87（132）第 90 批（BME 分支，未提交）：无障碍与大字体适配系统排查与修复（问题清单逐项）
+
+> 图标描述/触区/大字体/仅颜色区分状态的系统排查批：先列清单再逐个修真实问题，未确认的记录结论不硬改。本批不新增任何字号/间距设置（既有字号档位设置保留，本批只让其选中态不靠颜色）。
+
+#### 问题清单（位置 + 问题）与修法
+
+1. **媒体库卡片「更多」按钮触区过小且朗读无对象（MediaLibraryActivity 五处卡片：最近/未分组/分组文件夹/分组内/继续观看）**：IconButton 被固定为 26dp（图标 18dp），远低于 48dp 的可达触区标准，手大/精细动作困难时难按；且 contentDescription 一律为「更多」，读屏逐卡只听见「更多」不知对哪个条目/分组操作。本批五处统一 48dp 触区、图标恢复 24dp，描述改走纯逻辑 `A11yLabels.itemMoreLabel`/`groupMoreLabel`（如「更多选项：条目标题」，标题空回退「更多选项」）；同区「展开/收起最近」折叠按钮 36dp 本批一并放大到 48dp。菜单内容与点击逻辑不变。
+2. **密度/字号档位仅靠颜色区分选中（MediaLibraryActivity 继续区密度行 15 个档位按钮 + 分组详情行 5 个档位按钮）**：选中仅把文字染 primary 色，未选中 onSurface，色弱/大字体/阳光下难分辨当前档位。本批选中文字追加纯逻辑 `A11yLabels.optionLabel` 的「（当前）」并同步加粗（FontWeight.Bold，既有导入），颜色逻辑保留；两行原为单行 Row 无横向滚动，大字体/窄屏下档位会横向溢出被挤出屏幕，本批两行改横向可滚动（`horizontalScroll`，文件已有导入与用法），小屏可横滑触达全部档位。既有「XX 当前档位：N」前缀文案保留，与新后缀不冲突。
+3. **评分星选中态仅靠实心/空心星形 + 主题色（MediaLibraryActivity 两处 RatingDialog）**：读屏每颗星只读「N 星」，不知当前已评几星。本批描述改为 `A11yLabels.ratingStarLabel`（如「3 星，当前评分 5 星」，未评分只读星数，越界当前分钳制 0..5）；对话框下方「N / 5 星」汇总文字原有，保留。
+4. **播放队列/选集当前项仅靠主题色 + 小三角符号（PlayerActivity 选集列表与连播队列）**：当前集标题与序号均为 primary 色，未当前为普通色，仅靠颜色 + 「▶」区分；队列上下移/移除按钮只读「上移/下移/移除」，不知对哪一集。本批当前标记由「▶」改为「正在播放 ▶」文字（两处），队列三按钮描述带集数与片名（如「移除第3集：片名」）；纯逻辑 `A11yLabels.episodeLine` 已备「正在播放：第N集：标题」口径并单测覆盖（界面行朗读由序号文本 + 标题文本 + 正在播放标记自然组成，未额外改 semantics 合并避免行为变化）。
+5. **保险箱行类型/置顶仅靠图标颜色（VaultActivity 节点行）**：文件夹图标与文件图标同为装饰性 null，置顶仅一枚小图钉图标（有描述「已置顶」但与名称分离朗读），读屏只听见文件名不知是文件夹还是文件。本批节点名称 Text 加 `semantics` contentDescription=`A11yLabels.vaultNodeLabel`（如「文件夹：照片，已置顶」/「a.txt」），视觉不变；行「更多」按钮（原「更多」）同步改为带节点名的 `vaultNodeMoreLabel`。置顶小图标保留作视觉提示，其描述在语义合并时与名称描述共存不重复朗读（名称描述已含置顶信息）。
+6. **核查合格、未改（防止误伤）**：① 顶栏主要 IconButton（返回/添加/搜索/新建/统计/播放控制/各阅读器顶栏）均已有明确中文描述（含页面级「更多」「更多操作」，属页面级溢出菜单、对象明确，不逐个改名）；② 下拉菜单 leadingIcon 的 null 是正确做法（菜单项文字已朗读，图标作装饰不重复读），全仓无「按钮」「图标」类含糊描述；③ 播放/暂停、上一集/下一集、截图禁用态、朗读开关、播放速度/睡眠定时/排序的选中态均已是「文字 + ✓」或带状态的描述，非仅颜色；④ 阅读器正文与工具条在系统大字体下均为可滚动容器（小说设置面板、漫画设置面板已限高滚动，选集/队列列表限高滚动），固定高度元素均为进度圈/图片等非文字元素，无文字截断重叠的实锤，不硬改；⑤ 选中卡片背景色之外另有 Checkbox 勾选标记（保险箱/媒体库多选），非仅靠颜色。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch90A11yTest（5 tests，断言全手工核算）：optionLabel 选中追加/未选原样/空标签；itemMore/groupMore/vaultNodeMore 带对象、空/纯空白/null 回退；episodeLine 当前前缀、序号合并、空标题回退「第N集」；ratingStarLabel 未评分只读星数、已选带总评、越界钳制（99→5、-3→未评分）；vaultNodeLabel 文件夹前缀/置顶后缀组合。无 Long 涉（Int 星数/序号对齐）。沙箱无 kotlinc/Gradle 离线依赖，未跑 `:app:testDebugUnitTest`，需 CI 复核（读屏朗读、大字体下密度行横滑、48dp 触区实测）。
+- API 核对（均为既有/真实 API 已 grep）：`A11yLabels` 置于 `library` 包，MediaLibraryActivity/VaultActivity/PlayerActivity 三处跨包 import 已逐一补（均锚定文件既有 MediaLibrary/DialogText import 行）；VaultActivity 新增 `semantics`/`contentDescription` 两条 Compose 语义导入（锚定既有 Modifier import）；仅用文件已导入图标（本批未新增图标使用）；无 produceState 新增、无 java.time、无新字号间距设置。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（保险箱行朗读标签取自既有内存节点名，锁定状态下界面不展示节点行）、向后兼容（仅无障碍描述/触区/选中辅助标记/横向滚动容器，菜单选项、点击行为、数据与格式不变）。

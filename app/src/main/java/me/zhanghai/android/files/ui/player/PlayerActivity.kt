@@ -118,6 +118,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.library.VideoBookmark
 import me.zhanghai.android.files.library.VideoBookmarks
@@ -1479,7 +1480,7 @@ private fun PlayerRoot(
                         }.padding(vertical = 8.dp)) {
                             Text((idx + 1).toString(), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                             Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            if (idx == currentIndex) Text("▶", fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
+                            if (idx == currentIndex) Text("正在播放 ▶", fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -1498,10 +1499,10 @@ private fun PlayerRoot(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                if (idx == currentIndex) Text("▶", color = MaterialTheme.colorScheme.primary)
-                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移", tint = if (idx > 0) Color.White else Color(0xFFBDBDBD)) }
-                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移", tint = if (idx < queueIds.size - 1) Color.White else Color(0xFFBDBDBD)) }
-                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除", tint = Color.White) }
+                                if (idx == currentIndex) Text("正在播放 ▶", color = MaterialTheme.colorScheme.primary)
+                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) Color.White else Color(0xFFBDBDBD)) }
+                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx < queueIds.size - 1) Color.White else Color(0xFFBDBDBD)) }
+                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = Color.White) }
                             }
                         }
                     }

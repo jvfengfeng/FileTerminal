@@ -126,6 +126,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -149,6 +151,7 @@ import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.DialogText
+import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
 import me.zhanghai.android.files.library.MediaScanner
 import me.zhanghai.android.files.ui.reader.NovelReaderActivity
@@ -1992,7 +1995,8 @@ private fun VaultNodeRow(
                 node.name,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { contentDescription = A11yLabels.vaultNodeLabel(node.name, node.isDirectory, node.pinnedAt > 0L) }
             )
             val baseText = VaultRowInfo.baseLine(node.isDirectory, childCount, formatSize(node.size), formatTime(node.lastModified))
             if (baseText.isNotEmpty()) {
@@ -2021,7 +2025,7 @@ private fun VaultNodeRow(
         } else {
             Box {
                 IconButton(onClick = { menu = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                    Icon(Icons.Filled.MoreVert, contentDescription = A11yLabels.vaultNodeMoreLabel(node.name))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (onJoinGroup != null) {

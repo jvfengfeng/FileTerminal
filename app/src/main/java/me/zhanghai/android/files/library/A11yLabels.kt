@@ -1,0 +1,55 @@
+package me.zhanghai.android.files.library
+
+/** 第 90 批：无障碍状态文案纯逻辑：把「选中/当前/已置顶/已收藏」等状态拼成可朗读文本，
+ *  避免仅靠颜色区分（色盲/大字体/读屏下颜色不可靠）。口径：
+ *  - 档位按钮：选中在文案后加「（当前）」，未选原样（视觉上由界面同步加粗/主题色或下划线？见 UI 接入）；
+ *  - 卡片更多按钮：描述须带条目标题/分组名，否则读屏只听见「更多」不知对谁操作；
+ *  - 播放队列行：当前集在标题前加「正在播放：」，且序号与标题合成为一行朗读；
+ *  - 评分星：每颗星描述带当前已选星数（如「3 星，当前评分 2 星」），选中态不只靠实心星形；
+ *  - 保险箱行：置顶/文件夹类型在名称朗读中点明（文件夹图标原为装饰 null）。 */
+object A11yLabels {
+
+    /** 档位/选项文本：selected=true 时追加「（当前）」。 */
+    fun optionLabel(label: String, selected: Boolean): String =
+        if (selected) label + "（当前）" else label
+
+    /** 条目「更多」按钮描述：标题空时回退通用「更多选项」，避免空白朗读。 */
+    fun itemMoreLabel(title: String?): String {
+        val t = title.orEmpty().trim()
+        return if (t.isEmpty()) "更多选项" else "更多选项：" + t
+    }
+
+    /** 分组「更多」按钮描述。 */
+    fun groupMoreLabel(groupName: String?): String {
+        val t = groupName.orEmpty().trim()
+        return if (t.isEmpty()) "分组更多选项" else "分组更多选项：" + t
+    }
+
+    /** 保险箱节点行更多按钮描述：点明对象名，与置顶/类型朗读口径一致。 */
+    fun vaultNodeMoreLabel(nodeName: String?): String {
+        val t = nodeName.orEmpty().trim()
+        return if (t.isEmpty()) "更多选项" else "更多选项：" + t
+    }
+
+    /** 播放队列行朗读：当前集加前缀，序号与标题合并。 */
+    fun episodeLine(index: Int, title: String, isCurrent: Boolean): String {
+        val no = index + 1
+        val t = title.trim()
+        val base = if (t.isEmpty()) "第" + no + "集" else "第" + no + "集：" + t
+        return if (isCurrent) "正在播放：" + base else base
+    }
+
+    /** 评分星朗读：星数 + 当前已选总评（0 时读「未评分」）。 */
+    fun ratingStarLabel(star: Int, currentRating: Int): String {
+        val cur = currentRating.coerceIn(0, 5)
+        return if (cur == 0) star.toString() + " 星" else star.toString() + " 星，当前评分 " + cur + " 星"
+    }
+
+    /** 保险箱行名称朗读：文件夹点明类型，置顶点明已置顶。 */
+    fun vaultNodeLabel(name: String, isDirectory: Boolean, pinned: Boolean): String {
+        val t = name.trim()
+        val kind = if (isDirectory) "文件夹：" else ""
+        val pin = if (pinned) "，已置顶" else ""
+        return kind + t + pin
+    }
+}

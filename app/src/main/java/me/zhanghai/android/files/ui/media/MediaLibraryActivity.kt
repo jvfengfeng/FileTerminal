@@ -44,6 +44,7 @@ import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.CardInfoDedup
 import me.zhanghai.android.files.library.ProgressSummaryText
 import me.zhanghai.android.files.library.DialogText
+import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.library.SmartGroups
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -1240,82 +1241,82 @@ private fun GroupsOverview(
         }
         if (!hasActiveFilter && continuing.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     Text("继续观看/阅读（${continuing.size}）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
                     Spacer(Modifier.weight(1f))
                     Text("封面圆角 " + CoverCorner.label(coverCornerIndex), style = MaterialTheme.typography.labelMedium)
                     CoverCorner.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { coverCornerIndex = i; prefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(CoverCorner.label(i), color = if (coverCornerIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { coverCornerIndex = i; prefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(CoverCorner.label(i), coverCornerIndex == i), fontWeight = if (coverCornerIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (coverCornerIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("列表行高 " + ListRowHeight.label(listRowHeightIndex), style = MaterialTheme.typography.labelMedium)
                     ListRowHeight.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listRowHeightIndex = i; prefs.edit().putInt(ListRowHeight.PREF_KEY, i).apply() }) { Text(ListRowHeight.label(i), color = if (listRowHeightIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { listRowHeightIndex = i; prefs.edit().putInt(ListRowHeight.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListRowHeight.label(i), listRowHeightIndex == i), fontWeight = if (listRowHeightIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listRowHeightIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格标题 " + GridTitleLines.label(gridTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
                     GridTitleLines.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { gridTitleLinesIndex = i; prefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(GridTitleLines.label(i), color = if (gridTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { gridTitleLinesIndex = i; prefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridTitleLines.label(i), gridTitleLinesIndex == i), fontWeight = if (gridTitleLinesIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (gridTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格标题字号 " + GridTitleFontSize.label(gridTitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     GridTitleFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { gridTitleFontSizeIndex = i; prefs.edit().putInt(GridTitleFontSize.PREF_KEY, i).apply() }) { Text(GridTitleFontSize.label(i), color = if (gridTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { gridTitleFontSizeIndex = i; prefs.edit().putInt(GridTitleFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridTitleFontSize.label(i), gridTitleFontSizeIndex == i), fontWeight = if (gridTitleFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (gridTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("列表标题 " + ListTitleLines.label(listTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
                     ListTitleLines.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listTitleLinesIndex = i; prefs.edit().putInt(ListTitleLines.PREF_KEY, i).apply() }) { Text(ListTitleLines.label(i), color = if (listTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { listTitleLinesIndex = i; prefs.edit().putInt(ListTitleLines.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListTitleLines.label(i), listTitleLinesIndex == i), fontWeight = if (listTitleLinesIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("列表标题字号 " + ListTitleFontSize.label(listTitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     ListTitleFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listTitleFontSizeIndex = i; prefs.edit().putInt(ListTitleFontSize.PREF_KEY, i).apply() }) { Text(ListTitleFontSize.label(i), color = if (listTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { listTitleFontSizeIndex = i; prefs.edit().putInt(ListTitleFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListTitleFontSize.label(i), listTitleFontSizeIndex == i), fontWeight = if (listTitleFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("副行字号 " + SubtitleFontSize.label(subtitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     SubtitleFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { subtitleFontSizeIndex = i; prefs.edit().putInt(SubtitleFontSize.PREF_KEY, i).apply() }) { Text(SubtitleFontSize.label(i), color = if (subtitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { subtitleFontSizeIndex = i; prefs.edit().putInt(SubtitleFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(SubtitleFontSize.label(i), subtitleFontSizeIndex == i), fontWeight = if (subtitleFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (subtitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("标签芯片字号 " + TagChipFontSize.label(tagChipFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     TagChipFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { tagChipFontSizeIndex = i; prefs.edit().putInt(TagChipFontSize.PREF_KEY, i).apply() }) { Text(TagChipFontSize.label(i), color = if (tagChipFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { tagChipFontSizeIndex = i; prefs.edit().putInt(TagChipFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(TagChipFontSize.label(i), tagChipFontSizeIndex == i), fontWeight = if (tagChipFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (tagChipFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("筛选芯片字号 " + FilterChipFontSize.label(filterChipFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     FilterChipFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { filterChipFontSizeIndex = i; prefs.edit().putInt(FilterChipFontSize.PREF_KEY, i).apply() }) { Text(FilterChipFontSize.label(i), color = if (filterChipFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { filterChipFontSizeIndex = i; prefs.edit().putInt(FilterChipFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(FilterChipFontSize.label(i), filterChipFontSizeIndex == i), fontWeight = if (filterChipFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (filterChipFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("搜索框字号 " + LibrarySearchFontSize.label(librarySearchFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     LibrarySearchFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { librarySearchFontSizeIndex = i; prefs.edit().putInt(LibrarySearchFontSize.PREF_KEY, i).apply() }) { Text(LibrarySearchFontSize.label(i), color = if (librarySearchFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { librarySearchFontSizeIndex = i; prefs.edit().putInt(LibrarySearchFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(LibrarySearchFontSize.label(i), librarySearchFontSizeIndex == i), fontWeight = if (librarySearchFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (librarySearchFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("顶栏标题字号 " + LibraryTopBarFontSize.label(topBarFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     LibraryTopBarFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { onTopBarFontSizeChange(i) }) { Text(LibraryTopBarFontSize.label(i), color = if (topBarFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { onTopBarFontSizeChange(i) }) { Text(A11yLabels.optionLabel(LibraryTopBarFontSize.label(i), topBarFontSizeIndex == i), fontWeight = if (topBarFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (topBarFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("导航字号 " + BottomNavFontSize.label(bottomNavFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     BottomNavFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { onBottomNavFontSizeChange(i) }) { Text(BottomNavFontSize.label(i), color = if (bottomNavFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { onBottomNavFontSizeChange(i) }) { Text(A11yLabels.optionLabel(BottomNavFontSize.label(i), bottomNavFontSizeIndex == i), fontWeight = if (bottomNavFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (bottomNavFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
                     GridSpacing.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { gridSpacingIndex = i; prefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(GridSpacing.label(i), color = if (gridSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { gridSpacingIndex = i; prefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridSpacing.label(i), gridSpacingIndex == i), fontWeight = if (gridSpacingIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (gridSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("列表间距 " + ListSpacing.label(listSpacingIndex), style = MaterialTheme.typography.labelMedium)
                     ListSpacing.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listSpacingIndex = i; prefs.edit().putInt(ListSpacing.PREF_KEY, i).apply() }) { Text(ListSpacing.label(i), color = if (listSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { listSpacingIndex = i; prefs.edit().putInt(ListSpacing.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListSpacing.label(i), listSpacingIndex == i), fontWeight = if (listSpacingIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)
                     ContinueLimit.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { continueLimitIndex = i; prefs.edit().putInt(ContinueLimit.PREF_KEY, i).apply() }) { Text(ContinueLimit.label(i), color = if (continueLimitIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        TextButton(onClick = { continueLimitIndex = i; prefs.edit().putInt(ContinueLimit.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ContinueLimit.label(i), continueLimitIndex == i), fontWeight = if (continueLimitIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (continueLimitIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                 }
             }
@@ -1352,7 +1353,7 @@ private fun GroupsOverview(
                         recentCollapsed = !recentCollapsed
                         prefs.edit().putBoolean(collapseKey, recentCollapsed).apply()
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = if (recentCollapsed) Icons.Filled.KeyboardArrowDown
@@ -1641,7 +1642,7 @@ private fun GroupDetail(
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -1656,19 +1657,19 @@ private fun GroupDetail(
                     }
                     Spacer(Modifier.weight(1f))
                     Text("圆角 " + CoverCorner.label(coverCornerIndexDetail), style = MaterialTheme.typography.labelMedium)
-                    CoverCorner.LABELS.indices.forEach { i -> TextButton(onClick = { coverCornerIndexDetail = i; groupUiPrefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(CoverCorner.label(i), color = if (coverCornerIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    CoverCorner.LABELS.indices.forEach { i -> TextButton(onClick = { coverCornerIndexDetail = i; groupUiPrefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(CoverCorner.label(i), coverCornerIndexDetail == i), fontWeight = if (coverCornerIndexDetail == i) FontWeight.Bold else FontWeight.Normal, color = if (coverCornerIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     Spacer(Modifier.width(4.dp))
                     Text("网格标题 " + GridTitleLines.label(gridTitleLinesIndexDetail), style = MaterialTheme.typography.labelMedium)
-                    GridTitleLines.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleLinesIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(GridTitleLines.label(i), color = if (gridTitleLinesIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    GridTitleLines.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleLinesIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridTitleLines.label(i), gridTitleLinesIndexDetail == i), fontWeight = if (gridTitleLinesIndexDetail == i) FontWeight.Bold else FontWeight.Normal, color = if (gridTitleLinesIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     Spacer(Modifier.width(4.dp))
                     Text("分组头字号 " + GroupHeaderFontSize.label(groupHeaderFontSizeIndexDetail), style = MaterialTheme.typography.labelMedium)
-                    GroupHeaderFontSize.LABELS.indices.forEach { i -> TextButton(onClick = { groupHeaderFontSizeIndexDetail = i; groupUiPrefs.edit().putInt(GroupHeaderFontSize.PREF_KEY, i).apply() }) { Text(GroupHeaderFontSize.label(i), color = if (groupHeaderFontSizeIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    GroupHeaderFontSize.LABELS.indices.forEach { i -> TextButton(onClick = { groupHeaderFontSizeIndexDetail = i; groupUiPrefs.edit().putInt(GroupHeaderFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GroupHeaderFontSize.label(i), groupHeaderFontSizeIndexDetail == i), fontWeight = if (groupHeaderFontSizeIndexDetail == i) FontWeight.Bold else FontWeight.Normal, color = if (groupHeaderFontSizeIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     Spacer(Modifier.width(4.dp))
                     Text("网格标题字号 " + GridTitleFontSize.label(gridTitleFontSizeIndexDetail), style = MaterialTheme.typography.labelMedium)
-                    GridTitleFontSize.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleFontSizeIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleFontSize.PREF_KEY, i).apply() }) { Text(GridTitleFontSize.label(i), color = if (gridTitleFontSizeIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    GridTitleFontSize.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleFontSizeIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridTitleFontSize.label(i), gridTitleFontSizeIndexDetail == i), fontWeight = if (gridTitleFontSizeIndexDetail == i) FontWeight.Bold else FontWeight.Normal, color = if (gridTitleFontSizeIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     Spacer(Modifier.width(4.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndexDetail), style = MaterialTheme.typography.labelMedium)
-                    GridSpacing.LABELS.indices.forEach { i -> TextButton(onClick = { gridSpacingIndexDetail = i; groupUiPrefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(GridSpacing.label(i), color = if (gridSpacingIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    GridSpacing.LABELS.indices.forEach { i -> TextButton(onClick = { gridSpacingIndexDetail = i; groupUiPrefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridSpacing.label(i), gridSpacingIndexDetail == i), fontWeight = if (gridSpacingIndexDetail == i) FontWeight.Bold else FontWeight.Normal, color = if (gridSpacingIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     if (items.isNotEmpty()) TextButton(onClick = { groupExportLauncher.launch("分组清单.txt") }) { Text(if (scope == "vault") "导出清单（脱敏）" else "导出分组清单") }
                     TextButton(onClick = onRename) { Text("重命名") }
                     TextButton(onClick = onDelete) {
@@ -1755,12 +1756,12 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
             Box {
                 IconButton(
                     onClick = { menuOpen = true },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Filled.MoreVert,
-                        contentDescription = "更多",
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = A11yLabels.itemMoreLabel(progress.title),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 DropdownMenu(
@@ -1900,7 +1901,7 @@ private fun RatingDialog(item: MediaItem, onDismiss: () -> Unit) {
         Column {
             Row {
                 for (n in 1..5) {
-                    IconButton(onClick = { current = n }) { Icon(if (n <= current) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "$n 星", tint = MaterialTheme.colorScheme.primary) }
+                    IconButton(onClick = { current = n }) { Icon(if (n <= current) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = A11yLabels.ratingStarLabel(n, current), tint = MaterialTheme.colorScheme.primary) }
                 }
             }
             Text(if (current == 0) "未评分" else "$current / 5 星", style = MaterialTheme.typography.labelMedium)
@@ -1986,12 +1987,12 @@ private fun UngroupedItemCard(
             Box {
                 IconButton(
                     onClick = { menuOpen = true },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Filled.MoreVert,
-                        contentDescription = "更多",
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = A11yLabels.itemMoreLabel(item.title),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 DropdownMenu(
@@ -2126,12 +2127,12 @@ private fun GroupFolderCard(
             Box {
                 IconButton(
                     onClick = { onMenuOpenChange(true) },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Filled.MoreVert,
-                        contentDescription = "更多",
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = A11yLabels.groupMoreLabel(group.name),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 DropdownMenu(
@@ -2212,12 +2213,12 @@ private fun GroupItemCard(
             Box {
                 IconButton(
                     onClick = { onMenuOpenChange(true) },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Filled.MoreVert,
-                        contentDescription = "更多",
-                        modifier = Modifier.size(18.dp)
+                        contentDescription = A11yLabels.itemMoreLabel(item.title),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 DropdownMenu(
@@ -2748,7 +2749,7 @@ private fun BatchRatingDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved:
             Column {
                 Row {
                     for (n in 1..5) {
-                        IconButton(onClick = { current = n }) { Icon(if (n <= current) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "$n 星", tint = MaterialTheme.colorScheme.primary) }
+                        IconButton(onClick = { current = n }) { Icon(if (n <= current) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = A11yLabels.ratingStarLabel(n, current), tint = MaterialTheme.colorScheme.primary) }
                     }
                 }
                 Text(BatchRating.label(current), style = MaterialTheme.typography.labelMedium)
@@ -2891,8 +2892,8 @@ private fun ContinueCard(
                 modifier = Modifier.weight(1f)
             )
             Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(26.dp)) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", modifier = Modifier.size(18.dp))
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = A11yLabels.itemMoreLabel(item.title), modifier = Modifier.size(24.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
