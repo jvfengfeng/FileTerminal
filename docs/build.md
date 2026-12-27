@@ -1151,3 +1151,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（Zone 枚举与三文件函数名互不重叠）。
 - 数据兼容：仅新增可选偏好键 list_row_height/tap_zone/bar_font_size，旧数据回退默认（标准档/标准档/中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行高与小封面、点击分区三档、底栏字号同步为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（弹窗自读同一偏好键而非引用主界面局部状态）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
+
+## 1.8.36 (81) — 网格标题行数、漫画底栏字号、视频控制条字号
+
+### 任务 1：媒体库网格标题行数
+- 核查结论：书架网格卡片标题统一走私有 CardTitle（固定 bodyMedium、maxLines=2、省略号），无行数档位；调用方为继续卡/最近卡/未分组卡/分组拼贴卡/分组详情卡五类，均在书架网格内，弹窗行列表为另一处独立渲染（bodySmall/maxLines=2）不受本档影响。本批新增纯逻辑 GridTitleLines：一行/两行/三行三档（1/2/3 行，默认两行与旧版固定 2 行一致）、restoreIndex/linesOf/step/label。
+- 接入：MediaLibraryActivity 新增 gridTitleLinesIndex 状态（library_ui 新可选键 grid_title_lines 全局单键两作用域共用，随继续专区行「网格标题」按钮即时写盘，旧数据回退两行）；CardTitle 改 maxLines=titleLines.coerceAtLeast(1) 并经形参 titleLines（默认两行）由五类卡片透传，主界面四类卡 + 分组详情卡同口径；分组详情页工具行同步加同一套「网格标题」按钮（读同一键）；主界面无网格标题开关时详情页自读保证一致。列表（弹窗候选行）与分组详情页头计数行不受影响。
+
+### 任务 2：漫画底栏字号档位
+- 核查结论：漫画底部栏中央 Text 拼接「当前/总数 · 剩余/完成率 · 预计时长」三段整串可点跳页，原用 labelLarge 无字号档位。本批新增纯逻辑 MangaBarFontSize：小/中/大三档 sp（12/14/16，默认中档 14sp 与旧版 labelLarge 量级一致）、restoreIndex/spOf/step/label。
+- 接入：MangaReaderActivity 新增 barFontSizeIndex 状态（manga_prefs 新可选键 bar_font_size，随 persist() 写盘，旧数据回退中档）；底栏中央三段文案改 fontSize=spOf(档位).sp 整行同步缩放（页码显示关时整行仍隐藏、点击跳页手势不变）；设置面板「每页时长」上方新增「底栏字号」一行（－/标签/＋）；补 import .sp。滑杆、上下页按钮、顶栏与正文不受影响。
+
+### 任务 3：视频控制条字号档位
+- 核查结论：播放器控制条左端 RemainingTime.controlLine 时间/剩余文案原用 labelMedium，无字号档位；字幕字号另有 SubtitleTextSize 四档倍率（player_progress __subtitle_text_size__ 键，经 SubtitleView fractional 应用），与控制条独立。本批新增纯逻辑 PlayerBarFontSize：小/中/大三档 sp（10/12/14，默认中档 12sp 与旧版 labelMedium 一致），restoreIndex/spOf/step/next/label，持久化键 __player_bar_font_size__（player_progress）。
+- 接入：PlayerActivity 新增 playerBarFontSizeIndex 状态（键缺失回退中档、非法回退默认档）；控制条时间文案改 fontSize=spOf(档位).sp，点击该文案循环切换下一档并写盘 + hint 显示档位名（与倍速/字幕档同控制条条式入口口径）；拖动预览同一时间文案改为同档位 +6sp 保持相对大字口径；确认 clickable/.sp import 齐全。字幕显示（SubtitleView 倍率）独立不受影响，倍速、顶栏标题与集数计数不受影响。
+
+### 单测与约束核对
+- 新增 BmeBatch37Test：网格标题行数（1/2/3 行、默认两行、非法回退、step 钳制、label、递增）；漫画底栏字号（三档 12/14/16、默认中档 14sp、非法回退）；控制条字号（三档 10/12/14、默认中档 12sp、next 钳制不回绕）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（MangaBarFontSize 独立于 NovelBarFontSize、键同名 bar_font_size 分属 manga_prefs/reader_prefs 不同偏好文件）。
+- 数据兼容：仅新增可选偏好键 grid_title_lines/bar_font_size（manga_prefs）/__player_bar_font_size__，旧数据回退默认（两行/中档 14sp/中档 12sp），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（网格标题行数透传五类卡、漫画底栏整行字号缩放、控制条时间字号循环切换为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（详情页自读同一偏好键）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。

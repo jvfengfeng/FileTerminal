@@ -315,6 +315,7 @@ private fun PlayerRoot(
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
     var outroSkipIndex by remember { mutableStateOf(OutroSkip.restoreIndex(progressStore.prefs.getInt(OutroSkip.PREF_KEY, OutroSkip.DEFAULT_INDEX))) }
+    var playerBarFontSizeIndex by remember { mutableStateOf(PlayerBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerBarFontSize.PREF_KEY, PlayerBarFontSize.DEFAULT_INDEX) else PlayerBarFontSize.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
@@ -746,7 +747,7 @@ private fun PlayerRoot(
                 Text(
                     RemainingTime.controlLine(showSeekPreview!!, duration, longPressController.effectiveSpeed),
                     color = Color.White,
-                    fontSize = 18.sp,
+                    fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp + 6.sp,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .background(Color.Black.copy(alpha = 0.6f))
@@ -862,7 +863,8 @@ private fun PlayerRoot(
                     Text(
                         RemainingTime.controlLine(if (userSeeking) sliderValue.toLong() else position, duration, longPressController.effectiveSpeed),
                         color = Color.White,
-                        style = MaterialTheme.typography.labelMedium
+                        fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp,
+                        modifier = Modifier.clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (ids.size > 1) {
