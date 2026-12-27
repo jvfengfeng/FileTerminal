@@ -1051,3 +1051,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；导出只含数字与类型名，保险箱不落明文；无泛型擦除同签名重载（新文件 OverviewExport 仅单一多参 format、RemainingPages 函数名互不重叠）。
 - 数据兼容：无新增落盘字段或偏好键，导出与显示均为纯内存计算。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（导出统计入口、漫画与 PDF 剩余页显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对（本批未新增 Toast 调用）。
+
+## 1.8.31 (76) — 视频片头跳过、漫画双页中缝、小说翻章提示开关
+
+### 任务 1：视频片头跳过秒数
+- 核查结论：播放器起播口径为 PlayerProgress（player_progress 续播位置）+ ResumePrompt 判定（saved<=1000 从头口径、需弹窗续播或直接按保存位置续播）；无片头跳过档位。本批新增纯逻辑 IntroSkip：0/30/60/90/120 秒四档（默认 0 不跳）、restore/step/label、shouldSkip（档位>0 且 saved<=MIN_RESUME_MS 才跳，有续播进度恒不跳）、skipPositionMs（秒数×1000，钳到总时长-5 秒，总长未知/≤0 或档位 0 不跳）。
+- 接入：PlayerActivity 新增 introSkipIndex 状态（player_progress 新可选键 __intro_skip_index__，旧数据回退默认 0）；STATE_READY 首次就绪分支在「需续播弹窗」之后、「按保存位置续播」之前判定跳片头（一次性守卫：仅首次就绪执行，手动拖回开头无周期监听故不重复跳）；控制条新增「跳片头 Ns」循环档位按钮并写回同一键（非 0 档位蓝色高亮，沿用字幕开关按钮既有配色口径）。
+
+### 任务 2：漫画双页中缝间距
+- 核查结论：双页布局为 HorizontalPager 双页 Row 两侧各 weight(1f) 紧贴展示，无中缝；分页页边距已有 MangaPageMargin（仅分页模式），条漫间距已有 MangaStripSpacing（仅条漫）。本批新增纯逻辑 MangaSpreadGap：0/4/8/16dp 四档（默认 0dp）、restore/step/label、nearestIndex（严格 < 更新、等距取低档，与 MangaPageMargin 同口径）、effectiveDp（仅双页 mode=1 生效，单页/条漫恒 0）。
+- 接入：MangaReaderActivity 新增 spreadGapIndex 状态并持久化到 manga_prefs 新可选键 spread_gap（随既有 persist() 一并写盘，旧数据回退默认 0）；双页 Row 加 horizontalArrangement=spacedBy(effectiveDp) 中缝间距（仅双页分支，单页/条漫不经此 Row）；设置面板在「条漫页间距」行上方新增「双页中缝（仅双页）」一行（－/+/当前值，与既有页边距行同款）。
+
+### 任务 3：小说翻章提示开关
+- 核查结论：小说阅读器翻章（含自动滚动到章末进下一章）此前无章名提示，底部只有「N/总数」与自动滚动状态文案；阅读器已有 hintText 短提示通道（2.5 秒后自动清除）可复用。本批新增纯逻辑 ChapterToast：缺键默认开、next 取反、label「翻章提示开/关」、shouldShow、messageOf（本地「第 N 章 章名」、保险箱只「第 N 章」不拼章名明文、空章名只章号）。
+- 接入：NovelReaderActivity 新增 chapterToastEnabled 状态并持久化到 reader_prefs 新可选键 chapter_toast（随 persistSettings() 写盘，旧数据回退默认开）；新增 LaunchedEffect(chapterIndex) 在章节变化且非初次恢复（restoring 期间不提示）时经 hintText 显示提示（手动上下章、目录跳转、自动滚动进章、书签/搜索跳转均走 chapterIndex 变化，统一覆盖）；设置面板在「自动滚动」行下方新增「翻章提示」开关行。
+
+### 单测与约束核对
+- 新增 BmeBatch32Test：片头跳过手算（档位值/非法回退/step 钳制/label、shouldSkip 边界 saved=1000 跳 / 1001 不跳、跳点 30 秒/120 秒、短视频 40 秒钳 35000、总长 6 秒钳 1000、总长≤5 秒不跳）；双页中缝手算（档位值、最近档等距取低档 2->0/6->4dp/12->8dp、effectiveDp 仅 mode=1）；翻章提示手算（缺键默认开、存量恢复、取反、文案本地含章名/保险箱不含章名/空章名只章号/负索引钳制）。断言均按实现口径逐项手算，构造数据类参数写全、空集合补显式类型，无浮点/时区依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱只显示章号不显示章名明文，保险箱小说翻章提示仍在 FLAG_SECURE 界面内短显；无泛型擦除同签名重载（新文件函数名互不重叠）。
+- 数据兼容：仅新增可选偏好键 __intro_skip_index__/spread_gap/chapter_toast，旧数据回退默认（不跳/无中缝/提示开），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（片头跳过起播判定、双页中缝布局、翻章提示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对（本批未新增 Toast 调用）。

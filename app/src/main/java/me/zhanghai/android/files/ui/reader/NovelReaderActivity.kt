@@ -200,6 +200,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var autoScrollEnabled by remember { mutableStateOf(prefs.getBoolean(AutoScrollSettings.PREF_ENABLED, false)) }
     var autoScrollSpeed by remember { mutableStateOf(AutoScrollSettings.restoreSpeed(prefs.getInt(AutoScrollSettings.PREF_SPEED, AutoScrollSettings.DEFAULT_SPEED_PX_PER_SEC))) }
     var autoScrollPaused by remember { mutableStateOf(false) }
+    // 翻章提示：缺键默认开（ChapterToast 口径），持久化在 reader_prefs；保险箱只显示章号
+    var chapterToastEnabled by remember { mutableStateOf(ChapterToast.restore(prefs.contains(ChapterToast.PREF_KEY), prefs.getBoolean(ChapterToast.PREF_KEY, ChapterToast.DEFAULT_ENABLED))) }
     val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     // 屏幕亮度档位：仅作用于当前窗口（screenBrightness），不改系统设置；退出阅读器恢复跟随系统
@@ -220,7 +222,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
-            .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed).apply()
+            .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
+            .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -365,6 +368,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val excerpt = cur.chapterText(chapterIndex).split(Regex("\n\\s*\n")).getOrNull(para) ?: cur.chapterText(chapterIndex)
         val added = MediaLibrary.addBookmark(key, NovelBookmark(chapterIndex, fraction, para, System.currentTimeMillis(), NovelBookmarks.excerptOf(excerpt)))
         bookmarkSeq++
+    }
+
+    // 翻章短提示：章节序号变化且非初次恢复（restoring 期间不提示）时，经 hintText 显示「第 N 章 [章名]」；保险箱只显示章号
+    LaunchedEffect(chapterIndex) {
+        val current = book ?: return@LaunchedEffect
+        if (restoring) return@LaunchedEffect
+        if (chapterIndex !in 0 until current.chapterCount) return@LaunchedEffect
+        if (ChapterToast.shouldShow(chapterToastEnabled)) {
+            hintText = ChapterToast.messageOf(chapterIndex, current.chapterTitle(chapterIndex), key.startsWith("v:"))
+        }
     }
 
     // 章节切换后定位滚动：恢复章节按保存的比例，翻章从顶部开始
@@ -742,6 +755,13 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     if (autoScrollEnabled) autoScrollPaused = false
                                     persistSettings()
                                 }) { Text(if (autoScrollEnabled) "开启" else "关闭", color = if (autoScrollEnabled) MaterialTheme.colorScheme.primary else palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("翻章提示", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = {
+                                    chapterToastEnabled = ChapterToast.next(chapterToastEnabled)
+                                    persistSettings()
+                                }) { Text(ChapterToast.label(chapterToastEnabled), color = if (chapterToastEnabled) MaterialTheme.colorScheme.primary else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("语速", color = palette.text, modifier = Modifier.width(52.dp))

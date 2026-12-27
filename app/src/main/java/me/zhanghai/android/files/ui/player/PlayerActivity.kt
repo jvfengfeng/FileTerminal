@@ -314,6 +314,7 @@ private fun PlayerRoot(
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
+    var introSkipIndex by remember { mutableStateOf(IntroSkip.restoreIndex(progressStore.prefs.getInt(IntroSkip.PREF_KEY, IntroSkip.DEFAULT_INDEX))) }
     var hasSubtitleTrack by remember { mutableStateOf(false) }
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
@@ -437,6 +438,11 @@ private fun PlayerRoot(
                     if (startId != null && ResumePrompt.shouldPrompt(saved, dur)) {
                         resumePromptPosition = ResumePrompt.resumePosition(saved, dur)
                         player.pause()
+                    } else if (startId != null && IntroSkip.shouldSkip(introSkipIndex, saved)) {
+                        // 新打开且无续播进度：自动跳到片头秒数（跳点由 IntroSkip 钳制到总时长-5 秒）；
+                        // 仅本分支在首次就绪时执行一次，手动拖回开头不重复跳（无周期监听）
+                        val skipPos = IntroSkip.skipPositionMs(introSkipIndex, dur)
+                        if (skipPos > 0L) player.seekTo(startIndex, skipPos)
                     } else if (saved > 0L) {
                         // 不提示时仍按既有续播位置播放（进度为 0 的条目该值为 0，无变化）
                         player.seekTo(startIndex, ResumePrompt.resumePosition(saved, dur))
@@ -934,6 +940,14 @@ private fun PlayerRoot(
                             touch()
                         }) {
                             Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color.Gray else Color.White)
+                        }
+                        TextButton(onClick = {
+                            introSkipIndex = IntroSkip.step(introSkipIndex, 1)
+                            progressStore.prefs.edit().putInt(IntroSkip.PREF_KEY, introSkipIndex).apply()
+                            hint = IntroSkip.label(introSkipIndex)
+                            touch()
+                        }) {
+                            Text(IntroSkip.label(introSkipIndex), color = if (IntroSkip.secondsOf(introSkipIndex) > 0) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(onClick = {
                             autoNextEnabled = !autoNextEnabled
