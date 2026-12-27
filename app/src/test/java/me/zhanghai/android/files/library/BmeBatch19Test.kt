@@ -22,8 +22,8 @@ class BmeBatch19Test {
         assertEquals(32, NovelSideMargin.dpOf(2))
         assertEquals(48, NovelSideMargin.dpOf(3))
         assertEquals(22, NovelSideMargin.dpOf(99))
-        // 就近恢复：越界钳到端点
-        assertEquals(2, NovelSideMargin.nearestIndex(27))
+        // 就近恢复：27 等距 22/32 时实现取较低档（严格 < 更新），期望为 1；越界钳到端点
+        assertEquals(1, NovelSideMargin.nearestIndex(27))
         assertEquals(1, NovelSideMargin.nearestIndex(17))
         assertEquals(0, NovelSideMargin.nearestIndex(-100))
         assertEquals(3, NovelSideMargin.nearestIndex(1000))

@@ -502,7 +502,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         if (list.isNotEmpty()) TextButton(onClick = { pdfBookmarkExportLauncher.launch("PDF书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出（仅页码）" else "导出书签文本") }
                         TextButton(onClick = { showPdfBookmarks = false }) { Text("关闭") }
                     }
-                } })
+                })
             }
 
             // 底部页码滑条
