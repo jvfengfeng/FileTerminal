@@ -336,6 +336,7 @@ class FileListAdapter(
         menu.findItem(R.id.action_rename).isVisible = !isReadOnly
         menu.findItem(R.id.action_extract).isVisible = file.isArchiveFile
         menu.findItem(R.id.action_archive).isVisible = !isArchivePath
+        menu.findItem(R.id.action_zip).isVisible = !isReadOnly && !isArchivePath && path.isLinuxPath
         menu.findItem(R.id.action_add_bookmark).isVisible = isDirectory
         menu.findItem(R.id.action_encrypt).isVisible =
             !isReadOnly && !isArchivePath && path.isLinuxPath
@@ -377,6 +378,10 @@ class FileListAdapter(
                 }
                 R.id.action_archive -> {
                     listener.showCreateArchiveDialog(file)
+                    true
+                }
+                R.id.action_zip -> {
+                    listener.showCreateZipDialog(file)
                     true
                 }
                 R.id.action_add_library -> {
@@ -512,6 +517,7 @@ class FileListAdapter(
         fun showRenameFileDialog(file: FileItem)
         fun extractFile(file: FileItem)
         fun showCreateArchiveDialog(file: FileItem)
+        fun showCreateZipDialog(file: FileItem)
         fun shareFile(file: FileItem)
         fun encryptFile(file: FileItem)
         fun openManga(file: FileItem)

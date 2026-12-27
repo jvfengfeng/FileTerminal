@@ -1662,3 +1662,22 @@
 #### 单测与约束核对
 - 新增 library/BmeBatch66Test（4 tests）：自然排序且跳过非漫画/回收站（ch1→ch2→图片文件夹 ch3→ch10）、最后一话与未知当前项（含回收站当前项）、key 大小写不敏感、条漫到底判定与文案；置顶比较（置顶在文件夹组之前、时间倒序、名称稳定、非置顶既有口径）、钳制与 toggleStamp。独立 kotlinc 1.9.22 编译纯逻辑+桩运行 OK (4 tests)。
 - API 核对：NaturalOrder 与 Classifier.isMangaFile/isImageName 均为既有 MangaBooks 同源；ContentStores.vault.findNode/listChildren 同阅读器既有用法；AlertDialog/DropdownMenuItem/PushPin 为既有 VaultActivity/MangaReaderActivity 用法（跨包已补 MangaNextChapter 与 PushPin import）；produceState 未新增使用。硬约束：master 未动、未 commit/push、暗码 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（pinnedAt 随加密索引、续读仅内存节点名）、向后兼容（旧 index.bin 无 pinnedAt 读为未置顶）。
+### 1.8.64（109）第 67 批（BME 分支，未提交）：本地压缩为 ZIP + 解压冲突处理
+
+#### 功能 1：本地文件压缩为 ZIP（文件列表多选/单文件菜单「压缩为ZIP」）
+- 入口：FileListAdapter 单文件菜单与多选菜单（file_list_select）新增「压缩为ZIP」（action_zip，仅本地可写路径可见）；FileListFragment.showCreateZipDialog → CreateZipDialogFragment（可选压缩包名，单选默认源文件名、多选默认共同父目录名，自动补 .zip；重名不在对话框拦截）。启动 ZipCompressFileJob，进度/完成由 FileJob 既有通知机制呈现。
+- 打包：递归打包文件与文件夹、保留相对路径（源根名作顶层）；ZipArchiveRules.buildPlan 生成清单（空文件夹保留目录条目、包内重名大小写不敏感自动编号、totalBytes 汇总供进度）。符号链接显式跳过并计数（不跟随、不写入链接条目，区别于既有 libarchive「压缩」保留链接语义）；如需链接条目可用既有「压缩」。
+- 落盘：先写同目录 tmp（<名>.tmp67）再同卷 rename 原子替换；目标被占用时 ZipArchiveRules.uniqueArchiveFileName 自动编号（a.zip→a (1).zip）。失败/取消（通知栏取消按钮，读循环每块检查中断）删除 tmp 半成品。进度经 FileJob 既有 postNotification（标题「正在压缩…」+ 已处理/总字节，可取消）。
+- 纯逻辑 filejob/ZipArchiveRules：normalizeSeparators、isSafeRelativePath（拒绝空、NUL、绝对、盘符、任意 .. 段）、uniqueEntryName/uniqueArchiveFileName（扩展名分离、目录尾随 / 保留）、buildPlan（FILE/DIRECTORY/SYMLINK_SKIP、重名编号、大小钳制非负）。
+
+#### 功能 2：解压冲突处理（ZIP/CBZ 到当前目录）
+- 入口：FileListFragment.extractFile 对本地 .zip/.cbz 单文件走 ZipExtractFileJob（其余归档仍走既有复制粘贴解压）。
+- 防路径穿越（zip slip）：ZipArchiveRules.safeExtractPath 规范化（反斜杠转斜杠、去 . 与空段、拒绝绝对/盘符/任意 .. 段与 NUL），再以 canonicalPath 二次校验目标必须位于目标目录内；不安全条目直接跳过、不落盘。
+- 冲突处理：目标已存在时按 ZipArchiveRules.conflictFor 判定（不存在为 NONE）；无 ApplyAll 时弹既有 FileJobConflictDialogFragment（覆盖/跳过/取消 + 改名 + 「应用全部」勾选，映射 SKIP_ALL/REPLACE_ALL/RENAME_ALL），「取消」终止解压；自动重命名走 autoRenamedName（避开磁盘已有与本批已建）。
+- 取消/失败清理：覆盖前备份策略明确——REPLACE 时先把原目标复制到目标目录内私有备份目录 `.fileterminal_extract_backup_<nano>/`（仅本次解压期间存在，成功后整目录删除）；取消/失败时删除本次新建文件与中间目录（逆序、空目录才删），并把覆盖目标从备份还原，保证不留半成品、不丢原文件。进度经既有 postNotification（当前/总数 + 条目名，可取消）。
+- 向后兼容：既有归档浏览/打开/复制粘贴解压、libarchive「压缩」、conflict 对话框文案均未改；新增入口仅 ZIP/CBZ 本地文件。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch67Test（4 tests）：安全路径与穿越拒绝（含反斜杠、盘符、空段归一）、清单（空文件夹、符号链接跳过计数、重名编号含大小写、unsafe 计 skipped、总字节）、唯一名（包名/条目/目录）、冲突判定（NONE/SKIP/REPLACE/RENAME/默认）与 applyAll 映射及文案。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（纯逻辑断言、Job 真机读写、对话框取消回调）。
+- API 核对（均为标准库/既有真实 API）：java.util.zip.ZipFile/ZipOutputStream/ZipEntry（既有 ZipFile 用法）、File.relativeTo/copyTo（kotlin.io）、File.toPath、Path.toFile/loadFileItem/exists（既有扩展）、FileJob.showConflictDialog/CopyMoveType（既有，跨文件可见性由 private 改 internal，未改行为）、postNotification（既有扩展）。无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用，跨包 import 已核。
+- 硬约束：master 未动、未 commit/未 push（保持 BME 工作区未提交态待用户确认）、暗码下限 6 位与解锁节流保留、无新增网络权限/依赖、保险箱不落明文（本批仅本地路径，isLinuxPath 门控；备份目录在目标目录内、成功即删）、向后兼容。已知边界：①符号链接在 ZIP 打包中跳过；②覆盖备份仅备份被覆盖的同名文件本身；③多选粘贴解压仍走既有 CopyFileJob（冲突对话框语义一致，清理为既有语义）。

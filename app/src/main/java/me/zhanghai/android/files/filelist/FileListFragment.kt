@@ -150,7 +150,7 @@ import kotlin.math.roundToInt
 
 class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.Listener,
     OpenApkDialogFragment.Listener, ConfirmDeleteFilesDialogFragment.Listener,
-    CreateArchiveDialogFragment.Listener, RenameFileDialogFragment.Listener,
+    CreateArchiveDialogFragment.Listener, CreateZipDialogFragment.Listener, RenameFileDialogFragment.Listener,
     CreateFileDialogFragment.Listener, CreateDirectoryDialogFragment.Listener,
     NavigateToPathDialogFragment.Listener, NavigationFragment.Listener,
     ShowRequestAllFilesAccessRationaleDialogFragment.Listener,
@@ -928,6 +928,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_delete).isVisible = !isAnyFileReadOnly
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
+            menu.findItem(R.id.action_zip).isVisible = !isCurrentPathReadOnly
             val areAllFilesLocal = files.all { it.path.isLinuxPath }
             menu.findItem(R.id.action_encrypt).isVisible = !isAnyFileReadOnly && areAllFilesLocal
         }
@@ -974,6 +975,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_archive -> {
                 showCreateArchiveDialog(viewModel.selectedFiles)
+                true
+            }
+            R.id.action_zip -> {
+                showCreateZipDialog(viewModel.selectedFiles)
                 true
             }
             R.id.action_encrypt -> {
@@ -1079,6 +1084,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun showCreateArchiveDialog(files: FileItemSet) {
         CreateArchiveDialogFragment.show(files, this)
+    }
+
+    private fun showCreateZipDialog(files: FileItemSet) {
+        CreateZipDialogFragment.show(files, this)
+    }
+
+    override fun compressToZip(files: FileItemSet, name: String) {
+        val archiveFile = viewModel.currentPath.resolve(name)
+        FileJobService.compressToZip(makePathListForJob(files), archiveFile, requireContext())
+        viewModel.selectFiles(files, false)
     }
 
     override fun archive(
@@ -1478,11 +1493,23 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun extractFile(file: FileItem) {
+        // 第 67 批：本地 ZIP/CBZ 文件单条解压到当前目录走专用 Job（冲突/防穿越/取消清理）；
+        // 其他归档仍走既有复制粘贴解压路径。
+        val ext = file.name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+        val path = file.path
+        if ((ext == "zip" || ext == "cbz") && path.isLinuxPath && !viewModel.currentPath.fileSystem.isReadOnly) {
+            FileJobService.extractZipHere(path, viewModel.currentPath, requireContext())
+            return
+        }
         copyFile(file.createDummyArchiveRoot())
     }
 
     override fun showCreateArchiveDialog(file: FileItem) {
         showCreateArchiveDialog(fileItemSetOf(file))
+    }
+
+    override fun showCreateZipDialog(file: FileItem) {
+        showCreateZipDialog(fileItemSetOf(file))
     }
 
     override fun shareFile(file: FileItem) {

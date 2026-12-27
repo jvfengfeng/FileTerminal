@@ -534,7 +534,7 @@ private class ErrorResult(
 )
 
 @Throws(IOException::class)
-private fun FileJob.showConflictDialog(
+internal fun FileJob.showConflictDialog(
     sourceFile: FileItem,
     targetFile: FileItem,
     type: CopyMoveType
@@ -576,7 +576,7 @@ fun CopyMoveType.getResourceId(
         CopyMoveType.MOVE -> moveRes
     }
 
-private class ConflictResult(
+internal class ConflictResult(
     val action: FileJobConflictAction,
     val name: String?,
     val isAll: Boolean

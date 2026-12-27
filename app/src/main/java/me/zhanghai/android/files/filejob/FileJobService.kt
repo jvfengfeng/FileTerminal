@@ -122,6 +122,16 @@ class FileJobService : Service() {
             startJob(ArchiveFileJob(sources, archiveFile, format, filter, password), context)
         }
 
+        /** 第 67 批：本地文件压缩为 ZIP（专用 Job，含进度/取消/重名编号）。 */
+        fun compressToZip(sources: List<Path>, archiveFile: Path, context: Context) {
+            startJob(ZipCompressFileJob(sources, archiveFile), context)
+        }
+
+        /** 第 67 批：解压 ZIP/CBZ 到当前目录（冲突处理 + zip slip 防护 + 取消清理）。 */
+        fun extractZipHere(archiveFile: Path, targetDirectory: Path, context: Context) {
+            startJob(ZipExtractFileJob(archiveFile, targetDirectory), context)
+        }
+
         fun copy(sources: List<Path>, targetDirectory: Path, context: Context) {
             startJob(CopyFileJob(sources, targetDirectory), context)
         }

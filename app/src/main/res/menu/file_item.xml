@@ -36,6 +36,10 @@
         android:title="@string/file_item_action_archive" />
 
     <item
+        android:id="@+id/action_zip"
+        android:title="@string/file_item_action_zip" />
+
+    <item
         android:id="@+id/action_add_library"
         android:title="@string/file_item_action_add_library" />
 
