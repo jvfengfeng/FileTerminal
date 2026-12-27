@@ -97,7 +97,10 @@ object VideoPlaylistExport {
                 invalid.add(Invalid(lineNumber, raw, "bad_format"))
                 continue
             }
-            val parts = trimmed.split("\t")
+            // 切分须用未 trim 尾部的原文：整行 trim() 会吞掉行尾制表符旁的空标题字段，
+            // 使「L 制表符 路径 制表符（空标题）」被误判为字段不足。仅去行首空白与行尾回车。
+            val content = raw.trimStart()
+            val parts = content.split("\t")
             if (parts.size != 3) {
                 invalid.add(Invalid(lineNumber, raw, "bad_format"))
                 continue
