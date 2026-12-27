@@ -747,7 +747,7 @@ private fun PlayerRoot(
                 Text(
                     RemainingTime.controlLine(showSeekPreview!!, duration, longPressController.effectiveSpeed),
                     color = Color.White,
-                    fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp + 6.sp,
+                    fontSize = (PlayerBarFontSize.spOf(playerBarFontSizeIndex) + 6).sp,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .background(Color.Black.copy(alpha = 0.6f))

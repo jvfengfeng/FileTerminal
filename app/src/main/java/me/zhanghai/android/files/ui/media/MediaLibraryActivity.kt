@@ -9,6 +9,8 @@ import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
 import me.zhanghai.android.files.library.CoverCorner
 import me.zhanghai.android.files.library.ListRowHeight
+import me.zhanghai.android.files.library.GridTitleLines
+import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
