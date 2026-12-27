@@ -20,6 +20,7 @@ import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
 import me.zhanghai.android.files.vault.VaultTags
 import me.zhanghai.android.files.vault.VaultImportCheck
+import me.zhanghai.android.files.vault.VaultExportCheck
 import me.zhanghai.android.files.library.FavoriteDirectories
 import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
@@ -467,6 +468,7 @@ private fun VaultBrowserScreen(
     var batchRenameSeqStart by remember { mutableStateOf("1") }
     var batchRenameSeqWidth by remember { mutableStateOf("2") }
     var batchBusyText by remember { mutableStateOf<String?>(null) }
+    var exportStrategy by remember { mutableStateOf(VaultExportCheck.Strategy.AUTO_RENAME) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showBackupConfirm by remember { mutableStateOf(false) }
     var backupBusyText by remember { mutableStateOf<String?>(null) }
@@ -1637,31 +1639,80 @@ private fun VaultBrowserScreen(
             dismissButton = { TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("取消") } }
         )
     }
+    // 导出前预检（第 77 批）：在对话框外计算，目标同名/可用空间由 Download 目录元数据给出，不解密、不读文件内容
+    val exportExistingNames = remember(version, showBatchExportConfirm) {
+        if (showBatchExportConfirm) {
+            try {
+                val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                (downloads.list()?.toSet() ?: emptySet())
+            } catch (e: Exception) { emptySet() }
+        } else emptySet()
+    }
+    val exportAvailableBytes = remember(version, showBatchExportConfirm) {
+        if (showBatchExportConfirm) {
+            try {
+                val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                downloads.freeSpace
+            } catch (e: Exception) { -1L }
+        } else -1L
+    }
+    val exportSelectedNodes = selectedNodes
+    val exportEntries = remember(exportSelectedNodes) {
+        exportSelectedNodes.map { VaultExportCheck.Entry(it.id, it.name, it.size, it.isDirectory, VaultManager.findNode(it.id) != null) }
+    }
+    val checkedExportEntries = remember(exportEntries, exportExistingNames, exportStrategy, unlocked) {
+        VaultExportCheck.checkAll(exportEntries, exportExistingNames, unlocked, exportAvailableBytes, exportStrategy)
+    }
+
     if (showBatchExportConfirm) {
         val nodes = selectedNodes
         AlertDialog(
             onDismissRequest = { showBatchExportConfirm = false },
             title = { Text("批量导出") },
-            text = { Text(VaultBatchOps.exportConfirmText(nodes.size, "Download")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBatchExportConfirm = false
-                    val ids = nodes.map { it.id }
-                    scope.launch {
-                        batchBusyText = "正在导出…"
-                        val summary = withContext(Dispatchers.IO) {
-                            val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                            VaultManager.exportMany(ids, downloads) { done, total, name ->
-                                scope.launch(Dispatchers.Main) { batchBusyText = "已导出 $done/$total 项 · $name" }
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(VaultBatchOps.exportConfirmText(nodes.size, "Download"))
+                    if (!unlocked) {
+                        Text("保险箱已上锁，暂不可导出。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            for (strat in VaultExportCheck.Strategy.values()) {
+                                TextButton(onClick = { exportStrategy = strat }) { Text((if (exportStrategy == strat) "✓ " else "") + strat.label) }
                             }
                         }
-                        batchBusyText = null
-                        selectionMode = false
-                        selectedIds = emptySet()
-                        val detail = summary.detailLines().joinToString("\n")
-                        snackbarHostState.showSnackbar(summary.headline("导出") + if (detail.isEmpty()) "" else "\n" + detail)
+                        val summaryLine = VaultExportCheck.summaryLine(checkedExportEntries)
+                        if (summaryLine.isNotEmpty()) Text(summaryLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                            for (checked in checkedExportEntries) {
+                                Text(VaultExportCheck.lineOf(checked), style = MaterialTheme.typography.bodySmall, color = if (checked.shouldExport) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
-                }) { Text("导出") }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = unlocked && VaultExportCheck.exportIds(checkedExportEntries).isNotEmpty(),
+                    onClick = {
+                        val ids = VaultExportCheck.exportIds(checkedExportEntries)
+                        showBatchExportConfirm = false
+                        scope.launch {
+                            batchBusyText = "正在导出…"
+                            val summary = withContext(Dispatchers.IO) {
+                                val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                VaultManager.exportMany(ids, downloads) { done, total, name ->
+                                    scope.launch(Dispatchers.Main) { batchBusyText = "已导出 $done/$total 项 · $name" }
+                                }
+                            }
+                            batchBusyText = null
+                            selectionMode = false
+                            selectedIds = emptySet()
+                            val preSummary = VaultExportCheck.summarize(checkedExportEntries, summary.success, summary.failedCount)
+                            val detail = summary.detailLines().joinToString("\n")
+                            snackbarHostState.showSnackbar(preSummary.line() + if (detail.isEmpty()) "" else "\n" + detail)
+                        }
+                    }
+                ) { Text("导出") }
             },
             dismissButton = { TextButton(onClick = { showBatchExportConfirm = false }) { Text("取消") } }
         )

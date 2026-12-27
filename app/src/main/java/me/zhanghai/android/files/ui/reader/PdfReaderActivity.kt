@@ -9,6 +9,7 @@ import me.zhanghai.android.files.library.MediaLibrary
 import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
 import me.zhanghai.android.files.library.PdfBookmarkExport
+import me.zhanghai.android.files.library.PdfReadingStats
 import me.zhanghai.android.files.library.PdfBookmarkNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -215,6 +216,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
     ) }
     var lastSavedPage by remember { mutableStateOf(currentPage) }
+    // 实测阅读统计（第 77 批）：spentMs 由 MediaLibrary.viewerForegroundTime 经既有 ViewerForegroundTime 累计，只读不新计时
+    var measuredStatsSeq by remember { mutableStateOf(0) }
+
     var pdfView by remember { mutableStateOf<PDFView?>(null) }
     var showPdfBookmarks by remember { mutableStateOf(false) }
     var showPdfOutline by remember { mutableStateOf(false) }
@@ -436,6 +440,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
+                }
+                val measuredLine = PdfReadingStats.summaryLine(PdfReadingStats.statsOf(MediaLibrary.spentMsOf(key), currentPage, pageCount))
+                if (measuredLine.isNotEmpty()) {
+                    Text(measuredLine, color = Color.White, fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp, modifier = Modifier.padding(horizontal = 8.dp))
                 }
                 IconButton(onClick = {
                     if (pageCount > 0) {
