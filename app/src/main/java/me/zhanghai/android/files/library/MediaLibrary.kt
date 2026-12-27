@@ -1488,7 +1488,7 @@ object MediaLibrary {
             for (key in dsObj.keys()) {
                 val o = dsObj.optJSONObject(key) ?: continue
                 val inner = HashMap<String, Long>()
-                for (dk in o.keys()) { ReadingCalendar.parseDay(dk)?.let { inner[it.toString()] = o.optLong(dk) } }
+                for (dk in o.keys()) { ReadingCalendar.parseDay(dk)?.let { inner[ReadingCalendar.dayKeyOf(it)] = o.optLong(dk) } }
                 val norm = ReadingCalendar.normalize(inner)
                 if (norm.isNotEmpty()) newDailySpent[key] = norm.toMutableMap()
             }

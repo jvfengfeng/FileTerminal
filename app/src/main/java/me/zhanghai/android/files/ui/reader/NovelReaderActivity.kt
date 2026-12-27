@@ -104,6 +104,7 @@ import me.zhanghai.android.files.library.ChapterWordCount
 import me.zhanghai.android.files.ui.reader.ReadingSpeed
 import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.NovelBookmarkNote
+import me.zhanghai.android.files.library.NovelHighlightNotes
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.util.Locale
