@@ -650,7 +650,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Mostra la miniatura per als fitxers PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Pot fer que l\'aplicació sigui inestable en versions anteriors d\'Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Llegeix els fitxers remots per a la miniatura</string>
 
     <string name="about_title">Quant a</string>
     <string name="about_version_title">Versió</string>

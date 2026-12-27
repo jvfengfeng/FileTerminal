@@ -684,7 +684,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Показувати мініатюри для PDF файлів</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Може зробити застосунок нестабільним на старих версіях Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Зчитувати віддалені файли для ескізів</string>
 
     <string name="about_title">Про застосунок</string>
     <string name="about_version_title">Версія</string>

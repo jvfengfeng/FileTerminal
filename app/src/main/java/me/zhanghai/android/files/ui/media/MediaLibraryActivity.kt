@@ -71,7 +71,6 @@ import me.zhanghai.android.files.library.GroupExportList
 import me.zhanghai.android.files.library.LibraryExportList
 import me.zhanghai.android.files.library.MediaItem
 import me.zhanghai.android.files.library.MediaGroup
-import me.zhanghai.android.files.library.MediaCandidate
 import me.zhanghai.android.files.core.content.ContentStores
 import android.content.Context
 import android.content.Intent
@@ -128,11 +127,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star

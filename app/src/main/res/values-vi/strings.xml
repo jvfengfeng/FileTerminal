@@ -567,7 +567,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Hiện hình thu nhỏ cho tệp PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Có thể làm ứng dụng không ổn định trên các phiên bản Android thấp hơn</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Đọc tệp từ xa để lấy ảnh xem trước</string>
 
     <string name="about_title">Giới thiệu</string>
     <string name="about_version_title">Phiên bản</string>

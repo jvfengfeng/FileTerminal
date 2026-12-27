@@ -589,7 +589,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Näytä PDF-tiedostojen esikatselukuvat</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Saattaa aiheuttaa sovelluksen epävakauden vanhemmilla Android-versioilla</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Hae esikatselukuvat etätiedostoista</string>
 
     <string name="about_title">Tietoa</string>
     <string name="about_version_title">Versio</string>

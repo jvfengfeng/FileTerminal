@@ -650,7 +650,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Miniaturen van pdf-bestanden tonen</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Dit kan leiden tot instabiliteit op oudere Android-versies</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Miniaturen laden van externe bestanden</string>
 
     <string name="about_title">Over</string>
     <string name="about_version_title">Versie</string>

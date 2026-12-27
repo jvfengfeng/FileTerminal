@@ -1,6 +1,5 @@
 package me.zhanghai.android.files.vault
 
-import java.util.Locale
 
 /**
  * 保险箱回收站纯逻辑（第62批）：过期判定 / 剩余天数 / 恢复目标命名 / 子树计数。

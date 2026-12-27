@@ -651,7 +651,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Arată miniatură pentru fișiere PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Ar putea face aplicația instabilă pe versiunile vechi de Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Citește fișiere la distanță pentru miniaturi</string>
 
     <string name="about_title">Despre</string>
     <string name="about_version_title">Versiune</string>

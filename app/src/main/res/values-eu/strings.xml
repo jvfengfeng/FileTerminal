@@ -406,7 +406,6 @@
         <item>Ikusi edukiak</item>
         <item>Galdetu zer egin</item>
     </string-array>
-    <string name="settings_read_remote_files_for_thumbnail_title">Irakurri iruditxoen urruneko fitxategiak</string>
 
     <string name="about_title">Honi buruz</string>
     <string name="about_version_title">Bertsioa</string>

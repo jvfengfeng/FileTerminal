@@ -36,7 +36,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.core.ui.AppTheme
 import me.zhanghai.android.files.library.FolderUsage
-import java.io.File
 
 /**
  * 文件夹占用分析弹窗（第 57 批）：后台递归统计（符号链接不跟随、无权子目录跳过计数），

@@ -651,7 +651,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Mostrar miniaturas para archivos PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Podría hacer que la aplicación se vuelva inestable en versiones antiguas de Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Leer archivos remotos para obtener una miniatura</string>
 
     <string name="about_title">Sobre</string>
     <string name="about_version_title">Versión</string>

@@ -592,7 +592,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Tampilkan thumbnail berkas PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Mungkin membuat apl tidak stabil pada versi Android lama</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Baca berkas remote untuk thumbnail</string>
 
     <string name="about_title">Tentang</string>
     <string name="about_version_title">Versi</string>

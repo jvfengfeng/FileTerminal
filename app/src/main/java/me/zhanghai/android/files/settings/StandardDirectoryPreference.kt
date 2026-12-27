@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.settings
 
 import android.content.Context
-import android.view.View
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SwitchPreferenceCompat
 import me.zhanghai.android.files.R

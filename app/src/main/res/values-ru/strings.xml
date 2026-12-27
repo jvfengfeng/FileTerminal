@@ -714,7 +714,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Показывать миниатюры для файлов PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Приложение может стать нестабильным на старых версиях Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Считывать удалённые (сетевые) файлы для миниатюр</string>
 
     <string name="about_title">О программе</string>
     <string name="about_version_title">Версия</string>

@@ -16,7 +16,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
-import java.util.Locale
 import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipInputStream
 

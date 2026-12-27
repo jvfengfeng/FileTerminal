@@ -663,7 +663,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Zobrazit náhled pro soubory PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Aplikace může být nestabilní na starších verzích systému Android.</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Přečíst vzdálené soubory pro náhled</string>
 
     <string name="about_title">O aplikaci</string>
     <string name="about_version_title">Verze</string>

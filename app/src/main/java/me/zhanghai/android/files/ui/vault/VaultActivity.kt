@@ -11,9 +11,7 @@ import me.zhanghai.android.files.vault.PasscodeChange
 import me.zhanghai.android.files.vault.VaultIntegrity
 import me.zhanghai.android.files.vault.VaultVerifyProgress
 import me.zhanghai.android.files.vault.VaultRenameStatus
-import me.zhanghai.android.files.vault.VaultRenameResult
 import me.zhanghai.android.files.vault.VaultNode
-import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.reader.ImageDecodeRules
 import me.zhanghai.android.files.vault.VaultBackupRules
@@ -23,6 +21,7 @@ import me.zhanghai.android.files.vault.VaultTags
 import me.zhanghai.android.files.vault.VaultImportCheck
 import me.zhanghai.android.files.vault.VaultExportCheck
 import me.zhanghai.android.files.library.FavoriteDirectories
+import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
@@ -43,7 +42,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,7 +71,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Delete
@@ -2238,14 +2235,7 @@ private fun fileIcon(name: String): ImageVector = when (extensionOf(name)) {
     else -> Icons.Filled.InsertDriveFile
 }
 
-private fun formatSize(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024) return String.format(Locale.ROOT, "%.1f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024) return String.format(Locale.ROOT, "%.1f MB", mb)
-    return String.format(Locale.ROOT, "%.2f GB", mb / 1024.0)
-}
+private fun formatSize(bytes: Long): String = MediaSize.formatBytes(bytes)
 
 private fun formatTime(time: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(time))

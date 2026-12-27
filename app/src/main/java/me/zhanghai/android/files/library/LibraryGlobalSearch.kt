@@ -36,8 +36,6 @@ object LibraryGlobalSearch {
 
     private val TYPE_ORDER = listOf(MediaLibrary.TYPE_NOVEL, MediaLibrary.TYPE_MANGA, MediaLibrary.TYPE_VIDEO, MediaLibrary.TYPE_PDF)
 
-    private fun tokensOf(query: String?): List<String> =
-        query.orEmpty().trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     /** 全部命中：空关键词返回空（全局搜索不展示全量）；每词须在标题/分组名/任一标签中出现（AND）。 */
     fun search(
@@ -46,7 +44,7 @@ object LibraryGlobalSearch {
         scope: String,
         query: String?
     ): List<Section> {
-        val tokens = tokensOf(query)
+        val tokens = NoteSearch.tokensOf(query)
         if (tokens.isEmpty()) return emptyList()
         val hits = ArrayList<Hit>()
         for (item in items) {

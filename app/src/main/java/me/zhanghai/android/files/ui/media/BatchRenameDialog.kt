@@ -45,7 +45,6 @@ import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.library.BatchRename
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.provider.common.newDirectoryStream
-import java.io.File
 import java8.nio.file.Files
 import java8.nio.file.LinkOption
 import java8.nio.file.Path

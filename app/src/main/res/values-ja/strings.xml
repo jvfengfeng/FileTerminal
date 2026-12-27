@@ -619,7 +619,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">PDF ファイルのサムネイルを表示</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">古いバージョンの Android ではアプリが不安定になる可能性があります</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">リモートファイルのサムネイルを読み込む</string>
 
     <string name="about_title">このアプリについて</string>
     <string name="about_version_title">バージョン</string>

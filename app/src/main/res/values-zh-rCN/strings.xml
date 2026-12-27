@@ -646,7 +646,6 @@
         <item>15 分钟</item>
         <item>不自动上锁</item>
     </string-array>
-    <string name="settings_read_remote_files_for_thumbnail_title">读取远程文件以显示缩略图</string>
 
     <string name="about_title">关于</string>
     <string name="about_version_title">版本</string>

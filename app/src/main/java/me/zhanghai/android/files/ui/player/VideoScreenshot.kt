@@ -1,6 +1,5 @@
 package me.zhanghai.android.files.ui.player
 
-import java.util.Locale
 
 /** 本地视频截图的纯逻辑：仅本地条目（非 v: 前缀）可截图导出到系统相册；
  *  保险箱视频禁止截图（菜单不执行导出，只弹明确提示），避免明文帧泄露。 */

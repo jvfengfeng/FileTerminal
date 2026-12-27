@@ -8,7 +8,6 @@ import android.util.Base64
 import me.zhanghai.android.files.core.content.ContentNode
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 class VaultNode(
     override val id: String,

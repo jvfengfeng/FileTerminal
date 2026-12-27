@@ -610,7 +610,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Εμφάνιση μικρογραφίας για αρχεία PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Μπορεί να κάνει την εφαρμογή ασταθή σε παλαιότερες εκδόσεις Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Ανάγν. απόμακρων αρχ. για μικρογραφία</string>
 
     <string name="about_title">Σχετικά</string>
     <string name="about_version_title">Έκδοση</string>

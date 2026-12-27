@@ -735,7 +735,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">إظهار الصورة المصغرة لملفات PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">قد يجعل التطبيق غير مستقر على الإصدارات الأقدم من Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">قراءة الملفات البعيدة للصور المصغرة</string>
 
     <string name="about_title">حول</string>
     <string name="about_version_title">الإصدار</string>

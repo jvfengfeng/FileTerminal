@@ -1,6 +1,5 @@
 package me.zhanghai.android.files.library
 
-import java.util.Locale
 
 /** 小说书签导出清单文本的纯逻辑：本地书导出章节名+段落序号+摘录；
  *  保险箱书（key 以 v: 开头）只导出章节/段落位置，摘录以占位标注、绝不导出明文

@@ -82,7 +82,7 @@ object MediaScanner {
                         key = "v:${node.id}",
                         type = type,
                         title = node.name,
-                        subtitle = "保险箱 · ${formatSize(node.size)}"
+                        subtitle = "保险箱 · ${MediaSize.formatBytes(node.size)}"
                     )
                 )
             }
@@ -136,7 +136,7 @@ object MediaScanner {
                             key = "f:${f.absolutePath}",
                             type = type,
                             title = name,
-                            subtitle = "${f.parentFile?.name ?: "内部存储"} · ${formatSize(f.length())}"
+                            subtitle = "${f.parentFile?.name ?: "内部存储"} · ${MediaSize.formatBytes(f.length())}"
                         )
                     )
                 }
@@ -189,12 +189,4 @@ object MediaScanner {
         return images > 0 && images >= others
     }
 
-    private fun formatSize(bytes: Long): String {
-        if (bytes < 1024) return "$bytes B"
-        val kb = bytes / 1024.0
-        if (kb < 1024) return String.format(Locale.ROOT, "%.1f KB", kb)
-        val mb = kb / 1024.0
-        if (mb < 1024) return String.format(Locale.ROOT, "%.1f MB", mb)
-        return String.format(Locale.ROOT, "%.2f GB", mb / 1024.0)
-    }
 }

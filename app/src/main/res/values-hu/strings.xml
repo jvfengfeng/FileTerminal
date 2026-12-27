@@ -611,7 +611,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Bélyegkép megjelenítése a PDF-fájlokhoz</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Az Android régebbi verzióinál instabillá teheti az alkalmazást</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Távoli fájlok olvasása a bélyegképekhez</string>
 
     <string name="about_title">Névjegy</string>
     <string name="about_version_title">Verzió</string>

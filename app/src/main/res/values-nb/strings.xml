@@ -650,7 +650,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Vis miniatyrbilde for PDF-filer</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Kan gjøre appen ustabil på eldre Android-versjoner</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Les eksterne filer for miniatyrbilder</string>
 
     <string name="about_title">Om appen</string>
     <string name="about_version_title">Versjon</string>

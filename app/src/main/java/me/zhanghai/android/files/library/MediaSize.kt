@@ -25,6 +25,17 @@ object MediaSize {
         }
     }
 
+    /** 旧副本统一口径：B 整、KB/MB 一位小数、GB 两位小数；负数钳 0。供扫描副标题/保险箱进度复用，行为与被删副本逐字一致。 */
+    fun formatBytes(bytes: Long): String {
+        val b = bytes.coerceAtLeast(0L)
+        if (b < 1024L) return "$b B"
+        val kb = b / 1024.0
+        if (kb < 1024.0) return String.format(Locale.ROOT, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(Locale.ROOT, "%.1f MB", mb)
+        return String.format(Locale.ROOT, "%.2f GB", mb / 1024.0)
+    }
+
     private fun oneDecimal(bytes: Long, unit: Double): String {
         val v = bytes / unit
         return String.format(Locale.ROOT, "%.1f", v)

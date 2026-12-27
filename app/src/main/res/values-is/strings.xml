@@ -652,7 +652,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">Birta smámyndir fyrir PDF-skrár</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">Gæti gert forritið óstöðugt í eldri útgáfum Android</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">Lesa fjartengdar skrár til að útbúa smámyndir</string>
 
     <string name="about_title">Um hugbúnaðinn</string>
     <string name="about_version_title">Útgáfa</string>

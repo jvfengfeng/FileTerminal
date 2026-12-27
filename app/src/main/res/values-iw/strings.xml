@@ -711,7 +711,6 @@
     </string-array>
     <string name="settings_show_pdf_thumbnail_pre_28_title">הצג תמונה ממוזערת עבור קובצי PDF</string>
     <string name="settings_show_pdf_thumbnail_pre_28_summary">עלול להפוך את היישום לבלתי יציב בגרסאות ישנות יותר של אנדרואיד</string>
-    <string name="settings_read_remote_files_for_thumbnail_title">קרא קבצים מרוחקים עבור תמונה ממוזערת</string>
 
     <string name="about_title">אודות</string>
     <string name="about_version_title">גירסה</string>
