@@ -345,7 +345,11 @@ private class BookmarkDirectoryItem(
     @DrawableRes
     override val iconRes: Int = R.drawable.directory_icon_white_24dp
 
-    override fun getTitle(context: Context): String = bookmarkDirectory.name
+    override fun getTitle(context: Context): String {
+        val path = bookmarkDirectory.path
+        val exists = try { java8.nio.file.Files.isDirectory(path) } catch (e: Exception) { false }
+        return if (exists) bookmarkDirectory.name else bookmarkDirectory.name + "（已失效）"
+    }
 
     override fun onLongClick(listener: Listener): Boolean {
         listener.launchIntent(

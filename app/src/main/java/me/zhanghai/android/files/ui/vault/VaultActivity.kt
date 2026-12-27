@@ -18,6 +18,8 @@ import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
+import me.zhanghai.android.files.library.FavoriteDirectories
+import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
@@ -84,6 +86,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -446,6 +449,8 @@ private fun VaultBrowserScreen(
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showBatchExportConfirm by remember { mutableStateOf(false) }
     var showBatchRename by remember { mutableStateOf(false) }
+    var showVaultFavorites by remember { mutableStateOf(false) }
+    var favSeq by remember { mutableStateOf(0) }
     var batchRenamePrefix by remember { mutableStateOf("") }
     var batchRenameSuffix by remember { mutableStateOf("") }
     var batchRenameFind by remember { mutableStateOf("") }
@@ -700,6 +705,9 @@ private fun VaultBrowserScreen(
                         }
                         IconButton(onClick = { spaceSeq++; showSpaceAnalysis = true }) {
                             Icon(Icons.Filled.Storage, contentDescription = "空间分析")
+                        }
+                        IconButton(onClick = { showVaultFavorites = true }) {
+                            Icon(Icons.Filled.Star, contentDescription = "常用目录收藏")
                         }
                         var backupMenuOpen by remember { mutableStateOf(false) }
                         Box {
@@ -1442,6 +1450,82 @@ private fun VaultBrowserScreen(
                 ) { Text("执行重命名") }
             },
             dismissButton = { TextButton(onClick = { showBatchRename = false }) { Text("取消") } }
+        )
+    }
+
+    if (showVaultFavorites) {
+        val favs = remember(favSeq, showVaultFavorites) { VaultFavoriteDirectories.load(context) }
+        var renameFavId by remember { mutableStateOf<String?>(null) }
+        var renameFavText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showVaultFavorites = false },
+            title = { Text("常用目录收藏（" + favs.size + "）") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    // 收藏当前目录
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(enabled = currentDirId != null, onClick = {
+                            val node = VaultManager.findNode(currentDirId ?: "") ?: return@TextButton
+                            if (!node.isDirectory) {
+                                scope.launch { snackbarHostState.showSnackbar("仅可收藏文件夹") }
+                                return@TextButton
+                            }
+                            val added = VaultFavoriteDirectories.add(context, VaultManager.path(node.id).joinToString("/") { it.name }, node.id)
+                            scope.launch { snackbarHostState.showSnackbar(if (added) "已收藏当前目录" else "已在收藏中") }
+                            favSeq++
+                        }) { Text("收藏当前目录") }
+                        Text("（根目录不可收藏）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (favs.isEmpty()) {
+                        Text("还没有收藏。在某个文件夹内点「收藏当前目录」后会显示在这里。")
+                    } else {
+                        favs.forEach { fav ->
+                            val node = VaultManager.findNode(fav.id)
+                            val exists = node != null && node.isDirectory
+                            val validity = FavoriteDirectories.validityOf(exists, true)
+                            val label = FavoriteDirectories.displayFor(fav, validity)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                    if (validity == FavoriteDirectories.Validity.MISSING) {
+                                        Text("目录已被移动或删除", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                TextButton(enabled = exists, onClick = {
+                                    currentDirId = fav.id
+                                    showVaultFavorites = false
+                                }) { Text("跳转") }
+                                TextButton(onClick = {
+                                    renameFavId = fav.id
+                                    renameFavText = fav.displayName
+                                }) { Text("重命名") }
+                                TextButton(onClick = {
+                                    VaultFavoriteDirectories.remove(context, fav.id)
+                                    favSeq++
+                                }) { Text("移除") }
+                            }
+                            if (renameFavId == fav.id) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = renameFavText,
+                                        onValueChange = { renameFavText = it },
+                                        label = { Text("显示名") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(enabled = FavoriteDirectories.normalizeName(renameFavText).isNotEmpty(), onClick = {
+                                        VaultFavoriteDirectories.rename(context, fav.id, renameFavText)
+                                        renameFavId = null
+                                        favSeq++
+                                    }) { Text("保存") }
+                                    TextButton(onClick = { renameFavId = null }) { Text("取消") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showVaultFavorites = false }) { Text("关闭") } }
         )
     }
 
