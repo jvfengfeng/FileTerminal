@@ -1012,3 +1012,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱小说备注只走 noteEnc 密文落盘、不新增明文；锁定时不显示保险箱统计。
 - 数据兼容：仅新增 library.json 可选字段 bookmarks[].note / bookmarks[].noteEnc，旧数据回退默认（空备注）；无新增偏好键。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（小说书签备注编辑/保险箱密文落盘、播放器剩余时长与倍速换算、类型完成率显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。
+
+## 1.8.29 (74) — 未分组统计、书签数量统计、最近打开统计
+
+### 任务 1：未分组条目统计
+- 核查结论：未分组条目既有口径为 MediaLibrary.ungroupedItems（已加入媒体库但未加入任何同类型同作用域分组）。本批新增纯逻辑 UngroupedStats：counts（总数/未分组数）、scopedCounts 按作用域隔离（vault 只计 v:、其余只计非 v:）、lineOf 文案（总数为 0 时只显示「未分组 0 项」）。
+- 接入：统计总览在收藏完成率行下新增一行，groupedKeys 按 dataScope 汇总四类分组内全部条目 key（MediaLibrary.groups+groupItems），以 overviewEntries+dataScope 计算；overview==null（保险箱锁定）时不展示。纯内存计算，不解密、不落盘。
+
+### 任务 2：书签数量统计
+- 核查结论：四类书签（小说/漫画/PDF/视频）既有存储按 key 分表，MediaLibrary 仅提供按条目查询。本批先在 MediaLibrary 新增 bookmarkCountsByKey() 快照（key -> 该条目书签数，仅数字、不含书签内容）与数据类 BookmarkCountsByKey，再新增纯逻辑 BookmarkStats：counts（四类计数，负数钳 0）、countsFromMaps 按作用域隔离汇总、lineOf 文案（四类皆 0 只显示「书签 0 个」）。
+- 接入：统计总览新增一行 BookmarkStats.summaryLine，以四类计数映射+dataScope 计算；overview==null 时不展示，锁定状态不显示保险箱书签数（既有上锁清内存口径同样保证）。纯内存计算，不解密、不落盘。
+
+### 任务 3：最近打开统计
+- 核查结论：条目 lastOpenedAt 既有已落盘数值（0 表示从未打开），自然日差口径已有 RecentOpenedFormat.dayDiff（本地自然日，未来时间回退 0）。本批新增纯逻辑 RecentOpenStats：counts（今日=dayDiff 0，近 7 天=dayDiff 0..6 含今日，lastOpenedAt≤0 不计，nowMs 由调用方注入便于单测）、scopedCounts 按作用域隔离、lineOf 文案。
+- 接入：统计总览新增一行 RecentOpenStats.summaryLine，以 overviewEntries+dataScope+System.currentTimeMillis() 计算；overview==null 时不展示。纯内存计算，不解密、不落盘。
+
+### 单测与约束核对
+- 新增 BmeBatch30Test：未分组计数手算（3 项中 2 项未分组、空分组全未分组、全分组 0 项、空条目「未分组 0 项」、作用域隔离、幽灵分组 key 忽略）；书签统计手算（四类 3/2/1/4 共 10、负计数钳 0、按映射作用域隔离汇总、空口径「书签 0 个」）；最近打开手算（固定 now 构造本地自然日偏移：今日 2、近 7 天 4、7 天前/30 天前/从未打开不计、未来按今日、作用域隔离）。断言均按实现口径逐项手算，避免时区依赖（构造以 startOfDay 差值为准）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；仅显示数字计数，不新增明文落盘；锁定时不显示保险箱统计。无泛型擦除同签名重载（新文件函数名互不重叠）。
+- 数据兼容：仅新增内存快照 BookmarkCountsByKey（不落盘），无新增落盘字段或偏好键。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（未分组/书签数量/最近打开三行总览显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。

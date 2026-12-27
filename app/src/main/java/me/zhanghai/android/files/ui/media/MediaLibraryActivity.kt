@@ -28,6 +28,9 @@ import me.zhanghai.android.files.library.TagStats
 import me.zhanghai.android.files.library.TagExportList
 import me.zhanghai.android.files.library.FavoriteStats
 import me.zhanghai.android.files.library.TypeCompletion
+import me.zhanghai.android.files.library.UngroupedStats
+import me.zhanghai.android.files.library.BookmarkStats
+import me.zhanghai.android.files.library.RecentOpenStats
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -535,6 +538,13 @@ private fun MediaLibraryRoot(
                         Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
                         Text(RatingStats.summaryLine(RatingStats.scopedDistribution(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         Text(FavoriteStats.summaryLine(FavoriteStats.scopedCounts(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
+                        val groupedKeysOverview = remember(version, dataScope) {
+                            LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.groups(tp, dataScope) }.flatMap { g -> MediaLibrary.groupItems(g.id).map { it.key } }.toSet()
+                        }
+                        val bookmarkCountsOverview = remember(version) { MediaLibrary.bookmarkCountsByKey() }
+                        Text(UngroupedStats.summaryLine(UngroupedStats.scopedCounts(overviewEntries, dataScope, groupedKeysOverview)), style = MaterialTheme.typography.bodyMedium)
+                        Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
+                        Text(RecentOpenStats.summaryLine(RecentOpenStats.scopedCounts(overviewEntries, dataScope, System.currentTimeMillis())), style = MaterialTheme.typography.bodyMedium)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.lineOf(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)

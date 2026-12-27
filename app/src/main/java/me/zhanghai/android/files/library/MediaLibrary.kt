@@ -22,6 +22,14 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 
+/** 四类书签每条目计数快照（纯数字，无书签内容）。 */
+data class BookmarkCountsByKey(
+    val novel: Map<String, Int> = emptyMap(),
+    val manga: Map<String, Int> = emptyMap(),
+    val pdf: Map<String, Int> = emptyMap(),
+    val video: Map<String, Int> = emptyMap()
+)
+
 data class MediaGroup(
     val id: String,
     val type: String,
@@ -868,6 +876,16 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
     fun clearBookmarks(key: String) { synchronized(lock) { if (bookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+    /** 四类书签每条目计数快照（key -> 书签数）：仅数字汇总，供统计总览显示（不含书签内容）。
+     *  保险箱条目上锁时内存已清空（漫画/PDF/视频）或摘录/备注清空（小说），调用方仍按作用域隔离展示。 */
+    fun bookmarkCountsByKey(): BookmarkCountsByKey = synchronized(lock) {
+        BookmarkCountsByKey(
+            novel = bookmarks.mapValues { it.value.size },
+            manga = mangaBookmarks.mapValues { it.value.size },
+            pdf = pdfBookmarks.mapValues { it.value.size },
+            video = videoBookmarks.mapValues { it.value.size }
+        )
+    }
     /** 设置小说书签备注：本地条目明文落盘、保险箱条目只走 noteEnc 密文落盘（绝不新增明文落盘，与摘录同一密文口径）；
      *  未找到位置或规范化后无变化返回 false、不落盘。内存保留备注明文（解锁会话内，与摘录同等级），上锁时清空。 */
     fun setNovelBookmarkNote(key: String, bookmark: NovelBookmark, rawNote: String?): Boolean = synchronized(lock) {
