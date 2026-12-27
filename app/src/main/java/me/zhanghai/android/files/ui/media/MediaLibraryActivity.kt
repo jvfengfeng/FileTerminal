@@ -19,6 +19,7 @@ import me.zhanghai.android.files.library.TagChipFontSize
 import me.zhanghai.android.files.library.FilterChipFontSize
 import me.zhanghai.android.files.library.LibrarySearchFontSize
 import me.zhanghai.android.files.library.LibraryTopBarFontSize
+import me.zhanghai.android.files.library.BottomNavFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -249,6 +250,7 @@ private fun MediaLibraryRoot(
     val dataScope = if (vaultScope) MediaLibrary.SCOPE_VAULT else MediaLibrary.SCOPE_LOCAL
     val topBarPrefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     var topBarFontSizeIndex by remember { mutableStateOf(LibraryTopBarFontSize.restoreIndex(topBarPrefs.getInt(LibraryTopBarFontSize.PREF_KEY, LibraryTopBarFontSize.DEFAULT_INDEX))) }
+    var bottomNavFontSizeIndex by remember { mutableStateOf(BottomNavFontSize.restoreIndex(topBarPrefs.getInt(BottomNavFontSize.PREF_KEY, BottomNavFontSize.DEFAULT_INDEX))) }
     if (vaultScope && !unlocked) {
         LaunchedEffect(Unit) { onExit() }
         return
@@ -508,7 +510,7 @@ private fun MediaLibraryRoot(
                             type = tabType
                             selectedGroupId = null
                         },
-                        text = { Text(label) }
+                        text = { Text(label, fontSize = BottomNavFontSize.spOf(bottomNavFontSizeIndex).sp) }
                     )
                 }
             }
@@ -533,7 +535,9 @@ private fun MediaLibraryRoot(
                     menuGroupId = menuGroupId,
                     onMenuGroupIdChange = { menuGroupId = it },
                     topBarFontSizeIndex = topBarFontSizeIndex,
-                    onTopBarFontSizeChange = { topBarFontSizeIndex = it; topBarPrefs.edit().putInt(LibraryTopBarFontSize.PREF_KEY, it).apply() }
+                    onTopBarFontSizeChange = { topBarFontSizeIndex = it; topBarPrefs.edit().putInt(LibraryTopBarFontSize.PREF_KEY, it).apply() },
+                    bottomNavFontSizeIndex = bottomNavFontSizeIndex,
+                    onBottomNavFontSizeChange = { bottomNavFontSizeIndex = it; topBarPrefs.edit().putInt(BottomNavFontSize.PREF_KEY, it).apply() }
                 )
             } else {
                 val group = remember(version, currentGroupId, type, dataScope) {
@@ -713,6 +717,8 @@ private fun GroupsOverview(
     onFilterByGroup: (MediaGroup) -> Unit = {},
     topBarFontSizeIndex: Int = LibraryTopBarFontSize.DEFAULT_INDEX,
     onTopBarFontSizeChange: (Int) -> Unit = {},
+    bottomNavFontSizeIndex: Int = BottomNavFontSize.DEFAULT_INDEX,
+    onBottomNavFontSizeChange: (Int) -> Unit = {},
     groupFilterId: String? = null,
     onGroupFilterChange: (String?) -> Unit = {},
     menuGroupId: String?,
@@ -922,6 +928,11 @@ private fun GroupsOverview(
                     Text("顶栏标题字号 " + LibraryTopBarFontSize.label(topBarFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     LibraryTopBarFontSize.LABELS.indices.forEach { i ->
                         TextButton(onClick = { onTopBarFontSizeChange(i) }) { Text(LibraryTopBarFontSize.label(i), color = if (topBarFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("导航字号 " + BottomNavFontSize.label(bottomNavFontSizeIndex), style = MaterialTheme.typography.labelMedium)
+                    BottomNavFontSize.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { onBottomNavFontSizeChange(i) }) { Text(BottomNavFontSize.label(i), color = if (bottomNavFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)

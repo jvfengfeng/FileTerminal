@@ -1391,3 +1391,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（LibraryTopBarFontSize 独立于其它字号类；PdfBookmarkRowHeight 与漫画/小说类键名同为 bookmark_row_height 但分属 pdf_prefs/manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；VideoBookmarkRowHeight 用 __video_bookmark_row_height__ 独立键）。
 - 数据兼容：仅新增可选偏好键 library_top_bar_font_size/bookmark_row_height（pdf_prefs）/__video_bookmark_row_height__，旧数据回退默认（均为中档/标准），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 通过（library 60、reader 6、ui 135，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 LibraryTopBarFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader/player 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（顶栏三档经 GroupsOverview 回传根状态、PDF/视频书签行高三档切换为本批新增，重点复核）。
+
+## 1.8.48 (93) — 导航标签页字号、漫画跳页行高、小说搜索结果行高
+
+### 任务 1：媒体库导航字号档位
+- 核查结论：媒体库无底部导航栏（全文件无 NavigationBar），导航入口为根界面顶部 TabRow 类型标签页（LIB_TYPES 各文案，Material Tab 默认 labelLarge≈14sp），此前无字号档位；顶栏标题为独立口径（LibraryTopBarFontSize，上批已调）。本批新增纯逻辑 BottomNavFontSize：小/中/大三档 sp（12/14/16，默认中档 14sp 与旧版一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryRoot 新增 bottomNavFontSizeIndex 状态（library_ui 新可选键 bottom_nav_font_size 全局单键两作用域共用，旧数据回退中档；import 已在 MediaLibraryActivity 核对补齐，.sp 既有齐全），TabRow 内各 Tab 文案改 fontSize=spOf(档位).sp；GroupsOverview 新增参数 bottomNavFontSizeIndex/onBottomNavFontSizeChange（均带默认值），「顶栏标题字号」后新增「导航字号」按钮组即时写盘并回传根状态。顶栏标题、统计总览与卡片标题不受本档影响。
+
+### 任务 2：漫画目录（跳页）行高档位
+- 核查结论：漫画无独立章节目录列表，当前页定位靠页码跳转弹窗（OutlinedTextField 输入框 + 提示行，整 Column 内容）与底部滑条共用同一页码口径，弹窗整体无最小行高。本批新增纯逻辑 MangaTocRowHeight：紧凑/标准/宽松三档最小行高 dp（44/52/60，默认标准 52dp），restoreIndex/dpOf/step/label。
+- 接入：MangaReaderActivity 新增 tocRowHeightIndex 状态（manga_prefs 新可选键 toc_row_height，随 persist 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；页码跳转弹窗 Column 加 Modifier.heightIn(min=dpOf(档位).dp)（输入框与提示行文案、页码钳制口径不变），设置面板「书签行高」下方新增「目录行高」一行（－/标签/＋）。书签字号、书签行高、设置面板行高与正文不受本档影响；本地与保险箱漫画同适用。
+
+### 任务 3：小说搜索结果行高档位
+- 核查结论：全文搜索结果弹窗行（章节标题主行 + 两行摘录，行 padding vertical=8dp）此前无最小行高、由三行内容自然撑（约 52dp）；搜索结果字号为独立口径。本批新增纯逻辑 SearchResultRowHeight：紧凑/标准/宽松三档最小行高 dp（44/52/60，默认标准 52dp），restoreIndex/dpOf/step/label，与 SearchResultFontSize 分属同弹窗不同维度。
+- 接入：NovelReaderActivity 新增 searchResultRowHeightIndex 状态（reader_prefs 新可选键 search_result_row_height，随 persistSettings 写盘，旧数据回退标准；同包无需 import，.dp 与 .heightIn 既有齐全）；结果行 Column modifier 前置 Modifier.heightIn(min=dpOf(档位).dp) 再接原 fillMaxWidth/clickable/padding（命中跳转分数与计数文案不变），设置面板「搜索结果字号」下方新增「搜索结果行高」一行（－/标签/＋）。本地与保险箱小说同内存口径；搜索结果字号、书签行高与目录行高不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch49Test：导航字号（12/14/16、非法回退、step 钳制、递增）；漫画目录/跳页行高（44/52/60、非法回退）；小说搜索结果行高（44/52/60、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（BottomNavFontSize 独立于其它字号类；MangaTocRowHeight 键 toc_row_height 与小说 TocRowHeight 键名同为 toc_row_height 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；SearchResultRowHeight 用独立键 search_result_row_height）。
+- 数据兼容：仅新增可选偏好键 bottom_nav_font_size/toc_row_height（manga_prefs）/search_result_row_height，旧数据回退默认（均为中档/标准），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 通过（library 61、reader 6、ui 137，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 BottomNavFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader 两类与调用方同包无需 import、.dp/.heightIn 均既有齐全）；未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（导航字号经 GroupsOverview 回传根状态、漫画跳页行高与小说搜索结果行高切换为本批新增，重点复核）。
