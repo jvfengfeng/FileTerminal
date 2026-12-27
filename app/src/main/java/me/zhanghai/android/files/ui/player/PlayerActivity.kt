@@ -318,6 +318,7 @@ private fun PlayerRoot(
     var playerTopBarFontSizeIndex by remember { mutableStateOf(PlayerTopBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerTopBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerTopBarFontSize.PREF_KEY, PlayerTopBarFontSize.DEFAULT_INDEX) else PlayerTopBarFontSize.DEFAULT_INDEX)) }
     var playerBarFontSizeIndex by remember { mutableStateOf(PlayerBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerBarFontSize.PREF_KEY, PlayerBarFontSize.DEFAULT_INDEX) else PlayerBarFontSize.DEFAULT_INDEX)) }
     var episodeFontSizeIndex by remember { mutableStateOf(EpisodeFontSize.restoreIndex(if (progressStore.prefs.contains(EpisodeFontSize.PREF_KEY)) progressStore.prefs.getInt(EpisodeFontSize.PREF_KEY, EpisodeFontSize.DEFAULT_INDEX) else EpisodeFontSize.DEFAULT_INDEX)) }
+    var videoBookmarkFontSizeIndex by remember { mutableStateOf(VideoBookmarkFontSize.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkFontSize.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkFontSize.PREF_KEY, VideoBookmarkFontSize.DEFAULT_INDEX) else VideoBookmarkFontSize.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
@@ -1045,16 +1046,24 @@ private fun PlayerRoot(
         val bmKey = (if (isVault) "v:" else "f:") + ids.getOrElse(currentIndex) { ids[startIndex] }
         val list = remember(videoBookmarkSeq, showVideoBookmarks, currentIndex) { MediaLibrary.videoBookmarksOf(bmKey) }
         AlertDialog(onDismissRequest = { showVideoBookmarks = false }, title = { Text("时间书签（${list.size}）") }, text = {
-            if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("书签字号", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { videoBookmarkFontSizeIndex = VideoBookmarkFontSize.step(videoBookmarkFontSizeIndex, -1); progressStore.prefs.edit().putInt(VideoBookmarkFontSize.PREF_KEY, videoBookmarkFontSizeIndex).apply() }) { Text("－") }
+                    Text(VideoBookmarkFontSize.label(videoBookmarkFontSizeIndex))
+                    TextButton(onClick = { videoBookmarkFontSizeIndex = VideoBookmarkFontSize.step(videoBookmarkFontSizeIndex, 1); progressStore.prefs.edit().putInt(VideoBookmarkFontSize.PREF_KEY, videoBookmarkFontSizeIndex).apply() }) { Text("＋") }
+                }
+                if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.positionMs }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
-                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                            Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, fontSize = VideoBookmarkFontSize.spOf(videoBookmarkFontSizeIndex).sp, modifier = Modifier.clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
+                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), fontSize = VideoBookmarkFontSize.secondarySp(videoBookmarkFontSizeIndex).sp, color = Color.Gray)
                         }
                         if (VideoBookmarkNote.canEdit(bmKey)) TextButton(onClick = { editingVideoBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeVideoBookmark(bmKey, b); videoBookmarkSeq++ }) { Text("删除", color = Color.Red) }
                     }
+                }
                 }
             }
         }, confirmButton = {

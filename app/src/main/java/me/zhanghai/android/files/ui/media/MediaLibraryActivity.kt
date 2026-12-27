@@ -14,6 +14,7 @@ import me.zhanghai.android.files.library.GridTitleFontSize
 import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.ListTitleFontSize
 import me.zhanghai.android.files.library.SubtitleFontSize
+import me.zhanghai.android.files.library.GroupHeaderFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -1110,6 +1111,7 @@ private fun GroupDetail(
     var gridTitleLinesIndexDetail by remember(group.id, scope) { mutableStateOf(GridTitleLines.restoreIndex(groupUiPrefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
     var gridTitleFontSizeIndexDetail by remember(group.id, scope) { mutableStateOf(GridTitleFontSize.restoreIndex(groupUiPrefs.getInt(GridTitleFontSize.PREF_KEY, GridTitleFontSize.DEFAULT_INDEX))) }
     var subtitleFontSizeIndexDetail by remember(group.id, scope) { mutableStateOf(SubtitleFontSize.restoreIndex(groupUiPrefs.getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))) }
+    var groupHeaderFontSizeIndexDetail by remember(group.id, scope) { mutableStateOf(GroupHeaderFontSize.restoreIndex(groupUiPrefs.getInt(GroupHeaderFontSize.PREF_KEY, GroupHeaderFontSize.DEFAULT_INDEX))) }
     var gridSpacingIndexDetail by remember(group.id, scope) { mutableStateOf(GridSpacing.restoreIndex(groupUiPrefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     val groupScope = rememberCoroutineScope()
     val groupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
@@ -1142,6 +1144,7 @@ private fun GroupDetail(
                     Text(
                         "${group.name}（" + GroupStats.lineOf(GroupStats.Count(items.size, detailFinished)) + "）",
                         style = MaterialTheme.typography.titleMedium,
+                        fontSize = GroupHeaderFontSize.spOf(groupHeaderFontSizeIndexDetail).sp,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1170,6 +1173,9 @@ private fun GroupDetail(
                     Spacer(Modifier.width(4.dp))
                     Text("网格标题 " + GridTitleLines.label(gridTitleLinesIndexDetail), style = MaterialTheme.typography.labelMedium)
                     GridTitleLines.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleLinesIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(GridTitleLines.label(i), color = if (gridTitleLinesIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    Spacer(Modifier.width(4.dp))
+                    Text("分组头字号 " + GroupHeaderFontSize.label(groupHeaderFontSizeIndexDetail), style = MaterialTheme.typography.labelMedium)
+                    GroupHeaderFontSize.LABELS.indices.forEach { i -> TextButton(onClick = { groupHeaderFontSizeIndexDetail = i; groupUiPrefs.edit().putInt(GroupHeaderFontSize.PREF_KEY, i).apply() }) { Text(GroupHeaderFontSize.label(i), color = if (groupHeaderFontSizeIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     Spacer(Modifier.width(4.dp))
                     Text("网格标题字号 " + GridTitleFontSize.label(gridTitleFontSizeIndexDetail), style = MaterialTheme.typography.labelMedium)
                     GridTitleFontSize.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleFontSizeIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleFontSize.PREF_KEY, i).apply() }) { Text(GridTitleFontSize.label(i), color = if (gridTitleFontSizeIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }

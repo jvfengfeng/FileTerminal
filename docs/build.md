@@ -1291,3 +1291,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（SubtitleFontSize 独立于 GridTitleFontSize/ListTitleFontSize；MangaBookmarkFontSize 与 NovelBookmarkFontSize 键名同为 bookmark_font_size 但分属 manga_prefs/reader_prefs 不同文件、同包不同类名无冲突；五 helper 与五卡新增 subtitleFontSizeIndex均为带默认值的同名参数、无同签名重载）。
 - 数据兼容：仅新增可选偏好键 subtitle_font_size/bookmark_font_size（manga_prefs）/bookmark_font_size（reader_prefs），旧数据回退默认（均为中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（卡片副行三档与列表副标题同步、两书签弹窗三层缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 SubtitleFontSize 在 MediaLibraryActivity/GroupPicker 已补 import、.sp 均既有齐全，reader 两类与调用方同包无需 import）；ProgressLine(progress) 双匹配已改 replaceAll 核对、未新增 Toast 调用。
+
+## 1.8.43 (88) — 分组头字号、PDF 书签字号、视频书签字号
+
+### 任务 1：媒体库分组头字号档位
+- 核查结论：分组头行有两处候选——总览页五个 SectionTitle 段标（继续/最近/未分组/分组，labelLarge≈14sp）与分组详情页顶行标题（分组名+计数，typography.titleMedium≈16sp）。本批以详情页顶行为对象（任务语境「分组头行」最贴合，可变字号不影响总览段标节奏）；本批新增纯逻辑 GroupHeaderFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版 titleMedium 一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryActivity 分组详情新增 groupHeaderFontSizeIndexDetail 状态（library_ui 新可选键 group_header_font_size 全局单键两作用域共用，详情工具行「网格标题字号」前「分组头字号」按钮即时写盘，旧数据回退中档；import 已在 MediaLibraryActivity 核对补齐，.sp 既有齐全）；详情顶行改 style=titleMedium + fontSize=spOf(档位).sp（保留单行省略与计数口径）。总览 SectionTitle、卡片标题字号（GridTitleFontSize）、副行字号与组内条目不受本档影响。
+
+### 任务 2：PDF 书签行字号档位
+- 核查结论：PDF 书签弹窗行（页码主行加粗 + 备注/添加时间辅行）此前与大纲弹窗共用 PdfOutlineFontSize 口径缩放，无独立书签字号档位；顶栏字号另有独立档位。本批新增纯逻辑 PdfBookmarkFontSize：小/中/大三档主行 sp（14/16/18，默认中档 16sp），辅行同步 secondarySp=spOf-5（默认 11sp），restoreIndex/spOf/secondarySp/step/label。
+- 接入：PdfReaderActivity 新增 bookmarkFontSizeIndex 状态（pdf_prefs 新可选键 bookmark_font_size，随 persistPdfSettings 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；书签弹窗主行/备注/时间三行改读本档（保留 Bold，本地与保险箱同适用、不改变页码口径）；设置区「大纲字号」下方新增「书签字号」一行（－/标签/＋）。大纲弹窗行仍读 PdfOutlineFontSize 不受影响；与上批漫画/小说 bookmark_font_size 键名同但分属不同 prefs 文件、无冲突。
+
+### 任务 3：视频时间书签行字号档位
+- 核查结论：时间书签弹窗行（时间主行 labelLarge + 备注辅行 labelMedium）此前无字号档位；选集、顶栏、控制条与字幕均为独立档位。本批新增纯逻辑 VideoBookmarkFontSize：小/中/大三档时间主行 sp（14/16/18，默认中档 16sp 与其它阅读器书签主行同口径），备注辅行同步 secondarySp=spOf-4（默认 12sp 与旧版 labelMedium 量级一致），restoreIndex/spOf/secondarySp/step/label。
+- 接入：PlayerActivity 新增 videoBookmarkFontSizeIndex 状态（player_progress 新可选键 __video_bookmark_font_size__，仿 EpisodeFontSize contains 读法，旧数据回退中档；同包无需 import，.sp 既有齐全）；时间书签弹窗顶部新增「书签字号」切换行（－/标签/＋即时写盘），时间行与备注行改 fontSize 按档位（保留虚线点击 seek 与备注/删除按钮，本地与保险箱同适用）。选集、顶栏、控制条与字幕不受本档影响。
+
+### 单测与约束核对
+- 新增 BmeBatch44Test：分组头字号（14/16/18、非法回退、step 钳制、递增）；PDF 书签字号（主行 14/16/18、辅行 9/11/13 小于主行）；视频书签字号（主行 14/16/18、辅行 10/12/14 小于主行）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（GroupHeaderFontSize 独立于 GridTitleFontSize/SubtitleFontSize；PdfBookmarkFontSize 与同包 PdfOutlineFontSize 类名独立、键名 bookmark_font_size 与 Manga/Novel 同名但分属不同 prefs 文件；VideoBookmarkFontSize 独立于 EpisodeFontSize）。
+- 数据兼容：仅新增可选偏好键 group_header_font_size/bookmark_font_size（pdf_prefs）/__video_bookmark_font_size__，旧数据回退默认（均为中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 通过（library 56、reader 6、ui 127，循环依赖 0）；git diff --check 通过；编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 GroupHeaderFontSize 在 MediaLibraryActivity 已补 import、.sp 既有齐全，reader/player 两类与调用方同包无需 import）；播放器书签弹窗 Column 补闭合已核（括号配平 0）、未新增 Toast 调用。本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（详情页分组头三档切换、PDF 书签弹窗与大纲弹窗各自档位、视频书签弹窗字号即时切换为本批新增，重点复核）。
