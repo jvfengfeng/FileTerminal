@@ -2252,3 +2252,21 @@ CI #176 修复：PlayerActivity 的 DefaultLoadControl import 由错误的 .sour
 
 - 新增 library/BmeBatch97TransientSelectionTest（4 tests），断言全手工核算（脚本复算 restored/pruned/isActive/toSavedList 对交集保序、全失效、重复去重、空集四格）：[a,b,c]∩{b,c,d}={b,c} 保序、[] 与全失效均为空、[a,a,b] 去重为 {a,b}、pruned 单存活与全失效两格。Int/Long 不涉及数值断言（均为 String 集合/布尔）。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需 CI 复核（重点：rememberSaveable 对 Set<String> 的自动保存、媒体库恢复时 allEntries 初始化时序）。
 - API 核对：TransientSelection 置 library 包（纯逻辑、零 Android 依赖），VaultActivity/MediaLibraryActivity 均已补跨包 import（grep 确认）；三处改动均为 rememberSaveable/LaunchedEffect 既有 API，未新增图标/依赖、未用 produceState、未用 java.time；变量均先声明后用（allEntries 在 selectedKeys 恢复初始化之前已声明并完成赋值）。硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（恢复仅保留存活选择，不改变任何持久化文件格式）。
+
+### 1.8.95（140）第 98 批（BME 分支，未提交）：手势与滚动冲突排查（清单）与两处实锤修复
+
+> 手势/滚动健壮性批：先列清单再逐个修真实问题，不加新大功能、不加字号间距类设置。暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与修法
+
+1. 【真实，已修-最严重】漫画缩放与翻页冲突（MangaReaderActivity.kt HorizontalPager）：双击以 graphicsLayer 放大到 2.0（MangaZoomLock 口径）后，HorizontalPager 的 userScrollEnabled 仍为默认 true，横滑会同时触发翻页并把放大页拖走；点按左右区在放大状态下也会翻页，缩放位置随页切换丢失（与「锁定缩放」预期矛盾）。修法：新增纯逻辑 reader/GestureSwipeGate（allowPagerSwipe/pagerUserScrollEnabled：仅未放大时放行）；HorizontalPager 绑 userScrollEnabled=GestureSwipeGate.pagerUserScrollEnabled(zoomScale)；点按分区在放大时改走 toggleBars 不翻页。未放大时翻页体验与缩放切换口径不变；放大时平移手势未接入前先止血、避免误翻页。
+2. 【核查合格+已抽纯逻辑，不改行为】播放器进度拖拽与音量/亮度手势（PlayerActivity.kt 手势层三叠 pointerInput）：单击显隐/双击播放暂停/长按倍速由 detectTapGestures 统一判定（长按阈值与双击等待均由框架口径处理，松开在 onPress 等待协程内恢复倍速、无闪退跳变）；横滑进度 detectHorizontalDragGestures 与竖滑亮度/音量 detectVerticalDragGestures 分属两个 pointerInput 且各自 consume 增量，方向判定由框架触摸斜率门槛保证、不会同次手势双触发；底部 Slider 在控制栏内、onValueChange 仅置 userSeeking 影子值、松手 onValueChangeFinished 才 seekTo，不与横滑预览打架（seekPreviewMs 横滑结束才提交、取消清预览）。竖滑增量原为 -dragAmount/height*1.5，magnitude 1.5 系数使短距离竖滑即达边界、滑块跳变根源在该口径本身而非冲突——本批仅将横滑增量/钳制与竖滑增量抽为 player/PlayerSeekScrub 纯函数（满屏横滑=120 秒、目标钳 [0,total]、竖滑上滑增大），口径逐字不变并补单测锁定，后续如调灵敏度只改一处。
+3. 【核查合格，不改】列表滚动误触点击与长按/点击冲突：文件列表行单击/长按由底座 FileListAdapter 的触摸斜率与长按判定处理（滚动一旦起手点击取消）；保险箱 VaultNodeRow 与媒体库卡片均用 combinedClickable（框架保证滚动后不误触、长按与点击互斥不双发），多选切换在此框架语义下无冲突实锤。
+4. 【核查合格，不改】阅读器翻页手势与系统返回手势冲突：小说正文 Column 先 detectTapGestures 后 verticalScroll， tap 仅在抬手无位移时触发、竖滑由滚动消耗，互不抢夺；系统侧滑返回属手势导航层（Activity 级 below 内容层），正文区点按/长按复制段落与上滑滚动均在内容坐标内消费、边缘返回条带由系统先行截获的既有平台行为，正文左右点按翻页不存在（小说左右为工具栏按钮翻章）。漫画 HorizontalPager 横滑与边缘系统返回同样由系统边缘条带优先，Pager 区域内横滑不触发返回，无代码层冲突实锤。
+5. 【核查合格，不改】漫画条漫/适应宽度嵌套滚动：条漫 LazyColumn 行内 MangaPageImage wrapScroll=false 不再套 verticalScroll，避免内外双滚抢手势；单页 fitWidth 且 wrapScroll=true 时页内 Column verticalScroll 与外层无竖滚容器不冲突（单页/双页模式无外层竖滚）。双击倍率本身不带平移（仅 scale），放大后平移能力本就缺失——第 1 项已先行关闭误翻页，真正的平移手势接入属新功能不在本批。
+6. 【核查合格，不改】滑块拖动数值跳变（设置/对话框内 Slider）：各设置面板 Slider 均为离散档位经 restoreIndex 钳制、onValueChange 即时回显档位文案、松手落盘，无连续数值跳变面；播放器进度 Slider 已在第 2 项核查（影子值+松手提交）。嵌套滚动卡顿：小说 LazyColumn 弹窗均 heightIn 上限 + 固定高度、阅读器正文为单 verticalScroll 列（scrollState 驱动进度保存），未见嵌套同向滚动互抢实锤。
+
+#### 单测与约束核对
+
+- 新增 reader/BmeBatch98GestureSwipeGateTest（2 tests）与 player/BmeBatch98PlayerSeekScrubTest（4 tests），断言全手工核算（脚本复算过）：GestureSwipeGate 1.0 放行 / 2.0、4.0、1.002、0.5 钳后、NaN 回退各格；MangaZoomLock 双击切换与翻页保持回归；PlayerSeekScrub 满屏 120 秒增量（250px/1000px=30000ms）、目标钳制四向（80000/20000/120000 上限/0 下限）、时长未知钳 0、负起始视为 0；竖滑增量 ±0.15 与 GestureLevels.afterDrag 联动钳制（音量 0.85、亮度下限 0.01、音量下限 0.0）。Float 断言用 0.0001f 容差；Long 毫秒与 Int 像素口径对齐（deltaMs 返回 Long、width 入参 Int）。
+- API 核对：GestureSwipeGate/PlayerSeekScrub 分别与使用方同包（ui.reader/ui.player）无需新增 import（grep 确认两文件 package 声明）；HorizontalPager.userScrollEnabled 为 foundation-layout 既有参数；未新增图标/依赖、未用 produceState 新增（MangaPageImage 既有 produceState key1..key3 未动）、未用 java.time。硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（翻页门禁仅放大时生效；播放器增量口径逐字不变）。

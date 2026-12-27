@@ -1021,9 +1021,7 @@ private fun PlayerRoot(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             accumulated += dragAmount
-                            val total = if (duration > 0L) duration else 0L
-                            val deltaMs = (accumulated / size.width * 120_000f).toLong()
-                            target = (startPosition + deltaMs).coerceIn(0L, total)
+                            target = PlayerSeekScrub.targetMs(startPosition, accumulated, size.width, duration)
                             seekPreviewMs = target
                         },
                         onDragEnd = {
@@ -1053,7 +1051,7 @@ private fun PlayerRoot(
                         },
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
-                            val ratio = -dragAmount / size.height * 1.5f
+                            val ratio = PlayerSeekScrub.verticalDelta(dragAmount, size.height)
                             currentValue = GestureLevels.afterDrag(currentValue, ratio, isLeft)
                             if (isLeft) {
                                 val attrs = activity.window.attributes
