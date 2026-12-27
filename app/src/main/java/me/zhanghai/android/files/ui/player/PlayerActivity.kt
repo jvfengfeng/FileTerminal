@@ -301,6 +301,8 @@ private fun PlayerRoot(
     var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
+    var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
+    var hasSubtitleTrack by remember { mutableStateOf(false) }
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
@@ -388,6 +390,11 @@ private fun PlayerRoot(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // 当前条目是否存在可选字幕轨（供字幕开关禁用口径与可见性判断）
+                hasSubtitleTrack = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && !it.isEmpty }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -560,11 +567,13 @@ private fun PlayerRoot(
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     // 字幕字号档位：经内部 SubtitleView 的 fractional 字号应用（默认倍率 × 档位倍率）
+                    subtitleView?.visibility = if (SubtitleToggle.shouldShow(subtitleEnabled, hasSubtitleTrack)) android.view.View.VISIBLE else android.view.View.GONE
                     subtitleView?.setFractionalTextSize(SubtitleTextSize.fractionOf(subtitleTextSizeIndex))
                     this.player = player
                 }
             },
             update = { view ->
+                view.subtitleView?.visibility = if (SubtitleToggle.shouldShow(subtitleEnabled, hasSubtitleTrack)) android.view.View.VISIBLE else android.view.View.GONE
                 view.subtitleView?.setFractionalTextSize(SubtitleTextSize.fractionOf(subtitleTextSizeIndex))
                 view.resizeMode = VideoResizeMode.toMedia3(videoResizeMode)
                 if (view.player !== player) {
@@ -884,6 +893,14 @@ private fun PlayerRoot(
                             touch()
                         }) {
                             Text(SubtitleTextSize.label(subtitleTextSizeIndex), color = if (subtitleTextSizeIndex != SubtitleTextSize.DEFAULT_INDEX) Color(0xFF8AB4F8) else Color.White)
+                        }
+                        TextButton(enabled = SubtitleToggle.isButtonEnabled(hasSubtitleTrack), onClick = {
+                            subtitleEnabled = SubtitleToggle.next(subtitleEnabled)
+                            progressStore.prefs.edit().putBoolean(SubtitleToggle.PREF_KEY, subtitleEnabled).apply()
+                            hint = SubtitleToggle.label(subtitleEnabled)
+                            touch()
+                        }) {
+                            Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color.Gray else Color.White)
                         }
                         TextButton(onClick = {
                             autoNextEnabled = !autoNextEnabled

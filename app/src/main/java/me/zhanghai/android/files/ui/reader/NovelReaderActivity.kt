@@ -181,6 +181,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var letterSpacingIndex by remember { mutableStateOf(LetterSpacing.restoreIndex(prefs.getInt(LetterSpacing.PREF_KEY, LetterSpacing.DEFAULT_INDEX))) }
     var paragraphSpacingIndex by remember { mutableStateOf(ParagraphSpacing.restoreIndex(prefs.getInt(ParagraphSpacing.PREF_KEY, ParagraphSpacing.DEFAULT_INDEX))) }
     var firstLineIndent by remember { mutableStateOf(FirstLineIndent.restore(prefs.contains(FirstLineIndent.PREF_KEY), prefs.getBoolean(FirstLineIndent.PREF_KEY, false))) }
+    var sideMarginIndex by remember { mutableStateOf(NovelSideMargin.restoreIndex(prefs.getInt(NovelSideMargin.PREF_KEY, NovelSideMargin.DEFAULT_INDEX))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
@@ -193,7 +194,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val restPrefs = remember { context.applicationContext.getSharedPreferences(ReaderRestReminder.PREF_FILE, Context.MODE_PRIVATE) }
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     fun persistSettings() {
-        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent)
+        prefs.edit().putFloat("font_size", fontSize).putFloat("line_spacing", lineSpacing).putInt(LetterSpacing.PREF_KEY, letterSpacingIndex).putInt(ParagraphSpacing.PREF_KEY, paragraphSpacingIndex).putBoolean(FirstLineIndent.PREF_KEY, firstLineIndent).putInt(NovelSideMargin.PREF_KEY, sideMarginIndex)
             .putInt("font_option", fontOption).putInt(ReaderThemePrefs.PREF_THEME, themeIndex)
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
@@ -453,7 +454,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             // 手指拖动由 verticalScroll 处理；在全屏滚动手势开始时暂停（见下方 interactionSource 收集）
                             .verticalScroll(scrollState)
-                            .padding(start = 22.dp, end = 22.dp, top = 64.dp, bottom = 72.dp)
+                            .padding(start = NovelSideMargin.dpOf(sideMarginIndex).dp, end = NovelSideMargin.dpOf(sideMarginIndex).dp, top = 64.dp, bottom = 72.dp)
                     ) {
                         Text(
                             text = current.chapterTitle(chapterIndex),
@@ -645,6 +646,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("首行缩进", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = { firstLineIndent = FirstLineIndent.next(firstLineIndent); persistSettings() }) { Text(FirstLineIndent.label(firstLineIndent), color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("左右边距", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { sideMarginIndex = NovelSideMargin.step(sideMarginIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(NovelSideMargin.label(sideMarginIndex), color = palette.text)
+                                TextButton(onClick = { sideMarginIndex = NovelSideMargin.step(sideMarginIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("字体", color = palette.text, modifier = Modifier.width(52.dp))

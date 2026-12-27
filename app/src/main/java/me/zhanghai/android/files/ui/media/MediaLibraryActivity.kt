@@ -678,6 +678,7 @@ private fun GroupsOverview(
     var showBatchGroupPicker by remember { mutableStateOf(false) }
     var showBatchTags by remember { mutableStateOf(false) }
     var showBatchRating by remember { mutableStateOf(false) }
+    var showBatchClearProgress by remember { mutableStateOf(false) }
     var coverEditItem by remember { mutableStateOf<MediaItem?>(null) }
     var tagEditItem by remember { mutableStateOf<MediaItem?>(null) }
     fun toggleSelection(key: String) {
@@ -754,6 +755,7 @@ private fun GroupsOverview(
                     onAddToGroup = { showBatchGroupPicker = true },
                     onBatchTags = { showBatchTags = true },
                     onBatchRating = { showBatchRating = true },
+                    onBatchClearProgress = { showBatchClearProgress = true },
                     onRemove = { showBatchRemoveConfirm = true }
                 )
             }
@@ -897,6 +899,21 @@ private fun GroupsOverview(
     tagEditItem?.let { item -> TagEditDialog(item = item, onDismiss = { tagEditItem = null }) }
     if (showBatchTags && selectedKeys.isNotEmpty()) BatchTagsDialog(keys = selectedKeys, onDismiss = { showBatchTags = false }, onSaved = { showBatchTags = false; exitMultiSelect() })
     if (showBatchRating && selectedKeys.isNotEmpty()) BatchRatingDialog(keys = selectedKeys, onDismiss = { showBatchRating = false }, onSaved = { showBatchRating = false; exitMultiSelect() })
+    if (showBatchClearProgress && selectedKeys.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showBatchClearProgress = false },
+            title = { Text("清除进度") },
+            text = { Text("确定清除已选的 " + selectedKeys.size + " 项的阅读/观看进度吗？将回到未开始，不影响条目本身、收藏、标签、评分与备注。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatchClearProgress = false
+                    MediaLibrary.clearProgressForKeys(selectedKeys)
+                    exitMultiSelect()
+                }) { Text("清除进度", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showBatchClearProgress = false }) { Text("取消") } }
+        )
+    }
     coverEditItem?.let { item -> CustomCoverDialog(item = item, onDismiss = { coverEditItem = null }) }
 
     if (showClearDialog) {
@@ -1866,7 +1883,8 @@ private fun BatchActionBar(
     onAddToGroup: () -> Unit,
     onRemove: () -> Unit,
     onBatchTags: () -> Unit = {},
-    onBatchRating: () -> Unit = {}
+    onBatchRating: () -> Unit = {},
+    onBatchClearProgress: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -1889,6 +1907,7 @@ private fun BatchActionBar(
             TextButton(onClick = onAddToGroup) { Text("加入分组") }
             TextButton(onClick = onBatchTags) { Text("标签") }
             TextButton(onClick = onBatchRating) { Text("评分") }
+            TextButton(onClick = onBatchClearProgress) { Text("清进度") }
             TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
         }
     }

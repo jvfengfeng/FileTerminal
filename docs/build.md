@@ -787,3 +787,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱条目只改评分数字，无新增明文落盘。
 - 数据兼容：仅新增可选键 background、__subtitle_text_size__（旧数据均回退默认），无字段删除或类型变更。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI/本机补测（字幕实际大小变化、白色背景下页面占位文案可读性为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。
+
+## 1.8.18 (63) — 小说左右边距档位、视频字幕开关记忆、媒体库批量清除进度
+
+### 任务 1：小说正文左右边距档位
+- 核查结论：此前正文列左右边距写死 22dp（标题与段落同列 `.padding(start=22.dp, end=22.dp, ...)`），无档位记忆。本批新增纯逻辑 NovelSideMargin：窄/中/宽/特宽四档 dp（12/22/32/48），默认中档 22dp 与旧写死口径一致；restoreIndex/dpOf/nearestIndex/clampDp/step/label 钳制与就近恢复，非法存量回退中档。
+- 界面：阅读设置在「首行缩进」下新增「左右边距 －/档位/＋」行，持久化 reader_prefs/side_margin（新可选键，旧数据默认中档）；正文列 padding 左右改按档位应用，标题与段落同步；行距/字距/段间距/首行缩进口径不变，上下 padding（64/72dp）不变。
+
+### 任务 2：视频字幕开关记忆（核查补齐）
+- 核查结论：此前无字幕显隐开关，字幕（含外挂同名字幕，保险箱视频无外挂轨）默认随轨显示，只能靠不选字幕间接隐藏。本批新增纯逻辑 SubtitleToggle：缺键默认开（保持旧版行为）、next/label、shouldShow（开关开且有字幕轨才显示）、isButtonEnabled（无字幕轨时按钮禁用置灰，避免误以为切换无效或误改记忆）；键 __subtitle_enabled__ 存 player_progress（可选新键）。
+- 接入：控制条在字幕字号旁新增「字幕开/字幕关」按钮（关时灰字，有轨才可点；无轨禁用并保持记忆不变），点击即持久化；PlayerView 构建时与 AndroidView.update 时均经 subtitleView 可见性应用 shouldShow 口径；当前条目字幕轨存在性由 Player.Listener.onTracksChanged 实时更新（切集/加载字幕后自动刷新）。本地与保险箱视频共用同一开关（保险箱视频当前无轨时按钮禁用、仅记忆）。
+
+### 任务 3：媒体库多选批量清除进度
+- 核查结论：进度清除此前仅单条（MediaLibrary.clearProgress，复用 ProgressRemovalLogic），批量条无入口。本批新增纯逻辑 BatchClearProgress（countWithProgress 只计实际有记录条目、cleared 只移除已选 progress 记录）与 MediaLibrary.clearProgressForKeys（单批一次落盘、返回实际清除数、无进度不计数；不删条目本身，不动收藏/标签/评分/备注，保险箱条目只清进度数值）。
+- 界面：多选批量条新增「清进度」按钮，带确认弹窗（说明回到未开始、不影响条目与收藏/标签/评分/备注），确认后单批清除并退出多选。
+
+### 单测与约束核对
+- 新增 BmeBatch19Test：边距档位恢复/dp/就近/步进封顶/文案、字幕开关缺键默认/显示口径/无轨禁用、批量清除计数（无记录不计、重复只计一次、空选）与清除后表不变性。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱条目只清进度数值，无新增明文落盘。
+- 数据兼容：仅新增可选键 side_margin、__subtitle_enabled__（旧数据均回退默认），无字段删除或类型变更。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI/本机补测（字幕开关对 SubtitleView 可见性的实际效果、onTracksChanged 轨道判定为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。

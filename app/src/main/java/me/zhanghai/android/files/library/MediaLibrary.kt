@@ -708,6 +708,15 @@ object MediaLibrary {
         true
     }
 
+    /** 批量清除进度：移除已选条目的进度记录回到未开始，单批一次落盘；无进度条目不计数。
+     *  不删条目本身，不动收藏/标签/评分/备注；保险箱条目只清进度数值。返回实际清除数。 */
+    fun clearProgressForKeys(keys: Collection<String>): Int = synchronized(lock) {
+        val cleared = BatchClearProgress.cleared(progress, keys)
+        val changed = progress.size - cleared.size
+        if (changed > 0) { progress.clear(); progress.putAll(cleared); scheduleSaveLocked(); bump() }
+        changed
+    }
+
     fun setProgress(key: String, type: String, title: String, value: Long, extra: String? = null, total: Long = 0) {
         synchronized(lock) {
             rememberTitleLocked(key, title)
