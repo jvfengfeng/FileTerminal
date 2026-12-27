@@ -41,6 +41,7 @@ import me.zhanghai.android.files.library.BatchTags
 import me.zhanghai.android.files.library.BatchRating
 import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
+import me.zhanghai.android.files.library.CardInfoDedup
 import me.zhanghai.android.files.library.SmartGroups
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
@@ -281,6 +282,7 @@ private fun MediaLibraryRoot(
     var selectedSmartKind by rememberSaveable { mutableStateOf<String?>(null) }
     var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
     var showOverview by remember { mutableStateOf(false) }
+    var showTopOverflow by remember { mutableStateOf(false) }
     var showRandomOne by remember { mutableStateOf(false) }
     var showRecentWatched by remember { mutableStateOf(false) }
     var randomOneEntry by remember { mutableStateOf<MediaEntry?>(null) }
@@ -525,28 +527,6 @@ private fun MediaLibraryRoot(
                 },
                 actions = {
                     if (selectedGroupId == null && selectedSmartKind == null) {
-                        IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
-                        IconButton(onClick = { exportListLauncher.launch("fileterminal-library-list.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出条目清单") }
-                        IconButton(onClick = { tagExportLauncher.launch("fileterminal-tags.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出标签清单") }
-                        IconButton(onClick = { videoPlaylistExportLauncher.launch("fileterminal-video-playlist.txt") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出视频播放列表") }
-                        IconButton(onClick = { videoPlaylistImportLauncher.launch(arrayOf("text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入视频播放列表") }
-                        IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
-                        IconButton(onClick = { showOverview = true }) {
-                            Icon(Icons.Filled.Assessment, contentDescription = "统计总览")
-                        }
-                        IconButton(onClick = {
-                            val all = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope)) }
-                            randomOneAllEntries = all
-                            val pool = RandomOnePicker.candidates(all, dataScope)
-                            randomOneCandidates = pool
-                            randomOneEntry = RandomOnePicker.pick(all, dataScope)
-                            showRandomOne = true
-                        }) {
-                            Icon(Icons.Filled.Shuffle, contentDescription = "随机一本")
-                        }
-                        IconButton(onClick = { showRecentWatched = true }) {
-                            Icon(Icons.Filled.History, contentDescription = "视频最近观看")
-                        }
                         IconButton(onClick = { showAddLibraryDialog = true }) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
                         }
@@ -556,34 +536,53 @@ private fun MediaLibraryRoot(
                         IconButton(onClick = { showCreateDialog = true }) {
                             Icon(Icons.Filled.Add, contentDescription = "新建分组")
                         }
-                        // 一键清理失效条目：扫描源文件已不存在的条目（保险箱条目仅解锁时检测）
-                        IconButton(onClick = {
-                            if (staleScanning) return@IconButton
-                            scope.launch {
-                                staleScanning = true
-                                val detection = withContext(Dispatchers.IO) {
-                                    val items = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, dataScope) }
-                                    StaleLibraryItems.detectInScope(
-                                        items = items,
-                                        scope = dataScope,
-                                        vaultUnlocked = unlocked,
-                                        localExists = { path -> java.io.File(path).exists() },
-                                        vaultNodeExists = { nodeId -> runCatching { ContentStores.vaultOrThrow.findNode(nodeId) != null }.getOrDefault(false) }
-                                    )
-                                }
-                                staleScanning = false
-                                staleScopeResult = detection
-                                if (detection.hasStale) showStaleConfirm = true
-                                else notify("没有失效条目（已检测本地 " + detection.checkedLocalCount + " 项" + if (vaultScope) "、保险箱 " + detection.checkedVaultCount + " 项" else "")
+                        IconButton(onClick = { showOverview = true }) {
+                            Icon(Icons.Filled.Assessment, contentDescription = "统计总览")
+                        }
+                        Box {
+                            IconButton(onClick = { showTopOverflow = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多操作") }
+                            DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
+                                DropdownMenuItem(text = { Text("导出备份") }, leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) }, onClick = { showTopOverflow = false; exportLauncher.launch("fileterminal-library-backup.json") })
+                                DropdownMenuItem(text = { Text("导入备份") }, leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) }, onClick = { showTopOverflow = false; importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
+                                DropdownMenuItem(text = { Text("导出条目清单") }, leadingIcon = { Icon(Icons.Filled.List, contentDescription = null) }, onClick = { showTopOverflow = false; exportListLauncher.launch("fileterminal-library-list.txt") })
+                                DropdownMenuItem(text = { Text("导出标签清单") }, leadingIcon = { Icon(Icons.Filled.List, contentDescription = null) }, onClick = { showTopOverflow = false; tagExportLauncher.launch("fileterminal-tags.txt") })
+                                DropdownMenuItem(text = { Text("导出视频播放列表") }, leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) }, onClick = { showTopOverflow = false; videoPlaylistExportLauncher.launch("fileterminal-video-playlist.txt") })
+                                DropdownMenuItem(text = { Text("导入视频播放列表") }, leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) }, onClick = { showTopOverflow = false; videoPlaylistImportLauncher.launch(arrayOf("text/plain", "*/*")) })
+                                DropdownMenuItem(text = { Text("随机一本") }, leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null) }, onClick = {
+                                    showTopOverflow = false
+                                    val all = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope)) }
+                                    randomOneAllEntries = all
+                                    val pool = RandomOnePicker.candidates(all, dataScope)
+                                    randomOneCandidates = pool
+                                    randomOneEntry = RandomOnePicker.pick(all, dataScope)
+                                    showRandomOne = true
+                                })
+                                DropdownMenuItem(text = { Text("视频最近观看") }, leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }, onClick = { showTopOverflow = false; showRecentWatched = true })
+                                DropdownMenuItem(text = { Text("清理失效条目") }, leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) }, onClick = {
+                                    showTopOverflow = false
+                                    if (!staleScanning) {
+                                        scope.launch {
+                                            staleScanning = true
+                                            val detection = withContext(Dispatchers.IO) {
+                                                val items = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, dataScope) }
+                                                StaleLibraryItems.detectInScope(
+                                                    items = items,
+                                                    scope = dataScope,
+                                                    vaultUnlocked = unlocked,
+                                                    localExists = { path -> java.io.File(path).exists() },
+                                                    vaultNodeExists = { nodeId -> runCatching { ContentStores.vaultOrThrow.findNode(nodeId) != null }.getOrDefault(false) }
+                                                )
+                                            }
+                                            staleScanning = false
+                                            staleScopeResult = detection
+                                            if (detection.hasStale) showStaleConfirm = true
+                                            else notify("没有失效条目（已检测本地 " + detection.checkedLocalCount + " 项" + if (vaultScope) "、保险箱 " + detection.checkedVaultCount + " 项" else "")
+                                        }
+                                    }
+                                })
+                                DropdownMenuItem(text = { Text("缓存管理") }, leadingIcon = { Icon(Icons.Filled.CleaningServices, contentDescription = null) }, onClick = { showTopOverflow = false; showCacheDialog = true })
+                                DropdownMenuItem(text = { Text("重复检测") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) }, onClick = { showTopOverflow = false; showDuplicateDialog = true })
                             }
-                        }) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = if (staleScanning) "正在检测失效条目" else "清理失效条目")
-                        }
-                        IconButton(onClick = { showCacheDialog = true }) {
-                            Icon(Icons.Filled.CleaningServices, contentDescription = "缓存管理")
-                        }
-                        IconButton(onClick = { showDuplicateDialog = true }) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = "重复检测")
                         }
                     }
                 },
@@ -1740,7 +1739,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
             Text(
                 progressSummary(progress),
                 fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1963,14 +1962,19 @@ private fun UngroupedItemCard(
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                (if (item.favorite) "★ 收藏 · " + if (vault) "保险箱" else "本地" else if (vault) "保险箱 · 未分组" else "本地 · 未分组") + if (item.spentMs > 0) " · 累计 " + MediaLibraryQuery.formatSpent(item.spentMs) else "",
-                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            val bottomText = CardInfoDedup.bottomLine(item.favorite, progress?.let { progressSummary(it) }, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
+            if (CardInfoDedup.hasBottomLine(item.favorite, progress?.let { progressSummary(it) }, item.spentMs)) {
+                Text(
+                    bottomText,
+                    fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Box {
                 IconButton(
                     onClick = { menuOpen = true },
@@ -2194,7 +2198,7 @@ private fun GroupItemCard(
             Text(
                 if (vault) "保险箱" else "本地文件",
                 fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             Box {
@@ -2295,7 +2299,7 @@ private fun CoverWithBadge(
             Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
         }
         Surface(
-            color = if (vault) Color(0xFFE8833A) else Color(0xFF3F9D5A),
+            color = if (vault) Color(0xFFC2520A) else Color(0xFF1F7A38),
             shape = RoundedCornerShape(4.dp),
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -2469,9 +2473,9 @@ private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = 
     )
     Spacer(Modifier.height(2.dp))
     Text(
-        if (pct >= 100) "已读完 100%" else "进度 $pct%",
+        CardInfoDedup.percentText(pct),
         fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (CardInfoDedup.isFinished(pct)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     )
 }
 
@@ -2872,9 +2876,9 @@ private fun ContinueCard(
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                entry.progress?.let { progressSummary(it) } ?: "未开始",
+                CardInfoDedup.bottomLine(item.favorite, entry.progress?.let { progressSummary(it) }, item.spentMs) { MediaLibraryQuery.formatSpent(it) }.ifEmpty { "未开始" },
                 fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )

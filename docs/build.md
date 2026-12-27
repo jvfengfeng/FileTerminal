@@ -1899,3 +1899,21 @@
 - 新增 vault/BmeBatch79TrashReminderTest（4 tests）与 library/BmeBatch79VideoPlaylistTest（4 tests），Int/Long 字面量与字段类型对齐（bytes/expiredBytes/totalMs 类为 Long 用 L 后缀，计数/天数/行号为 Int）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（提醒计数与过期清理、二次确认、锁定时脱敏、播放列表导出/导入与失效行报告、保险箱导出不含明文）。
 - API 核对（均为既有/真实 API 已 grep）：VaultTrash.isExpired/RETENTION 同口径复用、VaultManager.trashItems/purgeTrashItem/subtreeIds/emptyTrash 既有路径（本批只调用不改）、VaultManager.unlock 时 purgeExpiredTrash 既有自动清理不变、MediaLibrary.purgeVaultKeys/addToLibrary/libraryItems/progresses 既有、MediaLibrary.TYPE_VIDEO/SCOPE 既有口径、File.exists 与 ContentResolver 既有导出写法、Icons.Filled.PlaylistPlay/PlaylistAdd（material-icons-extended 已在依赖中）、formatSize 既有合成功能；VaultTrashReminder 置于 vault 包仅依赖同包 VaultTrash，VideoPlaylistExport 置于 library 包无跨域依赖。无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；joinToString 分隔符双引号字符串；变量先声明后用（launcher 在顶栏按钮前、提醒变量在对话框内先算后用、状态 confirmPurgeExpired 与同组状态并列）；跨包 VaultTrashReminder/VideoPlaylistExport 已补 import；Kotlin 1.9.22 用 values() 非 entries。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（提醒只读索引元数据、lockedLine 无条目名、保险箱播放列表只集号与进度数字、清理走既有彻底删除路径）、向后兼容（既有清空/恢复/备份导入与自动清理路径不变、导出格式带版本头）。
+### 1.8.77（122）第 80 批（BME 分支，未提交）：媒体库界面 UI 修复（顶栏溢出、卡片去重、对比度）
+
+> 本批起暂停新大功能，用户实测反馈部分 UI 分辨不清、有重叠与重复显示。本批只改布局与显示逻辑，不改数据格式、不动存储口径。
+
+#### 修了什么（逐项）
+
+1. **顶栏按钮挤压（12+ 个 IconButton 一字排开）**：MediaLibraryActivity 顶栏 actions 原有导出备份/导出条目清单/导出标签清单/导出播放列表/导入播放列表/导入备份/统计/随机/最近观看/添加到媒体库/全局搜索/新建分组/失效清理/缓存管理/重复检测共 15 个图标按钮，窄屏必溢出遮挡。本批常驻只留「添加到媒体库 / 全局搜索 / 新建分组 / 统计总览」4 个最常用按钮，其余 8 项（导出备份、导入备份、导出条目清单、导出标签清单、导出视频播放列表、导入视频播放列表、随机一本、视频最近观看）与失效清理/缓存管理/重复检测共 11 项收进「更多操作」溢出菜单（MoreVert → DropdownMenu，状态 showTopOverflow 先声明后用，图标与文案与原按钮对应），原有每个 launcher 与检测逻辑原样迁移无改动。
+
+2. **卡片信息重复显示（进度% / 已读标记 / 时长三处重复）**：书架卡（UngroupedItemCard / RecentCard / ContinueCard）底部行与进度行重复——ProgressLine 显示「进度 N%/已读完 100%」，底部行又拼收藏/来源/累计时长，与进度摘要（读到第 N 章等）三段挤一行且互相重复。本批抽纯逻辑 CardInfoDedup（新）：bottomLine 按优先级合并一行（收藏优先「★ 收藏」、与进度摘要同行拼接、累计时长仅在无进度时回退，避免与百分比重复），hasBottomLine 三者皆空时不渲染空行占位（避免与菜单按钮挤压），percentText/isFinished 与既有 ProgressLine 同口径（100 显示已读完、越界钳制）。UngroupedItemCard 底部行改为 CardInfoDedup 合并（去掉与封面角标重复的「保险箱/本地文件」来源段与无进度时的累计拼段），ContinueCard 同口径（空时回退「未开始」保持原有文案），ProgressLine 文案改用 CardInfoDedup.percentText。
+
+3. **小字低对比度**：卡片底部行与进度行原用 onSurfaceVariant 浅灰小字，在白底/浅封面下发虚。本批关键信息行（底部合并行、RecentCard 进度摘要、ContinueCard 底部行、分组卡来源行）颜色由 onSurfaceVariant 改为 onSurface（主题前景色），已读完状态用 primary 主题色强调；封面来源角标底色由浅橙 0xFFE8833A/浅绿 0xFF3F9D5A 加深为 0xFFC2520A/0xFF1F7A38，白字 9sp 在深底上可读，不再透出亮封面。无写死新浅灰，全部走主题色。
+
+4. **遮挡留位**：UngroupedItemCard 底部行在无信息时以 Spacer.weight(1f) 占位，让菜单按钮位置稳定、不随文案有无左右跳动；有信息时底部行 weight(1f) 照常与菜单按钮分行靠位（长文本 Ellipsis 单行截断不变）。封面角标位置（TopEnd）与多选 Checkbox（TopStart）不冲突，未改动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch80CardInfoTest（3 tests，断言先手工核算）：bottomLine 去重优先级（收藏+进度同行不带累计、仅进度只摘要、无进度回退累计 600000ms=10分钟、收藏+累计、全空与空白串空串）、hasBottomLine 三态、percentText/isFinished 钳制（42/100/150/-5/99）与 formatSpentMs（600000→10分钟、0→0秒），Int/Long 对齐（spentMs 为 Long 用 L 后缀）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（顶栏溢出菜单 11 项入口与原逻辑对应、卡片底部行去重后显示、角标与小字对比度在真机上的辨识度）。
+- API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 与 Icons.Filled.MoreVert/List/History/DeleteSweep/CleaningServices/ContentCopy/Shuffle/FileDownload/FileUpload/Assessment/Search/Add/LibraryAdd（均为本文件已导入图标）、MediaLibraryQuery.formatSpent、MediaLibrary.addToLibrary/libraryItems/progresses 既有调用原样迁移、CardInfoDedup 置于 library 包仅依赖同包 MediaLibraryQuery；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（showTopOverflow 在使用前声明、bottomText/进度变量在使用前计算）；跨包 CardInfoDedup 已补 import；joinToString 分隔符双引号字符串；未新增任何设置项（不加字号间距设置，字号走既有设置）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局与显示逻辑，保险箱条目去重后仍只显示数字摘要口径不变）、向后兼容（数据格式与存储口径不变，原有 15 个功能入口全部保留、只是位置迁移到溢出菜单）。
