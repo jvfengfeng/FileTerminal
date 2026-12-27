@@ -34,8 +34,8 @@ class BmeBatch52Test {
     }
 
     @Test fun confirmTexts() {
-        assertEquals("确定删除选中的 3 项吗？其中包含 1 个文件夹，将连同里面的全部子项一并删除。 删除后无法恢复，此操作不可撤销。", VaultBatchOps.deleteConfirmText(3, 1))
-        assertEquals("确定删除选中的 2 项吗？ 删除后无法恢复，此操作不可撤销。", VaultBatchOps.deleteConfirmText(2, 0))
+        assertEquals("确定将选中的 3 项移入回收站吗？其中包含 1 个文件夹，将连同里面的全部子项一并移入回收站。 30 天内可在回收站恢复，逾期自动彻底删除。", VaultBatchOps.deleteConfirmText(3, 1))
+        assertEquals("确定将选中的 2 项移入回收站吗？ 30 天内可在回收站恢复，逾期自动彻底删除。", VaultBatchOps.deleteConfirmText(2, 0))
         assertEquals("将把选中的 4 项导出到 Download。导出文件将以明文保存到 Download，请注意妥善保管；同名文件会自动编号，不会覆盖已有文件。", VaultBatchOps.exportConfirmText(4, "Download"))
     }
 
