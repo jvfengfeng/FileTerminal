@@ -1251,3 +1251,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（GridTitleFontSize 独立于 GridTitleLines、MangaTopBarFontSize 键 top_bar_font_size 与 PdfTopBarFontSize/NovelTopBarFontSize 同名但分属 manga_prefs/pdf_prefs/reader_prefs 不同文件；SearchResultFontSize 独立于 NovelBarFontSize/TocFontSize；五卡新增 titleFontSizeIndex 为带默认值的同名参数、无同签名重载）。
 - 数据兼容：仅新增可选偏好键 grid_title_font_size/top_bar_font_size（manga_prefs）/search_result_font_size，旧数据回退默认（均为中档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（网格标题三档与行高同步、漫画顶栏书名缩放、搜索命中行双层缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 GridTitleFontSize 在 MediaLibraryActivity 已补 import、reader 两类与调用方同包无需 import）；本批未新增 Toast 调用。
+
+## 1.8.41 (86) — 列表标题字号、PDF 大纲字号、视频选集字号
+
+### 任务 1：媒体库列表行标题字号
+- 核查结论：弹窗候选列表（添加到媒体库/添加到分组）行标题 Text 原无字号（走默认正文 16sp 量级）仅受 ListTitleLines 行数控制，副标题为 bodySmall；书架网格卡片标题另有 GridTitleFontSize 独立口径。本批新增纯逻辑 ListTitleFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版一致），restoreIndex/spOf/step/label。
+- 接入：MediaLibraryActivity 新增 listTitleFontSizeIndex 状态（library_ui 新可选键 list_title_font_size 全局单键两作用域共用，随继续专区行「列表标题」后「列表标题字号」按钮即时写盘，旧数据回退中档；import 已在 MediaLibraryActivity 与 GroupPicker 两文件逐一核对补齐，.sp 已在 GroupPicker 补上）；GroupPicker 两弹窗自读同一偏好键（与 ListTitleLines/ListSpacing 弹窗自读同口径），行标题改 fontSize=spOf(档位).sp。行内副标题、列表行数/行高/间距与网格标题字号不受本档影响。
+
+### 任务 2：PDF 大纲字号档位（大纲/书签双弹窗同口径）
+- 核查结论：PDF 已有大纲/目录弹窗（顶栏 List 图标打开，pdfOutline 扁平化条目：标题为加粗默认正文、页码辅行 labelSmall）与书签弹窗（页码主行加粗 + 备注/时间 labelSmall 辅行），两弹窗行渲染同构但无字号档位；顶栏字号另有 PdfTopBarFontSize。本批新增纯逻辑 PdfOutlineFontSize：小/中/大三档标题 sp（14/16/18，默认中档 16sp 与旧版量级一致），辅行同步 secondarySp=spOf-5（默认 11sp 与旧版 labelSmall 量级一致），restoreIndex/spOf/secondarySp/step/label。
+- 接入：PdfReaderActivity 新增 outlineFontSizeIndex 状态（pdf_prefs 新可选键 outline_font_size，随 persistPdfSettings 写盘，旧数据回退中档；同包无需 import，.sp 既有齐全）；大纲行标题改 fontSize=spOf(档位).sp（保留 Bold 样式）、页码辅行改 fontSize=secondarySp(档位).sp；书签弹窗同口径同步（主行 spOf、备注/时间辅行 secondarySp，按钮文案不变）；设置区「顶栏字号」下方新增「大纲字号」一行（－/标签/＋）。顶栏字号、页码字号与正文不受影响；本地与保险箱 PDF 同适用，不改变文件名/页码口径。
+
+### 任务 3：视频选集列表字号档位（含轻量选集入口补齐）
+- 核查结论：播放器此前仅顶栏「当前/总数」计数与底部上下集按钮，无选集列表弹窗（names 仅顶栏标题与上一/下一切换使用），故选集行渲染此前不存在。本批新增选集弹窗作为选集行唯一渲染口径，并新增纯逻辑 EpisodeFontSize：小/中/大三档 sp（12/14/16，默认中档 14sp 与旧版弹窗行正文量级一致），restoreIndex/spOf/step/next/label，持久化键 __episode_font_size__（player_progress）。
+- 接入：PlayerActivity 新增 episodeFontSizeIndex 与 showEpisodes 状态（键缺失回退中档、非法回退默认档；同包无需 import，.sp/LazyColumn/items 既有齐全）；顶栏集数计数 Text 加 clickable 打开选集弹窗（仅 ids.size>1 时原有守卫内，计数文案与 labelLarge 样式不变）；选集弹窗为 AlertDialog + LazyColumn（上限 460dp），每行序号 + 集名（names 缺项回退 id 尾段，与顶栏标题回退口径一致）+ 当前集 ▶ 标记（主色），整行 fontSize=spOf(档位).sp，点击行经既有 switchItem(idx-currentIndex) 切集并关闭弹窗（switchItem 声明于轮询前、调用点在其后，顺序已核）；弹窗顶部「选集字号」行提供 －/标签/＋ 即时写盘切换。顶栏标题字号、控制条时间字号与字幕字号独立。
+
+### 单测与约束核对
+- 新增 BmeBatch42Test：列表标题字号（14/16/18、默认中档 16sp、非法回退、step 钳制）；大纲字号（14/16/18、默认中档 16sp、辅行 9/11/13 小于标题、非法回退）；选集字号（12/14/16、默认中档 14sp、next 钳制不回绕）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化（选集弹窗 names 仅内存显示、与顶栏标题同口径，不新增落盘字段）；新文件函数名互不重叠无泛型擦除同签名重载（ListTitleFontSize 独立于 ListTitleLines/GridTitleFontSize；PdfOutlineFontSize 独立于 PdfTopBarFontSize/PdfPageLabelSize；EpisodeFontSize 独立于 PlayerBarFontSize/PlayerTopBarFontSize；选集行点击复用既有 switchItem 无同签名重载）。
+- 数据兼容：仅新增可选偏好键 list_title_font_size/outline_font_size/__episode_font_size__，旧数据回退默认（均为中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行标题三档、大纲/书签双行同步缩放、选集弹窗切集与字号即时切换为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；新纯逻辑类 import 已在每个调用文件逐一核对（library 类 ListTitleFontSize 在 MediaLibraryActivity/GroupPicker 已补、.sp 已在 GroupPicker 补齐，reader/player 两类与调用方同包无需 import）；本批未新增 Toast 调用。

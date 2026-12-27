@@ -12,6 +12,7 @@ import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.GridTitleLines
 import me.zhanghai.android.files.library.GridTitleFontSize
 import me.zhanghai.android.files.library.ListTitleLines
+import me.zhanghai.android.files.library.ListTitleFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
@@ -725,6 +726,7 @@ private fun GroupsOverview(
     var gridTitleLinesIndex by remember(type, scope) { mutableStateOf(GridTitleLines.restoreIndex(prefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
     var gridTitleFontSizeIndex by remember(type, scope) { mutableStateOf(GridTitleFontSize.restoreIndex(prefs.getInt(GridTitleFontSize.PREF_KEY, GridTitleFontSize.DEFAULT_INDEX))) }
     var listTitleLinesIndex by remember(type, scope) { mutableStateOf(ListTitleLines.restoreIndex(prefs.getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX))) }
+    var listTitleFontSizeIndex by remember(type, scope) { mutableStateOf(ListTitleFontSize.restoreIndex(prefs.getInt(ListTitleFontSize.PREF_KEY, ListTitleFontSize.DEFAULT_INDEX))) }
     var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
@@ -871,6 +873,11 @@ private fun GroupsOverview(
                     Text("列表标题 " + ListTitleLines.label(listTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
                     ListTitleLines.LABELS.indices.forEach { i ->
                         TextButton(onClick = { listTitleLinesIndex = i; prefs.edit().putInt(ListTitleLines.PREF_KEY, i).apply() }) { Text(ListTitleLines.label(i), color = if (listTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("列表标题字号 " + ListTitleFontSize.label(listTitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
+                    ListTitleFontSize.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { listTitleFontSizeIndex = i; prefs.edit().putInt(ListTitleFontSize.PREF_KEY, i).apply() }) { Text(ListTitleFontSize.label(i), color = if (listTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)

@@ -155,6 +155,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pageLabelSizeIndex by remember(key) { mutableStateOf(PdfPageLabelSize.restoreIndex(prefs.getInt(PdfPageLabelSize.PREF_KEY, PdfPageLabelSize.DEFAULT_INDEX))) }
     var barVisible by remember(key) { mutableStateOf(PdfBarVisible.restore(prefs.contains(PdfBarVisible.PREF_KEY), prefs.getBoolean(PdfBarVisible.PREF_KEY, PdfBarVisible.DEFAULT_ENABLED))) }
     var topBarFontSizeIndex by remember(key) { mutableStateOf(PdfTopBarFontSize.restoreIndex(prefs.getInt(PdfTopBarFontSize.PREF_KEY, PdfTopBarFontSize.DEFAULT_INDEX))) }
+    var outlineFontSizeIndex by remember(key) { mutableStateOf(PdfOutlineFontSize.restoreIndex(prefs.getInt(PdfOutlineFontSize.PREF_KEY, PdfOutlineFontSize.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -178,6 +179,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(PdfPageLabelSize.PREF_KEY, pageLabelSizeIndex)
             .putBoolean(PdfBarVisible.PREF_KEY, barVisible)
             .putInt(PdfTopBarFontSize.PREF_KEY, topBarFontSizeIndex)
+            .putInt(PdfOutlineFontSize.PREF_KEY, outlineFontSizeIndex)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -438,6 +440,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { topBarFontSizeIndex = PdfTopBarFontSize.step(topBarFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("大纲字号", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { outlineFontSizeIndex = PdfOutlineFontSize.step(outlineFontSizeIndex, -1); persistPdfSettings() }) { Text("－") }
+                            Text(PdfOutlineFontSize.label(outlineFontSizeIndex))
+                            TextButton(onClick = { outlineFontSizeIndex = PdfOutlineFontSize.step(outlineFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("页码栏显示", modifier = Modifier.weight(1f))
                             TextButton(onClick = { barVisible = PdfBarVisible.next(barVisible); persistPdfSettings() }) { Text(PdfBarVisible.label(barVisible)) }
                         }
@@ -510,8 +518,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 showPdfOutline = false
                             }.layoutPadding(start = (8 + entry.depth * 16).dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(entry.title, style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("第 " + (entry.pageIndex + 1) + " 页", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                    Text(entry.title, style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfOutlineFontSize.spOf(outlineFontSizeIndex).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("第 " + (entry.pageIndex + 1) + " 页", fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, color = Color.Gray)
                                 }
                             }
                         }
@@ -531,9 +539,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 showPdfBookmarks = false
                             }.layoutPadding(vertical = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold))
-                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                    Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfOutlineFontSize.spOf(outlineFontSizeIndex).sp)
+                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, color = Color.Gray)
+                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, color = Color.Gray)
                                 }
                                 if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }) { Text("备注") }
                                 TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }

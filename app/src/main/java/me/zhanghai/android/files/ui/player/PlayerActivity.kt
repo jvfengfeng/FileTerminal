@@ -317,6 +317,7 @@ private fun PlayerRoot(
     var outroSkipIndex by remember { mutableStateOf(OutroSkip.restoreIndex(progressStore.prefs.getInt(OutroSkip.PREF_KEY, OutroSkip.DEFAULT_INDEX))) }
     var playerTopBarFontSizeIndex by remember { mutableStateOf(PlayerTopBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerTopBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerTopBarFontSize.PREF_KEY, PlayerTopBarFontSize.DEFAULT_INDEX) else PlayerTopBarFontSize.DEFAULT_INDEX)) }
     var playerBarFontSizeIndex by remember { mutableStateOf(PlayerBarFontSize.restoreIndex(if (progressStore.prefs.contains(PlayerBarFontSize.PREF_KEY)) progressStore.prefs.getInt(PlayerBarFontSize.PREF_KEY, PlayerBarFontSize.DEFAULT_INDEX) else PlayerBarFontSize.DEFAULT_INDEX)) }
+    var episodeFontSizeIndex by remember { mutableStateOf(EpisodeFontSize.restoreIndex(if (progressStore.prefs.contains(EpisodeFontSize.PREF_KEY)) progressStore.prefs.getInt(EpisodeFontSize.PREF_KEY, EpisodeFontSize.DEFAULT_INDEX) else EpisodeFontSize.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
@@ -337,6 +338,7 @@ private fun PlayerRoot(
     var showScreenshotVaultTip by remember { mutableStateOf(false) }
     var screenshotBusy by remember { mutableStateOf(false) }
     var showVideoBookmarks by remember { mutableStateOf(false) }
+    var showEpisodes by remember { mutableStateOf(false) }
     var videoBookmarkSeq by remember { mutableStateOf(0) }
     var editingVideoBookmark by remember { mutableStateOf<VideoBookmark?>(null) }
     val scope = rememberCoroutineScope()
@@ -806,7 +808,7 @@ private fun PlayerRoot(
                         "${currentIndex + 1}/${ids.size}",
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(end = 12.dp)
+                        modifier = Modifier.padding(end = 12.dp).clickable { showEpisodes = true; touch() }
                     )
                 }
             }
@@ -1011,6 +1013,32 @@ private fun PlayerRoot(
 
     if (showScreenshotVaultTip) {
         AlertDialog(onDismissRequest = { showScreenshotVaultTip = false }, title = { Text("保险箱视频") }, text = { Text("为保护保险箱内容，只有本地视频才可截图保存到相册；保险箱中的视频禁止截图导出明文帧（可使用保险箱的导出功能导出整个文件）。") }, confirmButton = { TextButton(onClick = { showScreenshotVaultTip = false }) { Text("知道了") } })
+    }
+
+    if (showEpisodes) {
+        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text("选集（${ids.size}）") }, text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("选集字号", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, -1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("－") }
+                    Text(EpisodeFontSize.label(episodeFontSizeIndex))
+                    TextButton(onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, 1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("＋") }
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    items(ids.indices.toList(), key = { it }) { idx ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                            if (idx != currentIndex) switchItem(idx - currentIndex)
+                            showEpisodes = false
+                            touch()
+                        }.padding(vertical = 8.dp)) {
+                            Text((idx + 1).toString(), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
+                            Text(names.getOrNull(idx) ?: keyOf(ids[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (idx == currentIndex) Text("▶", fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showEpisodes = false }) { Text("关闭") } })
     }
 
     if (showVideoBookmarks) {
