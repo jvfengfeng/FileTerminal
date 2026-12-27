@@ -32,8 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.setViewTreeLifecycleOwner
-import androidx.compose.ui.platform.setViewTreeSavedStateRegistryOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +66,7 @@ object BatchRenameDialog {
     fun createDialog(context: Context, files: List<FileItem>, onDone: (() -> Unit)? = null): Dialog {
         var dialogRef: Dialog? = null
         val composeView = ComposeView(context)
+        // 让 ComposeView 认得宿主 Activity 的生命周期与保存状态注册表（弹窗窗口本身没有这些所有者）。
         var ownerCtx: Context? = context
         while (ownerCtx is android.content.ContextWrapper && ownerCtx !is androidx.activity.ComponentActivity) {
             ownerCtx = (ownerCtx as android.content.ContextWrapper).baseContext
