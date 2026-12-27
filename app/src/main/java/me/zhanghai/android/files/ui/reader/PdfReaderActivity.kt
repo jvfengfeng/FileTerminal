@@ -148,6 +148,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showPdfSettings by remember { mutableStateOf(false) }
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(prefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     var brightnessIndex by remember(key) { mutableStateOf(PdfBrightness.restoreIndex(prefs.getInt(PdfBrightness.PREF_KEY, PdfBrightness.DEFAULT_INDEX))) }
+    var readingTimeIndex by remember(key) { mutableStateOf(PdfReadingTime.restoreIndex(prefs.getInt(PdfReadingTime.PREF_KEY, PdfReadingTime.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -166,6 +167,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(PdfReaderPrefsLogic.KEY_SPACING, pageSpacing)
             .putInt(ReaderRestReminder.PREF_KEY, restMinutes)
             .putInt(PdfBrightness.PREF_KEY, brightnessIndex)
+            .putInt(PdfReadingTime.PREF_KEY, readingTimeIndex)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -348,7 +350,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 )
                 if (pageCount > 0) {
                     Text(
-                        "${currentPage + 1} / $pageCount",
+                        "${currentPage + 1} / $pageCount" + if (PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)).isNotEmpty()) " · " + PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)) else "",
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 8.dp)
@@ -431,6 +433,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     Text(if (brightnessIndex == i) "● " + PdfBrightness.label(i) else PdfBrightness.label(i), color = if (brightnessIndex == i) MaterialTheme.colorScheme.primary else Color.White)
                                 }
                             }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("每页时长", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { readingTimeIndex = PdfReadingTime.step(readingTimeIndex, -1); persistPdfSettings() }) { Text("－") }
+                            Text(PdfReadingTime.label(readingTimeIndex))
+                            TextButton(onClick = { readingTimeIndex = PdfReadingTime.step(readingTimeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
                         Text("夜间模式在顶栏切换，缩放仍可双指/双击。所用 PDF 库无页面文本提取 API，本地 PDF 暂不支持可选文字复制（见 docs/build.md 1.8.11 核查）。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }

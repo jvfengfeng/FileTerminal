@@ -87,6 +87,7 @@ import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MangaBookmark
 import me.zhanghai.android.files.library.MangaBookmarkExport
+import me.zhanghai.android.files.library.MangaBookmarkNote
 import me.zhanghai.android.files.library.MangaItemPrefs
 import me.zhanghai.android.files.library.MangaItemPrefsLogic
 import android.content.ContentValues
@@ -225,6 +226,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showGroups by remember { mutableStateOf(false) }
     var showMangaBookmarks by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    var editingMangaBookmark by remember { mutableStateOf<MangaBookmark?>(null) }
     // 漫画书签导出：文本由 MangaBookmarkExport 生成（保险箱只页码、不含书名），经系统选择器写到用户自选 .txt
     val mangaBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -713,8 +715,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold))
+                            if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                             Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                         }
+                        if (MangaBookmarkNote.canEdit(key)) TextButton(onClick = { editingMangaBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
                     }
                 }
@@ -725,6 +729,16 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 TextButton(onClick = { showMangaBookmarks = false }) { Text("关闭") }
             }
         })
+    }
+
+    if (editingMangaBookmark != null) {
+        val target = editingMangaBookmark!!
+        var noteText by remember(target.pageIndex, target.note) { mutableStateOf(target.note) }
+        AlertDialog(onDismissRequest = { editingMangaBookmark = null }, title = { Text("书签备注 · 第 ${target.pageIndex + 1} 页") }, text = {
+            OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
+        }, confirmButton = {
+            TextButton(onClick = { if (MediaLibrary.setMangaBookmarkNote(key, target, noteText)) { bookmarkSeq++ }; editingMangaBookmark = null }) { Text("保存") }
+        }, dismissButton = { TextButton(onClick = { editingMangaBookmark = null }) { Text("取消") } })
     }
 
     if (showExportVaultTip) {

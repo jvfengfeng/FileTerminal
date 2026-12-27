@@ -23,6 +23,7 @@ import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
 import me.zhanghai.android.files.library.RatingStats
+import me.zhanghai.android.files.library.GroupStats
 import me.zhanghai.android.files.library.TagStats
 
 import me.zhanghai.android.files.library.MediaLibrary
@@ -892,6 +893,7 @@ private fun GroupsOverview(
                 group = group,
                 collageItems = groupItems.take(4),
                 itemCount = groupItems.size,
+                finishedCount = GroupStats.scopedCounts(MediaLibraryQuery.entries(groupItems, MediaLibrary.progresses(group.type, scope)), scope).finished,
                 onClick = { onOpenGroup(group) },
                 onRename = { onRename(group) },
                 onDelete = { onDelete(group) },
@@ -1006,8 +1008,9 @@ private fun GroupDetail(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val detailFinished = GroupStats.scopedCounts(MediaLibraryQuery.entries(items, MediaLibrary.progresses(group.type, scope)), scope).finished
                     Text(
-                        "${group.name}（${items.size} 项）",
+                        "${group.name}（" + GroupStats.lineOf(GroupStats.Count(items.size, detailFinished)) + "）",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -1426,6 +1429,7 @@ private fun GroupFolderCard(
     group: MediaGroup,
     collageItems: List<MediaItem>,
     itemCount: Int,
+    finishedCount: Int = 0,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -1447,7 +1451,7 @@ private fun GroupFolderCard(
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "共${itemCount}本",
+                "共${itemCount}本" + if (finishedCount > 0) " · 已读完 $finishedCount" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)

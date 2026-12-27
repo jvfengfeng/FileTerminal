@@ -885,6 +885,19 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
     fun clearMangaBookmarks(key: String) { synchronized(lock) { if (mangaBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+    /** 设置漫画书签备注：仅本地条目（保险箱 v: 条目禁用、跳过不落盘明文，与视频书签备注跳过口径一致）；
+     *  未找到页码或规范化后无变化返回 false、不落盘。 */
+    fun setMangaBookmarkNote(key: String, bookmark: MangaBookmark, rawNote: String?): Boolean = synchronized(lock) {
+        if (!MangaBookmarkNote.canEdit(key)) return false
+        val list = mangaBookmarks[key] ?: return false
+        val note = MangaBookmarkNote.normalize(rawNote)
+        val current = list.firstOrNull { it.pageIndex == MangaBookmarks.normalize(bookmark).pageIndex } ?: return false
+        if (!MangaBookmarkNote.wouldChange(current.note, note)) return false
+        val next = MangaBookmarks.withNote(list, bookmark, note)
+        if (next == list) return false
+        mangaBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
 
     // ---- PDF 书签 ----
     fun pdfBookmarksOf(key: String): List<PdfBookmark> = synchronized(lock) { pdfBookmarks[key] ?: emptyList() }
@@ -991,7 +1004,8 @@ object MediaLibrary {
                         var list: List<MangaBookmark> = emptyList()
                         for (j in 0 until arr.length()) {
                             val o = arr.optJSONObject(j) ?: continue
-                            list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt")))
+                            // 保险箱漫画书签备注恒空（note 从不落盘）
+                            list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = ""))
                         }
                         if (list.isNotEmpty()) mangaBookmarks[key] = list
                     }
@@ -1247,7 +1261,8 @@ object MediaLibrary {
                 var list: List<MangaBookmark> = emptyList()
                 for (j in 0 until arr.length()) {
                     val o = arr.optJSONObject(j) ?: continue
-                    list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt")))
+                    // 备注仅本地条目保留（保险箱条目恒空，防旧/异常文件明文恢复到内存）
+                    list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = if (isVaultKey(key)) "" else o.optString("note", "")))
                 }
                 if (list.isNotEmpty()) newMangaBookmarks[key] = list
             }
@@ -1408,8 +1423,11 @@ object MediaLibrary {
         for ((key, list) in mangaBookmarks) {
             val arr = JSONArray()
             for (b in list) {
-                // 漫画书签只有数字字段：本地与保险箱条目写入格式相同，绝不写标题/摘录
-                arr.put(JSONObject().put("page", b.pageIndex).put("total", b.totalPages).put("createdAt", b.createdAt))
+                // 保险箱条目备注恒空且不落盘（只写数字）；本地条目备注非空才写 note 可选字段，旧文件无此字段兼容
+                val obj = JSONObject().put("page", b.pageIndex).put("total", b.totalPages).put("createdAt", b.createdAt)
+                val noteNorm = if (isVaultKey(key)) "" else EntryNotes.normalize(b.note)
+                if (noteNorm.isNotEmpty()) obj.put("note", noteNorm)
+                arr.put(obj)
             }
             if (arr.length() > 0) mbObj.put(key, arr)
         }

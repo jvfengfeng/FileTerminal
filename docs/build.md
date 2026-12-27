@@ -949,3 +949,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱视频备注禁用且不落盘明文。
 - 数据兼容：仅新增 manga_prefs 可选键 reading_time_index 与 library.json 可选字段 videoBookmarks[].note，旧数据回退默认（20 秒/页、空备注）。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（漫画剩余显示与档位切换、目录字数、视频备注编辑/保险箱禁用为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。
+
+## 1.8.26 (71) — PDF 预计时长、漫画书签备注、分组条目统计
+
+### 任务 1：PDF 预计阅读时长
+- 核查结论：PDF 阅读器此前只有页码、无剩余时长口径；漫画预计时长已有「每页秒数档位 + 剩余页数 ceil」先例。本批新增独立纯逻辑 PdfReadingTime（与漫画同算法独立实现、独立键）：PDF 文字页档位 15/30/45/60 秒每页（默认 30 秒）、剩余页数=总页-当前页-1、分钟 ceil、与漫画/小说侧一致文案、越界钳制、无页数不显示。
+- 接入：PDF 顶栏页码旁显示「当前/总页 · 剩余约 X 分钟」，设置对话框新增「每页时长」行（－/＋步进），档位持久化 pdf_prefs/reading_time_index（新可选键，旧数据回退默认 30 秒/页）。仅内存计算，不影响渲染与进度。
+
+### 任务 2：漫画书签备注
+- 核查结论：漫画书签既有口径只存页码数字；视频书签备注已有「可选 note 字段、本地落盘、保险箱禁用跳过」先例。本批新增纯逻辑 MangaBookmarkNote（canEdit/normalize/isClear/wouldChange/summary 复用 EntryNotes 口径）与 MangaBookmarks.withNote（按页码设置/清除）。
+- 存储闭环：MangaBookmark 新增可选字段 note（默认空，旧文件无此字段兼容）；MediaLibrary.setMangaBookmarkNote 同步锁内校验（保险箱 v: 禁用返回 false、未找到/无变化不落盘），写盘仅本地条目非空才写 note、保险箱条目恒空不写；load() 仅本地保留 note、保险箱解锁恢复时 note 恒空。保险箱漫画备注绝不新增明文落盘，界面不显示备注入口。
+- 界面：漫画书签列表本地行加「备注」编辑（对话框、200 字内、空=清除、摘要显示）；保险箱行无备注按钮。导出清单口径未改（仍只页码/书名脱敏）。
+
+### 任务 3：媒体库分组条目数统计
+- 核查结论：分组卡片此前只显示「共 N 本」、详情只显示「N 项」，无已读完数。新增纯逻辑 GroupStats：总数与已读完数（已读完成口径与 readState 一致，手动标记优先），scopedCounts 按作用域隔离，lineOf/percentOf/summaryLine 文案口径（无已读完不附后缀、总数为 0 时完成率 0）。
+- 接入：分组卡片在「共 N 本」后附「· 已读完 M」（M>0 时），详情标题改为分组名 + GroupStats.lineOf 口径；计数按当前 dataScope 隔离（groupItems 已按 keyScope==scope 过滤），保险箱锁定时分组区不展示保险箱分组，自然不显示保险箱分组计数。纯内存计算，不解密、不落盘。
+
+### 单测与约束核对
+- 新增 BmeBatch27Test：PDF 档位/剩余页数钳制/剩余分钟手算（99 页×30 秒 ceil 50 分钟、60 分钟整「约 1 小时」、61 分钟小时文案）、漫画备注规范化截断/变更判定/摘要/保险箱禁用/withNote 按页码设置清除、分组统计总数/已读完手算（手动标记优先、无已读完文案、空分组、完成率、作用域隔离）。断言均按实现口径逐项手算。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱漫画备注禁用且不落盘明文；锁定时不显示保险箱分组计数。
+- 数据兼容：仅新增 pdf_prefs 可选键 reading_time_index 与 library.json 可选字段 mangaBookmarks[].note，旧数据回退默认（30 秒/页、空备注）。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（PDF 剩余显示与档位切换、漫画备注编辑/保险箱禁用、分组已读完显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。
