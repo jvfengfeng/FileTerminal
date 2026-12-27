@@ -1,0 +1,24 @@
+package me.zhanghai.android.files.ui.reader
+
+/** 第 84 批漫画/PDF 阅读器布局纯逻辑：底栏页码行合并、顶栏次要按钮溢出分组。只决定显示文案与分组。 */
+object ReaderPageLine {
+
+    /** 底栏/顶栏页码行合并：页码「当前 / 总页」为基准，剩余页数与预计剩余时间同优先级时只保留预计时间（两者都表达还剩多少，叠显重复），无预计时用剩余页数；无总页（total<=0）返回空串。
+     *  pageIndex 为 0 基页码，内部钳制到 0..total-1 后显示 1 基。 */
+    fun merged(pageIndex: Int, total: Int, remainingPagesLine: String, remainingTimeLine: String): String {
+        if (total <= 0) return ""
+        val current = pageIndex.coerceIn(0, total - 1) + 1
+        val tail = when {
+            remainingTimeLine.isNotBlank() -> remainingTimeLine.trim()
+            remainingPagesLine.isNotBlank() -> remainingPagesLine.trim()
+            else -> ""
+        }
+        return if (tail.isEmpty()) current.toString() + " / " + total else current.toString() + " / " + total + " · " + tail
+    }
+
+    /** 漫画顶栏溢出菜单项：导出本页与加入分组收进「更多」，收藏/书签列表/设置常驻。 */
+    fun mangaTopOverflowKeys(): List<String> = listOf("导出本页", "加入分组")
+
+    /** PDF 顶栏溢出菜单项：大纲与缩略图收进「更多」，添加书签/书签列表/夜间切换/设置常驻。 */
+    fun pdfTopOverflowKeys(): List<String> = listOf("大纲目录", "页面缩略图")
+}

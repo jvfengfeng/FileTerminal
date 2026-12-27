@@ -104,7 +104,10 @@ import android.widget.Toast
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -244,6 +247,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
+    var mangaTopMoreMenu by remember { mutableStateOf(false) }
     var nextDecision by remember(key) { mutableStateOf<MangaNextChapter.Decision?>(null) }
     var showNextDialog by remember { mutableStateOf(false) }
     var nextCheckedKey by remember(key) { mutableStateOf<String?>(null) }
@@ -669,11 +673,12 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         IconButton(onClick = { showMangaBookmarks = true }) {
                             Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
                         }
-                        IconButton(onClick = { exportCurrentPage(currentBook) }, enabled = !exportBusy) {
-                            Icon(Icons.Filled.Share, contentDescription = if (MangaPageExport.canExport(key)) "导出本页到相册" else "保险箱漫画禁止导出", tint = Color.White)
-                        }
-                        IconButton(onClick = { showGroups = true }) {
-                            Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
+                        Box {
+                            IconButton(onClick = { mangaTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }
+                            DropdownMenu(expanded = mangaTopMoreMenu, onDismissRequest = { mangaTopMoreMenu = false }) {
+                                DropdownMenuItem(text = { Text("导出本页") }, leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) }, onClick = { mangaTopMoreMenu = false; exportCurrentPage(currentBook) })
+                                DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { mangaTopMoreMenu = false; showGroups = true })
+                            }
                         }
                         IconButton(onClick = { showSettings = !showSettings }) {
                             Icon(Icons.Filled.Settings, contentDescription = "阅读设置", tint = Color.White)
@@ -710,11 +715,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             ) {
                                 Icon(
                                     Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页",
-                                    tint = if (currentPage > 0) Color.White else Color.Gray
+                                    tint = if (currentPage > 0) Color.White else Color(0xFFBDBDBD)
                                 )
                             }
                             if (MangaPageLabel.shouldShow(pageLabelEnabled)) Text(
-                                "${currentPage + 1} / $total" + (RemainingPages.remainingLine(currentPage, total).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                                ReaderPageLine.merged(currentPage, total, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex))),
                                 color = Color.White,
                                 fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
                                 modifier = Modifier.clickable { if (total > 0) showPageJump = true }
@@ -730,7 +735,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             ) {
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight, contentDescription = "下一页",
-                                    tint = if (currentPage < total - 1) Color.White else Color.Gray
+                                    tint = if (currentPage < total - 1) Color.White else Color(0xFFBDBDBD)
                                 )
                             }
                         }
@@ -742,7 +747,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                         Column(modifier = Modifier.heightIn(min = MangaTocRowHeight.dpOf(tocRowHeightIndex).dp)) {
                             OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text("页码（1..$pageCount）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Text("超出范围会自动钳到第一页或最后一页；与滑条共用同一页码。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            Text("超出范围会自动钳到第一页或最后一页；与滑条共用同一页码。", style = MaterialTheme.typography.labelSmall, color = Color(0xFFBDBDBD))
                         }
                     }, confirmButton = {
                         TextButton(onClick = {
@@ -775,7 +780,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             .fillMaxWidth()
                             .padding(bottom = 110.dp)
                             .background(Color(0xF0222222))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .heightIn(max = 520.dp)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         SettingRow("翻页模式") {
@@ -911,8 +918,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
-                            if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = Color.Gray)
-                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = Color.Gray)
+                            if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = Color(0xFFBDBDBD))
+                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = Color(0xFFBDBDBD))
                         }
                         if (MangaBookmarkNote.canEdit(key)) TextButton(onClick = { editingMangaBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }

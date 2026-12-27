@@ -1973,3 +1973,21 @@
 - 新增 ui/reader/BmeBatch83NovelLayoutTest（3 tests，断言先手工核算）：topOverflowKeys/residentTopKeys 顺序与包含关系、subtitleText（异名两段、去首尾空白、同名空串、空白章节空串、空书名章节照显）、hintBottomPaddingDp（600/48）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（顶栏溢出菜单两项入口对应、设置面板滚动触达、提示抬高后的观感）。
 - API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 新增 import（文件原未导入，集中声明），Icons.Filled.MoreVert 新增单个 import（其余 Edit/Folder/Bookmark 等均为本文件已导入图标）、RoundedCornerShape/heightIn/verticalScroll/rememberScrollState 均为文件既有 import；NovelTopInfo 置于 ui/reader 同包无新增跨域 import；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（novelTopMoreMenu 在使用前声明、topSub 在 Text 前计算）；未新增字号间距设置（600/520 为固定布局值，非可调设置项；既有各档字号行高设置不变）。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，保险箱小说的复制/导出限制口径不变）、向后兼容（阅读逻辑、进度与书签笔记数据格式不变，原有全部入口保留只是位置迁移）。
+### 1.8.81（126）第 84 批（BME 分支，未提交）：漫画与 PDF 阅读器界面 UI 修复（顶栏挤压、页码重复、设置面板溢出、对比度）
+
+> 延续 UI 修复批：暂停新大功能，只改布局与显示逻辑，不改阅读逻辑与数据格式。
+
+#### 修了什么（逐项）
+
+1. **页码与进度重复显示（漫画底栏 / PDF 顶栏）**：两处页码行原拼三段——「当前 / 总页 · 还剩 N 页 · 约 Y 分钟」，剩余页数与预计剩余时间同表达「还剩多少」叠显重复且挤占同行右侧的实测速度摘要（漫画 mangaSpeedLine、PDF measuredLine）。本批抽纯逻辑 ReaderPageLine（新）：merged 按优先级合并——页码为基准，有预计时间只保留预计时间、无预计才用剩余页数、皆空只页码，总页 ≤0 空串、页码钳制 0..total-1 后 1 基显示；漫画底栏与 PDF 顶栏页码行改用 merged，两行实测速度摘要保留在页码行旁（信息不重复、各自一行职责不变）。
+
+2. **顶栏按钮挤压长标题**：漫画顶栏原有返回/标题/收藏本页/书签列表/导出本页/加入分组/设置共 6 个 IconButton + 长书名，窄屏书名被挤成中段省略；PDF 顶栏原有返回/文件名/页码/实测速度/添加书签/书签列表/大纲/缩略图/设置/夜间文字按钮，长文件名常被挤没。本批漫画：导出本页（Share 图标保留 leadingIcon）与加入分组收进顶栏「更多」溢出菜单（mangaTopMoreMenu 先声明后用，保险箱漫画仍走 canExport 禁止导出提示口径不变）；PDF：大纲目录（List 图标）与页面缩略图（GridView 图标，仍以当前页批次打开）收进顶栏「更多」菜单（pdfTopMoreMenu 先声明后用）。ReaderPageLine.mangaTopOverflowKeys/pdfTopOverflowKeys 与菜单项同口径。标题仍 weight(1f) + Ellipsis 单行，长标题先省略自身、不挤右侧常驻按钮。
+
+3. **漫画设置面板溢出屏外**：漫画设置面板为底部 Column 无 heightIn 上限无 verticalScroll（文件已导入 rememberScrollState/verticalScroll 但面板未用），十余行设置撑出屏顶不可达。本批面板加 `.heightIn(max = 520.dp)` + `.verticalScroll(rememberScrollState())`（与小说第 83 批同口径），面板内 SettingRow 与 persist() 调用不变；PDF 设置为 AlertDialog 本就有限高滚动口径，未改结构，仅小字提亮（见下）。
+
+4. **小字低对比度**：两文件内 Color.Gray 全部处理（归零）——漫画：底栏上一页/下一页禁用态、跳转页码提示小字、书签备注与日期副行；PDF：设置说明小字、跳转提示、大纲无目录提示与大纲页码副行、缩略图空提示。漫画黑底栏禁用箭头与灰字改浅灰 0xFFBDBDBD（与播放器第 82 批同口径），PDF 对话框内灰字改主题前景色 onSurface（与第 83 批同口径）。两阅读器顶栏/底栏原有黑半透明底 + 白字结构保留（可读性已足）。两对话框 AlertDialog 的书签/大纲列表原已有限高 460dp LazyColumn、缩略图网格有限高 480dp，本批未改其结构；书签行备注/日期两段小字在 weight 列内 Ellipsis 不挤右侧删除按钮（既有口径）。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch84ReaderPageLineTest（2 tests，断言先手工核算）：merged（时间优先、仅页数、仅空白时间回退页数、皆空只页码、首页/末页、越界钳制 99 与 -3、无总页空串、尾部去空白）、mangaTopOverflowKeys/pdfTopOverflowKeys 顺序与包含关系。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（两顶栏溢出菜单入口对应、漫画设置面板滚动触达、页码行合并后观感）。
+- API 核对（均为既有/真实 API 已 grep）：两文件各新增 MoreVert 单个 import 与 DropdownMenu/DropdownMenuItem import（两文件原均未导入，集中声明），其余 Share/Folder/Bookmark/List/GridView 均为各文件已导入图标；heightIn/verticalScroll/rememberScrollState 漫画文件既有 import；ReaderPageLine 置于 ui/reader 同包被两文件直接调用，无新跨域 import；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（mangaTopMoreMenu/pdfTopMoreMenu 在使用前声明）；未新增字号间距设置（520 为固定布局值；既有各档页码/顶栏字号设置不变）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，保险箱漫画禁导出单页、保险箱 PDF 内存解密口径不变）、向后兼容（阅读逻辑、进度与书签数据格式不变，原有全部入口保留只是位置迁移）。

@@ -31,6 +31,8 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.text.font.FontWeight
 import java.util.Locale
 import me.zhanghai.android.files.library.ViewerForegroundTime
@@ -86,6 +88,7 @@ import com.github.barteksc.pdfviewer.PDFView
 import io.github.petretiandrea.pdfium.PdfDocument
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
 import com.github.barteksc.pdfviewer.listener.OnErrorListener
 import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
 import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
@@ -228,6 +231,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var thumbSeq by remember { mutableStateOf(0) }
     val thumbBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
     var showPageJump by remember { mutableStateOf(false) }
+    var pdfTopMoreMenu by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
     var editingPdfBookmark by remember { mutableStateOf<PdfBookmark?>(null) }
     val scope = rememberCoroutineScope()
@@ -435,7 +439,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 )
                 if (pageCount > 0 && PdfBarVisible.shouldShow(barVisible)) {
                     Text(
-                        "${currentPage + 1} / $pageCount" + (RemainingPages.remainingLine(currentPage, pageCount).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                        ReaderPageLine.merged(currentPage, pageCount, RemainingPages.remainingLine(currentPage, pageCount), PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex))),
                         color = Color.White,
                         fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
                         modifier = Modifier.padding(horizontal = 8.dp)
@@ -456,11 +460,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 IconButton(onClick = { showPdfBookmarks = true }) {
                     Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
                 }
-                IconButton(onClick = { showPdfOutline = true }) {
-                    Icon(Icons.Filled.List, contentDescription = "PDF 大纲/目录", tint = Color.White)
-                }
-                IconButton(onClick = { thumbBatch = PdfThumbnails.batchOf(currentPage, pageCount); showPdfThumbs = true }) {
-                    Icon(Icons.Filled.GridView, contentDescription = "页面缩略图", tint = Color.White)
+                Box {
+                    IconButton(onClick = { pdfTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }
+                    DropdownMenu(expanded = pdfTopMoreMenu, onDismissRequest = { pdfTopMoreMenu = false }) {
+                        DropdownMenuItem(text = { Text("大纲目录") }, leadingIcon = { Icon(Icons.Filled.List, contentDescription = null) }, onClick = { pdfTopMoreMenu = false; showPdfOutline = true })
+                        DropdownMenuItem(text = { Text("页面缩略图") }, leadingIcon = { Icon(Icons.Filled.GridView, contentDescription = null) }, onClick = { pdfTopMoreMenu = false; thumbBatch = PdfThumbnails.batchOf(currentPage, pageCount); showPdfThumbs = true })
+                    }
                 }
                 IconButton(onClick = { showPdfSettings = true }) {
                     Icon(Icons.Filled.Settings, contentDescription = "PDF 显示设置", tint = Color.White)
@@ -578,7 +583,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(PdfReadingTime.label(readingTimeIndex))
                             TextButton(onClick = { readingTimeIndex = PdfReadingTime.step(readingTimeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Text("夜间模式在顶栏切换，缩放仍可双指/双击。所用 PDF 库无页面文本提取 API，本地 PDF 暂不支持可选文字复制（见 docs/build.md 1.8.11 核查）。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        Text("夜间模式在顶栏切换，缩放仍可双指/双击。所用 PDF 库无页面文本提取 API，本地 PDF 暂不支持可选文字复制（见 docs/build.md 1.8.11 核查）。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
             }
@@ -588,7 +593,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                     Column {
                         OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { ch -> ch.isDigit() }.take(9) }, label = { Text("页码（1.." + pageCount + "）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Text("输入页码后点「跳转」；超出范围会自动钳到第一页或最后一页。", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        Text("输入页码后点「跳转」；超出范围会自动钳到第一页或最后一页。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }, confirmButton = {
                     TextButton(onClick = {
@@ -605,7 +610,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (showPdfOutline) {
                 AlertDialog(onDismissRequest = { showPdfOutline = false }, title = { Text("大纲/目录" + if (pdfOutline.isNotEmpty()) "（" + pdfOutline.size + "）" else "") }, text = {
                     if (pdfOutline.isEmpty()) {
-                        Text("这份 PDF 没有大纲/书签目录。可使用下方滑条或点「添加书签」记录页码。", color = Color.Gray)
+                        Text("这份 PDF 没有大纲/书签目录。可使用下方滑条或点「添加书签」记录页码。", color = MaterialTheme.colorScheme.onSurface)
                     } else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                         items(pdfOutline, key = { entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { entry ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
@@ -616,7 +621,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }.layoutPadding(start = (8 + entry.depth * 16).dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text(entry.title, style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfOutlineFontSize.spOf(outlineFontSizeIndex).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("第 " + (entry.pageIndex + 1) + " 页", fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, color = Color.Gray)
+                                    Text("第 " + (entry.pageIndex + 1) + " 页", fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
@@ -633,7 +638,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             if (showPdfThumbs) window.forEach { pg -> ensureThumb(pg) }
                         }
                         val windowPages: List<Int> = window.toList()
-                        if (windowPages.isEmpty()) Text("暂无页面。", color = Color.Gray) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
+                        if (windowPages.isEmpty()) Text("暂无页面。", color = MaterialTheme.colorScheme.onSurface) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
                             items(items = windowPages, key = { pg: Int -> pg }) { pg: Int ->
                                 val bmp = thumbBitmaps[pg]
                                 val isCurrent = pg == currentPage
@@ -673,8 +678,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }.layoutPadding(vertical = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
-                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = Color.Gray)
-                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = Color.Gray)
+                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }) { Text("备注") }
                                 TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
