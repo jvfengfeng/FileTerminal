@@ -83,7 +83,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.LibraryAdd
-import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -704,7 +703,7 @@ private fun VaultBrowserScreen(
                                 )
                             )
                         }) {
-                            Icon(Icons.Filled.LibraryBooks, contentDescription = "媒体库")
+                            Icon(Icons.Filled.LibraryAdd, contentDescription = "媒体库")
                         }
                         IconButton(onClick = {
                             VaultManager.lock()

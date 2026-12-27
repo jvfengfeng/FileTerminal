@@ -132,10 +132,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.StickyNote2
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.History
@@ -1819,7 +1815,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
                     )
                     DropdownMenuItem(
                         text = { Text("重命名显示名…") },
-                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             showRename = true
@@ -2034,7 +2030,6 @@ private fun UngroupedItemCard(
                                 }
                             )
                         },
-                        leadingIcon = { Icon(Icons.Filled.Check, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             val finished = MediaEntry(item, progress).readState == MediaReadState.FINISHED
@@ -2043,14 +2038,14 @@ private fun UngroupedItemCard(
                     )
                     DropdownMenuItem(
                         text = { Text("编辑标签") },
-                        leadingIcon = { Icon(Icons.Filled.Label, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             onEditTags()
                         }
                     )
                     DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（${item.rating}/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRating = true })
-                    DropdownMenuItem(text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") }, leadingIcon = { Icon(Icons.Filled.StickyNote2, contentDescription = null) }, onClick = { menuOpen = false; showNote = true })
+                    DropdownMenuItem(text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { menuOpen = false; showNote = true })
                     DropdownMenuItem(
                         text = { Text("重命名显示名…") },
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
