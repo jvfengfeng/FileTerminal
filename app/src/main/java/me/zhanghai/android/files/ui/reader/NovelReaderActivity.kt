@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.List as ListIconAlias
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -248,6 +250,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
+    var editingNovelBookmark by remember { mutableStateOf<NovelBookmark?>(null) }
+    var addNoteOpen by remember { mutableStateOf(false) }
+    var addNoteText by remember { mutableStateOf("") }
     // 书签导出：文本由 BookmarkExport 生成（保险箱书不含摘录明文），经系统选择器写到用户自选 .txt
     val bookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -263,8 +270,20 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             }
         }
     }
-    var showBookmarks by remember { mutableStateOf(false) }
-    var editingNovelBookmark by remember { mutableStateOf<NovelBookmark?>(null) }
+    val notesExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pending = (book?.let { currentBook ->
+            NovelHighlightNotes.exportText(key, currentBook.title, MediaLibrary.bookmarksOf(key)) { idx -> if (idx in 0 until currentBook.chapterCount) currentBook.chapterTitle(idx) else null }
+        }) ?: return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { hintText = "笔记已导出" }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { hintText = "导出失败：" + (e.message ?: "未知错误") }
+            }
+        }
+    }
     var pendingFraction: Float? by remember { mutableStateOf(null) }
     var speaking by remember { mutableStateOf(false) }
 
@@ -391,6 +410,27 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val text = cur.chapterText(chapterIndex)
         val paras = text.split(Regex("\n\\s*\n")).size.coerceAtLeast(1)
         return ((scrollState.value.toFloat() / max) * paras).toInt().coerceIn(0, paras - 1)
+    }
+    fun currentParagraphExcerpt(): String {
+        val cur = book ?: return ""
+        val para = currentParagraphIndex()
+        val text = cur.chapterText(chapterIndex)
+        val part = text.split(Regex("\n\\s*\\n")).getOrNull(para) ?: text
+        return NovelBookmarks.excerptOf(part)
+    }
+    fun addNoteForCurrentParagraph(rawNote: String?) {
+        val cur = book ?: return
+        val excerpt = currentParagraphExcerpt()
+        if (!NovelHighlightNotes.isSaveable(excerpt)) { hintText = "当前段落为空，无法添加笔记"; return }
+        val max = scrollState.maxValue
+        val fraction = if (max > 0) (scrollState.value.toFloat() / max).coerceIn(0f, 1f) else 0f
+        val para = currentParagraphIndex()
+        val note = NovelHighlightNotes.normalizeAnnotation(rawNote)
+        val created = NovelBookmark(chapterIndex, fraction, para, System.currentTimeMillis(), excerpt, note)
+        val added = MediaLibrary.addBookmark(key, created)
+        if (added && note.isNotEmpty()) { MediaLibrary.setNovelBookmarkNote(key, created, note) }
+        bookmarkSeq++
+        hintText = if (added) "笔记已保存" else "该段落已有笔记"
     }
     fun addCurrentBookmark() {
         val cur = book ?: return
@@ -593,6 +633,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
                             IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
+                            IconButton(onClick = { addNoteOpen = true; addNoteText = "" }) { Icon(Icons.Filled.Edit, contentDescription = "记笔记", tint = palette.text) }
+                            IconButton(onClick = { showNotes = true }) { Icon(Icons.Filled.Edit, contentDescription = "笔记列表", tint = palette.text) }
                             IconButton(onClick = { showFullTextSearch = true }) {
                                 Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)
                             }
@@ -924,6 +966,43 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (addNoteOpen && book != null) {
+        AlertDialog(onDismissRequest = { addNoteOpen = false }, title = { Text("记笔记（当前段落）") }, text = {
+            Column {
+                val excerptPreview = remember(chapterIndex, addNoteOpen) { currentParagraphExcerpt() }
+                Text(if (excerptPreview.isBlank()) "当前段落为空。" else excerptPreview, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = addNoteText, onValueChange = { addNoteText = it }, label = { Text("批注（可选，200 字以内）") }, modifier = Modifier.fillMaxWidth())
+            }
+        }, confirmButton = {
+            TextButton(onClick = { addNoteForCurrentParagraph(addNoteText); addNoteOpen = false }) { Text("保存笔记") }
+        }, dismissButton = { TextButton(onClick = { addNoteOpen = false }) { Text("取消") } })
+    }
+
+    if (showNotes && book != null) {
+        val notes = remember(bookmarkSeq, showNotes) { NovelHighlightNotes.sorted(MediaLibrary.bookmarksOf(key)) }
+        AlertDialog(onDismissRequest = { showNotes = false }, title = { Text("笔记（" + notes.size + "）") }, text = {
+            Column {
+                if (notes.isNotEmpty()) TextButton(onClick = { notesExportLauncher.launch("小说笔记.txt") }) { Text(if (key.startsWith("v:")) "导出笔记（仅位置）" else "导出笔记为 txt") }
+                Spacer(Modifier.height(8.dp))
+                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(notes, key = { it.positionKey }) { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, (book?.chapterCount ?: 1) - 1); showNotes = false }.padding(vertical = 8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("第 " + (b.chapterIndex + 1) + " 章" + if (b.paragraphIndex >= 0) " · 第 " + (b.paragraphIndex + 1) + " 段" else "")
+                            if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            if (NovelHighlightNotes.normalizeAnnotation(b.note).isNotEmpty()) Text("批注：" + NovelHighlightNotes.normalizeAnnotation(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(b.createdAt)))
+                        }
+                        TextButton(onClick = { editingNovelBookmark = b }) { Text("批注") }
+                        TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showNotes = false }) { Text("关闭") } })
     }
 
     if (showBookmarks && book != null) {

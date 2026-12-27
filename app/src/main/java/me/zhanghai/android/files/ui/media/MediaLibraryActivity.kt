@@ -48,6 +48,7 @@ import me.zhanghai.android.files.library.UngroupedStats
 import me.zhanghai.android.files.library.BookmarkStats
 import me.zhanghai.android.files.library.RecentOpenStats
 import me.zhanghai.android.files.library.OverviewExport
+import me.zhanghai.android.files.library.ReadingCalendar
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -627,6 +628,26 @@ private fun MediaLibraryRoot(
                         Text(UngroupedStats.summaryLine(UngroupedStats.scopedCounts(overviewEntries, dataScope, groupedKeysOverview)), style = MaterialTheme.typography.bodyMedium)
                         Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         Text(RecentOpenStats.summaryLine(RecentOpenStats.scopedCounts(overviewEntries, dataScope, System.currentTimeMillis())), style = MaterialTheme.typography.bodyMedium)
+                        val calendarSummary = remember(version, dataScope, unlocked) { ReadingCalendar.summary(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis())) }
+                        Text("今日 " + MediaLibraryQuery.formatSpent(calendarSummary.todayMs) + " · 本周 " + MediaLibraryQuery.formatSpent(calendarSummary.weekMs) + " · 连续阅读 " + calendarSummary.streakDays + " 天", style = MaterialTheme.typography.bodyMedium)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            calendarSummary.weeks.forEach { week ->
+                                Column {
+                                    week.forEach { cell ->
+                                        val cellColor = when (cell.level) {
+                                            0 -> Color(0xFFE8E8E8)
+                                            1 -> Color(0xFFC6E48B)
+                                            2 -> Color(0xFF7BC96F)
+                                            3 -> Color(0xFF239A3B)
+                                            else -> Color(0xFF196127)
+                                        }
+                                        Box(modifier = Modifier.size(14.dp).padding(1.dp).background(if (cell.future) Color.Transparent else cellColor, RoundedCornerShape(3.dp)))
+                                    }
+                                }
+                                Spacer(Modifier.width(4.dp))
+                            }
+                        }
+                        Text("近12周阅读热力图（按日累计，本地/保险箱分开统计）", style = MaterialTheme.typography.labelSmall)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.lineOf(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)

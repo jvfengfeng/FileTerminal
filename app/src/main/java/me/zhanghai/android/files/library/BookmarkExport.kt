@@ -21,13 +21,16 @@ object BookmarkExport {
     /** 单条导出行：本地含摘录（空白摘录省略）、保险箱用位置+占位标注。 */
     fun lineOf(key: String, bookmark: NovelBookmark, chapterTitle: String?): String {
         val pos = if (isVaultKey(key)) positionText(bookmark, null) else positionText(bookmark, chapterTitle)
-        return if (isVaultKey(key)) {
+        val base = if (isVaultKey(key)) {
             "- " + pos + "：" + VAULT_EXCERPT_PLACEHOLDER
         } else if (bookmark.excerpt.isNotBlank()) {
             "- " + pos + "：" + bookmark.excerpt.trim()
         } else {
             "- " + pos
         }
+        if (isVaultKey(key)) return base
+        val note = EntryNotes.normalize(bookmark.note)
+        return if (note.isNotEmpty()) base + "｜批注：" + note else base
     }
 
     /** 整份清单：首行统计（书名/总数），逐项一行。空书签返回统计头与「暂无书签。」。 */

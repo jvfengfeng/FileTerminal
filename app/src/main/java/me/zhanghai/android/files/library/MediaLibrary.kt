@@ -133,6 +133,8 @@ object MediaLibrary {
     private val bookmarks = LinkedHashMap<String, List<NovelBookmark>>()
     // 漫画书签：只存页码/总页数/时间，无标题/摘录；保险箱条目上锁时内存清空（见 onVaultLocked），解锁时从磁盘恢复
     private val mangaBookmarks = LinkedHashMap<String, List<MangaBookmark>>()
+    // 阅读日历按日累计（第61批）：key -> (yyyy-MM-dd -> 毫秒)。本地/保险箱按 key 隔离，落盘 library.json 可选 dailySpent 对象（旧文件无字段=空表）
+    private val dailySpent = LinkedHashMap<String, MutableMap<String, Long>>()
     // PDF 书签：与漫画书签同策略，只含数字；保险箱条目上锁清内存、解锁重解析恢复
     private val pdfBookmarks = LinkedHashMap<String, List<PdfBookmark>>()
     // 视频时间点书签：与漫画/PDF 书签同策略，只含播放位置毫秒与创建时间；保险箱条目上锁清内存、解锁重解析恢复
@@ -246,13 +248,36 @@ object MediaLibrary {
         if (clamped <= 0L) return (libraryItems[key]?.spentMs ?: 0L)
         val old = libraryItems[key]
         val newTotal = ((old?.spentMs ?: 0L) + clamped).coerceAtMost(MAX_SPENT_MS)
+        // 阅读日历按日累计：同一已钳制增量按今天日期累加（不新启计时、不重复计），即使条目未登记也记按日总账
+        val dayKey = ReadingCalendar.dayKeyToday()
+        val perKey = dailySpent.getOrPut(key) { LinkedHashMap() }
+        val newDay = ReadingCalendar.accumulate(perKey, dayKey, clamped)
+        if (newDay !== perKey) { perKey.clear(); perKey.putAll(newDay) }
         if (old != null) libraryItems[key] = old.copy(spentMs = newTotal)
         progress[key]?.let { progress[key] = it.copy(spentMs = newTotal) }
-        if (old != null) { scheduleSaveLocked(); bump() }
+        scheduleSaveLocked(); bump()
         newTotal
     }
 
     fun spentMsOf(key: String): Long = synchronized(lock) { libraryItems[key]?.spentMs ?: 0L }
+
+    /** 阅读日历按日累计快照（仅数字，不含标题）：key 留空取全部按日汇总，key 非空取该条目；调用方按作用域过滤。 */
+    fun dailySpentSnapshot(key: String? = null): Map<String, Long> = synchronized(lock) {
+        if (key != null) return ReadingCalendar.normalize(dailySpent[key])
+        val merged = LinkedHashMap<String, Long>()
+        for (inner in dailySpent.values) for ((dk, v) in ReadingCalendar.normalize(inner)) merged[dk] = ((merged[dk] ?: 0L) + v).coerceAtMost(ReadingCalendar.MAX_DAY_MS)
+        return merged
+    }
+
+    /** 按作用域取阅读日历汇总（数字口径，保险箱条目上锁时界面已门控；本地界面只见本地 key 汇总）。 */
+    fun dailySpentForScope(scope: String): Map<String, Long> = synchronized(lock) {
+        val merged = LinkedHashMap<String, Long>()
+        for ((k, inner) in dailySpent) {
+            if (keyScope(k) != scope) continue
+            for ((dk, v) in ReadingCalendar.normalize(inner)) merged[dk] = ((merged[dk] ?: 0L) + v).coerceAtMost(ReadingCalendar.MAX_DAY_MS)
+        }
+        return merged
+    }
 
     // ---- 分组 ----
 
@@ -1253,6 +1278,7 @@ object MediaLibrary {
             titles.clear()
             bookmarks.clear()
             mangaBookmarks.clear()
+            dailySpent.clear()
             pdfBookmarks.clear()
             mangaItemPrefs.clear()
             vaultNoteCipher.clear()
@@ -1457,7 +1483,17 @@ object MediaLibrary {
                 }
                 if (list.isNotEmpty()) newVideoBookmarks[key] = list
             }
+            val newDailySpent = LinkedHashMap<String, MutableMap<String, Long>>()
+            val dsObj = root.optJSONObject("dailySpent") ?: JSONObject()
+            for (key in dsObj.keys()) {
+                val o = dsObj.optJSONObject(key) ?: continue
+                val inner = HashMap<String, Long>()
+                for (dk in o.keys()) { ReadingCalendar.parseDay(dk)?.let { inner[it.toString()] = o.optLong(dk) } }
+                val norm = ReadingCalendar.normalize(inner)
+                if (norm.isNotEmpty()) newDailySpent[key] = norm.toMutableMap()
+            }
             videoBookmarks.clear(); videoBookmarks.putAll(newVideoBookmarks)
+            dailySpent.clear(); dailySpent.putAll(newDailySpent)
             val newMangaPrefs = HashMap<String, MangaItemPrefs>()
             val mpObj = root.optJSONObject("mangaPrefs") ?: JSONObject()
             for (key in mpObj.keys()) {
@@ -1582,6 +1618,15 @@ object MediaLibrary {
             }
             if (arr.length() > 0) bmObj.put(key, arr)
         }
+        val dsSave = JSONObject()
+        for ((key, inner) in dailySpent) {
+            val norm = ReadingCalendar.normalize(inner)
+            if (norm.isEmpty()) continue
+            val io = JSONObject()
+            for ((dk, v) in norm) io.put(dk, v)
+            dsSave.put(key, io)
+        }
+        if (dsSave.length() > 0) root.put("dailySpent", dsSave)
         root.put("bookmarks", bmObj)
         val mbObj = JSONObject()
         for ((key, list) in mangaBookmarks) {

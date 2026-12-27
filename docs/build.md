@@ -1569,3 +1569,20 @@
 #### 单测与约束核对
 - 新增 library/BmeBatch60Test：裁边基本矩形、全白页、极小图、尺寸不一致、彩色边保留、噪声阈值、最小保留比例回退、开关默认关/restore/next/label、无效矩形与缓存键/裁剪比例；A-B 未设、A>=B、到达 B、区间内外、播放/拖动守卫、设 A/B 接受规则、文案逐字断言。独立 kotlinc 1.9.22 编译运行 OK (3 tests)（中途修正 1 处单测自身期望：阈值用例改用显式 5% 行列比例后复跑通过）。
 - API 核对：Bitmap.createBitmap/createScaledBitmap/getPixels/recycle 经 javap android-34 确认存在；produceState key4 为既有重载沿用；ExoPlayer seekTo(index, pos) 为既有用法。硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（裁剪仅内存子图、原图不写盘）、数据向后兼容（仅 manga_prefs 新增可选键，旧数据默认关）。
+
+
+### 1.8.58（103）第 61 批（BME 分支，未提交）：小说划线笔记 + 阅读日历
+
+#### 功能 1：小说划线笔记（段落摘录退化方案）
+- 现有小说阅读器为整章滚动的普通 Text 段落（无选区/长按定位能力），真实划线不可行，退而以「当前段落」为摘录做书签笔记，复用既有 NovelBookmark（excerpt/note/chapterIndex/paragraphIndex/scrollFraction/createdAt）持久化，不新增落盘结构。
+- 纯逻辑 library/NovelHighlightNotes：摘录复用 NovelBookmarks.excerptOf（空白折叠、截断 80 字），批注复用 EntryNotes.normalize（200 字），空摘录不可保存；笔记按章节/段落/时间排序；导出 exportText 本地含摘录+批注+时间，保险箱仅位置 + BookmarkExport 占位（书名/章名/摘录/批注一律不导出）。BookmarkExport.lineOf 本地行附批注（旧调用方注记不变）。
+- 界面 NovelReaderActivity：顶栏新增「记笔记」（以当前段落预填摘录预览 + 可选批注对话框）与「笔记列表」入口（可查看/删除/编辑批注/点击跳回章节段落，导出 txt 经系统选择器）；状态变量（showNotes/addNoteOpen/addNoteText/notesExportLauncher）均声明在调用点之前，notesExportLauncher 不用 produceState。存储仍走 MediaLibrary bookmarks，保险箱沿用 excerptEnc/noteEnc 密文落盘、上锁清内存（onVaultLocked 既有逻辑），锁定时不泄露。
+
+#### 功能 2：阅读日历（按日累计）
+- 现有统计只有条目累计 spentMs、无按日数据。在既有记账点 MediaLibrary.addSpentMs 同一钳制增量上按当天日期累加 dailySpent（键->「yyyy-MM-dd」->毫秒），落盘 library.json 新增可选 dailySpent 对象，无字段旧文件读为空表，向后兼容；本地/保险箱按 key 作用域隔离，防重复计（增量仍只来自 ViewerForegroundTime 10 秒批与播放器 1 秒增量，不新启计时）。
+- 纯逻辑 library/ReadingCalendar：normalize/accumulate（单日上限 24h）、weekMs（周一至今日，跨月自然相减）、streakDays（今日未读但昨日有读不断签，缺一天断签）、heatLevel（0/ <5 分钟/<30 分钟/<60 分钟/>=60 分钟）、grid（近 12 周，周首周一，未来日期标记）。
+- 界面 MediaLibraryActivity 统计总览对话框新增：今日/本周时长、连续阅读天数与近 12 周热力图横向滚动网格；保险箱作用域且上锁时沿用既有门控（overview 为 null 不显示）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch61Test：跨月本周/连续、断签与今天未读不断签、热力等级与 12 周网格未来标记、按日累加单日钳制与旧表规范化、笔记空摘录/截断/排序/本地与保险箱导出格式（不含明文）。独立 kotlinc 1.9.22 编译运行 OK (9 tests)（含 civil 日期回转校验；初版误用 java.time 在 minSdk 21 无 desugar，已改 epochDay 纯整数运算 + Calendar 取本地日）。
+- 硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（笔记沿用 excerptEnc/noteEnc，日历仅数字按日表）、数据向后兼容（library.json 仅新增可选 dailySpent，旧文件无字段=空表）。
