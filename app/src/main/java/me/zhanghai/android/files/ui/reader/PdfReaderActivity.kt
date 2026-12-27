@@ -646,7 +646,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         Row {
                             TextButton(enabled = thumbBatch > 0, onClick = { thumbBatch = (thumbBatch - 1).coerceAtLeast(0) }) { Text("上一批") }
-                            TextButton(enabled = PdfThumbnails.nextWindow(thumbBatch, pageCount).isNotEmpty(), onClick = { thumbBatch++ }) { Text("下一批") }
+                            TextButton(enabled = !PdfThumbnails.nextWindow(thumbBatch, pageCount).isEmpty(), onClick = { thumbBatch++ }) { Text("下一批") }
                         }
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfThumbs = false }) { Text("关闭") } })
