@@ -1,0 +1,34 @@
+package me.zhanghai.android.files.ui.player
+
+/** 第 82 批播放器布局纯逻辑：底栏常驻/溢出分组、拖动预览与底栏时间去重、字幕避开控制栏的底部留白。
+ *  只决定显示分组与文案，不改播放逻辑与数据格式。 */
+object PlayerControlLayout {
+
+    /** 字幕底部留白（dp）：控制栏可见且非画中画时把字幕抬到底栏上方，避免被控制栏遮挡；其余情况 0。 */
+    fun subtitleBottomPaddingDp(controlsVisible: Boolean, inPip: Boolean): Int =
+        if (controlsVisible && !inPip) 96 else 0
+
+    /** 底栏常驻控件（按出现顺序）：队列相关与倍速/睡眠/画面/字幕开关等高频项常驻，其余收进「更多设置」菜单。 */
+    fun residentBottomKeys(hasQueue: Boolean, pipSupported: Boolean): List<String> {
+        val keys = mutableListOf<String>()
+        if (hasQueue) { keys.add("上一个"); keys.add("下一个") }
+        if (pipSupported) keys.add("小窗")
+        keys.addAll(listOf("倍速", "睡眠定时", "画面比例", "设A", "设B", "字幕开关", "搜索字幕", "字幕延迟", "轨道"))
+        return keys
+    }
+
+    /** 底栏溢出「更多设置」菜单项（原常驻文字按钮，入口不变只是收进菜单）。 */
+    fun overflowBottomKeys(): List<String> =
+        listOf("循环", "片段标签", "字幕字号", "片尾跳过", "片头跳过", "设置行高", "连播")
+
+    /** 顶栏溢出「更多」菜单项：书签列表与加入分组自顶栏收进菜单，其余高频图标常驻。 */
+    fun topOverflowKeys(): List<String> = listOf("书签列表", "加入分组")
+
+    /** 拖动进度时的中央预览文案去重：控制栏可见时底栏已显示完整时间行，中央只显示目标位置时间；
+     *  控制栏隐藏时中央显示完整「已播 / 总时长 · 剩余」行（与既有 RemainingTime.controlLine 同口径）。 */
+    fun previewLine(seekMs: Long, durationMs: Long, speed: Float, controlsVisible: Boolean): String {
+        val pos = seekMs.coerceAtLeast(0L)
+        return if (controlsVisible) RemainingTime.format(pos)
+        else RemainingTime.controlLine(pos, durationMs, speed)
+    }
+}

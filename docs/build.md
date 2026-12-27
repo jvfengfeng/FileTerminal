@@ -1935,3 +1935,23 @@
 - 新增 vault/BmeBatch81VaultRowTest（3 tests，断言先手工核算）：baseLine（文件夹 3 项/负子项钳 0 项、文件大小时间双段、单段、双空空串）、secondaryLine 优先级（标签优先拼 #a #b、仅标签、仅备注去首尾空白、皆空空串、tagsText 空/拼接）、hasSecondaryLine 与多选常驻标签（移动到…）与 formatCount（0/12/负钳 0）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（顶栏溢出菜单 6 + 2 项入口与原逻辑对应、多选批量入口、条目行合并显示、锁定时不显示名称）。
 - API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 与 Icons.Filled.Edit/CheckCircle/RestoreFromTrash/History/Storage/Star/MoreVert（均为本文件已导入图标，RestoreFromTrash 与 Storage 第 79 批已核对存在）、VaultTags.normalizeAll/normalizeNote 既有口径、VaultManager.stats/purgeExpiredTrash/trashItems 既有路径原样迁移、formatSize/formatTime 既有函数；VaultRowInfo 置于 vault 包无新跨域依赖；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（batchMoreOpen 在 Box 前声明、baseText/secondaryText 在使用前计算）；跨包 VaultRowInfo 已补 import；joinToString 分隔符双引号字符串；未新增字号间距设置。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，锁定时仍不可见条目、lockedLine 口径不变）、向后兼容（数据格式与加密逻辑不变，原有全部入口保留只是位置迁移）。
+### 1.8.79（124）第 82 批（BME 分支，未提交）：视频播放器界面 UI 修复（底栏挤压、字幕遮挡、时间重复、对比度）
+
+> 延续 UI 修复批：暂停新大功能，只改布局与显示逻辑，不改播放逻辑与数据格式。
+
+#### 修了什么（逐项）
+
+1. **底栏次要按钮挤压**：PlayerActivity 底部设置行原一字排开上一个/下一个/小窗/倍速/睡眠定时/画面比例/循环/设A/设B/片段标签/字幕字号/字幕开关/搜索字幕/字幕延迟/轨道/片尾跳过/片头跳过/设置行高/连播共 19 个控件（文字按钮最宽），加上左侧时间行，窄屏必溢出屏外不可达。本批抽纯逻辑 PlayerControlLayout（新）：常驻保留上一个/下一个/小窗/倍速/睡眠定时/画面比例/设A/设B/字幕开关/搜索字幕/字幕延迟/轨道共 12 个高频项；循环、片段标签（清除片段循环）、字幕字号、片尾跳过、片头跳过、设置行高、连播 7 项收进底栏右侧「更多设置」溢出菜单（状态 bottomMoreMenu 先声明后用，菜单项文案与原按钮一致，原有点击逻辑逐字迁移：偏好写入、repeatMode、hint 均不变）。设置行另加横向滚动兜底（horizontalScroll），极窄屏下可横滑触达不再被屏外截断。
+
+2. **顶栏书签/分组挤压标题**：顶栏返回键 + 标题 + 截图 + 添加书签 + 书签文字按钮 + 加入分组 + 队列按钮 + 集数计数原就挤占标题宽度。本批书签列表与加入分组收进顶栏「更多」溢出菜单（状态 playerMoreMenu 先声明后用，加入分组菜单项保留 Folder 图标 leadingIcon），截图/添加书签/队列常驻不变。顶栏标题仍 Ellipsis 单行、点击调字号口径不变。
+
+3. **字幕与控制栏遮挡**：PlayerView 原 fillMaxSize 铺满，字幕绘制在底部控制栏之上被半透明底栏压住。本批 AndroidView 加底部留白：PlayerControlLayout.subtitleBottomPaddingDp 控制栏可见且非画中画时 96dp（底栏高度量级）、隐藏或画中画时 0，字幕随控制栏显隐抬起/落下，不再被控制栏遮挡；字幕开关显隐与字号档位仍由 update 块既有逻辑控制，未改。
+
+4. **标题与进度/时间重复显示**：横滑拖动时中央预览原显示完整「已播 / 总时长 · 剩余」行，与底栏已显示的时间行重复。本批 PlayerControlLayout.previewLine：控制栏可见时中央只显示目标位置时间（RemainingTime.format 口径），完整行只在底栏保留一份；控制栏隐藏时中央显示完整行（口径与既有 RemainingTime.controlLine 一致）。seekPreview 显示结构与 formatPlayTime 调用不变。
+
+5. **小字低对比度与提示可读性**：底栏禁用态原用 Color.Gray（上一个/下一个不可用、字幕关闭、搜索字幕无外挂、轨道单轨、队列上下移、视频书签备注行），在黑色半透明栏/黑底视频上发虚。本批统一改为浅灰 0xFFBDBDBD（文件中 Color.Gray 出现计数归零，含对话框内书签备注小字），启用态白字与强调蓝 0xFF8AB4F8 不变；字幕搜索对话框结果概要小字由 onSurfaceVariant 改 onSurface。中央手势提示（hint/拖动预览）原有黑 0.6 半透明底 + 白字结构保留（可读性已足，未再加层）。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch82PlayerLayoutTest（3 tests，断言先手工核算）：subtitleBottomPaddingDp 四种显隐组合（96/0/0/0）、residentBottomKeys 全量与无队列无小窗最小集、overflowBottomKeys 七项与 topOverflowKeys 两项顺序、previewLine（控制栏可见只位置 65000ms→01:05、负位置钳 00:00；隐藏完整行 65000/3725000ms/1.0x→「01:05 / 1:02:05 · 剩余 -1:01:00」；无总时长隐藏→「01:05 / 00:00」），Long 字面量带 L 对齐。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（底栏菜单 7 项入口与原逻辑对应、字幕抬起高度观感、顶栏标题可用宽度）。
+- API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 与 Icons.Filled.MoreVert（新增单个 import，本文件此前未导入 MoreVert；其余 Folder/Search 等均为已导入图标）、horizontalScroll 既有 foundation API（新增单个 import）、RemainingTime.format/controlLine 既有口径、VideoLoop/VideoSegmentLoop/SubtitleTextSize/OutroSkip/IntroSkip/PlayerSettingRowHeight/VideoAutoNext 既有标签与偏好键原样迁移；PlayerControlLayout 置于 ui/player 包调用同包 RemainingTime，无新跨域依赖；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（playerMoreMenu/bottomMoreMenu 在使用前声明）；未新增字号间距设置（字幕留白为固定布局值、非可调设置项）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，截图对保险箱视频仍禁止口径不变）、向后兼容（播放逻辑、进度写入与数据格式不变，原有全部入口保留只是位置迁移）。

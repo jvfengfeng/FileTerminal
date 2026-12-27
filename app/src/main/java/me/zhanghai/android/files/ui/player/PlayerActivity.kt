@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -438,6 +440,8 @@ private fun PlayerRoot(
     var externalSubtitleLoaded by remember { mutableStateOf(false) }
     var subtitleDelayMenu by remember { mutableStateOf(false) }
     var trackMenu by remember { mutableStateOf(false) }
+    var playerMoreMenu by remember { mutableStateOf(false) }
+    var bottomMoreMenu by remember { mutableStateOf(false) }
     val currentSubtitleDelay: Int = subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
@@ -957,7 +961,7 @@ private fun PlayerRoot(
                     view.player = player
                 }
             },
-            modifier = Modifier.fillMaxSize().then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
+            modifier = Modifier.fillMaxSize().padding(bottom = PlayerControlLayout.subtitleBottomPaddingDp(controlsVisible, inPip).dp).then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
         )
 
         // 手势层：单击显隐控制 / 双击播放暂停 / 横滑进度 / 竖滑亮度或音量
@@ -1073,7 +1077,7 @@ private fun PlayerRoot(
             }
             showSeekPreview != null -> {
                 Text(
-                    RemainingTime.controlLine(showSeekPreview!!, duration, longPressController.effectiveSpeed),
+                    PlayerControlLayout.previewLine(showSeekPreview!!, duration, longPressController.effectiveSpeed, controlsVisible),
                     color = Color.White,
                     fontSize = (PlayerBarFontSize.spOf(playerBarFontSizeIndex) + 6).sp,
                     modifier = Modifier
@@ -1124,9 +1128,12 @@ private fun PlayerRoot(
                 IconButton(onClick = { if (playbackState != Player.STATE_IDLE) { val bmKey = keyOf(queueIds.getOrElse(currentIndex) { ids[startIndex] }); val added = MediaLibrary.addVideoBookmark(bmKey, VideoBookmark(player.currentPosition.coerceAtLeast(0L), System.currentTimeMillis())); hint = if (added) "已添加时间书签 " + VideoBookmarks.formatTime(player.currentPosition) else "该时间点已存书签"; videoBookmarkSeq++ }; touch() }) {
                     Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加时间书签", tint = Color.White)
                 }
-                IconButton(onClick = { showVideoBookmarks = true; touch() }) { Text("书签", color = Color.White, style = MaterialTheme.typography.labelMedium) }
-                IconButton(onClick = { showGroups = true }) {
-                    Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = Color.White)
+                Box {
+                    IconButton(onClick = { playerMoreMenu = true; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }
+                    DropdownMenu(expanded = playerMoreMenu, onDismissRequest = { playerMoreMenu = false }) {
+                        DropdownMenuItem(text = { Text("书签列表") }, onClick = { playerMoreMenu = false; showVideoBookmarks = true; touch() })
+                        DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { playerMoreMenu = false; showGroups = true; touch() })
+                    }
                 }
                 TextButton(onClick = { showQueue = true; touch() }) {
                     Text(VideoQueue.buttonText(queueIds.size), color = Color.White)
@@ -1197,7 +1204,7 @@ private fun PlayerRoot(
                         fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp,
                         modifier = Modifier.clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PlayerSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PlayerSettingRowHeight.dpOf(settingRowHeightIndex).dp).horizontalScroll(rememberScrollState())) {
                         if (queueIds.size > 1) {
                             IconButton(
                                 onClick = { switchItem(-1) },
@@ -1206,7 +1213,7 @@ private fun PlayerRoot(
                                 Icon(
                                     Icons.Filled.KeyboardArrowLeft,
                                     contentDescription = "上一个",
-                                    tint = if (currentIndex > 0) Color.White else Color.Gray
+                                    tint = if (currentIndex > 0) Color.White else Color(0xFFBDBDBD)
                                 )
                             }
                             IconButton(
@@ -1216,7 +1223,7 @@ private fun PlayerRoot(
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight,
                                     contentDescription = "下一个",
-                                    tint = if (currentIndex < ids.size - 1) Color.White else Color.Gray
+                                    tint = if (currentIndex < ids.size - 1) Color.White else Color(0xFFBDBDBD)
                                 )
                             }
                         }
@@ -1285,32 +1292,11 @@ private fun PlayerRoot(
                         }) {
                             Text(VideoAspect.label(aspectIndex), color = if (aspectIndex != VideoAspect.DEFAULT_INDEX) Color(0xFF8AB4F8) else Color.White)
                         }
-                        TextButton(onClick = {
-                            loopEnabled = VideoLoop.next(loopEnabled)
-                            if (loopEnabled) { autoNextEnabled = VideoAutoNext.autoNextAfterEnablingLoop(); progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply() }
-                            player.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                            progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
-                            hint = VideoLoop.label(loopEnabled)
-                            touch()
-                        }) {
-                            Text(VideoLoop.label(loopEnabled), color = if (loopEnabled) Color(0xFF8AB4F8) else Color.White)
-                        }
                         TextButton(onClick = { setSegmentA() }) {
                             Text("设A", color = if (segAms >= 0L) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(onClick = { setSegmentB() }) {
                             Text("设B", color = if (segBms >= 0L) Color(0xFF8AB4F8) else Color.White)
-                        }
-                        TextButton(onClick = { clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() }) {
-                            Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime), color = if (VideoSegmentLoop.isActive(segAms, segBms)) Color(0xFF8AB4F8) else Color.White)
-                        }
-                        TextButton(onClick = {
-                            subtitleTextSizeIndex = SubtitleTextSize.next(subtitleTextSizeIndex)
-                            progressStore.prefs.edit().putInt(SubtitleTextSize.PREF_KEY, subtitleTextSizeIndex).apply()
-                            hint = SubtitleTextSize.label(subtitleTextSizeIndex)
-                            touch()
-                        }) {
-                            Text(SubtitleTextSize.label(subtitleTextSizeIndex), color = if (subtitleTextSizeIndex != SubtitleTextSize.DEFAULT_INDEX) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(enabled = SubtitleToggle.isButtonEnabled(hasSubtitleTrack), onClick = {
                             subtitleEnabled = SubtitleToggle.next(subtitleEnabled)
@@ -1318,10 +1304,10 @@ private fun PlayerRoot(
                             hint = SubtitleToggle.label(subtitleEnabled)
                             touch()
                         }) {
-                            Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color.Gray else Color.White)
+                            Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color(0xFFBDBDBD) else Color.White)
                         }
                         IconButton(onClick = { showSubtitleSearch = true; touch() }) {
-                            Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })) Color.White else Color.Gray)
+                            Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })) Color.White else Color(0xFFBDBDBD))
                         }
                         Box {
                             TextButton(enabled = SubtitleDelay.isAdjustable(externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })), onClick = { subtitleDelayMenu = true; touch() }) {
@@ -1335,7 +1321,7 @@ private fun PlayerRoot(
                         }
                         Box {
                             TextButton(enabled = MediaTracks.hasMultipleTracks(currentTrackInfos), onClick = { trackMenu = true; touch() }) {
-                                Text("轨道", color = if (MediaTracks.hasMultipleTracks(currentTrackInfos)) Color(0xFF8AB4F8) else Color.Gray)
+                                Text("轨道", color = if (MediaTracks.hasMultipleTracks(currentTrackInfos)) Color(0xFF8AB4F8) else Color(0xFFBDBDBD))
                             }
                             DropdownMenu(expanded = trackMenu, onDismissRequest = { trackMenu = false }) {
                                 if (!MediaTracks.hasMultipleTracks(currentTrackInfos)) {
@@ -1354,38 +1340,50 @@ private fun PlayerRoot(
                                 }
                             }
                         }
-                        TextButton(onClick = {
-                            outroSkipIndex = OutroSkip.step(outroSkipIndex, 1)
-                            progressStore.prefs.edit().putInt(OutroSkip.PREF_KEY, outroSkipIndex).apply()
-                            hint = OutroSkip.label(outroSkipIndex)
-                            touch()
-                        }) {
-                            Text(OutroSkip.label(outroSkipIndex), color = if (OutroSkip.secondsOf(outroSkipIndex) > 0) Color(0xFF8AB4F8) else Color.White)
-                        }
-                        TextButton(onClick = {
-                            introSkipIndex = IntroSkip.step(introSkipIndex, 1)
-                            progressStore.prefs.edit().putInt(IntroSkip.PREF_KEY, introSkipIndex).apply()
-                            hint = IntroSkip.label(introSkipIndex)
-                            touch()
-                        }) {
-                            Text(IntroSkip.label(introSkipIndex), color = if (IntroSkip.secondsOf(introSkipIndex) > 0) Color(0xFF8AB4F8) else Color.White)
-                        }
-                        TextButton(onClick = {
-                            settingRowHeightIndex = PlayerSettingRowHeight.next(settingRowHeightIndex)
-                            progressStore.prefs.edit().putInt(PlayerSettingRowHeight.PREF_KEY, settingRowHeightIndex).apply()
-                            hint = PlayerSettingRowHeight.label(settingRowHeightIndex)
-                            touch()
-                        }) {
-                            Text(PlayerSettingRowHeight.label(settingRowHeightIndex), color = if (settingRowHeightIndex != PlayerSettingRowHeight.DEFAULT_INDEX) Color(0xFF8AB4F8) else Color.White)
-                        }
-                        TextButton(onClick = {
-                            autoNextEnabled = !autoNextEnabled
-                            if (autoNextEnabled) { loopEnabled = VideoAutoNext.loopAfterEnablingAutoNext(); player.repeatMode = Player.REPEAT_MODE_OFF; progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply() }
-                            progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply()
-                            hint = VideoAutoNext.modeLabel(VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))
-                            touch()
-                        }) {
-                            Text(if (autoNextEnabled && !loopEnabled) VideoAutoNext.LABEL_ON else VideoAutoNext.LABEL_OFF, color = if (autoNextEnabled && !loopEnabled) Color(0xFF8AB4F8) else Color.White)
+                        Box {
+                            IconButton(onClick = { bottomMoreMenu = true; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多设置", tint = Color.White) }
+                            DropdownMenu(expanded = bottomMoreMenu, onDismissRequest = { bottomMoreMenu = false }) {
+                                DropdownMenuItem(text = { Text(VideoLoop.label(loopEnabled)) }, onClick = {
+                                    bottomMoreMenu = false
+                                    loopEnabled = VideoLoop.next(loopEnabled)
+                                    if (loopEnabled) { autoNextEnabled = VideoAutoNext.autoNextAfterEnablingLoop(); progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply() }
+                                    player.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                    progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
+                                    hint = VideoLoop.label(loopEnabled); touch()
+                                })
+                                DropdownMenuItem(text = { Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)) }, onClick = { bottomMoreMenu = false; clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() })
+                                DropdownMenuItem(text = { Text(SubtitleTextSize.label(subtitleTextSizeIndex)) }, onClick = {
+                                    bottomMoreMenu = false
+                                    subtitleTextSizeIndex = SubtitleTextSize.next(subtitleTextSizeIndex)
+                                    progressStore.prefs.edit().putInt(SubtitleTextSize.PREF_KEY, subtitleTextSizeIndex).apply()
+                                    hint = SubtitleTextSize.label(subtitleTextSizeIndex); touch()
+                                })
+                                DropdownMenuItem(text = { Text(OutroSkip.label(outroSkipIndex)) }, onClick = {
+                                    bottomMoreMenu = false
+                                    outroSkipIndex = OutroSkip.step(outroSkipIndex, 1)
+                                    progressStore.prefs.edit().putInt(OutroSkip.PREF_KEY, outroSkipIndex).apply()
+                                    hint = OutroSkip.label(outroSkipIndex); touch()
+                                })
+                                DropdownMenuItem(text = { Text(IntroSkip.label(introSkipIndex)) }, onClick = {
+                                    bottomMoreMenu = false
+                                    introSkipIndex = IntroSkip.step(introSkipIndex, 1)
+                                    progressStore.prefs.edit().putInt(IntroSkip.PREF_KEY, introSkipIndex).apply()
+                                    hint = IntroSkip.label(introSkipIndex); touch()
+                                })
+                                DropdownMenuItem(text = { Text(PlayerSettingRowHeight.label(settingRowHeightIndex)) }, onClick = {
+                                    bottomMoreMenu = false
+                                    settingRowHeightIndex = PlayerSettingRowHeight.next(settingRowHeightIndex)
+                                    progressStore.prefs.edit().putInt(PlayerSettingRowHeight.PREF_KEY, settingRowHeightIndex).apply()
+                                    hint = PlayerSettingRowHeight.label(settingRowHeightIndex); touch()
+                                })
+                                DropdownMenuItem(text = { Text(if (autoNextEnabled && !loopEnabled) VideoAutoNext.LABEL_ON else VideoAutoNext.LABEL_OFF) }, onClick = {
+                                    bottomMoreMenu = false
+                                    autoNextEnabled = !autoNextEnabled
+                                    if (autoNextEnabled) { loopEnabled = VideoAutoNext.loopAfterEnablingAutoNext(); player.repeatMode = Player.REPEAT_MODE_OFF; progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply() }
+                                    progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply()
+                                    hint = VideoAutoNext.modeLabel(VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled)); touch()
+                                })
+                            }
                         }
                     }
                 }
@@ -1407,7 +1405,7 @@ private fun PlayerRoot(
                     } else {
                         OutlinedTextField(value = subtitleSearchQuery, onValueChange = { subtitleSearchQuery = it }, label = { Text("台词关键词") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         val summary = SubtitleSearch.resultSummary(subtitleSearchQuery, hits.size, cues.size)
-                        if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         if (SubtitleSearch.normalizeKeyword(subtitleSearchQuery).isNotEmpty() && hits.isEmpty()) {
                             Text("无符合条件的台词。")
                         } else if (hits.isNotEmpty()) {
@@ -1494,8 +1492,8 @@ private fun PlayerRoot(
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (idx == currentIndex) Text("▶", color = MaterialTheme.colorScheme.primary)
-                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移", tint = if (idx > 0) Color.White else Color.Gray) }
-                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移", tint = if (idx < queueIds.size - 1) Color.White else Color.Gray) }
+                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移", tint = if (idx > 0) Color.White else Color(0xFFBDBDBD)) }
+                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移", tint = if (idx < queueIds.size - 1) Color.White else Color(0xFFBDBDBD)) }
                                 IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除", tint = Color.White) }
                             }
                         }
@@ -1528,7 +1526,7 @@ private fun PlayerRoot(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = VideoBookmarkRowHeight.dpOf(videoBookmarkRowHeightIndex).dp).fillMaxWidth().padding(vertical = 8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, fontSize = VideoBookmarkFontSize.spOf(videoBookmarkFontSizeIndex).sp, modifier = Modifier.clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
-                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), fontSize = VideoBookmarkFontSize.secondarySp(videoBookmarkFontSizeIndex).sp, color = Color.Gray)
+                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), fontSize = VideoBookmarkFontSize.secondarySp(videoBookmarkFontSizeIndex).sp, color = Color(0xFFBDBDBD))
                         }
                         if (VideoBookmarkNote.canEdit(bmKey)) TextButton(onClick = { editingVideoBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeVideoBookmark(bmKey, b); videoBookmarkSeq++ }) { Text("删除", color = Color.Red) }
