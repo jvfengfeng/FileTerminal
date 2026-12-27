@@ -868,6 +868,19 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
     fun clearBookmarks(key: String) { synchronized(lock) { if (bookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+    /** 设置小说书签备注：本地条目明文落盘、保险箱条目只走 noteEnc 密文落盘（绝不新增明文落盘，与摘录同一密文口径）；
+     *  未找到位置或规范化后无变化返回 false、不落盘。内存保留备注明文（解锁会话内，与摘录同等级），上锁时清空。 */
+    fun setNovelBookmarkNote(key: String, bookmark: NovelBookmark, rawNote: String?): Boolean = synchronized(lock) {
+        if (!NovelBookmarkNote.canEdit(key)) return false
+        val list = bookmarks[key] ?: return false
+        val note = NovelBookmarkNote.normalize(rawNote)
+        val current = list.firstOrNull { it.positionKey == bookmark.positionKey } ?: return false
+        if (!NovelBookmarkNote.wouldChange(current.note, note)) return false
+        val next = NovelBookmarks.withNote(list, bookmark, note)
+        if (next == list) return false
+        bookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
 
     // ---- 漫画书签 ----
     fun mangaBookmarksOf(key: String): List<MangaBookmark> = synchronized(lock) { mangaBookmarks[key] ?: emptyList() }
@@ -1079,7 +1092,8 @@ object MediaLibrary {
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }
                 progress[key]?.let { progress[key] = it.copy(title = VAULT_LOCKED_TITLE) }
             }
-            for ((k, list) in bookmarks) if (isVaultKey(k)) bookmarks[k] = list.map { it.copy(excerpt = "") }
+            // 保险箱小说书签摘录与备注同口径：上锁时内存明文清空（落盘只密文，解锁经既有 open 恢复）
+            for ((k, list) in bookmarks) if (isVaultKey(k)) bookmarks[k] = list.map { it.copy(excerpt = "", note = "") }
             // 漫画书签只含数字，但上锁时清空保险箱相关内存数据；磁盘数字保留，解锁时重解析恢复
             mangaBookmarks.keys.retainAll { !isVaultKey(it) }
             pdfBookmarks.keys.retainAll { !isVaultKey(it) }
@@ -1263,7 +1277,10 @@ object MediaLibrary {
                     val o = arr.optJSONObject(j) ?: continue
                     val enc = o.optString("excerptEnc")
                     val plain = if (enc.isNotEmpty()) VaultMetadataCiphers.open(enc) else o.optString("excerpt")
-                    list.add(NovelBookmark(chapterIndex = o.optInt("chapter"), scrollFraction = o.optDouble("fraction", 0.0).toFloat().coerceIn(0f,1f), paragraphIndex = o.optInt("paragraph", -1), createdAt = o.optLong("createdAt"), excerpt = plain ?: ""))
+                    // 备注：保险箱条目只解密 noteEnc、绝不读明文 note；本地条目读明文 note（旧文件无字段为空）
+                    val noteEnc = o.optString("noteEnc")
+                    val notePlain = if (isVaultKey(key)) (if (noteEnc.isNotEmpty()) VaultMetadataCiphers.open(noteEnc) else null) else o.optString("note", "")
+                    list.add(NovelBookmark(chapterIndex = o.optInt("chapter"), scrollFraction = o.optDouble("fraction", 0.0).toFloat().coerceIn(0f,1f), paragraphIndex = o.optInt("paragraph", -1), createdAt = o.optLong("createdAt"), excerpt = plain ?: "", note = notePlain ?: ""))
                 }
                 if (list.isNotEmpty()) newBookmarks[key] = list
             }
@@ -1425,8 +1442,13 @@ object MediaLibrary {
                     val enc = VaultMetadataCiphers.seal(b.excerpt)
                     if (enc != null) o.put("excerptEnc", enc)
                     // 无密文（未解锁）不写明文摘录：只保留位置字段
+                    // 备注同样只写 noteEnc 密文（规范化非空才写），绝不写明文 note
+                    val noteNorm = EntryNotes.normalize(b.note)
+                    if (noteNorm.isNotEmpty()) VaultMetadataCiphers.seal(noteNorm)?.let { o.put("noteEnc", it) }
                 } else {
                     o.put("excerpt", b.excerpt)
+                    val noteNorm = EntryNotes.normalize(b.note)
+                    if (noteNorm.isNotEmpty()) o.put("note", noteNorm)
                 }
                 arr.put(o)
             }

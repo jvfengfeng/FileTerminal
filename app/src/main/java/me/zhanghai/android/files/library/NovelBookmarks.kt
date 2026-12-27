@@ -6,7 +6,10 @@ data class NovelBookmark(
     val scrollFraction: Float = 0f,
     val paragraphIndex: Int = -1,
     val createdAt: Long = 0L,
-    val excerpt: String = ""
+    val excerpt: String = "",
+    /** 可选备注（本地条目明文 note 落盘；保险箱条目只写 noteEnc 密文，内存上锁清空，见 NovelBookmarkNote）；
+     *  旧文件无 note/noteEnc 字段时为空，规范化口径见 EntryNotes。 */
+    val note: String = ""
 ) {
     val positionKey: String get() = "$chapterIndex:$paragraphIndex"
 }
@@ -25,6 +28,14 @@ object NovelBookmarks {
         return (list + nb).sortedWith(compareBy({ it.chapterIndex }, { it.paragraphIndex }, { it.createdAt })).takeLast(MAX_BOOKMARKS)
     }
     fun remove(list: List<NovelBookmark>, b: NovelBookmark): List<NovelBookmark> = list.filterNot { it.positionKey == b.positionKey }
+
+    /** 按章节+段落位置设置/清除备注（本地与保险箱均在内存设置，落盘口径由 MediaLibrary 决定）：
+     *  未找到位置原样返回；空规范化结果=清除备注；其余字段与顺序不变。 */
+    fun withNote(list: List<NovelBookmark>, target: NovelBookmark, rawNote: String?): List<NovelBookmark> {
+        if (list.none { it.positionKey == target.positionKey }) return list
+        val note = EntryNotes.normalize(rawNote)
+        return list.map { if (it.positionKey == target.positionKey) it.copy(note = note) else it }
+    }
 
     /** 按摘录文字搜索过滤书签：归一化关键词（trim），空关键词返回全部；
      *  大小写不敏感子串匹配摘录或章节/段落位置文案。纯内存过滤，保险箱摘录只在本函数参数中出现，不落盘。 */

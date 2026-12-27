@@ -101,6 +101,7 @@ import me.zhanghai.android.files.library.ReadingTimeEstimate
 import me.zhanghai.android.files.library.ChapterWordCount
 import me.zhanghai.android.files.ui.reader.ReadingSpeed
 import me.zhanghai.android.files.library.NovelBookmarks
+import me.zhanghai.android.files.library.NovelBookmarkNote
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.util.Locale
@@ -246,6 +247,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
     var showBookmarks by remember { mutableStateOf(false) }
+    var editingNovelBookmark by remember { mutableStateOf<NovelBookmark?>(null) }
     var pendingFraction: Float? by remember { mutableStateOf(null) }
     var speaking by remember { mutableStateOf(false) }
 
@@ -815,14 +817,26 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            if (NovelBookmarkNote.summary(b.note).isNotEmpty()) Text("备注：" + NovelBookmarkNote.summary(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                             Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall)
                         }
+                        if (NovelBookmarkNote.canEdit(key)) TextButton(onClick = { editingNovelBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }
                     }
                 }
                 }
             }
         }, confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("关闭") } })
+    }
+
+    if (editingNovelBookmark != null) {
+        val target = editingNovelBookmark!!
+        var noteText by remember(target.positionKey, target.note) { mutableStateOf(target.note) }
+        AlertDialog(onDismissRequest = { editingNovelBookmark = null }, title = { Text("书签备注 · 第 " + (target.chapterIndex + 1) + " 章" + if (target.paragraphIndex >= 0) " · 第 " + (target.paragraphIndex + 1) + " 段" else "") }, text = {
+            OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）" + if (NovelBookmarkNote.usesEncryptedStorage(key)) " · 保险箱仅加密落盘" else "") }, modifier = Modifier.fillMaxWidth())
+        }, confirmButton = {
+            TextButton(onClick = { if (MediaLibrary.setNovelBookmarkNote(key, target, noteText)) { bookmarkSeq++ }; editingNovelBookmark = null }) { Text("保存") }
+        }, dismissButton = { TextButton(onClick = { editingNovelBookmark = null }) { Text("取消") } })
     }
 
     // 全文搜索：仅对内存中的章节文本搜索，结果片段不落盘（保险箱小说同样只在内存进行）

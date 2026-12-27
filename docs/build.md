@@ -991,3 +991,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱 PDF 备注禁用且不落盘明文；保险箱标签清单完全脱敏、不含标签名；锁定时不显示保险箱统计。
 - 数据兼容：仅新增 library.json 可选字段 pdfBookmarks[].note，旧数据回退默认（空备注）；无新增偏好键。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（PDF 备注编辑/保险箱禁用、标签导出入口与脱敏、收藏完成率显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。
+
+## 1.8.28 (73) — 小说书签备注、视频剩余时长、类型完成率统计
+
+### 任务 1：小说书签备注
+- 核查结论：小说书签既有口径含摘录明文（内存）与位置数字；保险箱条目的摘录在 MediaLibrary 落盘时只写 excerptEnc 密文（VaultMetadataCiphers.seal）、内存上锁清空，解锁经既有 open 恢复。本批备注沿用同一条「密文落盘」口径而不新增明文落盘：新增纯逻辑 NovelBookmarkNote（canEdit 恒允许、usesEncryptedStorage 判断保险箱走密文、normalize/isClear/wouldChange/summary 复用 EntryNotes 口径）与 NovelBookmarks.withNote（按章节+段落位置设置/清除）。
+- 存储闭环：NovelBookmark 新增可选字段 note（默认空，旧文件无 note/noteEnc 时兼容）；MediaLibrary.setNovelBookmarkNote 同步锁校验（未找到位置/规范化后无变化返回 false、不落盘），内存保留备注明文（解锁会话内，与摘录同等级）；写盘时保险箱条目只写 noteEnc 密文（规范化非空才写、无密文不写明文）、本地条目写明文 note；load() 时保险箱条目只解密 noteEnc、绝不读明文 note，本地读明文 note；上锁时保险箱书签 excerpt 与 note 一并清空。导出清单口径未改（保险箱不导出摘录/备注明文，仍为占位）。
+- 界面：小说书签列表加「备注」编辑（对话框、200 字内、空=清除、摘要显示）；保险箱条目标签追加「· 保险箱仅加密落盘」提示。
+
+### 任务 2：视频剩余时长显示
+- 核查结论：播放器控制条此前只显示「已播 / 总时长」，无剩余口径；倍速既有档位与长按加速控制器（effectiveSpeed，含临时 2 倍速）均已存在。本批新增纯逻辑 RemainingTime：剩余原始毫秒=总时长-当前（位置钳 0..总时长、总时长≤0 不显示）、实际剩余=原始剩余/有效倍速四舍五入到毫秒（2 倍速减半、0.5 倍速翻倍、非法倍速回退 1.0）、格式化截断到秒与既有 formatPlayTime 同口径（<1 小时 MM:SS、≥1 小时 H:MM:SS、带「-」前缀）。
+- 接入：控制条时间行与拖动预览统一改用 RemainingTime.controlLine（已播/总时长 · 剩余 -…），倍速按 longPressController.effectiveSpeed 实时换算（含长按加速中）；无总时长（如直播流）只显示已播/总时长、不附剩余。纯内存计算，不影响播放、进度与倍速记忆。
+
+### 任务 3：媒体库类型完成率统计
+- 核查结论：统计总览 byType 已有总数与已读完数（MediaTypeStats），无完成率。本批新增纯逻辑 TypeCompletion：percentOf（总数为 0 时 0、finished 钳 0..total、整数百分比向下取整）、percentOfType/scopedPercentOfType（按作用域+类型计数）、lineOf（空类型空串不附徽标、否则「· 完成率 N%」）。已读完成口径与既有 readState 一致。
+- 接入：统计总览每类型行在「已读完」后附 TypeCompletion.lineOf(s)（空类型不显示徽标）；作用域由 overviewEntries+dataScope 隔离，保险箱锁定时总览不展示（overview==null）。纯内存计算，不解密、不落盘。
+
+### 单测与约束核对
+- 新增 BmeBatch29Test：小说备注规范化截断/变更判定/摘要/保险箱密文口径判定/withNote 按位置设置清除；剩余时长手算（2x 减半 30000ms、0.5x 翻倍、29500ms 截断 29 秒文案、非法倍速回退、1 小时以上格式、无总时长空串、控制条总文案）；类型完成率手算（1/4=25%、1/3=33%、手动标记优先、空类型徽标为空、作用域隔离）。断言均按实现口径逐项手算。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱小说备注只走 noteEnc 密文落盘、不新增明文；锁定时不显示保险箱统计。
+- 数据兼容：仅新增 library.json 可选字段 bookmarks[].note / bookmarks[].noteEnc，旧数据回退默认（空备注）；无新增偏好键。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（小说书签备注编辑/保险箱密文落盘、播放器剩余时长与倍速换算、类型完成率显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。

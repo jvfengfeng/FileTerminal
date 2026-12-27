@@ -27,6 +27,7 @@ import me.zhanghai.android.files.library.GroupStats
 import me.zhanghai.android.files.library.TagStats
 import me.zhanghai.android.files.library.TagExportList
 import me.zhanghai.android.files.library.FavoriteStats
+import me.zhanghai.android.files.library.TypeCompletion
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -536,7 +537,7 @@ private fun MediaLibraryRoot(
                         Text(FavoriteStats.summaryLine(FavoriteStats.scopedCounts(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
-                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
+                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.lineOf(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }

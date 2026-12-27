@@ -726,7 +726,7 @@ private fun PlayerRoot(
             }
             showSeekPreview != null -> {
                 Text(
-                    "${formatPlayTime(showSeekPreview)} / ${formatPlayTime(duration)}",
+                    RemainingTime.controlLine(showSeekPreview!!, duration, longPressController.effectiveSpeed),
                     color = Color.White,
                     fontSize = 18.sp,
                     modifier = Modifier
@@ -842,7 +842,7 @@ private fun PlayerRoot(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "${formatPlayTime(if (userSeeking) sliderValue.toLong() else position)} / ${formatPlayTime(duration)}",
+                        RemainingTime.controlLine(if (userSeeking) sliderValue.toLong() else position, duration, longPressController.effectiveSpeed),
                         color = Color.White,
                         style = MaterialTheme.typography.labelMedium
                     )
