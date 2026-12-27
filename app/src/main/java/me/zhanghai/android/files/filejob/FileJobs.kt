@@ -960,7 +960,7 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
             )
             TrashStore.writeMeta(context, entry)
             val targetFile = TrashStore.payload(context, entry)
-            val target = targetFile.toPath()
+            val target = Paths.get(targetFile.absolutePath)
             try {
                 moveAtomically(source, target)
             } catch (e: InterruptedIOException) {
