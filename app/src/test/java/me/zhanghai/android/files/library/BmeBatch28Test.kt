@@ -47,7 +47,7 @@ class BmeBatch28Test {
         MediaEntry(MediaItem(key = key, type = "novel", title = "t", addedAt = 1L, tags = tags, favorite = favorite), progress)
 
     private fun prog(key: String, value: Long, total: Long): MediaProgress =
-        MediaProgress(key = key, type = "novel", title = "t", value = value, total = total, updatedAt = 1L)
+        MediaProgress(key = key, type = "novel", title = "t", value = value, extra = null, total = total, updatedAt = 1L)
 
     @Test fun tagExportListRules() {
         assertEquals(false, TagExportList.isVaultScope("local"))

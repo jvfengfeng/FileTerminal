@@ -91,7 +91,7 @@ class BmeBatch22Test {
         assertEquals(30, ContinueLimit.take(items, 3).size)
         assertEquals(listOf(1, 2, 3), ContinueLimit.take(listOf(1, 2, 3), 0))
         assertEquals(listOf(1, 2, 3), ContinueLimit.take(listOf(1, 2, 3), 3))
-        assertEquals(emptyList<Int>(), ContinueLimit.take(emptyList(), 1))
+        assertEquals(emptyList<Int>(), ContinueLimit.take(emptyList<Int>(), 1))
         // 非法档位回退默认 12 条截取
         assertEquals(12, ContinueLimit.take(items, 99).size)
     }

@@ -101,7 +101,7 @@ class BmeBatch29Test {
         MediaEntry(MediaItem(key = key, type = type, title = "t", addedAt = 1L, readOverride = readOverride), progress)
 
     private fun prog(key: String, value: Long, total: Long): MediaProgress =
-        MediaProgress(key = key, type = "novel", title = "t", value = value, total = total, updatedAt = 1L)
+        MediaProgress(key = key, type = "novel", title = "t", value = value, extra = null, total = total, updatedAt = 1L)
 
     private fun statsOf(total: Int, finished: Int): MediaTypeStats =
         MediaTypeStats(type = "novel", total = total, finished = finished, spentMs = 0L, avgRating = 0.0, ratedCount = 0)
