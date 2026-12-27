@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
@@ -305,20 +307,6 @@ private fun PlayerRoot(
             return Uri.fromFile(File(subPath))
         }
     }
-    // 外挂字幕搜索（第 75 批）：仅本地已加载外挂字幕，读取文本在内存解析，定位 seek 到 cue 开始；保险箱不读明文字幕
-    fun currentExternalSubtitlePath(): String? {
-        val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
-        return subtitleByVideo[id]?.firstOrNull()
-    }
-    fun loadExternalSubtitleCues(): List<SubtitleSearch.Cue> {
-        if (isVault) return emptyList()
-        val path = currentExternalSubtitlePath() ?: return emptyList()
-        return try {
-            val isVtt = path.endsWith(".vtt", ignoreCase = true)
-            val text = File(path).readText(Charsets.UTF_8)
-            SubtitleSearch.parseCues(text, isVtt)
-        } catch (e: Exception) { emptyList() }
-    }
     fun subtitleDelayFor(id: String): Int = SubtitleDelay.restore(progressStore.prefs.contains(SubtitleDelay.prefKey(keyOf(id))), progressStore.prefs.getLong(SubtitleDelay.prefKey(keyOf(id)), 0L))
     fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = queueIds.map { id ->
         val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
@@ -407,6 +395,20 @@ private fun PlayerRoot(
     var isPlaying by remember { mutableStateOf(false) }
     var playbackState by remember { mutableStateOf(Player.STATE_IDLE) }
     var currentIndex by remember { mutableStateOf(startIndex) }
+    // 外挂字幕搜索（第 75 批）：仅本地已加载外挂字幕，读取文本在内存解析，定位 seek 到 cue 开始；保险箱不读明文字幕
+    fun currentExternalSubtitlePath(): String? {
+        val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
+        return subtitleByVideo[id]?.firstOrNull()
+    }
+    fun loadExternalSubtitleCues(): List<SubtitleSearch.Cue> {
+        if (isVault) return emptyList()
+        val path = currentExternalSubtitlePath() ?: return emptyList()
+        return try {
+            val isVtt = path.endsWith(".vtt", ignoreCase = true)
+            val text = File(path).readText(Charsets.UTF_8)
+            SubtitleSearch.parseCues(text, isVtt)
+        } catch (e: Exception) { emptyList() }
+    }
     var errorText by remember { mutableStateOf<String?>(null) }
     var position by remember { mutableStateOf(0L) }
     var duration by remember { mutableStateOf(0L) }
