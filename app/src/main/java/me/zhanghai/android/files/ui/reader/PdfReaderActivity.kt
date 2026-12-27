@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
@@ -325,21 +327,20 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     fun renderPdfThumb(page: Int): Bitmap? {
-        val srcFile: File;
         var tempFile: File? = null
-        try {
-            if (key.startsWith("v:")) {
+        return try {
+            val srcFile: File = if (key.startsWith("v:")) {
                 val bytes = pdfBytes ?: return null
-                tempFile = File.createTempFile("pdfthumb_", ".pdf", context.cacheDir)
-                tempFile.writeBytes(bytes)
-                srcFile = tempFile
+                val tf = File.createTempFile("pdfthumb_", ".pdf", context.cacheDir)
+                tempFile = tf
+                tf.writeBytes(bytes)
+                tf
             } else {
-                srcFile = File(localPath ?: key.removePrefix("f:"))
+                File(localPath ?: key.removePrefix("f:"))
             }
-            return ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 PdfRenderer(pfd).use { renderer ->
-                    if (page < 0 || page >= renderer.pageCount) return null
-                    renderer.openPage(page).use { pg ->
+                    if (page < 0 || page >= renderer.pageCount) null else renderer.openPage(page).use { pg ->
                         val (tw, th) = PdfThumbnails.thumbSize(pg.width, pg.height)
                         val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(AndroidColor.WHITE)
@@ -623,8 +624,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LaunchedEffect(thumbBatch) {
                             if (showPdfThumbs) window.forEach { pg -> ensureThumb(pg) }
                         }
-                        if (window.isEmpty()) Text("暂无页面。", color = Color.Gray) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
-                            items(window.toList(), key = { it }) { pg ->
+                        val windowPages: List<Int> = window.toList()
+                        if (windowPages.isEmpty()) Text("暂无页面。", color = Color.Gray) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
+                            items(items = windowPages, key = { pg: Int -> pg }) { pg: Int ->
                                 val bmp = thumbBitmaps[pg]
                                 val isCurrent = pg == currentPage
                                 Column(modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = if (isCurrent) 0.18f else 0.06f)).clickable {
