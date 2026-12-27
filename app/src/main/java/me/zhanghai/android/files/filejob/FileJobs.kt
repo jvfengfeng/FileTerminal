@@ -32,6 +32,7 @@ import me.zhanghai.android.files.app.BackgroundActivityStarter
 import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.TrashRules
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
@@ -927,6 +928,90 @@ private fun FileJob.create(path: Path, createDirectory: Boolean) {
             }
         }
     } while (retry)
+}
+
+
+/** 本地回收站移动（第 58 批）：默认删除改为移入应用私有回收站，同卷原子 rename，跨卷复制+校验+删源。
+ *  媒体库口径：移入时保留 f: 记录不动（与 removeFromLibrary 保留进度一致），恢复后 key 自动再次有效；
+ *  彻底删除/30 天清理后由既有失效条目检测兜底清理。此处不迁移也不删除媒体库记录。 */
+class TrashFileJob(private val paths: List<Path>) : FileJob() {
+    @Throws(IOException::class)
+    override fun run() {
+        val context = service.applicationContext
+        for (source in paths) {
+            if (!source.isLinuxPath) {
+                // 非本地路径保持彻底删原行为（归档内/远端等不在回收站范围）
+                deleteRecursivelyPlain(source, null)
+                continue
+            }
+            throwIfInterrupted()
+            val name = getFileName(source)
+            val attrs = source.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            val isDir = attrs.isDirectory
+            val size = if (isDir) scan(source, R.plurals.file_job_delete_scan_notification_title_format).size else attrs.size()
+            val deletedAt = System.currentTimeMillis()
+            val entry = TrashRules.Entry(
+                id = TrashStore.newEntryId(),
+                name = name,
+                originalPath = source.toFile().absolutePath,
+                deletedAt = deletedAt,
+                size = size,
+                isDirectory = isDir
+            )
+            TrashStore.writeMeta(context, entry)
+            val targetFile = TrashStore.payload(context, entry)
+            val target = targetFile.toPath()
+            try {
+                moveAtomically(source, target)
+            } catch (e: InterruptedIOException) {
+                throw e
+            } catch (e: IOException) {
+                // 跨卷/不支持原子移动：复制到回收站并校验大小后删源
+                copyRecursivelyForTrash(source, targetFile)
+                deleteRecursivelyPlain(source, null)
+            }
+            throwIfInterrupted()
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun copyRecursivelyForTrash(source: Path, targetFile: File) {
+        val attrs = source.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (attrs.isDirectory) {
+            if (!targetFile.exists()) targetFile.mkdirs()
+            source.newDirectoryStream().use { stream ->
+                for (child in stream) {
+                    copyRecursivelyForTrash(child, File(targetFile, child.fileName.toString()))
+                }
+            }
+        } else {
+            targetFile.parentFile?.mkdirs()
+            source.toFile().inputStream().use { input ->
+                targetFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            val expected = attrs.size()
+            if (targetFile.length() != expected) {
+                throw IOException("回收站复制校验失败：期望 " + expected + " 字节，实际 " + targetFile.length() + " 字节")
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun deleteRecursivelyPlain(path: Path, dummy: Any?) {
+        Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+            @Throws(IOException::class)
+            override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                file.delete()
+                return FileVisitResult.CONTINUE
+            }
+            @Throws(IOException::class)
+            override fun postVisitDirectory(directory: Path, exception: IOException?): FileVisitResult {
+                if (exception != null) throw exception
+                directory.delete()
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
 }
 
 class DeleteFileJob(private val paths: List<Path>) : FileJob() {

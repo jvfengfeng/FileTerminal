@@ -35,6 +35,7 @@ import me.zhanghai.android.files.library.BatchTags
 import me.zhanghai.android.files.library.BatchRating
 import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
+import me.zhanghai.android.files.library.SmartGroups
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
 import me.zhanghai.android.files.library.RatingStats
@@ -263,6 +264,7 @@ private fun MediaLibraryRoot(
 
     var type by rememberSaveable { mutableStateOf(initialType) }
     var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedSmartKind by rememberSaveable { mutableStateOf<String?>(null) }
     var rootGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
     var showOverview by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -439,7 +441,9 @@ private fun MediaLibraryRoot(
     }
 
     BackHandler {
-        if (selectedGroupId != null) {
+        if (selectedSmartKind != null) {
+            selectedSmartKind = null
+        } else if (selectedGroupId != null) {
             selectedGroupId = null
         } else {
             onExit()
@@ -452,13 +456,14 @@ private fun MediaLibraryRoot(
                 title = { Text(if (vaultScope) "保险箱媒体库" else "媒体库", fontSize = LibraryTopBarFontSize.spOf(topBarFontSizeIndex).sp) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (selectedGroupId != null) selectedGroupId = null else onExit()
+                        if (selectedSmartKind != null) selectedSmartKind = null
+                        else if (selectedGroupId != null) selectedGroupId = null else onExit()
                     }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
-                    if (selectedGroupId == null) {
+                    if (selectedGroupId == null && selectedSmartKind == null) {
                         IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
                         IconButton(onClick = { exportListLauncher.launch("fileterminal-library-list.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出条目清单") }
                         IconButton(onClick = { tagExportLauncher.launch("fileterminal-tags.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出标签清单") }
@@ -522,20 +527,40 @@ private fun MediaLibraryRoot(
                         onClick = {
                             type = tabType
                             selectedGroupId = null
+                            selectedSmartKind = null
                         },
                         text = { Text(label, fontSize = BottomNavFontSize.spOf(bottomNavFontSizeIndex).sp) }
                     )
                 }
             }
 
+            val currentSmartKind = selectedSmartKind?.let { runCatching { SmartGroups.Kind.valueOf(it) }.getOrNull() }
             val currentGroupId = selectedGroupId
-            if (currentGroupId == null) {
+            if (currentSmartKind != null) {
+                val smartGroup = remember(version, type, dataScope, currentSmartKind) {
+                    val es = MediaLibraryQuery.entries(MediaLibrary.libraryItems(type, dataScope), MediaLibrary.progresses(type, dataScope))
+                    SmartGroups.groups(es, dataScope, System.currentTimeMillis()).firstOrNull { it.kind == currentSmartKind }
+                }
+                if (smartGroup == null) {
+                    selectedSmartKind = null
+                } else {
+                    SmartGroupDetail(
+                        group = smartGroup,
+                        coverCornerDp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp,
+                        titleLines = GridTitleLines.DEFAULT_LINES,
+                        titleFontSizeIndex = GridTitleFontSize.DEFAULT_INDEX,
+                        subtitleFontSizeIndex = SubtitleFontSize.DEFAULT_INDEX,
+                        onOpenItem = { item -> openItem(item.key, item.title, item.type) }
+                    )
+                }
+            } else if (currentGroupId == null) {
                 GroupsOverview(
                     type = type,
                     version = version,
                     scope = dataScope,
                     vaultScope = vaultScope,
                     onOpenGroup = { selectedGroupId = it.id },
+                    onOpenSmartGroup = { selectedSmartKind = it.kind.name },
                     onOpenRecent = { progress -> openItem(progress.key, progress.title, progress.type) },
                     onOpenLibraryItem = { item -> openItem(item.key, item.title, item.type) },
                     onRemoveFromLibrary = { item ->
@@ -741,6 +766,7 @@ private fun GroupsOverview(
     onRename: (MediaGroup) -> Unit,
     onDelete: (MediaGroup) -> Unit,
     onFilterByGroup: (MediaGroup) -> Unit = {},
+    onOpenSmartGroup: (SmartGroups.Group) -> Unit = {},
     topBarFontSizeIndex: Int = LibraryTopBarFontSize.DEFAULT_INDEX,
     onTopBarFontSizeChange: (Int) -> Unit = {},
     bottomNavFontSizeIndex: Int = BottomNavFontSize.DEFAULT_INDEX,
@@ -779,6 +805,7 @@ private fun GroupsOverview(
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
+    val smartGroups = remember(allEntries, scope) { SmartGroups.groups(allEntries, scope, System.currentTimeMillis()) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
     // 标签使用统计：按当前作用域隔离计数（锁定时 allEntries 已不含保险箱条目，计数自然不显示保险箱标签）
     val tagStats = remember(allEntries, scope) { TagStats.scopedCounts(allEntries, scope) }
@@ -987,6 +1014,12 @@ private fun GroupsOverview(
                 ContinueCard(entry = entry, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }
         }
+        if (!hasActiveFilter && smartGroups.isNotEmpty() && !multiSelectMode) {
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("智能分组") }
+            items(smartGroups, key = { "sg:" + it.kind.name }) { sg ->
+                SmartGroupCard(group = sg, onClick = { onOpenSmartGroup(sg) })
+            }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1158,6 +1191,72 @@ private fun GroupsOverview(
                 TextButton(onClick = { showClearDialog = false }) { Text("取消") }
             }
         )
+    }
+}
+
+
+/** 智能分组卡片（只读自动聚合）：封面拼贴 + 标题 + 计数，无重命名/删除菜单。 */
+@Composable
+private fun SmartGroupCard(group: SmartGroups.Group, onClick: () -> Unit) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
+        GroupCollage(
+            items = group.entries.map { it.item }.take(4),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
+                .clip(RoundedCornerShape(CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        Spacer(Modifier.height(6.dp))
+        CardTitle(group.title, GridTitleLines.DEFAULT_LINES, GridTitleFontSize.DEFAULT_INDEX)
+        Text(
+            group.count.toString() + " 项 · " + group.subtitle,
+            fontSize = SubtitleFontSize.spOf(SubtitleFontSize.DEFAULT_INDEX).sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** 智能分组只读详情：可打开阅读/播放，不可移出/改名，顶部标明自动生成。 */
+@Composable
+private fun SmartGroupDetail(
+    group: SmartGroups.Group,
+    coverCornerDp: androidx.compose.ui.unit.Dp,
+    titleLines: Int,
+    titleFontSizeIndex: Int,
+    subtitleFontSizeIndex: Int,
+    onOpenItem: (MediaItem) -> Unit
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
+                Text(SmartGroups.headerLine(group), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(SmartGroups.readOnlyHint(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                HorizontalDivider()
+            }
+        }
+        if (group.entries.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint("该智能分组暂时没有条目。") }
+        }
+        items(group.entries, key = { "sgd:" + it.item.key }) { entry ->
+            ContinueCard(
+                entry = entry,
+                coverCornerDp = coverCornerDp,
+                titleLines = titleLines,
+                titleFontSizeIndex = titleFontSizeIndex,
+                subtitleFontSizeIndex = subtitleFontSizeIndex,
+                onClick = { onOpenItem(entry.item) },
+                onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) },
+                onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }
+            )
+        }
     }
 }
 

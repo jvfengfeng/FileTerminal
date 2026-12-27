@@ -241,6 +241,9 @@
     <string name="file_name_error_empty">File name cannot be empty</string>
     <string name="file_name_error_invalid">Invalid file name</string>
     <string name="file_name_error_already_exists">A file with this name already exists</string>
+    <string name="file_delete_message_trash_file_format">将移入回收站，30 天后自动清理：%1$s</string>
+    <string name="file_delete_message_trash_directory_format">将移入回收站，30 天后自动清理：%1$s（文件夹及其内容）</string>
+    <string name="file_delete_permanent_option">彻底删除</string>
     <string name="file_delete_message_file_format">Delete “%1$s”?</string>
     <string name="file_delete_message_directory_format">Delete folder “%1$s” and its contents?</string>
     <plurals name="file_delete_message_multiple_files_format">
@@ -681,6 +684,7 @@
     <string name="navigation_edit_bookmark_directory_name">Name</string>
     <string name="navigation_edit_bookmark_directory_path">Path</string>
     <string name="navigation_ftp_server" translatable="false">@string/ftp_server_title</string>
+    <string name="navigation_trash" translatable="false">回收站</string>
     <string name="navigation_settings" translatable="false">@string/settings_title</string>
     <string name="navigation_about" translatable="false">@string/about_title</string>
 

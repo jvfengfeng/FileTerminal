@@ -29,9 +29,9 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
         val message = if (files.size == 1) {
             val file = files.single()
             val messageRes = if (file.attributesNoFollowLinks.isDirectory) {
-                R.string.file_delete_message_directory_format
+                R.string.file_delete_message_trash_directory_format
             } else {
-                R.string.file_delete_message_file_format
+                R.string.file_delete_message_trash_file_format
             }
             getString(messageRes, file.name)
         } else {
@@ -46,7 +46,8 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
         }
         return MaterialAlertDialogBuilder(requireContext(), theme)
             .setMessage(message)
-            .setPositiveButton(android.R.string.ok) { _, _ -> listener.deleteFiles(files) }
+            .setPositiveButton("移入回收站") { _, _ -> listener.deleteFiles(files) }
+            .setNeutralButton(R.string.file_delete_permanent_option) { _, _ -> listener.deleteFilesPermanently(files) }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
     }
@@ -62,5 +63,6 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
 
     interface Listener {
         fun deleteFiles(files: FileItemSet)
+        fun deleteFilesPermanently(files: FileItemSet)
     }
 }

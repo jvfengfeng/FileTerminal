@@ -1007,7 +1007,7 @@ private fun VaultBrowserScreen(
             title = { Text("永久删除") },
             text = {
                 Text(
-                    "确定删除“${node.name}”${if (node.isDirectory) "及其中的所有内容" else ""}吗？删除后无法恢复。"
+                    "确定删除“${node.name}”${if (node.isDirectory) "及其中的所有内容" else ""}吗？保险箱文件删除后无法恢复，不会进入本地回收站。"
                 )
             },
             confirmButton = {

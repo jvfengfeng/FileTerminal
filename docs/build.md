@@ -1520,3 +1520,21 @@
 - 新增 library/BmeBatch55Test（顺延 BmeBatch54Test）：FolderUsage 空聚合/单文件比例钳制（0、0.5、超 100% 钳 1、负值归 0）/汇总与排行降序/跳过计数/大小格式化与 CacheUsage.format 一致（1.0 KB、0 B）/汇总文案逐字断言；VideoQueue 移除当前集前/后/当前/尾集/仅剩/越界、移动跨当前集/移动当前集/到顶钳制/大步长钳一步/单集不变、清空留当前集/钳制尾集/空队、按钮与空队列文案逐字断言。断言均手算；独立 kotlinc 1.9.22 编译运行 6 项全过（中途修正 2 处：moveBy 跨当前集修正方向与单测自身一处期望文案）。
 - 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=67、reader=6、ui=145，循环 0）、git diff --check 通过。Gradle daemon 在本沙箱不可用，未跑 :app:testDebugUnitTest/完整构建/模拟器，需 CI 复核（重点：占用弹窗下钻与取消、播放器队列移除当前集后播完落位）。硬约束：暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱文件不在占用分析入口内（仅本地目录）、不落明文、媒体库/进度数据格式未改向后兼容。
 - CI #110 修复说明（annotation 原文 PlayerActivity.kt 多处 Unresolved reference: currentIndex/hint，compileDebugKotlin FAILED）：第 57 批新增的队列辅助函数 rebuildPlayerFromQueue/onQueueRemove/onQueueMove/onQueueClear 原插在 saveProgress 之后（约 347 行），但其引用的 currentIndex（364 行）与 hint（401 行）均声明在该位置之后，Kotlin 局部函数不允许前向引用局部变量故报 unresolved。已将整段四个函数下移至 touch() 之前（现 477/488/505/516 行），函数体未改，队列增删移、pendingQueueSync 播完落位与睡眠定时「播完本集」交互不变；全文件复核本批新增引用（queueIds/queueNames/showQueue/pendingQueueSync/buildMediaItems/togglePlay/switchItem 及过渡监听内 pending 分支）声明顺序均在引用之前，无同类问题。
+
+### 1.8.55（100）第 58 批（大功能批）：本地回收站 + 媒体库智能分组（未提交）
+
+#### 功能 1：本地回收站
+- 核查结论：原删除主路径为文件列表单删/多删共用 ConfirmDeleteFilesDialogFragment -> FileListFragment.deleteFiles -> FileJobService.delete -> DeleteFileJob（Files.walkFileTree 后逐个 delete，带重试/跳过对话框），确认框仅确定/取消两按钮；图片查看器为独立直接删除路径（ImageViewerFragment.delete 直接 path.delete，走 ConfirmDeleteDialogFragment）。本批统一改：本地（linux 路径）删除默认移入应用私有回收站 filesDir/trash/<时间戳-唯一id>/ 并保留原名，元数据 meta.json 记录原路径、删除时间、大小、是否目录；同卷原子 rename，跨卷/不支持原子移动时复制到回收站并校验大小后删源；非本地路径（归档内等）保持原彻底删行为。图片查看器删除同步改入回收站路径。
+- 确认框文案改「将移入回收站，30 天后自动清理：…」，正按钮为「移入回收站」，中性按钮新增「彻底删除」保留原 DeleteFileJob 彻底删行为；多选删除同口径。保险箱删除不变（VaultActivity 仍彻底删），文案补「保险箱文件删除后无法恢复，不会进入本地回收站」写清区别。
+- 回收站入口：导航抽屉菜单新增「回收站」（menuItems @Size(2)->@Size(3)，图标复用 delete_icon_control_normal_24dp），页面 ui/media/TrashActivity（Manifest exported=false）列出原名/原路径/删除时间/大小，可单项恢复（回原路径、重名自动编号不覆盖、原目录不存在则重建）、彻底删除、清空全部；打开页面时先清理超过 30 天与元数据损坏的条目。
+- 媒体库 f: 联动口径（与现有 removeFromLibrary 保留进度、StaleLibraryItems 失效检测一致）：移入回收站时保留媒体库记录不动，不迁移也不删除；恢复后原路径不变，f: key 自动再次有效；若在回收站内彻底删除或被 30 天清理，源文件已不存在，下次「清理失效条目」检测会按既有逻辑清除该条目。保险箱 v: 条目不受本地回收站影响。
+- 纯逻辑 library/TrashRules：元数据 JSON 序列化/损坏容错解析（缺 id/路径返回 null，缺删除时间回落 0 并判定过期）、30 天过期边界（恰好 30 天整未过期、超过 1ms 过期、删除时间非法/未来不误删）、恢复重名编号（原名 -> “名称 (1).扩展形式” 依次递增、隐藏文件不拆扩展名、空白名回落 unnamed）。存储层 filejob/TrashStore 负责目录扫描、meta 原子写（tmp+sync+rename 回退直写）、过期/损坏清理、整目录递归删。
+
+#### 功能 2：媒体库智能分组（只读自动聚合，不落盘新分组）
+- 总览在「最近添加」之后、「最近」之前新增「智能分组」区：高分（评分 >=4 星）、收藏、进行中、未开始、已读完、最近添加（7 天内加入）六组按现有数据自动聚合，每组显示计数与副行说明，空智能分组不显示。判定口径经核查与既有查询一致：已读状态走 MediaEntry.readState（手动标记优先、否则按进度百分比），最近添加按 MediaItem.addedAt（<=0 的旧数据不算、未来时间算最近添加）。
+- 点开进入只读详情 SmartGroupDetail：顶部标明自动生成与「只能查看，不能移出或改名」，条目卡片可打开阅读/播放，无移出/改名/删除入口；底层不写任何新分组、不改 library.json 格式。scope 与现有分组一致：按 key 前缀（MediaTypes.keyScope）双重过滤，保险箱智能分组只在解锁的保险箱媒体库出现（上锁时整页退出，计数不混本地）。
+- 纯逻辑 library/SmartGroups：六类判定、恰好 4 星入选、进度 0/进行中/完成、7 天边界、跨 scope 不混、空组过滤、标题行文案（组名+计数+自动生成）均抽纯逻辑。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch56Test（顺延 BmeBatch55Test）：回收站过期边界（恰好 30 天整/超 1ms/非法时间/未来时间/分区保序）、恢复重名（无冲突/占用依次编号/多重扩展名保留/隐藏文件/空白名）、元数据往返（含引号转义）与损坏容错（空/非 JSON/缺字段/截断/缺名由原路径兜底/负大小钳 0）；智能分组（恰好 4 星/3 星不入/收藏正交、手动标记优先于进度、7 天整边界/超出 1ms/未来时间/无时间戳、本地与保险箱不混、空组不显示、标题行与只读说明文案逐字断言）。断言均手算，构造参数写全。独立 kotlinc 1.9.22 编译运行：OK (6 tests)。本机 android.jar 为损坏的占位文件，Medialibrary.kt 依赖未进独立编译范围，已按既有做法抽取数据类段做纯逻辑验证并逐项回读文案。
+- 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=69、reader=6、ui=146，循环 0）、git diff --check 通过。Gradle daemon 在本沙箱不可用，未跑 :app:testDebugUnitTest/完整构建/模拟器，需 CI 复核（重点：删除入回收站同卷/跨卷移动与失败回滚、回收站恢复重名与原目录重建、打开页面 30 天清理、智能分组总览与只读详情及保险箱解锁态显示、路径 toFile 口径）。硬约束：暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（回收站仅本地文件，保险箱文件不经此路径）、数据向后兼容（仅新增应用私有 trash/ 目录，未改 library.json/vault 格式）。

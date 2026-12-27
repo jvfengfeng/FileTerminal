@@ -1067,6 +1067,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun deleteFiles(files: FileItemSet) {
+        // 第 58 批：本地删除默认移入回收站（保险箱节点走 VaultActivity 彻底删，不经此路径）；非本地路径在 TrashFileJob 内回退彻底删。
+        FileJobService.trash(makePathListForJob(files), requireContext())
+        viewModel.selectFiles(files, false)
+    }
+
+    override fun deleteFilesPermanently(files: FileItemSet) {
         FileJobService.delete(makePathListForJob(files), requireContext())
         viewModel.selectFiles(files, false)
     }

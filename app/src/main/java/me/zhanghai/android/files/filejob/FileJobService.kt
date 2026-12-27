@@ -134,6 +134,11 @@ class FileJobService : Service() {
             startJob(DeleteFileJob(paths), context)
         }
 
+        /** 本地删除默认移入回收站（第 58 批）；非本地路径在 Job 内回退彻底删。 */
+        fun trash(paths: List<Path>, context: Context) {
+            startJob(TrashFileJob(paths), context)
+        }
+
         fun move(sources: List<Path>, targetDirectory: Path, context: Context) {
             startJob(MoveFileJob(sources, targetDirectory), context)
         }

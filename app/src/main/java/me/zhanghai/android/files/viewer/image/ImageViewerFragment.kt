@@ -162,8 +162,9 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     override fun delete(path: Path) {
         try {
-            path.delete()
-        } catch (e: IOException) {
+            // 第 58 批：图片查看器删除同样移入本地回收站（非本地路径 FileJobService.trash 内部回退彻底删）
+            me.zhanghai.android.files.filejob.FileJobService.trash(listOf(path), requireContext())
+        } catch (e: Exception) {
             e.printStackTrace()
             showToast(e.toString())
             return
