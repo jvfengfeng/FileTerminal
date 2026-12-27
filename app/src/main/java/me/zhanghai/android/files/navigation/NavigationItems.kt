@@ -25,6 +25,7 @@ import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
 import me.zhanghai.android.files.ui.media.TrashActivity
+import me.zhanghai.android.files.ui.media.LargeFileCleanActivity
 import me.zhanghai.android.files.settings.StandardDirectoryListActivity
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.Storage
@@ -360,6 +361,10 @@ private val menuItems: List<NavigationItem>
         IntentMenuItem(
             R.drawable.delete_icon_control_normal_24dp, R.string.navigation_trash,
             TrashActivity::class.createIntent()
+        ),
+        IntentMenuItem(
+            R.drawable.search_icon_control_normal_24dp, R.string.navigation_large_file_cleaner,
+            LargeFileCleanActivity::class.createIntent()
         ),
         IntentMenuItem(
             R.drawable.settings_icon_white_24dp, R.string.navigation_settings,

@@ -23,6 +23,7 @@ import me.zhanghai.android.files.library.BottomNavFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.LibraryGlobalSearch
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
 import me.zhanghai.android.files.library.MediaReadState
@@ -94,6 +95,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -277,6 +281,9 @@ private fun MediaLibraryRoot(
     var staleScanning by remember { mutableStateOf(false) }
     var showCacheDialog by remember { mutableStateOf(false) }
     var showDuplicateDialog by remember { mutableStateOf(false) }
+    var showGlobalSearch by remember { mutableStateOf(false) }
+    var globalSearchQuery by rememberSaveable { mutableStateOf("") }
+    var globalSearchSeq by remember { mutableStateOf(0) }
     var menuGroupId by remember { mutableStateOf<String?>(null) }
 
     fun visible(key: String): Boolean =
@@ -442,7 +449,9 @@ private fun MediaLibraryRoot(
     }
 
     BackHandler {
-        if (selectedSmartKind != null) {
+        if (showGlobalSearch) {
+            showGlobalSearch = false
+        } else if (selectedSmartKind != null) {
             selectedSmartKind = null
         } else if (selectedGroupId != null) {
             selectedGroupId = null
@@ -474,6 +483,9 @@ private fun MediaLibraryRoot(
                         }
                         IconButton(onClick = { showAddLibraryDialog = true }) {
                             Icon(Icons.Filled.LibraryAdd, contentDescription = "添加到媒体库")
+                        }
+                        IconButton(onClick = { globalSearchSeq++; showGlobalSearch = true }) {
+                            Icon(Icons.Filled.Search, contentDescription = "全局搜索")
                         }
                         IconButton(onClick = { showCreateDialog = true }) {
                             Icon(Icons.Filled.Add, contentDescription = "新建分组")
@@ -601,6 +613,69 @@ private fun MediaLibraryRoot(
                 }
             }
         }
+    }
+
+    if (showGlobalSearch) {
+        val sections = remember(globalSearchSeq, globalSearchQuery, version, showGlobalSearch) {
+            val allItems = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, dataScope) }
+            val allGroups = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.groups(tp, dataScope) }
+            val byGroup = allGroups.associate { g -> g.id to MediaLibrary.groupItems(g.id).map { it.key } }
+            val gmap = LibraryGlobalSearch.groupNamesByKey(allGroups, byGroup)
+            LibraryGlobalSearch.search(allItems, gmap, dataScope, globalSearchQuery).map { sec ->
+                sec.copy(hits = sec.hits.filter { visible(it.key) })
+            }.filter { it.hits.isNotEmpty() }
+        }
+        AlertDialog(
+            onDismissRequest = { showGlobalSearch = false },
+            title = { Text("全局搜索 · " + LibraryGlobalSearch.totalHits(sections) + " 项") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = globalSearchQuery,
+                        onValueChange = { globalSearchQuery = it.take(80); globalSearchSeq++ },
+                        label = { Text("标题 / 分组名 / 标签") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
+                    )
+                    Text(
+                        if (vaultScope) "仅搜索保险箱媒体库（解锁后）；锁定时搜不到保险箱条目。" else "仅搜索本地媒体库，不包含保险箱条目。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (globalSearchQuery.isBlank()) {
+                        Text("输入关键词后开始搜索。", modifier = Modifier.padding(vertical = 8.dp))
+                    } else if (sections.isEmpty()) {
+                        Text("没有匹配的条目。", modifier = Modifier.padding(vertical = 8.dp))
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                            for (sec in sections) {
+                                item(key = "sec-" + sec.type) {
+                                    Text(sec.label + "（" + sec.hits.size + "）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                                }
+                                items(sec.hits, key = { it.key }) { hit ->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            showGlobalSearch = false
+                                            openItem(hit.key, hit.title, hit.type)
+                                        }.padding(horizontal = 4.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val sub = (hit.groupName?.let { "分组：" + it } ?: "未分组") + " · " + when (hit.rank) {
+                                            LibraryGlobalSearch.Rank.TITLE -> "按标题命中"
+                                            LibraryGlobalSearch.Rank.GROUP -> "按分组命中"
+                                            LibraryGlobalSearch.Rank.TAG -> "按标签命中"
+                                        }
+                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGlobalSearch = false }) { Text("关闭") } }
+        )
     }
 
     if (showOverview) {

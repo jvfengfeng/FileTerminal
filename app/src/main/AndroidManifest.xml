@@ -184,6 +184,13 @@
             android:theme="@style/Theme.MaterialFiles.Material3" />
 
         <activity
+            android:name="me.zhanghai.android.files.ui.media.LargeFileCleanActivity"
+            android:exported="false"
+            android:label="大文件清理"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.MaterialFiles.Material3" />
+
+        <activity
             android:name="me.zhanghai.android.files.ui.media.MediaLibraryActivity"
             android:exported="false"
             android:label="@string/app_name"

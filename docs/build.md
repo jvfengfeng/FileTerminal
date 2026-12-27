@@ -1631,3 +1631,18 @@
 #### 单测与约束核对
 - 新增 library/BmeBatch64Test：缩略图窗口/批次数/下一批/页码标签、尺寸钳制、LRU 淘汰与顺序、窗口保留淘汰；审计追加裁剪 50 条、清除、规范化、自上次成功以来失败计数、异常阈值、错误映射与行文案。独立 kotlinc 1.9.22 编译运行 OK (8 tests)（中途修正 evictionsFor 不淘汰新页、批次数期望后复跑通过；沙箱无完整 Android 依赖时 VaultUnlockError 以同名枚举桩编译纯逻辑，真实类已在 VaultManager 同包同源）。
 - API 核对：PdfRenderer/ParcelFileDescriptor/createBitmap 均为既有 PdfPageFetcher 用法；LazyVerticalGrid/GridCells 为既有 MediaLibraryActivity 用法；produceState 未在对话框新增使用（LaunchedEffect 单键）。硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱 PDF 缩略图只走内存+私有临时文件即删不落明文、数据向后兼容（仅新增可选 unlock_log.json）。
+### 1.8.62（107）第 65 批（BME 分支，未提交）：媒体库全局搜索 + 大文件清理助手
+
+#### 功能 1：媒体库全局搜索（跨类型/分组名/标签，作用域隔离）
+- 纯逻辑 library/LibraryGlobalSearch：空关键词返回空结果（不展示全量）；关键词 trim+小写(Locale.ROOT) 分词、多词 AND；每词须在标题、任一分组名或任一标签中出现；命中分级 Rank.TITLE/GROUP/TAG（标题优先、其次分组、标签）；输出按小说/漫画/视频/PDF 顺序分 Section，段内先 Rank、再收藏优先、加入时间倒序、标题升序；totalHits 计数；groupNamesByKey 拼装分组归属（去重）。只认 keyScope==scope 的条目，本地/保险箱严格隔离；拼音不要求。
+- 界面 MediaLibraryActivity：顶栏新增全局搜索入口（Search 图标，位于「添加到媒体库」旁）。对话框含 OutlinedTextField、多词输入即时搜索（remember 以 query+version 为键）、按类型分组列表展示命中来源（按标题/分组/标签命中 + 分组名），点击直接 openItem 打开对应阅读器/播放器（复用既有作用域与解锁判断）。保险箱模式只搜保险箱条目且界面已由 unlocked 门控（锁定时搜不到）；本地模式只搜本地条目。BackHandler 新增先关搜索框分支。
+- 既有单类型搜索（MediaLibraryQuery.search，含备注口径）未改，两者并存。
+
+#### 功能 2：大文件清理助手（本地侧，移入第 58 批回收站）
+- 纯逻辑 library/LargeFileCleaner：阈值 100MB/500MB/1GB 三档（thresholdFor/labelFor）；isLarge 达阈判定；filterSort 按大小降序（同大小修改时间倒序、路径升序）；selectedTotal/summary 已选计数与可释放总大小（缺失路径计 0）；shouldSkip 隐藏/Android 目录/符号链接跳过规则；MAX_DIRS=30000、MAX_RESULTS=2000 上限防爆；formatSize 复用 MediaSize、formatModified 格式化（不用 java.time）。
+- 界面 ui/media/LargeFileCleanActivity（新增，exported=false，无 FLAG_SECURE，本地侧）：入口在导航菜单「大文件清理」（search 图标 + navigation_large_file_cleaner 字符串，位于回收站下）。阈值三档切换；后台 IO 线程 DFS 内部存储（Environment.getExternalStorageDirectory，跳过隐藏与 Android、符号链接不下钻），每 50 目录回主线程更新 visited，取消按钮 cancel 扫描 Job 并保留部分结果；列表按大小降序显示名称/路径/大小/修改时间，Checkbox 多选（行点击切换、全选/取消全选），底部实时显示已选与可释放总大小；确认后经既有 FileJobService.trash（TrashFileJob，第 58 批）移入本地回收站（同卷原子 rename，30 天可恢复），不直接永久删除；保险箱文件不经此路径。
+- Manifest 新增 LargeFileCleanActivity（exported=false）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch65Test（8 tests）：标题大小写不敏感命中、空关键词、分组命中与标签命中（含 matchedText/rank）、作用域隔离（本地/保险箱互不可见）、多词 AND 与分段顺序、收藏优先排序、分组名去重；大文件阈值筛选/降序/三档阈值/选中总大小与 summary 文案、跳过规则与格式化。独立 kotlinc 1.9.22 编译纯逻辑+桩运行 OK (8 tests)（修正 500MB 档规模期望后复跑通过）。
+- API 核对：OutlinedTextField/Checkbox/LazyColumn/LazyVerticalGrid/items/heightIn/LinearProgressIndicator 均为既有 MediaLibraryActivity/TrashActivity/VaultActivity 用法（跨包已补 LazyColumn+items+heightIn 与 LibraryGlobalSearch import）；Environment.getExternalStorageDirectory 同 MediaScanner.scanLocal；FileJobService.trash 同 FileListFragment.deleteFiles（Paths.get 为既有 java8 路径口径）。硬约束：master 未动、未 commit/push、暗码 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（全局搜索仅内存匹配，保险箱标题不解密不落盘）、向后兼容（仅新增可选界面与纯逻辑，不改 library.json 格式；大文件移入既有回收站可恢复）。
