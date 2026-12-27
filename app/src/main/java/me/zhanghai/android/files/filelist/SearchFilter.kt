@@ -1,0 +1,139 @@
+package me.zhanghai.android.files.filelist
+
+import java.util.Locale
+
+/** 本地文件搜索筛选纯逻辑（第 78 批）：在既有文件名搜索结果之上按类型/大小范围/修改时间组合筛选，不做 IO、不读盘。
+ *  类型口径与文件列表既有扩展名口径一致（小写、去点；目录类型为空串，筛选类型时目录仅在未选类型或选「全部」时保留）；
+ *  大小：字节区间 [minBytes, maxBytes]，null=不限；负值钳 0，min 大于 max 时交换；目录大小在部分平台为 0/不可靠，
+ *  设了大小范围时目录不纳入（与「按大小找文件」口径一致）；修改时间：毫秒闭区间 [fromMs, toMs]，null=不限，
+ *  from 大于 to 时交换；时间用调用方传入的 epoch 毫秒（FileItem.attributes.lastModifiedTime().toMillis()），不用 java.time。 */
+object SearchFilter {
+
+    enum class Kind(val label: String) {
+        ALL("全部"),
+        FILE("仅文件"),
+        DIRECTORY("仅文件夹"),
+        IMAGE("图片"),
+        VIDEO("视频"),
+        AUDIO("音频"),
+        DOCUMENT("文档"),
+        ARCHIVE("压缩包"),
+        OTHER("其他")
+    }
+
+    val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif")
+    val VIDEO_EXTS = setOf("mp4", "mkv", "avi", "mov", "3gp", "webm", "m4v")
+    val AUDIO_EXTS = setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "opus")
+    val DOCUMENT_EXTS = setOf("txt", "md", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "mobi", "csv", "json", "xml", "html", "htm")
+    val ARCHIVE_EXTS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "cbz")
+
+    /** 规范化扩展名：trim、去前导点、小写（Locale.ROOT）。 */
+    fun normalizeExt(ext: String?): String {
+        if (ext.isNullOrEmpty()) return ""
+        return ext.trim().removePrefix(".").lowercase(Locale.ROOT)
+    }
+
+    /** 按扩展名归类（目录由调用方先判 isDirectory，不走此函数）。 */
+    fun kindOfExt(ext: String?): Kind {
+        return when (normalizeExt(ext)) {
+            in IMAGE_EXTS -> Kind.IMAGE
+            in VIDEO_EXTS -> Kind.VIDEO
+            in AUDIO_EXTS -> Kind.AUDIO
+            in DOCUMENT_EXTS -> Kind.DOCUMENT
+            in ARCHIVE_EXTS -> Kind.ARCHIVE
+            else -> Kind.OTHER
+        }
+    }
+
+    data class Filter(
+        val kind: Kind = Kind.ALL,
+        val minBytes: Long? = null,
+        val maxBytes: Long? = null,
+        val fromMs: Long? = null,
+        val toMs: Long? = null
+    ) {
+        /** 规范化后筛选（大小/时间区间交换并钳非负），供判定与展示共用。 */
+        val normalized: Filter get() = normalize(this)
+
+        val isEmpty: Boolean get() = normalized.kind == Kind.ALL && normalized.minBytes == null && normalized.maxBytes == null && normalized.fromMs == null && normalized.toMs == null
+    }
+
+    fun normalize(f: Filter): Filter {
+        var minB = f.minBytes?.coerceAtLeast(0L)
+        var maxB = f.maxBytes?.coerceAtLeast(0L)
+        if (minB != null && maxB != null && minB > maxB) {
+            val tmp = minB; minB = maxB; maxB = tmp
+        }
+        var from = f.fromMs
+        var to = f.toMs
+        if (from != null && to != null && from > to) {
+            val tmp = from; from = to; to = tmp
+        }
+        return Filter(f.kind, minB, maxB, from, to)
+    }
+
+    /** 单项是否通过筛选：目录在选类型（非 ALL/DIRECTORY）时不通过；设了大小范围时目录不通过；其余按区间闭包含判定。 */
+    fun matchesExt(
+        isDirectory: Boolean,
+        ext: String?,
+        sizeBytes: Long,
+        lastModifiedMs: Long,
+        filter: Filter
+    ): Boolean {
+        val f = filter.normalized
+        if (f.kind == Kind.DIRECTORY && !isDirectory) return false
+        if (f.kind != Kind.ALL && f.kind != Kind.DIRECTORY && isDirectory) return false
+        if (f.kind == Kind.FILE && isDirectory) return false
+        if (!isDirectory) {
+            if (f.kind != Kind.ALL && f.kind != Kind.FILE && f.kind != Kind.DIRECTORY) {
+                if (kindOfExt(ext) != f.kind) return false
+            }
+        }
+        if (f.minBytes != null || f.maxBytes != null) {
+            if (isDirectory) return false
+            val size = sizeBytes.coerceAtLeast(0L)
+            if (f.minBytes != null && size < f.minBytes) return false
+            if (f.maxBytes != null && size > f.maxBytes) return false
+        }
+        if (f.fromMs != null && lastModifiedMs < f.fromMs) return false
+        if (f.toMs != null && lastModifiedMs > f.toMs) return false
+        return true
+    }
+
+    /** 整批筛选（保持输入顺序）：返回 (通过项数, 总数) 供结果计数；filter 为空时原样全部通过。 */
+    fun applyTo(entries: List<Entry>, filter: Filter): List<Entry> {
+        if (filter.isEmpty) return entries
+        return entries.filter { matchesExt(it.isDirectory, it.ext, it.sizeBytes, it.lastModifiedMs, filter) }
+    }
+
+    data class Entry(
+        val name: String,
+        val ext: String?,
+        val sizeBytes: Long,
+        val lastModifiedMs: Long,
+        val isDirectory: Boolean
+    )
+
+    /** 结果计数文案：筛选中「符合 X / 共 Y 项」；未筛选「共 Y 项」。 */
+    fun countLine(shown: Int, total: Int, filter: Filter): String {
+        return if (filter.isEmpty) "共 " + total + " 项" else "符合 " + shown + " / 共 " + total + " 项"
+    }
+
+    /** 筛选摘要（供对话框头部/工具栏）：空筛选空串；非空拼类型 + 大小 + 时间片段。 */
+    fun summaryLine(filter: Filter): String {
+        val f = filter.normalized
+        if (f.isEmpty) return ""
+        val parts = ArrayList<String>()
+        if (f.kind != Kind.ALL) parts.add(f.kind.label)
+        if (f.minBytes != null || f.maxBytes != null) {
+            parts.add("大小 " + (f.minBytes?.toString() ?: "0") + "–" + (f.maxBytes?.toString() ?: "不限") + " 字节")
+        }
+        if (f.fromMs != null || f.toMs != null) {
+            parts.add("时间 " + (f.fromMs?.toString() ?: "不限") + "–" + (f.toMs?.toString() ?: "不限"))
+        }
+        return parts.joinToString(" · ")
+    }
+
+    /** 清空筛选结果：永远回到空筛选。 */
+    fun cleared(): Filter = Filter()
+}

@@ -45,6 +45,23 @@ class FileListViewModel : ViewModel() {
     val searchState: SearchState
         get() = _searchStateLiveData.valueCompat
 
+    private val _searchFilterLiveData = MutableLiveData(SearchFilter.Filter())
+    val searchFilterLiveData: LiveData<SearchFilter.Filter> = _searchFilterLiveData
+    val searchFilter: SearchFilter.Filter
+        get() = _searchFilterLiveData.valueCompat
+
+    fun setSearchFilter(filter: SearchFilter.Filter) {
+        val normalized = filter.normalized
+        if (normalized == _searchFilterLiveData.valueCompat) {
+            return
+        }
+        _searchFilterLiveData.value = normalized
+    }
+
+    fun clearSearchFilter() {
+        setSearchFilter(SearchFilter.cleared())
+    }
+
     fun search(query: String) {
         val searchState = _searchStateLiveData.valueCompat
         if (searchState.isSearching && searchState.query == query) {

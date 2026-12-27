@@ -25,6 +25,7 @@ import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.RandomOnePicker
 import me.zhanghai.android.files.library.ReadingMilestones
+import me.zhanghai.android.files.library.MonthlyReadingReport
 import me.zhanghai.android.files.library.MangaPageSpeed
 import me.zhanghai.android.files.library.RecentWatched
 import me.zhanghai.android.files.library.LibraryGlobalSearch
@@ -738,6 +739,10 @@ private fun MediaLibraryRoot(
                             ReadingWeekGoal.progress(MediaLibrary.dailySpentForScope(dataScope), MediaLibrary.weeklyGoalMinutes(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis()))
                         }
                         Text("阅读周目标：" + ReadingWeekGoal.summaryLine(weekGoalProgress), style = MaterialTheme.typography.bodyMedium)
+                        val monthlyReport = remember(version, dataScope, unlocked) { MonthlyReadingReport.reportOf(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.todayEpochDay()) }
+                        Text(MonthlyReadingReport.summaryLine(monthlyReport), style = MaterialTheme.typography.bodyMedium)
+                        Text(MonthlyReadingReport.lineOf(monthlyReport.current), style = MaterialTheme.typography.bodyMedium)
+                        Text(MonthlyReadingReport.lineOf(monthlyReport.previous), style = MaterialTheme.typography.bodyMedium)
                         val milestoneProgress = remember(version, dataScope, unlocked, overview, calendarSummary) { ReadingMilestones.progress(overview.spentMs, calendarSummary.streakDays) }
                         Text(ReadingMilestones.summaryLine(milestoneProgress), style = MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = {

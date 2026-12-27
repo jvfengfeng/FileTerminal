@@ -138,6 +138,11 @@
         android:title="@string/file_list_action_create_shortcut"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_search_filter"
+        android:title="@string/file_list_action_search_filter"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_media_library"
         android:orderInCategory="200"
         android:title="@string/media_library"

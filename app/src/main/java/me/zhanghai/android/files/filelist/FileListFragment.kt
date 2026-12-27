@@ -26,6 +26,10 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContract
@@ -374,6 +378,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.pasteStateLiveData.observe(viewLifecycleOwner) { onPasteStateChanged(it) }
         Settings.FILE_NAME_ELLIPSIZE.observe(viewLifecycleOwner) { onFileNameEllipsizeChanged(it) }
         viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
+        viewModel.searchFilterLiveData.observe(viewLifecycleOwner) { onSearchFilterChanged(it) }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
         }
@@ -580,6 +585,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 addBookmark()
                 true
             }
+            R.id.action_search_filter -> {
+                showSearchFilterDialog()
+                true
+            }
             R.id.action_media_library -> {
                 startActivity(MediaLibraryActivity.createIntent(requireContext()))
                 true
@@ -640,7 +649,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         when {
             stateful is Failure -> binding.toolbar.setSubtitle(R.string.error)
             stateful is Loading && !isSearching -> binding.toolbar.setSubtitle(R.string.loading)
-            else -> binding.toolbar.subtitle = getSubtitle(files!!)
+            else -> binding.toolbar.subtitle = getSubtitleAndSearchCount(files!!)
         }
         val hasFiles = !files.isNullOrEmpty()
         binding.swipeRefreshLayout.isRefreshing = stateful is Loading && (hasFiles || isSearching)
@@ -693,6 +702,137 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             !fileCountText.isNullOrEmpty() -> fileCountText
             else -> getString(R.string.empty)
         }
+    }
+
+    private fun onSearchFilterChanged(filter: SearchFilter.Filter) {
+        updateAdapterFileList()
+        val files = viewModel.fileListStateful.value
+        if (files != null && viewModel.searchState.isSearching) {
+            binding.toolbar.subtitle = getSubtitleAndSearchCount(files)
+        }
+    }
+
+    private fun visibleFilesAfterHiddenFilter(files: List<FileItem>): List<FileItem> {
+        return if (Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
+            files
+        } else {
+            files.filterNot { it.isHidden }
+        }
+    }
+
+    private fun searchEntries(files: List<FileItem>): List<SearchFilter.Entry> =
+        files.map { item ->
+            val itemName = item.name
+            val itemExt = item.extension
+            val itemSize = item.attributes.size()
+            val itemModified = item.attributes.lastModifiedTime().toMillis()
+            SearchFilter.Entry(itemName, itemExt, itemSize, itemModified, item.attributes.isDirectory)
+        }
+
+    private fun applySearchFilterToAdapter(files: List<FileItem>): List<FileItem> {
+        val filter = viewModel.searchFilter
+        if (filter.isEmpty) {
+            return files
+        }
+        val entries = searchEntries(files)
+        val result = ArrayList<FileItem>()
+        for (index in entries.indices) {
+            val entry = entries[index]
+            if (SearchFilter.matchesExt(entry.isDirectory, entry.ext, entry.sizeBytes, entry.lastModifiedMs, filter)) {
+                result.add(files[index])
+            }
+        }
+        return result
+    }
+
+    private fun getSubtitleAndSearchCount(files: List<FileItem>): String {
+        val base = getSubtitle(files)
+        if (!viewModel.searchState.isSearching) {
+            return base
+        }
+        val visible = visibleFilesAfterHiddenFilter(files)
+        val filter = viewModel.searchFilter
+        val shown = if (filter.isEmpty) visible.size else applySearchFilterToAdapter(visible).size
+        val countText = SearchFilter.countLine(shown, visible.size, filter)
+        val summary = SearchFilter.summaryLine(filter)
+        return if (summary.isEmpty()) {
+            base + " · " + countText
+        } else {
+            base + " · " + countText + " · " + summary
+        }
+    }
+
+    private fun showSearchFilterDialog() {
+        val filter = viewModel.searchFilter
+        val kinds = SearchFilter.Kind.values()
+        val checkedIndex = filter.normalized.kind.ordinal.coerceIn(0, kinds.size - 1)
+        val container = LinearLayout(requireContext())
+        container.orientation = LinearLayout.VERTICAL
+        container.setPadding(48, 24, 48, 8)
+        val radioGroup = RadioGroup(requireContext())
+        for (kind in kinds) {
+            val button = RadioButton(requireContext())
+            button.text = kind.label
+            radioGroup.addView(button)
+        }
+        (radioGroup.getChildAt(checkedIndex) as? RadioButton)?.isChecked = true
+        container.addView(radioGroup)
+        val minInput = EditText(requireContext())
+        minInput.hint = "最小大小（字节，可空）"
+        minInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        if (filter.normalized.minBytes != null) {
+            minInput.setText(filter.normalized.minBytes.toString())
+        }
+        container.addView(minInput)
+        val maxInput = EditText(requireContext())
+        maxInput.hint = "最大大小（字节，可空）"
+        maxInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        if (filter.normalized.maxBytes != null) {
+            maxInput.setText(filter.normalized.maxBytes.toString())
+        }
+        container.addView(maxInput)
+        val fromInput = EditText(requireContext())
+        fromInput.hint = "修改起（毫秒时间戳，可空）"
+        fromInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        if (filter.normalized.fromMs != null) {
+            fromInput.setText(filter.normalized.fromMs.toString())
+        }
+        container.addView(fromInput)
+        val toInput = EditText(requireContext())
+        toInput.hint = "修改止（毫秒时间戳，可空）"
+        toInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        if (filter.normalized.toMs != null) {
+            toInput.setText(filter.normalized.toMs.toString())
+        }
+        container.addView(toInput)
+        val tip = TextView(requireContext())
+        tip.text = "仅搜索时生效。设大小后文件夹不纳入。"
+        container.addView(tip)
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle("搜索筛选")
+            .setView(container)
+            .setPositiveButton("应用") { _, _ ->
+                var selectedIndex = checkedIndex
+                for (childIndex in 0 until radioGroup.childCount) {
+                    val child = radioGroup.getChildAt(childIndex) as? RadioButton
+                    if (child != null && child.isChecked) {
+                        selectedIndex = childIndex
+                        break
+                    }
+                }
+                val checkedKind = kinds[selectedIndex.coerceIn(0, kinds.size - 1)]
+                val newFilter = SearchFilter.Filter(
+                    kind = checkedKind,
+                    minBytes = minInput.text.toString().trim().toLongOrNull(),
+                    maxBytes = maxInput.text.toString().trim().toLongOrNull(),
+                    fromMs = fromInput.text.toString().trim().toLongOrNull(),
+                    toMs = toInput.text.toString().trim().toLongOrNull()
+                )
+                viewModel.setSearchFilter(newFilter)
+            }
+            .setNegativeButton("清空筛选") { _, _ -> viewModel.clearSearchFilter() }
+            .setNeutralButton("取消", null)
+            .show()
     }
 
     private fun onViewTypeChanged(viewType: FileViewType) {
@@ -784,7 +924,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (!Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
             files = files.filterNot { it.isHidden }
         }
-        adapter.replaceListAndIsSearching(files, viewModel.searchState.isSearching)
+        val shownFiles = if (viewModel.searchState.isSearching) {
+            applySearchFilterToAdapter(files)
+        } else {
+            files
+        }
+        adapter.replaceListAndIsSearching(shownFiles, viewModel.searchState.isSearching)
     }
 
     private fun updateShowHiddenFilesMenuItem() {
