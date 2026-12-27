@@ -70,7 +70,9 @@ class BmeBatch20Test {
         assertEquals(0, BatchNote.changedCount(listOf("a", "a"), "a"))
         assertEquals(2, BatchNote.changedCount(listOf("", "a", "b"), "a"))
         assertEquals(2, BatchNote.changedCount(listOf("a", "", "b"), ""))
-        assertEquals(1, BatchNote.changedCount(listOf("a".repeat(300)), "a".repeat(200)))
+        // 超长当前值先规范化截断（300->200 个 a），与同为 200 个 a 的目标相等 -> 不算变更；目标不同则变更
+        assertEquals(0, BatchNote.changedCount(listOf("a".repeat(300)), "a".repeat(200)))
+        assertEquals(1, BatchNote.changedCount(listOf("a".repeat(300)), "b"))
     }
 
     // ---- 任务 3 阅读亮度档位纯逻辑 ----
