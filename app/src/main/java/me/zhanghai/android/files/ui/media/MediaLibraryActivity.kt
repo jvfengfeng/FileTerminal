@@ -42,6 +42,7 @@ import me.zhanghai.android.files.library.BatchRating
 import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.CardInfoDedup
+import me.zhanghai.android.files.library.ProgressSummaryText
 import me.zhanghai.android.files.library.SmartGroups
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
