@@ -20,7 +20,11 @@ class VaultNode(
     val wrappedKey: ByteArray?,
     var trashedAt: Long = 0L,
     var originalParentId: String? = null,
-    var pinnedAt: Long = 0L
+    var pinnedAt: Long = 0L,
+    /** 用户标签（已规范化，见 VaultTags）；旧索引 JSON 无此字段时为空。随加密索引落盘、锁定时不可见。 */
+    var tags: List<String> = emptyList(),
+    /** 用户备注（trim + 至多 200 字，见 VaultTags.normalizeNote）；旧 JSON 无此字段时为空串。随加密索引落盘。 */
+    var note: String = ""
 ) : ContentNode {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -33,6 +37,8 @@ class VaultNode(
         if (trashedAt > 0L) put("trashedAt", trashedAt)
         if (pinnedAt > 0L) put("pinnedAt", pinnedAt)
         originalParentId?.let { put("origParent", it) }
+        if (tags.isNotEmpty()) put("tags", JSONArray(tags))
+        if (note.isNotEmpty()) put("note", note)
     }
 
     companion object {
@@ -47,7 +53,9 @@ class VaultNode(
             else Base64.decode(obj.getString("key"), Base64.NO_WRAP),
             trashedAt = obj.optLong("trashedAt", 0L),
             pinnedAt = VaultPin.clampedPinnedAt(obj.optLong("pinnedAt", 0L)),
-            originalParentId = if (obj.isNull("origParent")) null else obj.optString("origParent").ifEmpty { null }
+            originalParentId = if (obj.isNull("origParent")) null else obj.optString("origParent").ifEmpty { null },
+            tags = run { val arr = obj.optJSONArray("tags"); if (arr == null) emptyList() else (0 until arr.length()).map { arr.optString(it) } },
+            note = obj.optString("note", "")
         )
     }
 }
@@ -99,6 +107,14 @@ internal class VaultIndex {
 
     fun setPinnedAt(nodeId: String, pinnedAt: Long) {
         nodes[nodeId]?.pinnedAt = VaultPin.clampedPinnedAt(pinnedAt)
+    }
+
+    fun setTags(nodeId: String, tags: List<String>) {
+        nodes[nodeId]?.tags = VaultTags.normalizeAll(tags)
+    }
+
+    fun setNote(nodeId: String, note: String) {
+        nodes[nodeId]?.note = VaultTags.normalizeNote(note)
     }
 
     /** 回滚用：仅移除单个节点（不递归子树）。 */

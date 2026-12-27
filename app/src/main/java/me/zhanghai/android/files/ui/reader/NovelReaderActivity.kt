@@ -272,10 +272,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             }
         }
     }
+    // 笔记导出按对话框当前筛选导出（关键词/起始时间在笔记对话框内设置，未设筛选时与全量导出逐字一致）
+    var notesExportFilter by remember(key) { mutableStateOf(NovelHighlightNotes.Filter()) }
     val notesExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val pending = (book?.let { currentBook ->
-            NovelHighlightNotes.exportText(key, currentBook.title, MediaLibrary.bookmarksOf(key)) { idx -> if (idx in 0 until currentBook.chapterCount) currentBook.chapterTitle(idx) else null }
+            NovelHighlightNotes.exportFiltered(key, currentBook.title, MediaLibrary.bookmarksOf(key), { idx -> if (idx in 0 until currentBook.chapterCount) currentBook.chapterTitle(idx) else null }, notesExportFilter)
         }) ?: return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             try {
@@ -985,12 +987,31 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     if (showNotes && book != null) {
         val notes = remember(bookmarkSeq, showNotes) { NovelHighlightNotes.sorted(MediaLibrary.bookmarksOf(key)) }
+        var notesFilterKeyword by remember(key) { mutableStateOf("") }
+        var notesFilterFrom by remember(key) { mutableStateOf("") }
+        val notesFilter = remember(notesFilterKeyword, notesFilterFrom) {
+            val fromMs = notesFilterFrom.trim().toLongOrNull() ?: 0L
+            NovelHighlightNotes.Filter(keyword = notesFilterKeyword, fromMs = if (fromMs > 0L) fromMs else 0L)
+        }
+        val visibleNotes = remember(notes, notesFilter) { NovelHighlightNotes.filtered(notes, notesFilter) }
+        notesExportFilter = notesFilter
+        val filteredExportText = remember(visibleNotes, notesFilter, key) {
+            val currentBook = book
+            if (currentBook == null) "" else NovelHighlightNotes.exportFiltered(key, currentBook.title, notes, { idx -> if (idx in 0 until currentBook.chapterCount) currentBook.chapterTitle(idx) else null }, notesFilter)
+        }
         AlertDialog(onDismissRequest = { showNotes = false }, title = { Text("笔记（" + notes.size + "）") }, text = {
             Column {
-                if (notes.isNotEmpty()) TextButton(onClick = { notesExportLauncher.launch("小说笔记.txt") }) { Text(if (key.startsWith("v:")) "导出笔记（仅位置）" else "导出笔记为 txt") }
+                OutlinedTextField(value = notesFilterKeyword, onValueChange = { notesFilterKeyword = it }, label = { Text("关键词（摘录/批注）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notesFilterFrom, onValueChange = { notesFilterFrom = it }, label = { Text("起始时间戳毫秒（可选，留空不限）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (notes.isNotEmpty()) TextButton(onClick = { notesExportLauncher.launch("小说笔记.txt") }) { Text(if (key.startsWith("v:")) "导出笔记（仅位置）" else "导出笔记为 txt") }
+                    if (visibleNotes.isNotEmpty()) TextButton(onClick = { clipboardManager.setText(AnnotatedString(filteredExportText)); hintText = "已复制筛选笔记" }) { Text("复制筛选结果") }
+                }
+                val summary = NovelHighlightNotes.filterSummary(notes.size, visibleNotes.size, notesFilter)
+                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
-                items(notes, key = { it.positionKey }) { b ->
+                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(visibleNotes, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { pendingFraction = b.scrollFraction; chapterIndex = b.chapterIndex.coerceIn(0, (book?.chapterCount ?: 1) - 1); showNotes = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 " + (b.chapterIndex + 1) + " 章" + if (b.paragraphIndex >= 0) " · 第 " + (b.paragraphIndex + 1) + " 段" else "")

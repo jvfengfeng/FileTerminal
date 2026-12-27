@@ -972,6 +972,37 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         VaultMoveResult(moved, skipped)
     }
 
+    /** 批量编辑标签/备注（第 73 批）：一次落盘、失败整批回滚。addTags/removeTags 为并集/差集规范化结果；
+     *  note != null 时覆盖备注（规范化后空串 = 清除），note == null 表示不改备注。返回实际变更条目数；
+     *  锁定/无索引/保存失败返回 0 且内存索引与磁盘一致。 */
+    fun batchEditTagsAndNote(nodeIds: List<String>, addTags: Collection<String>, removeTags: Collection<String>, note: String?): Int = synchronized(lock) {
+        val idx = index ?: return 0
+        val uniqueIds = nodeIds.distinct()
+        if (uniqueIds.isEmpty()) return 0
+        val targets = uniqueIds.mapNotNull { idx.get(it) }.filter { !idx.inTrash(it) }
+        if (targets.isEmpty()) return 0
+        val snapshot = try { VaultIndex.fromJson(idx.toJson()) } catch (e: Throwable) { return 0 }
+        var changed = 0
+        for (node in targets) {
+            val newTags = VaultTags.applyEdit(node.tags, addTags, removeTags)
+            val newNote = if (note == null) node.note else VaultTags.normalizeNote(note)
+            if (newTags != node.tags || newNote != node.note) {
+                node.tags = newTags
+                node.note = newNote
+                changed++
+            }
+        }
+        if (changed == 0) return 0
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            index = snapshot
+            return 0
+        }
+        bump()
+        changed
+    }
+
     fun delete(nodeId: String): Boolean = synchronized(lock) {
         val idx = index ?: return false
         val node = idx.get(nodeId) ?: return false

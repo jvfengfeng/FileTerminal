@@ -2,7 +2,7 @@ package me.zhanghai.android.files.vault
 
 import java.util.Locale
 
-/** 保险箱内按文件名搜索的纯逻辑：只对已解密的内存节点列表做关键词匹配。 */
+/** 保险箱内按文件名/标签搜索的纯逻辑：只对已解密的内存节点列表做关键词匹配（锁定时界面不渲染、结果不可见）。 */
 object VaultSearch {
     const val MAX_RESULTS = 200
 
@@ -36,7 +36,7 @@ object VaultSearch {
             }
             return parts.joinToString(" / ")
         }
-        return nodes.filter { matches(it.name, kw) }
+        return nodes.filter { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
             .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
             .take(MAX_RESULTS)
             .map { Hit(it, pathLabel(it)) }

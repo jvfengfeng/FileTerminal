@@ -18,6 +18,7 @@ import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
+import me.zhanghai.android.files.vault.VaultTags
 import me.zhanghai.android.files.library.FavoriteDirectories
 import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
@@ -449,6 +450,11 @@ private fun VaultBrowserScreen(
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showBatchExportConfirm by remember { mutableStateOf(false) }
     var showBatchRename by remember { mutableStateOf(false) }
+    var showBatchTagEdit by remember { mutableStateOf(false) }
+    var batchTagAddText by remember { mutableStateOf("") }
+    var batchTagRemoveText by remember { mutableStateOf("") }
+    var batchTagNoteText by remember { mutableStateOf("") }
+    var batchTagEditNote by remember { mutableStateOf(false) }
     var showVaultFavorites by remember { mutableStateOf(false) }
     var favSeq by remember { mutableStateOf(0) }
     var batchRenamePrefix by remember { mutableStateOf("") }
@@ -652,6 +658,12 @@ private fun VaultBrowserScreen(
                             onClick = { showBatchRename = true }
                         ) {
                             Text("批量重命名")
+                        }
+                        TextButton(
+                            enabled = selectedNodes.isNotEmpty(),
+                            onClick = { showBatchTagEdit = true }
+                        ) {
+                            Text("标签/备注")
                         }
                         TextButton(
                             enabled = selectedNodes.isNotEmpty(),
@@ -1453,6 +1465,48 @@ private fun VaultBrowserScreen(
         )
     }
 
+    if (showBatchTagEdit) {
+        val nodes = selectedNodes
+        val ids = nodes.map { it.id }
+        val commonTags = remember(ids, version) { VaultTags.normalizeAll(nodes.flatMap { it.tags }) }
+        AlertDialog(
+            onDismissRequest = { showBatchTagEdit = false },
+            title = { Text("批量标签/备注（" + nodes.size + " 项）") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (commonTags.isEmpty()) Text("已选条目暂无标签。") else Text("已有标签：" + commonTags.joinToString(" ") { "#" + it }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(value = batchTagAddText, onValueChange = { batchTagAddText = it }, label = { Text("添加标签（空格/逗号分隔）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(value = batchTagRemoveText, onValueChange = { batchTagRemoveText = it }, label = { Text("移除标签（留空不移除）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = batchTagEditNote, onCheckedChange = { batchTagEditNote = it })
+                        Text("同时覆盖备注")
+                    }
+                    OutlinedTextField(value = batchTagNoteText, onValueChange = { batchTagNoteText = it.take(VaultTags.MAX_NOTE_CHARS) }, label = { Text("备注（勾选才生效，留空清除，至多200字）") }, modifier = Modifier.fillMaxWidth(), enabled = batchTagEditNote)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("标签与备注只保存在保险箱加密索引内，锁定后不可见；搜索可按标签命中。当前已有标签为所选条目标签并集（已规范化）。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatchTagEdit = false
+                    val addTags = VaultTags.parseInput(batchTagAddText)
+                    val removeTags = VaultTags.parseInput(batchTagRemoveText)
+                    val note = if (batchTagEditNote) batchTagNoteText else null
+                    scope.launch {
+                        val changed = withContext(Dispatchers.IO) { VaultManager.batchEditTagsAndNote(ids, addTags, removeTags, note) }
+                        snackbarHostState.showSnackbar(if (changed > 0) "已更新 " + changed + " 项的标签/备注" else "标签/备注无变化")
+                        batchTagAddText = ""
+                        batchTagRemoveText = ""
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showBatchTagEdit = false }) { Text("取消") } }
+        )
+    }
+
     if (showVaultFavorites) {
         val favs = remember(favSeq, showVaultFavorites) { VaultFavoriteDirectories.load(context) }
         var renameFavId by remember { mutableStateOf<String?>(null) }
@@ -1838,6 +1892,14 @@ private fun VaultNodeRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            val normalizedTags = VaultTags.normalizeAll(node.tags)
+            if (normalizedTags.isNotEmpty()) {
+                Text(normalizedTags.joinToString(" ") { "#" + it }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val normalizedNote = VaultTags.normalizeNote(node.note)
+            if (normalizedNote.isNotEmpty()) {
+                Text(normalizedNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (selectionMode) {
             Checkbox(checked = selected, onCheckedChange = null)
