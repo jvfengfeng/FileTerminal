@@ -25,6 +25,8 @@ import me.zhanghai.android.files.library.TagFilter
 import me.zhanghai.android.files.library.RatingStats
 import me.zhanghai.android.files.library.GroupStats
 import me.zhanghai.android.files.library.TagStats
+import me.zhanghai.android.files.library.TagExportList
+import me.zhanghai.android.files.library.FavoriteStats
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -271,6 +273,17 @@ private fun MediaLibraryRoot(
             } catch (e: Exception) { withContext(Dispatchers.Main) { notify("清单导出失败：${e.message ?: "未知错误"}") } }
         }
     }
+    val tagExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val entries = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope)) }
+                val text = TagExportList.format(dataScope, entries)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { notify("标签清单已导出") }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { notify("标签清单导出失败：" + (e.message ?: "未知错误")) } }
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
@@ -397,6 +410,7 @@ private fun MediaLibraryRoot(
                     if (selectedGroupId == null) {
                         IconButton(onClick = { exportLauncher.launch("fileterminal-library-backup.json") }) { Icon(Icons.Filled.FileDownload, contentDescription = "导出备份") }
                         IconButton(onClick = { exportListLauncher.launch("fileterminal-library-list.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出条目清单") }
+                        IconButton(onClick = { tagExportLauncher.launch("fileterminal-tags.txt") }) { Icon(Icons.Filled.List, contentDescription = "导出标签清单") }
                         IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Filled.FileUpload, contentDescription = "导入备份") }
                         IconButton(onClick = { showOverview = true }) {
                             Icon(Icons.Filled.Assessment, contentDescription = "统计总览")
@@ -519,6 +533,7 @@ private fun MediaLibraryRoot(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
                         Text(RatingStats.summaryLine(RatingStats.scopedDistribution(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
+                        Text(FavoriteStats.summaryLine(FavoriteStats.scopedCounts(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)

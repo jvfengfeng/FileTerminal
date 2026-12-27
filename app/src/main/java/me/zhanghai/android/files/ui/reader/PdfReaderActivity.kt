@@ -9,6 +9,7 @@ import me.zhanghai.android.files.library.MediaLibrary
 import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
 import me.zhanghai.android.files.library.PdfBookmarkExport
+import me.zhanghai.android.files.library.PdfBookmarkNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding as layoutPadding
@@ -188,6 +189,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showPdfOutline by remember { mutableStateOf(false) }
     var showPageJump by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    var editingPdfBookmark by remember { mutableStateOf<PdfBookmark?>(null) }
     val scope = rememberCoroutineScope()
     // PDF 书签导出：文本由 PdfBookmarkExport 生成（保险箱 PDF 只页码、不含文件名），经系统选择器写到用户自选 .txt
     val pdfBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -499,8 +501,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }.layoutPadding(vertical = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold))
+                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                                     Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                                 }
+                                if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }) { Text("备注") }
                                 TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
                             }
                         }
@@ -511,6 +515,16 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         TextButton(onClick = { showPdfBookmarks = false }) { Text("关闭") }
                     }
                 })
+            }
+
+            if (editingPdfBookmark != null) {
+                val target = editingPdfBookmark!!
+                var noteText by remember(target.pageIndex, target.note) { mutableStateOf(target.note) }
+                AlertDialog(onDismissRequest = { editingPdfBookmark = null }, title = { Text("书签备注 · 第 ${target.pageIndex + 1} 页") }, text = {
+                    OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
+                }, confirmButton = {
+                    TextButton(onClick = { if (MediaLibrary.setPdfBookmarkNote(key, target, noteText)) { bookmarkSeq++ }; editingPdfBookmark = null }) { Text("保存") }
+                }, dismissButton = { TextButton(onClick = { editingPdfBookmark = null }) { Text("取消") } })
             }
 
             // 底部页码滑条

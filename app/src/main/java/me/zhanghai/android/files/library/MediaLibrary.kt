@@ -915,6 +915,19 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
     fun clearPdfBookmarks(key: String) { synchronized(lock) { if (pdfBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+    /** 设置 PDF 书签备注：仅本地条目（保险箱 v: 条目禁用、跳过不落盘明文，与漫画/视频书签备注跳过口径一致）；
+     *  未找到页码或规范化后无变化返回 false、不落盘。 */
+    fun setPdfBookmarkNote(key: String, bookmark: PdfBookmark, rawNote: String?): Boolean = synchronized(lock) {
+        if (!PdfBookmarkNote.canEdit(key)) return false
+        val list = pdfBookmarks[key] ?: return false
+        val note = PdfBookmarkNote.normalize(rawNote)
+        val current = list.firstOrNull { it.pageIndex == PdfBookmarks.normalize(bookmark).pageIndex } ?: return false
+        if (!PdfBookmarkNote.wouldChange(current.note, note)) return false
+        val next = PdfBookmarks.withNote(list, bookmark, note)
+        if (next == list) return false
+        pdfBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
 
     // ---- 视频时间点书签 ----
     fun videoBookmarksOf(key: String): List<VideoBookmark> = synchronized(lock) { videoBookmarks[key] ?: emptyList() }
@@ -1281,7 +1294,8 @@ object MediaLibrary {
                 var list: List<PdfBookmark> = emptyList()
                 for (j in 0 until arr.length()) {
                     val o = arr.optJSONObject(j) ?: continue
-                    list = PdfBookmarks.add(list, PdfBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt")))
+                    // 备注仅本地条目保留（保险箱条目恒空，防旧/异常文件明文恢复到内存）
+                    list = PdfBookmarks.add(list, PdfBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = if (isVaultKey(key)) "" else o.optString("note", "")))
                 }
                 if (list.isNotEmpty()) newPdfBookmarks[key] = list
             }
@@ -1436,8 +1450,11 @@ object MediaLibrary {
         for ((key, list) in pdfBookmarks) {
             val arr = JSONArray()
             for (b in list) {
-                // PDF 书签只有数字字段，本地与保险箱格式相同，绝不写标题/摘录
-                arr.put(JSONObject().put("page", b.pageIndex).put("total", b.totalPages).put("createdAt", b.createdAt))
+                // 保险箱条目备注恒空且不落盘（只写数字）；本地条目备注非空才写 note 可选字段，旧文件无此字段兼容
+                val obj = JSONObject().put("page", b.pageIndex).put("total", b.totalPages).put("createdAt", b.createdAt)
+                val noteNorm = if (isVaultKey(key)) "" else EntryNotes.normalize(b.note)
+                if (noteNorm.isNotEmpty()) obj.put("note", noteNorm)
+                arr.put(obj)
             }
             if (arr.length() > 0) pbObj.put(key, arr)
         }

@@ -970,3 +970,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱漫画备注禁用且不落盘明文；锁定时不显示保险箱分组计数。
 - 数据兼容：仅新增 pdf_prefs 可选键 reading_time_index 与 library.json 可选字段 mangaBookmarks[].note，旧数据回退默认（30 秒/页、空备注）。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（PDF 剩余显示与档位切换、漫画备注编辑/保险箱禁用、分组已读完显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。
+
+## 1.8.27 (72) — PDF 书签备注、标签清单导出、收藏完成率统计
+
+### 任务 1：PDF 书签备注
+- 核查结论：PDF 书签既有口径只存页码数字，与漫画/视频书签同构；漫画/视频书签备注已有「可选 note 字段、本地落盘、保险箱禁用跳过」先例。本批新增纯逻辑 PdfBookmarkNote（canEdit/normalize/isClear/wouldChange/summary 复用 EntryNotes 口径）与 PdfBookmarks.withNote（按页码设置/清除）。
+- 存储闭环：PdfBookmark 新增可选字段 note（默认空，旧文件无此字段兼容）；MediaLibrary.setPdfBookmarkNote 同步锁内校验（保险箱 v: 禁用返回 false、未找到/无变化不落盘），写盘仅本地条目非空才写 note、保险箱条目恒空不写；load() 仅本地保留 note、保险箱条目恒空。保险箱 PDF 备注绝不新增明文落盘，界面不显示备注入口。既有保险箱 PDF 书签上锁清内存/解锁恢复的数字通道未改（保险箱书签仍恒空备注，不从磁盘恢复 note）。
+- 界面：PDF 书签列表本地行加「备注」编辑（对话框、200 字内、空=清除、摘要显示）；保险箱行无备注按钮。导出清单口径未改（仍只页码/文件名脱敏）。
+
+### 任务 2：媒体库标签清单导出
+- 核查结论：标签既有数据为条目 tags 已落盘规范化文本；既有导出脱敏口径（LibraryExportList/GroupExportList）为本地含标题、保险箱绝不导出标题/备注/标签明文、保险箱分组首行通用标题。故标签名属保险箱元数据，保险箱标签清单必须完全脱敏：本批本地作用域导出「#标签名 · 条目数」逐行，保险箱作用域只导出计数汇总（标签总数、标注项次、按条目数分布），不含任何标签名。新增纯逻辑 TagExportList（lineOf/distributionLines/format，数据源 TagStats.scopedCounts 按作用域隔离）。
+- 接入：MediaLibraryActivity 顶栏新增「导出标签清单」入口（与条目清单导入导出同排），启动器按 dataScope 汇总四类条目生成文本后经系统选择器写 .txt；锁定时 dataScope 非 vault 且 overview 同理不含保险箱条目，保险箱作用域自身在解锁时才显示（既有可见性）。纯内存格式化，不解密、不落盘。
+
+### 任务 3：收藏完成率统计
+- 核查结论：收藏为 MediaItem.favorite 布尔，已读完成口径与 GroupStats/MediaEntry.readState 一致（手动标记优先、否则进度）。新增纯逻辑 FavoriteStats：收藏数、收藏中已读完数、完成率（整数百分比）、文案（无已读完不附后缀、空收藏只显示「收藏 0 项」、完成率为 0 时 0%），scopedCounts 按作用域隔离。
+- 接入：MediaLibraryActivity 统计总览弹窗在评分分布行下新增一行 FavoriteStats.summaryLine，以 overviewEntries+dataScope 计算；overview==null（保险箱锁定）时弹窗不展示统计，故不显示保险箱收藏数据。复用既有 overviewEntries 外层变量（CI #66 提升口径），未引入 remember 作用域外引用。纯内存计算，不解密、不落盘。
+
+### 单测与约束核对
+- 新增 BmeBatch28Test：PDF 备注规范化截断/变更判定/摘要/保险箱禁用/withNote 按页码设置清除；标签清单本地含名逐行与保险箱脱敏汇总（含不含标签名断言、条目数分布降序、空标注口径、作用域隔离）；收藏完成率手算（1/3=33%、1/2=50%、手动标记已读完优先、空收藏「收藏 0 项」、作用域隔离）。断言均按实现口径逐项手算。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱 PDF 备注禁用且不落盘明文；保险箱标签清单完全脱敏、不含标签名；锁定时不显示保险箱统计。
+- 数据兼容：仅新增 library.json 可选字段 pdfBookmarks[].note，旧数据回退默认（空备注）；无新增偏好键。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（PDF 备注编辑/保险箱禁用、标签导出入口与脱敏、收藏完成率显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。
