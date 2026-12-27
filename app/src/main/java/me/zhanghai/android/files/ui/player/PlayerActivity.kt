@@ -345,7 +345,7 @@ private fun PlayerRoot(
         val dataSourceFactory: DataSource.Factory =
             if (isVault) VaultDataSourceFactory() else DefaultDataSource.Factory(activity)
         ExoPlayer.Builder(activity)
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15000, 30000, 1500, 1500).setPrioritizeTimeAndSizeThresholds(true).build())
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15000, 30000, 1500, 1500).build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .build().apply {
                 setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))

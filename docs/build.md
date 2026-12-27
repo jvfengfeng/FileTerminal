@@ -2211,3 +2211,5 @@ CI #173 修复：Manga/Player 外层 catch 中未声明的 display 改传 null �
 - 新增 reader/BmeBatch95ImageDecodeTest（3 tests），断言全手工核算：sampleSize（8000x6000@2400=4、2400不采样、2401超限一像素=2、4000x3000@420=16、420不采样/421=2、8192@2048=4、尺寸<=0回退1、maxEdge=0与=1同为64以100手工倍增验）、sampledSize/decodedBytes（2000x1500=12000000字节、250x187=187000字节、1x1=4字节）、withinEdge 四格加钳制格。采样与字节均为 Int/Long 对齐（decodedBytes 返回 Long、宽高乘法先转 Long 防溢出），无 Long/Int 混用断言。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需CI复核（大图采样解码、高码率播放缓冲实测）。
 - API核对：ImageDecodeRules 置 reader 包，三处跨包 import 已补（MangaReaderActivity/MediaThumbnails/VaultActivity，grep 确认）；PlayerActivity 新增 DefaultLoadControl import 为 media3-exoplayer 既有模块类（1.3.1，setBufferDurationsMs/setPrioritizeTimeAndSizeThresholds 均为该版真实 API），未加新依赖；无 produceState 新增、无 java.time、无新图标、未新增字号间距设置。
 - 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（采样上限与改前逐字一致、播放缓冲仅收紧上限，可见画质不变）。
+
+CI 修复（第95批后）：PlayerActivity 去掉版本敏感的 setPrioritizeTimeAndSizeThresholds，仅保留各版本均有的 setBufferDurationsMs，版本保持 1.8.92（137）不变。
