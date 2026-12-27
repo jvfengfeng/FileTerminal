@@ -1187,6 +1187,97 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         VaultFileReader(blob, dek, node.size, header?.chunkSize ?: VaultCrypto.DEFAULT_CHUNK_SIZE)
     }
 
+    /** 节点子树全部 id（含自身），供批量删除先算出要清理的媒体库 key；节点不存在返回空集。 */
+    fun subtreeIds(nodeId: String): Set<String> = synchronized(lock) {
+        val idx = index ?: return emptySet()
+        if (idx.get(nodeId) == null) return emptySet()
+        val out = LinkedHashSet<String>()
+        fun collect(id: String) {
+            if (!out.add(id)) return
+            idx.children(id).forEach { collect(it.id) }
+        }
+        collect(nodeId)
+        out
+    }
+
+    /**
+     * 批量删除（复用单项 [delete] 的同一套索引保存/回滚与 blob 清理逻辑，后台线程逐项调用）。
+     * 每项开始前复核解锁态：上锁即安全中止（已删不回滚），剩余项记 SKIPPED_LOCKED，
+     * 并标记 lockedStopped=true；单项失败记 FAILED 并继续下一项。
+     * 返回先算好的被删子树 id 集合（成功删除的顶层项对应子树），供界面统一清理媒体库 v: 条目。
+     */
+    fun deleteMany(
+        nodeIds: List<String>,
+        onProgress: (done: Int, total: Int, name: String) -> Unit = { _, _, _ -> }
+    ): Pair<VaultBatchOps.Summary, Set<String>> {
+        val results = mutableListOf<VaultBatchOps.ItemResult>()
+        val removedIds = LinkedHashSet<String>()
+        var lockedStopped = false
+        val total = nodeIds.size
+        nodeIds.forEachIndexed { i, id ->
+            val node = synchronized(lock) { if (_unlocked.value) index?.get(id) else null }
+            if (!lockedStopped && !synchronized(lock) { _unlocked.value }) {
+                lockedStopped = true
+            }
+            if (lockedStopped) {
+                results += VaultBatchOps.ItemResult(node?.name ?: id.substringAfterLast('/'), VaultBatchOps.Outcome.SKIPPED_LOCKED, "保险箱已上锁")
+                onProgress(i + 1, total, node?.name ?: "")
+                return@forEachIndexed
+            }
+            if (node == null) {
+                results += VaultBatchOps.ItemResult(id, VaultBatchOps.Outcome.SKIPPED_NOT_FOUND, "节点已不存在")
+                onProgress(i + 1, total, id)
+                return@forEachIndexed
+            }
+            val sub = subtreeIds(id)
+            val ok = try { delete(id) } catch (e: Throwable) { false }
+            if (ok) {
+                removedIds += sub
+                results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.SUCCESS)
+            } else {
+                results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.FAILED, "删除失败，请检查存储空间")
+            }
+            onProgress(i + 1, total, node.name)
+        }
+        return VaultBatchOps.summarize(results, total, lockedStopped) to removedIds
+    }
+
+    /**
+     * 批量导出到 destDir（复用单项 [export] 的 uniqueFile 自动编号与目录递归逻辑，后台线程逐项调用）。
+     * 每项开始前复核解锁态：上锁即安全中止剩余项；单项失败记 FAILED 并继续。
+     */
+    fun exportMany(
+        nodeIds: List<String>,
+        destDir: File,
+        onProgress: (done: Int, total: Int, name: String) -> Unit = { _, _, _ -> }
+    ): VaultBatchOps.Summary {
+        val results = mutableListOf<VaultBatchOps.ItemResult>()
+        var lockedStopped = false
+        val total = nodeIds.size
+        nodeIds.forEachIndexed { i, id ->
+            val node = synchronized(lock) { if (_unlocked.value) index?.get(id) else null }
+            if (!lockedStopped && !synchronized(lock) { _unlocked.value }) lockedStopped = true
+            if (lockedStopped) {
+                results += VaultBatchOps.ItemResult(node?.name ?: id, VaultBatchOps.Outcome.SKIPPED_LOCKED, "保险箱已上锁")
+                onProgress(i + 1, total, node?.name ?: "")
+                return@forEachIndexed
+            }
+            if (node == null) {
+                results += VaultBatchOps.ItemResult(id, VaultBatchOps.Outcome.SKIPPED_NOT_FOUND, "节点已不存在")
+                onProgress(i + 1, total, id)
+                return@forEachIndexed
+            }
+            val out = try { export(id, destDir) } catch (e: Throwable) { null }
+            if (out != null) {
+                results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.SUCCESS)
+            } else {
+                results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.FAILED, "导出失败")
+            }
+            onProgress(i + 1, total, node.name)
+        }
+        return VaultBatchOps.summarize(results, total, lockedStopped)
+    }
+
     /** 把节点（文件或文件夹）解密导出到 destDir，返回实际写出的文件/目录。 */
     fun export(nodeId: String, destDir: File): File? = synchronized(lock) {
         val idx = index ?: return null

@@ -1,0 +1,54 @@
+package me.zhanghai.android.files.vault
+
+/** 批量删除/导出的纯逻辑汇总（第 54 批）：只做计数、分类与文案，不触文件系统。 */
+object VaultBatchOps {
+    enum class Outcome { SUCCESS, FAILED, SKIPPED_NOT_FOUND, SKIPPED_LOCKED }
+
+    data class ItemResult(val name: String, val outcome: Outcome, val reason: String = "")
+
+    data class Summary(
+        val success: Int,
+        val failed: List<ItemResult>,
+        val skipped: List<ItemResult>,
+        val lockedStopped: Boolean = false,
+        val total: Int = 0
+    ) {
+        val failedCount: Int get() = failed.size
+        val skippedCount: Int get() = skipped.size
+        fun headline(action: String): String {
+            val base = "$action 完成：成功 $success 项"
+            val parts = mutableListOf(base)
+            if (failed.isNotEmpty()) parts += "失败 ${failed.size} 项"
+            if (skipped.isNotEmpty()) parts += "跳过 ${skipped.size} 项"
+            if (lockedStopped) parts += "已上锁，剩余未处理"
+            if (total > 0) parts += "共 $total 项"
+            return parts.joinToString("，")
+        }
+        fun detailLines(): List<String> = (failed + skipped).map { r ->
+            val kind = when (r.outcome) {
+                Outcome.FAILED -> "失败"
+                Outcome.SKIPPED_NOT_FOUND -> "跳过（已不存在）"
+                Outcome.SKIPPED_LOCKED -> "跳过（已上锁）"
+                Outcome.SUCCESS -> "成功"
+            }
+            if (r.reason.isEmpty()) "${r.name}：$kind" else "${r.name}：$kind，${r.reason}"
+        }
+    }
+
+    fun summarize(results: List<ItemResult>, total: Int = results.size, lockedStopped: Boolean = false): Summary {
+        val success = results.count { it.outcome == Outcome.SUCCESS }
+        val failed = results.filter { it.outcome == Outcome.FAILED }
+        val skipped = results.filter { it.outcome == Outcome.SKIPPED_NOT_FOUND || it.outcome == Outcome.SKIPPED_LOCKED }
+        return Summary(success, failed, skipped, lockedStopped, total)
+    }
+
+    /** 删除确认文案：含文件夹时说明连同子项、不可恢复。 */
+    fun deleteConfirmText(count: Int, folderCount: Int): String {
+        val folderPart = if (folderCount > 0) "其中包含 $folderCount 个文件夹，将连同里面的全部子项一并删除。" else ""
+        return "确定删除选中的 $count 项吗？$folderPart 删除后无法恢复，此操作不可撤销。"
+    }
+
+    /** 导出确认文案：明文落盘目标目录由调用方传入（如 Download）。 */
+    fun exportConfirmText(count: Int, destLabel: String): String =
+        "将把选中的 $count 项导出到 $destLabel。导出文件将以明文保存到 $destLabel，请注意妥善保管；同名文件会自动编号，不会覆盖已有文件。"
+}

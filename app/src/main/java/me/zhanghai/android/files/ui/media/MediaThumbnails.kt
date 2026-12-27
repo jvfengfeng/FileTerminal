@@ -92,6 +92,13 @@ object MediaThumbnails {
         coverVersion++
     }
 
+    /** 清空全部缩略图内存缓存（缓存管理「清理」时调用；只清内存，不删自定义封面文件）。 */
+    fun clearAll() {
+        cache.evictAll()
+        synchronized(failedAt) { failedAt.clear() }
+        coverVersion++
+    }
+
     /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
     fun clearVault() {
         val keys = cache.snapshot().keys.filter { it.contains("|v:") }

@@ -761,6 +761,33 @@ object MediaLibrary {
         true
     }
 
+    /**
+     * 保险箱节点删除后统一清理：移除 v:<id> 媒体库条目（分组/收藏/标签/评分/备注）、阅读进度与标题，
+     * 并删除自定义封面缓存文件。单项与批量删除共用此口径，避免删后保险箱媒体库残留失效条目。
+     * 返回实际清理（条目或进度被移除）的 key 数；无命中返回 0 且不落盘。
+     */
+    fun purgeVaultKeys(keys: Collection<String>): Int = synchronized(lock) {
+        if (keys.isEmpty()) return 0
+        var changed = false
+        var purged = 0
+        for (raw in keys) {
+            val key = if (raw.startsWith("v:")) raw else "v:$raw"
+            var hit = false
+            if (libraryItems.remove(key) != null) { hit = true; changed = true }
+            for (record in groups.values) {
+                if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); hit = true; changed = true }
+            }
+            if (progress.remove(key) != null) { hit = true; changed = true }
+            if (titles.remove(key) != null) changed = true
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key)
+            bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key)
+            runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
+            if (hit) purged++
+        }
+        if (changed) { scheduleSaveLocked(); bump() }
+        purged
+    }
+
     /** 批量移出媒体库（同时从所有分组移除），返回实际移除数。 */
     fun removeFromLibrary(keys: Collection<String>): Int = synchronized(lock) {
         var removed = 0

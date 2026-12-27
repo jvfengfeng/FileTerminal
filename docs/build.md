@@ -1448,3 +1448,23 @@
 - 新增 library/BmeBatch51Test（顺延 BmeBatch50Test）：孤儿判定（正常树零问题、父缺失/父为文件/自引用各记、排序与标签）；单文件分类（Ok/缺失/解密失败/大小不一致双向）与 summarize 合并、全部完好文案；Cancelled/NotUnlocked 结果结构；ScanProgress 节流边界（0 强制、49 不报、50 报、100 报、finished 强制、cancelled 压制）；ScanOutcome 部分结果携带；取消谓词在第 3 次检查为真时提前停（只处理 2 项）模拟扫描循环。断言均手算，构造参数写全。
 - 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=12、library=62、reader=6、ui=138，循环 0）、git diff --check 通过、触及文件括号配平与逐文件 import 复核。Gradle wrapper 在本机仍未就绪，未跑 JVM 单测/构建/模拟器，需 CI 复核（重点：大保险箱校验耗时与取消、上锁中止、本地整盘扫描进度刷新频率）。硬约束：暗码下限 6 位与节流未改、无新增网络权限/依赖、校验不落明文、只读不改索引/blob/头部、旧 scan 调用点多层默认参数行为不变。
 - CI #100 修复说明：VaultActivity 完整性校验对话框用了 DisposableEffect 但漏补 `androidx.compose.runtime.DisposableEffect` import（onDispose 为其接收者，随之未解析），已按该文件逐行 import 风格补在 Composable 之后、LaunchedEffect 之前，全文件仅一处导入一处使用；VaultManager.verifyOneFile 误把 VaultFileReader 的 ContentReader 按位置读签名 `read(position, buffer, offset, length)` 当成 InputStream 式 `read(buffer, 0, size)` 调用导致类型不匹配，已改为维护 pos 并以 `reader.read(pos, buffer, 0, buffer.size)` 分块读取累计字节（EOF 时 read 返回 -1），缓冲逐文件清零的原意不变；全仓同类调用核查无误：VaultDataSource 用正确的按位置读，Books/MangaBooks/导出/预览走 inputStream() 流式读，均不受影响。
+
+## 1.8.51（96）第 54 批（大功能批）：保险箱多选批量删除/导出 + 缓存管理（未提交）
+
+### 功能 1：保险箱多选批量删除 + 批量导出
+- 核查结论：单项删除走 VaultManager.delete（索引快照保存失败回滚、删 blob、触发 VaultCacheHooks 清阅读缓存）；单项导出走 VaultManager.export（目标为公共 Download 目录，uniqueFile 自动编号「名 (1).ext」不覆盖，文件夹递归保持结构）。单项删除此前未清理媒体库 v: 条目/进度（仅删索引与 blob），批量与单项本批统一补上。
+- 批量底层：VaultManager.deleteMany/exportMany 复用同一 delete/export（不另写删除/解密路径），逐项在后台线程执行；每项开始前在全局锁内复核解锁态，上锁即安全中止（已删/已导出不回滚，如实报告），剩余项记 SKIPPED_LOCKED；节点不存在记 SKIPPED_NOT_FOUND；单项失败记 FAILED 继续下一项。deleteMany 先用新增 subtreeIds 算出被删子树的全部 id，成功后界面统一 MediaLibrary.purgeVaultKeys 清理。
+- 媒体库清理：新增 MediaLibrary.purgeVaultKeys（library 层）统一口径——移除 v:<id> 的媒体库条目、分组引用、阅读进度、标题、书签、条目偏好与自定义封面文件，一次落盘；单项删除与批量删除共用此方法。
+- UI：VaultActivity 多选模式顶栏在「加入媒体库」「移动到…」旁新增「批量导出」「批量删除」图标按钮（Download/Delete 图标本文件已有导入）；删除确认框经纯逻辑 VaultBatchOps.deleteConfirmText 写清项数、含文件夹时说明连同子项、不可恢复；导出确认框明确提示「导出文件将以明文保存到 Download」。执行中显示不可关闭的处理中对话框（进度文案「已处理 x/y · 当前名」），完成后 Snackbar 报告成功/失败/跳过数与逐项失败名称及原因。
+- 纯逻辑：新增 vault/VaultBatchOps（Outcome/Summary/summarize/headline/detailLines/deleteConfirmText/exportConfirmText），结果分类与文案可单测，不触文件系统。
+
+### 功能 2：缓存管理
+- 核查结论：现有缓存为 cacheDir/manga（漫画解包 varc_*/x_v_*/x_l_*，带 TTL/容量淘汰与代次清理）、cacheDir/open_cache（打开文件解压副本，FileJobs）、其余 cacheDir 子目录/散文件；缩略图为内存 LRU（24MiB），无查看/清理入口。
+- 入口选择：放在媒体库顶栏（与既有「清理失效条目」DeleteSweep 并排，CleaningServices 图标），理由是媒体库设置区集中、本地与保险箱作用域均可进入且不依赖保险箱解锁态；保险箱顶栏空间已拥挤（搜索/新建/媒体库/上锁/改暗码/校验）故不放此处。
+- 实现：新增 library/CacheUsage 纯逻辑（format 含 0/1KB/1MB/GB/TB 边界、summarize 三类汇总、scanDir 上限 200000 文件/20000 目录防卡死）与 ui/media/AppCacheManager（后台统计 cacheDir、按分类清理、清理后先清缩略图内存缓存再删目录）。对话框列出各分类占用（格式化 MB/GB）与单类/全部清理，清理前二次确认。清理只删 cacheDir 内容，绝不碰 filesDir 下保险箱加密数据、library.json、阅读进度与偏好；正在阅读的漫画缓存若被清，下次打开按既有逻辑重新解包（不崩）。
+
+### 单测与约束核对
+- 新增 library/BmeBatch52Test（顺延 BmeBatch51Test）：批量汇总计数/文案（含锁定中止、明细行、空批）、删除/导出确认文案、CacheUsage.format 边界（0/负数/1B/1023B/1.0KB/1.5KB/1048575->1024.0KB/1.0MB/1.0GB/1.0TB/2.5GB，均已手算）、summarize 三类汇总与总数、scanDir 真实临时目录计数。断言均手算，构造参数写全。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖（CleaningServices 为既有 material-icons-extended 内图标）；保险箱不落明文（导出除外，为用户明确操作且确认框已提示明文落盘）；数据向后兼容（仅删除/清理缓存与媒体库失效条目，无新增落盘字段）。
+- 逐文件 import 复核：VaultActivity 新增 VaultBatchOps 已补 import（Download/Delete 图标原有）、MediaLibrary 原有；MediaLibraryActivity 新增 CleaningServices 与 library.CacheUsage 已补 import（same-package 的 AppCacheManager 无需 import）、Row/Alignment/Arrangement/Dispatchers/withContext/LaunchedEffect 原有齐全；AppCacheManager 的 CacheUsage/MangaBooks/MediaThumbnails 导入完整；触及文件括号配平 0。
+- 本机校验：python3 scripts/check_architecture.py 通过（core=6、vault=13、library=63、reader=6、ui=139，循环 0）、git diff --check 通过。本环境 Gradle wrapper 分发包缺失且网络不可达（下载 gradle-8.4 时 SSL 失败），未跑 :app:testDebugUnitTest/构建/模拟器，需 CI 复核（重点：多选批量删除的媒体库清理、批量导出上锁中止、缓存清理后漫画重打开）。

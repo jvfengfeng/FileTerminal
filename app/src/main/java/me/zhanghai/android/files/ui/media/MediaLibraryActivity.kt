@@ -98,6 +98,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.CleaningServices
+import me.zhanghai.android.files.library.CacheUsage
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -267,6 +269,7 @@ private fun MediaLibraryRoot(
     var staleDetection by remember { mutableStateOf<StaleLibraryItems.Detection?>(null) }
     var showStaleConfirm by remember { mutableStateOf(false) }
     var staleScanning by remember { mutableStateOf(false) }
+    var showCacheDialog by remember { mutableStateOf(false) }
     var menuGroupId by remember { mutableStateOf<String?>(null) }
 
     fun visible(key: String): Boolean =
@@ -487,6 +490,9 @@ private fun MediaLibraryRoot(
                         }) {
                             Icon(Icons.Filled.DeleteSweep, contentDescription = if (staleScanning) "正在检测失效条目" else "清理失效条目")
                         }
+                        IconButton(onClick = { showCacheDialog = true }) {
+                            Icon(Icons.Filled.CleaningServices, contentDescription = "缓存管理")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -645,6 +651,10 @@ private fun MediaLibraryRoot(
                 }
             }
         )
+    }
+
+    if (showCacheDialog) {
+        AppCacheDialog(onDismiss = { showCacheDialog = false }, onNotify = { msg -> notify(msg) })
     }
 
     if (showStaleConfirm && staleDetection != null) {
@@ -2476,4 +2486,77 @@ private fun libraryTypeLabel(type: String): String = when (type) {
     MediaLibrary.TYPE_VIDEO -> "视频"
     MediaLibrary.TYPE_PDF -> "PDF"
     else -> type
+}
+
+
+/** 缓存管理对话框（第 54 批）：后台统计 cacheDir 各分类占用，可单类或全部清理；只清缓存，不碰保险箱加密数据/媒体库/进度。 */
+@Composable
+private fun AppCacheDialog(onDismiss: () -> Unit, onNotify: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var stats by remember { mutableStateOf<List<CacheUsage.Stat>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmCategory by remember { mutableStateOf<CacheUsage.Category?>(null) }
+    var confirmAll by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        busy = true
+        stats = withContext(Dispatchers.IO) { AppCacheManager.scan(context.applicationContext) }
+        busy = false
+    }
+    fun doClear(cat: CacheUsage.Category?) {
+        scope.launch {
+            busy = true
+            val res = withContext(Dispatchers.IO) { AppCacheManager.clear(context.applicationContext, cat) }
+            stats = withContext(Dispatchers.IO) { AppCacheManager.scan(context.applicationContext) }
+            busy = false
+            confirmCategory = null
+            confirmAll = false
+            onNotify("已清理 " + res.deletedDirs + " 项" + if (res.failedDirs > 0) "，失败 " + res.failedDirs + " 项" else "" + "，约释放 " + CacheUsage.format(res.freedApproxBytes))
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("缓存管理") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (busy && stats == null) {
+                    Text("正在统计缓存…")
+                } else {
+                    val list = stats.orEmpty()
+                    Text("合计 " + CacheUsage.format(CacheUsage.totalBytes(list)) + " · " + CacheUsage.totalFiles(list) + " 个文件")
+                    Text("仅清理应用缓存，不影响保险箱加密数据、媒体库、阅读进度与设置。正在阅读的漫画缓存被清后，下次打开会重新解包。", style = MaterialTheme.typography.bodySmall)
+                    list.forEach { st ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(st.category.label, style = MaterialTheme.typography.titleSmall)
+                                Text(CacheUsage.format(st.bytes) + " · " + st.fileCount + " 个文件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(enabled = !busy && st.bytes > 0, onClick = { confirmCategory = st.category }) { Text("清理") }
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { confirmAll = true }) { Text("全部清理") }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("关闭") } },
+        dismissButton = {}
+    )
+    if (confirmAll) {
+        AlertDialog(
+            onDismissRequest = { confirmAll = false },
+            title = { Text("全部清理缓存？") },
+            text = { Text("将清理全部三类应用缓存。不会删除保险箱加密数据、媒体库条目、阅读进度与偏好设置。") },
+            confirmButton = { TextButton(onClick = { doClear(null) }) { Text("清理", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("取消") } }
+        )
+    }
+    confirmCategory?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { confirmCategory = null },
+            title = { Text("清理「" + cat.label + "」？") },
+            text = { Text("将删除该分类下的全部缓存文件，不影响保险箱与媒体库数据。") },
+            confirmButton = { TextButton(onClick = { doClear(cat) }) { Text("清理", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmCategory = null }) { Text("取消") } }
+        )
+    }
 }

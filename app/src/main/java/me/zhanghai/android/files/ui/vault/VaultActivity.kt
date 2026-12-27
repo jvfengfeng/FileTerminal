@@ -15,6 +15,7 @@ import me.zhanghai.android.files.vault.VaultRenameResult
 import me.zhanghai.android.files.vault.VaultNode
 import me.zhanghai.android.files.vault.VaultMoveResult
 import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
@@ -428,6 +429,9 @@ private fun VaultBrowserScreen(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showChangePasscode by remember { mutableStateOf(false) }
     var showVerify by remember { mutableStateOf(false) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var showBatchExportConfirm by remember { mutableStateOf(false) }
+    var batchBusyText by remember { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler {
@@ -546,6 +550,14 @@ private fun VaultBrowserScreen(
                         ) {
                             Text("移动到…")
                         }
+                        IconButton(
+                            enabled = selectedNodes.isNotEmpty(),
+                            onClick = { showBatchExportConfirm = true }
+                        ) { Icon(Icons.Filled.Download, contentDescription = "批量导出") }
+                        IconButton(
+                            enabled = selectedNodes.isNotEmpty(),
+                            onClick = { showBatchDeleteConfirm = true }
+                        ) { Icon(Icons.Filled.Delete, contentDescription = "批量删除", tint = MaterialTheme.colorScheme.error) }
                     } else {
                         IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = "" }) {
                             Icon(Icons.Filled.Search, contentDescription = "在保险箱内搜索")
@@ -989,7 +1001,9 @@ private fun VaultBrowserScreen(
             confirmButton = {
                 TextButton(onClick = {
                     deleteNode = null
+                    val removedSubtree = VaultManager.subtreeIds(node.id)
                     if (VaultManager.delete(node.id)) {
+                        MediaLibrary.purgeVaultKeys(removedSubtree)
                         scope.launch { snackbarHostState.showSnackbar("已删除") }
                     } else {
                         scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
@@ -999,6 +1013,79 @@ private fun VaultBrowserScreen(
             dismissButton = {
                 TextButton(onClick = { deleteNode = null }) { Text("取消") }
             }
+        )
+    }
+
+    if (showBatchDeleteConfirm) {
+        val nodes = selectedNodes
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = { Text("批量删除") },
+            text = { Text(VaultBatchOps.deleteConfirmText(nodes.size, nodes.count { it.isDirectory })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatchDeleteConfirm = false
+                    val ids = nodes.map { it.id }
+                    scope.launch {
+                        batchBusyText = "正在删除…"
+                        val res = withContext(Dispatchers.IO) {
+                            VaultManager.deleteMany(ids) { done, total, name ->
+                                scope.launch(Dispatchers.Main) { batchBusyText = "已删除 $done/$total 项 · $name" }
+                            }
+                        }
+                        batchBusyText = null
+                        if (res.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(res.second)
+                        selectionMode = false
+                        selectedIds = emptySet()
+                        val lines = res.first.headline("删除") + res.first.detailLines().joinToString("\n") .let { if (it.isEmpty()) "" else "\n" + it }
+                        snackbarHostState.showSnackbar(lines)
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("取消") } }
+        )
+    }
+    if (showBatchExportConfirm) {
+        val nodes = selectedNodes
+        AlertDialog(
+            onDismissRequest = { showBatchExportConfirm = false },
+            title = { Text("批量导出") },
+            text = { Text(VaultBatchOps.exportConfirmText(nodes.size, "Download")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatchExportConfirm = false
+                    val ids = nodes.map { it.id }
+                    scope.launch {
+                        batchBusyText = "正在导出…"
+                        val summary = withContext(Dispatchers.IO) {
+                            val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                            VaultManager.exportMany(ids, downloads) { done, total, name ->
+                                scope.launch(Dispatchers.Main) { batchBusyText = "已导出 $done/$total 项 · $name" }
+                            }
+                        }
+                        batchBusyText = null
+                        selectionMode = false
+                        selectedIds = emptySet()
+                        val detail = summary.detailLines().joinToString("\n")
+                        snackbarHostState.showSnackbar(summary.headline("导出") + if (detail.isEmpty()) "" else "\n" + detail)
+                    }
+                }) { Text("导出") }
+            },
+            dismissButton = { TextButton(onClick = { showBatchExportConfirm = false }) { Text("取消") } }
+        )
+    }
+    batchBusyText?.let { busy ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("处理中") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(busy)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {},
+            dismissButton = {}
         )
     }
 
