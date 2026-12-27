@@ -531,7 +531,7 @@ private fun PlayerRoot(
                         frame.recycle()
                     }
                 } catch (e: Exception) {
-                    ErrorMessageRules.describeFailure("截图保存", display, e)
+                    ErrorMessageRules.describeFailure("截图保存", null, e)
                 } finally {
                     runCatching { retriever?.release() }
                 }

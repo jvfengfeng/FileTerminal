@@ -309,7 +309,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         ErrorMessageRules.describeFailure("保存到相册", display, e)
                     }
                 } catch (e: Exception) {
-                    ErrorMessageRules.describeFailure("保存到相册", display, e)
+                    ErrorMessageRules.describeFailure("保存到相册", null, e)
                 }
             }
             exportBusy = false

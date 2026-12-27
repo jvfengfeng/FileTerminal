@@ -2191,3 +2191,5 @@ CI #170 修复：MediaLibraryActivity 补 import me.zhanghai.android.files.libra
 - 新增 library/BmeBatch94ErrorMessageTest（4 tests），断言全手工核算：classify 十七格（含优先级空间>权限、不存在>损坏、全大写不敏感、空异常与空消息归UNKNOWN）、truncateDetail（空归空、60原样、61截60加省略号总长61、换行压空格）、describeFailure 四例逐字（含空间类“删除a.txt失败：存储空间不足，请先释放空间后重试。(No space left on device)”、无名泛指、空动作回退、权限类长句）、isReadableMessage 五格。Int 常量 MAX_DETAIL_CHARS=60 为 Int，无 Long 涉。沙箱无 kotlinc/Gradle 离线依赖，未跑单测，需CI复核（四处裸提示、书签截图失败文案实测）。
 - API核对：ErrorMessageRules 置 library 包，ImageViewerFragment/FileListFragment/FilePropertiesTabFragment/MangaReaderActivity/PlayerActivity/PdfReaderActivity 六处跨包 import 已逐一补（grep 确认）；截图取帧失败处 display 尚未声明，改用 null 文件名防先用后声明；无 produceState 新增、无 java.time、无新图标、未新增字号间距设置。
 - 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（成功提示不变；失败提示由裸英文串变为中文“原因+下一步+括号技术细节”，信息不丢）。
+
+CI #173 修复：Manga/Player 外层 catch 中未声明的 display 改传 null 走通用文案（内层已声明处保留 display），版本保持 1.8.91（136）不变。
