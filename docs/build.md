@@ -827,3 +827,22 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；批量备注不新增保险箱明文落盘（保险箱条目跳过）。
 - 数据兼容：仅新增可选键 auto_page_enabled、auto_page_interval_index、brightness（旧数据均回退默认），无字段删除或类型变更。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI/本机补测（自动翻页计时与手动重置、窗口亮度实际效果为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。
+
+## 1.8.20 (65) — PDF 亮度档位、媒体库备注搜索、小说书签导出
+
+### 任务 1：PDF 阅读亮度档位（核查补齐）
+- 核查结论：PDF 阅读器此前无窗口亮度处理（仅保险箱 FLAG_SECURE）。本批新增纯逻辑 PdfBrightness：跟随系统/低/中/高/最亮五档，与小说 ReaderBrightness 同口径（独立实现、独立键，互不影响），默认跟随系统（旧版行为）、非法回退跟随系统，值映射 -1/0.25/0.5/0.8/1.0，exitValue 恒 -1（恢复跟随系统）。
+- 接入：PDF 显示设置在「夜间反色」下新增「亮度」五档行，持久化 pdf_prefs/brightness（新可选键，旧数据默认跟随系统）；LaunchedEffect 按档位应用到当前窗口 screenBrightness（仅当前窗口，不改系统设置、无需任何权限），DisposableEffect 退出阅读器恢复跟随系统（-1）。
+
+### 任务 2：媒体库备注搜索
+- 核查结论：既有搜索（MediaLibraryQuery.search）只按标题分词全命中匹配。本批新增纯逻辑 NoteSearch：关键词归一化与既有搜索同口径（trim、小写 Locale.ROOT、多词全命中、空关键词全匹配），单条判定「标题或本地备注包含」；保险箱条目（key 以 v: 开头）备注恒不参与匹配——其备注内存明文不参与搜索、绝不解密/落明文参与匹配（code 注释明示）。MediaLibraryQuery.search 改走 NoteSearch.matches，标题口径不变，本地条目新增备注匹配。
+
+### 任务 3：小说书签导出文本
+- 核查结论：书签存储于 MediaLibrary（NovelBookmark：章节+段落+滚动比+时间+摘录）；保险箱摘录落盘只写 excerptEnc 密文、内存上锁清空，导出明文将破坏该口径。本批新增纯逻辑 BookmarkExport：本地书导出「章节名 · 第 M 段：摘录」；保险箱书只导出「第 N 章 · 第 M 段：（保险箱书签摘录不导出）」位置口径——不导出摘录明文、也不导出真实章节名与书名（防正文标题外泄）。
+- 界面：书签列表在搜索框下新增「导出书签文本」（保险箱书显示「导出书签（仅位置）」），经 CreateDocument(text/plain) 写到用户自选 .txt；无书签不显示入口。
+
+### 单测与约束核对
+- 新增 BmeBatch21Test：PDF 亮度五档文案/值映射/非法回退/循环/退出值、备注搜索空词全匹配/标题与备注命中/多词/保险箱备注恒不匹配、书签导出本地含摘录/空摘录省略/保险箱脱敏（不含摘录、真实章名、书名）/空清单。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱备注与书签摘录均未新增明文落盘（导出文件由用户经系统选择器自选位置，保险箱内容仅位置）。
+- 数据兼容：仅新增可选键 brightness（pdf_prefs），无字段删除或类型变更。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（本批推送后 CI 重跑，另含上批 Maven Central 429 限流拉包失败的重试；PDF 窗口亮度实际效果、书签导出文件内容为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。

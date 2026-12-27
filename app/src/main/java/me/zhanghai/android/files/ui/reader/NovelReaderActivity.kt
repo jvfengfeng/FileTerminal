@@ -20,6 +20,8 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,6 +96,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.NovelBookmark
+import me.zhanghai.android.files.library.BookmarkExport
 import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
@@ -223,6 +226,21 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showSettings by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    // 书签导出：文本由 BookmarkExport 生成（保险箱书不含摘录明文），经系统选择器写到用户自选 .txt
+    val bookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pending = (book?.let { currentBook ->
+            BookmarkExport.format(key, currentBook.title, MediaLibrary.bookmarksOf(key)) { idx -> if (idx in 0 until currentBook.chapterCount) currentBook.chapterTitle(idx) else null }
+        }) ?: return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { hintText = "书签已导出" }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { hintText = "导出失败：" + (e.message ?: "未知错误") }
+            }
+        }
+    }
     var showBookmarks by remember { mutableStateOf(false) }
     var pendingFraction: Float? by remember { mutableStateOf(null) }
     var speaking by remember { mutableStateOf(false) }
@@ -779,6 +797,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${filteredBookmarks.size}/${list.size}）") }, text = {
             Column {
                 OutlinedTextField(value = bookmarkQuery, onValueChange = { bookmarkQuery = it }, label = { Text("按摘录搜索书签") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (list.isNotEmpty()) TextButton(onClick = { bookmarkExportLauncher.launch("书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出书签（仅位置）" else "导出书签文本") }
                 Spacer(Modifier.height(8.dp))
                 if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->

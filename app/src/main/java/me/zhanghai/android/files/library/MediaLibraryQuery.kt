@@ -82,8 +82,8 @@ object MediaLibraryQuery {
         val tokens = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return entries
         return entries.filter { e ->
-            val title = e.item.title.lowercase(Locale.ROOT)
-            tokens.all { it in title }
+            // 标题恒参与匹配；备注仅本地条目参与（保险箱条目备注不解密、不参与搜索，见 NoteSearch）
+            NoteSearch.matches(e.item.key, e.item.title, e.item.note, query)
         }
     }
 
