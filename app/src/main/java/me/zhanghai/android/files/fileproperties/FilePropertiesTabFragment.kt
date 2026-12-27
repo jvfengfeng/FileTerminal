@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
+import androidx.core.view.get
 import androidx.core.view.size
 import androidx.fragment.app.Fragment
 import me.zhanghai.android.files.databinding.FilePropertiesTabFragmentBinding
