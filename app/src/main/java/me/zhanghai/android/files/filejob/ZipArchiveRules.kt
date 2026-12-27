@@ -37,7 +37,7 @@ object ZipArchiveRules {
             }
         }
         if (parts.isEmpty()) return null
-        val joined = parts.joinToString('/')
+        val joined = parts.joinToString("/")
         return if (isDir) joined + '/' else joined
     }
 
