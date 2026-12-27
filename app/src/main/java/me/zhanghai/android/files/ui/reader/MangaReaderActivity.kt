@@ -217,6 +217,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var brightnessIndex by remember(key) { mutableStateOf(MangaBrightness.restoreIndex(prefs.getInt(MangaBrightness.PREF_KEY, MangaBrightness.DEFAULT_INDEX))) }
     var readingTimeIndex by remember(key) { mutableStateOf(MangaReadingTime.restoreIndex(prefs.getInt(MangaReadingTime.PREF_KEY, MangaReadingTime.DEFAULT_INDEX))) }
     var pageLabelEnabled by remember(key) { mutableStateOf(MangaPageLabel.restore(prefs.contains(MangaPageLabel.PREF_KEY), prefs.getBoolean(MangaPageLabel.PREF_KEY, MangaPageLabel.DEFAULT_ENABLED))) }
+    var barVisibleEnabled by remember(key) { mutableStateOf(MangaBarVisible.restore(prefs.contains(MangaBarVisible.PREF_KEY), prefs.getBoolean(MangaBarVisible.PREF_KEY, MangaBarVisible.DEFAULT_ENABLED))) }
     var tapZoneIndex by remember(key) { mutableStateOf(MangaTapZone.restoreIndex(prefs.getInt(MangaTapZone.PREF_KEY, MangaTapZone.DEFAULT_INDEX))) }
     var barFontSizeIndex by remember(key) { mutableStateOf(MangaBarFontSize.restoreIndex(prefs.getInt(MangaBarFontSize.PREF_KEY, MangaBarFontSize.DEFAULT_INDEX))) }
     LaunchedEffect(brightnessIndex) {
@@ -294,7 +295,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).putInt(MangaBarFontSize.PREF_KEY, barFontSizeIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).putInt(MangaBarFontSize.PREF_KEY, barFontSizeIndex).putBoolean(MangaBarVisible.PREF_KEY, barVisibleEnabled).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -574,8 +575,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }
                 }
 
-                // 底部栏
-                if (barsVisible) {
+                // 底部栏（MangaBarVisible 关时整栏不渲染，恢复见顶栏设置面板「底栏显示」；与 barsVisible 临时显隐正交，顶栏与设置入口保留）
+                if (barsVisible && MangaBarVisible.shouldShow(barVisibleEnabled)) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -725,6 +726,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         SettingRow("页码显示") {
                             OptionButton("关", !pageLabelEnabled) { pageLabelEnabled = MangaPageLabel.next(pageLabelEnabled); persist() }
                             OptionButton("开", pageLabelEnabled) { pageLabelEnabled = MangaPageLabel.next(pageLabelEnabled); persist() }
+                        }
+                        SettingRow("底栏显示") {
+                            OptionButton("关", !barVisibleEnabled) { barVisibleEnabled = false; persist() }
+                            OptionButton("开", barVisibleEnabled) { barVisibleEnabled = true; persist() }
                         }
                         SettingRow("底栏字号") {
                             TextButton(onClick = { barFontSizeIndex = MangaBarFontSize.step(barFontSizeIndex, -1); persist() }) { Text("－", color = Color.White) }

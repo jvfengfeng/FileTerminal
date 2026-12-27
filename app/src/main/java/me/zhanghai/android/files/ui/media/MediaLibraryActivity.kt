@@ -11,6 +11,7 @@ import me.zhanghai.android.files.library.CoverCorner
 import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.GridTitleLines
 import me.zhanghai.android.files.library.ListTitleLines
+import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -721,6 +722,7 @@ private fun GroupsOverview(
     var listRowHeightIndex by remember(type, scope) { mutableStateOf(ListRowHeight.restoreIndex(prefs.getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))) }
     var gridTitleLinesIndex by remember(type, scope) { mutableStateOf(GridTitleLines.restoreIndex(prefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
     var listTitleLinesIndex by remember(type, scope) { mutableStateOf(ListTitleLines.restoreIndex(prefs.getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX))) }
+    var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
@@ -784,8 +786,8 @@ private fun GroupsOverview(
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(GridSpacing.horizontalDpOf(gridSpacingIndex).dp),
+        verticalArrangement = Arrangement.spacedBy(GridSpacing.verticalDpOf(gridSpacingIndex).dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             LibraryToolsBar(
@@ -860,6 +862,11 @@ private fun GroupsOverview(
                     Text("列表标题 " + ListTitleLines.label(listTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
                     ListTitleLines.LABELS.indices.forEach { i ->
                         TextButton(onClick = { listTitleLinesIndex = i; prefs.edit().putInt(ListTitleLines.PREF_KEY, i).apply() }) { Text(ListTitleLines.label(i), color = if (listTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("网格间距 " + GridSpacing.label(gridSpacingIndex), style = MaterialTheme.typography.labelMedium)
+                    GridSpacing.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { gridSpacingIndex = i; prefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(GridSpacing.label(i), color = if (gridSpacingIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)
@@ -1069,6 +1076,7 @@ private fun GroupDetail(
     val groupUiPrefs = remember { groupContext.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     var coverCornerIndexDetail by remember(group.id, scope) { mutableStateOf(CoverCorner.restoreIndex(groupUiPrefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
     var gridTitleLinesIndexDetail by remember(group.id, scope) { mutableStateOf(GridTitleLines.restoreIndex(groupUiPrefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
+    var gridSpacingIndexDetail by remember(group.id, scope) { mutableStateOf(GridSpacing.restoreIndex(groupUiPrefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     val groupScope = rememberCoroutineScope()
     val groupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -1086,8 +1094,8 @@ private fun GroupDetail(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(GridSpacing.horizontalDpOf(gridSpacingIndexDetail).dp),
+        verticalArrangement = Arrangement.spacedBy(GridSpacing.verticalDpOf(gridSpacingIndexDetail).dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
@@ -1128,6 +1136,9 @@ private fun GroupDetail(
                     Spacer(Modifier.width(4.dp))
                     Text("网格标题 " + GridTitleLines.label(gridTitleLinesIndexDetail), style = MaterialTheme.typography.labelMedium)
                     GridTitleLines.LABELS.indices.forEach { i -> TextButton(onClick = { gridTitleLinesIndexDetail = i; groupUiPrefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(GridTitleLines.label(i), color = if (gridTitleLinesIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
+                    Spacer(Modifier.width(4.dp))
+                    Text("网格间距 " + GridSpacing.label(gridSpacingIndexDetail), style = MaterialTheme.typography.labelMedium)
+                    GridSpacing.LABELS.indices.forEach { i -> TextButton(onClick = { gridSpacingIndexDetail = i; groupUiPrefs.edit().putInt(GridSpacing.PREF_KEY, i).apply() }) { Text(GridSpacing.label(i), color = if (gridSpacingIndexDetail == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) } }
                     if (items.isNotEmpty()) TextButton(onClick = { groupExportLauncher.launch("分组清单.txt") }) { Text(if (scope == "vault") "导出清单（脱敏）" else "导出分组清单") }
                     TextButton(onClick = onRename) { Text("重命名") }
                     TextButton(onClick = onDelete) {

@@ -1191,3 +1191,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（ListTitleLines 独立于 GridTitleLines、1/2 两档与 1/2/3 三档键名不同）。
 - 数据兼容：仅新增可选偏好键 list_title_lines/bar_visible/toc_row_height，旧数据回退默认（一行/开/标准档），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行标题两行、PDF 页码栏关时顶栏滑杆同隐、目录行高三档为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（弹窗自读同一偏好键）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
+
+## 1.8.38 (83) — 网格间距、漫画底栏开关、小说顶栏字号
+
+### 任务 1：媒体库网格间距档位
+- 核查结论：两处书架网格（主界面 GroupsOverview 与分组详情 GroupDetail）均为 LazyVerticalGrid 写死 horizontal=10dp/vertical=14dp，无间距档位；弹窗行列表走 ListRowHeight 行高为独立口径。本批新增纯逻辑 GridSpacing：紧凑/标准/宽松三档，横向 dp（6/10/14）与竖向 dp（10/14/18）同步映射，默认标准档横 10dp/竖 14dp 与旧版一致，restoreIndex/horizontalDpOf/verticalDpOf/step/label。
+- 接入：MediaLibraryActivity 新增 gridSpacingIndex 状态（library_ui 新可选键 grid_spacing 全局单键两作用域共用，随继续专区行「网格间距」按钮即时写盘，旧数据回退标准档；import 已在调用文件逐一核对补齐）；两处 LazyVerticalGrid 横竖间距改按档位（主界面 gridColumns 版与详情页固定 3 列版同口径），分组详情页工具行同步加同一套「网格间距」按钮（详情页自读同一键）。列表行高与内容内边距不受影响。
+
+### 任务 2：漫画底栏显示开关
+- 核查结论：漫画顶栏与底栏共用 barsVisible 临时显隐（点页面切换），设置面板挂在顶栏齿轮之后（showSettings && barsVisible，底部偏移 110dp 为避开底栏）；无底栏常驻开关，关顶栏即连带看不到设置。本批新增纯逻辑 MangaBarVisible：缺键默认开、next 取反、shouldShow、label「底栏显示开/关」，持久化 manga_prefs 新可选键 bar_visible。
+- 接入：MangaReaderActivity 新增 barVisibleEnabled 状态随 persist 写盘，旧数据回退开；底部栏渲染门闩改为 barsVisible && shouldShow(barVisibleEnabled)，关闭时整栏（滑杆/上下页/页码剩余预计时长整行）不渲染，与 barsVisible 临时显隐正交（关时点页面唤出顶栏也不显示底栏）；设置面板「底栏字号」上方新增「底栏显示」关/开行（赋值口径避免双点取反翻转两次），恢复方式为点页面唤出顶栏 → 齿轮打开设置面板重新开启（设置面板入口保留，顶栏不受本开关影响）。
+
+### 任务 3：小说顶栏字号档位
+- 核查结论：小说顶栏两行文案——书名用 titleMedium、章节副行用 labelSmall，无字号档位；正文章节标题另用正文 fontSize+4（第 38 批已核查正文标题不受底栏/顶栏档影响）。本批新增纯逻辑 NovelTopBarFontSize：小/中/大三档 sp（14/16/18，默认中档 16sp 与旧版 titleMedium 量级一致），恢复时副行 spOf-2 保层级，restoreIndex/spOf/secondarySp/step/label。
+- 接入：NovelReaderActivity 新增 topBarFontSizeIndex 状态（reader_prefs 新可选键 top_bar_font_size，随 persistSettings 写盘，旧数据回退中档；import 已核对）；顶栏书名改 fontSize=spOf(档位).sp、章节副行改 fontSize=secondarySp(档位).sp 同步缩放（样式改由字号主导）；设置面板「底栏字号」上方新增「顶栏字号」一行（－/标签/＋）。正文、底栏字号（NovelBarFontSize）、目录字号与目录弹窗头预计时长不受影响。
+
+### 单测与约束核对
+- 新增 BmeBatch39Test：网格间距（横 6/10/14 与竖 10/14/18 同步档位、默认标准 10/14、非法回退、step 钳制、label）；漫画底栏开关（缺键默认开、存量恢复、取反、shouldShow、label）；顶栏字号（14/16/18、默认中档 16sp、副行 -2、非法回退）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（GridSpacing 独立于 ListRowHeight、MangaBarVisible 键名 bar_visible 与 PdfBarVisible 同名但分属 manga_prefs/pdf_prefs 不同文件）。
+- 数据兼容：仅新增可选偏好键 grid_spacing/bar_visible（manga_prefs）/top_bar_font_size，旧数据回退默认（标准档/开/中档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（网格横竖间距三档、漫画底栏关时顶栏设置恢复、顶栏书名章节同步缩放为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（详情页自读同一偏好键）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
