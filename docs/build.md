@@ -1032,3 +1032,22 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；仅显示数字计数，不新增明文落盘；锁定时不显示保险箱统计。无泛型擦除同签名重载（新文件函数名互不重叠）。
 - 数据兼容：仅新增内存快照 BookmarkCountsByKey（不落盘），无新增落盘字段或偏好键。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（未分组/书签数量/最近打开三行总览显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对。
+
+## 1.8.30 (75) — 统计总览导出、漫画/PDF 剩余页显示
+
+### 任务 1：统计总览导出文本
+- 核查结论：统计总览已有全部数字口径（总计/已读完/累计时长与平均评分、RatingStats/FavoriteStats/UngroupedStats/BookmarkStats/RecentOpenStats 各行、每类型行含 TypeCompletion 完成率），overviewEntries/groupedKeysOverview/bookmarkCountsOverview 均已按 dataScope 隔离，overview==null（保险箱锁定）时弹窗不展示统计。本批新增纯逻辑 OverviewExport：入参只接收既有统计数字产物（MediaLibraryOverview 与各 Stats 的 Count/Distribution）+ scope，逐行复用既有 summaryLine/lineOf/formatSpent 文案生成 .txt，首行本地「媒体库统计总览」、保险箱「保险箱媒体库统计（脱敏）」；绝不接收条目本身，故不含任何条目标题/标签名/备注，保险箱作用域同样只含数字与类型名。
+- 接入：MediaLibraryActivity 新增 overviewExportLauncher（沿用既有 exportListLauncher/tagExportLauncher 的 CreateDocument("text/plain") + scope.launch(Dispatchers.IO) + notify 先例，scope/context 均在该组合根先行声明，导出时按 dataScope 重新汇总与弹窗同源的数字口径）；总览弹窗 confirmButton 旁新增「导出统计」入口，overview==null（锁定）时不显示该入口。
+
+### 任务 2：漫画剩余页数显示
+- 核查结论：漫画底栏此前只显示「当前/总页 + 剩余约 X 分钟」（MangaReadingTime.remainingLine），无剩余页数与完成百分比；剩余页口径既有同为 total-current-1。本批新增纯逻辑 RemainingPages（漫画与 PDF 共用：两者均为 0 起 currentPage + 总页口径，剩余页口径与两侧既有 remainingPages 一致，故抽成单一对象而不重复实现）：剩余=total-current-1 钳制、完成%=已读页×100/total 向下取整钳 0..100、末页「剩余 0 页 · 已完成 100%」、未知总页（total<=0）文案为空串不显示。
+- 接入：MangaReaderActivity 底栏在「当前/总数」后先附 RemainingPages.remainingLine 再附既有预计时长文案（均以 takeIf 非空拼接），不改翻页/滑条/进度保存口径。
+
+### 任务 3：PDF 剩余页数显示
+- 核查结论：PDF 页码区此前同样只有「当前/总页 + 剩余约 X 分钟」（PdfReadingTime.remainingLine，独立实现独立键），且 pageCount>0 才显示页码区。本批复用任务 2 的 RemainingPages 同一纯逻辑（口径、末页与未知总页处理一致），在 PdfReaderActivity 页码区以相同拼接方式先附剩余页/完成率再附既有预计时长；不改渲染、指南与进度口径。
+
+### 单测与约束核对
+- 新增 BmeBatch31Test：总览导出手算全文本（formatSpent(61000)=1分钟、平均 4.5、完成率 50%/0%、空类型不附徽标、空总览各行空口径、保险箱除首行外与本地逐字一致、不含标题/标签/备注文本）；剩余页手算（0/10 剩余 9 页 10%、4/10 剩余 5 页 50%、末页 0 页 100%、1/3=33% 向下取整、单页、未知总页空串、越界钳制）。断言均按实现口径逐项手算，无时区/时钟依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；导出只含数字与类型名，保险箱不落明文；无泛型擦除同签名重载（新文件 OverviewExport 仅单一多参 format、RemainingPages 函数名互不重叠）。
+- 数据兼容：无新增落盘字段或偏好键，导出与显示均为纯内存计算。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（导出统计入口、漫画与 PDF 剩余页显示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对（本批未新增 Toast 调用）。

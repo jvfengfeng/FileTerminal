@@ -31,6 +31,7 @@ import me.zhanghai.android.files.library.TypeCompletion
 import me.zhanghai.android.files.library.UngroupedStats
 import me.zhanghai.android.files.library.BookmarkStats
 import me.zhanghai.android.files.library.RecentOpenStats
+import me.zhanghai.android.files.library.OverviewExport
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
@@ -286,6 +287,27 @@ private fun MediaLibraryRoot(
                 context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { notify("标签清单已导出") }
             } catch (e: Exception) { withContext(Dispatchers.Main) { notify("标签清单导出失败：" + (e.message ?: "未知错误")) } }
+        }
+    }
+    val overviewExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                val entries = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope)) }
+                val groupedKeys = LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.groups(tp, dataScope) }.flatMap { g -> MediaLibrary.groupItems(g.id).map { it.key } }.toSet()
+                val bCounts = MediaLibrary.bookmarkCountsByKey()
+                val text = OverviewExport.format(
+                    dataScope,
+                    MediaLibraryOverviewCalc.compute(entries),
+                    RatingStats.scopedDistribution(entries, dataScope),
+                    FavoriteStats.scopedCounts(entries, dataScope),
+                    UngroupedStats.scopedCounts(entries, dataScope, groupedKeys),
+                    BookmarkStats.countsFromMaps(bCounts.novel, bCounts.manga, bCounts.pdf, bCounts.video, dataScope),
+                    RecentOpenStats.scopedCounts(entries, dataScope, System.currentTimeMillis())
+                )
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { notify("统计摘要已导出") }
+            } catch (e: Exception) { withContext(Dispatchers.Main) { notify("统计导出失败：" + (e.message ?: "未知错误")) } }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -552,7 +574,12 @@ private fun MediaLibraryRoot(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showOverview = false }) { Text("关闭") } }
+            confirmButton = {
+                if (overview != null) {
+                    TextButton(onClick = { overviewExportLauncher.launch("fileterminal-overview.txt") }) { Text("导出统计") }
+                }
+                TextButton(onClick = { showOverview = false }) { Text("关闭") }
+            }
         )
     }
 

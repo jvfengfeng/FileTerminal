@@ -594,7 +594,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 )
                             }
                             Text(
-                                "${currentPage + 1} / $total" + if (MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)).isNotEmpty()) " · " + MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)) else "",
+                                "${currentPage + 1} / $total" + (RemainingPages.remainingLine(currentPage, total).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.clickable { if (total > 0) showPageJump = true }

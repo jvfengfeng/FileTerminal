@@ -352,7 +352,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 )
                 if (pageCount > 0) {
                     Text(
-                        "${currentPage + 1} / $pageCount" + if (PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)).isNotEmpty()) " · " + PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)) else "",
+                        "${currentPage + 1} / $pageCount" + (RemainingPages.remainingLine(currentPage, pageCount).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 8.dp)
