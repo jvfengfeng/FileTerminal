@@ -23,6 +23,7 @@ import me.zhanghai.android.files.library.BottomNavFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.RandomOnePicker
 import me.zhanghai.android.files.library.ReadingMilestones
 import me.zhanghai.android.files.library.MonthlyReadingReport
