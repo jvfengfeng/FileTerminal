@@ -893,8 +893,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 Column {
                     val totalChars = remember(current) { var t = 0L; for (i in 0 until current.chapterCount) t += current.chapterText(i).length; t }
                     val est = ReadingTimeEstimate.estimate(totalChars, if (current.chapterCount > 0) (chapterIndex.coerceIn(0, current.chapterCount - 1) + 1).toFloat() / current.chapterCount.toFloat() else 0f, ReadingSpeed.cpmOf(readingSpeedIndex))
+                    val chapterChars = remember(current, chapterIndex) { if (chapterIndex in 0 until current.chapterCount) current.chapterText(chapterIndex).length.toLong() else 0L }
+                    val chapterLine = ReadingTimeEstimate.chapterLine(ReadingTimeEstimate.chapterMinutes(chapterIndex, current.chapterCount, chapterChars, ReadingSpeed.cpmOf(readingSpeedIndex)))
                     Text(
-                        "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes),
+                        "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes) + if (chapterLine.isNotEmpty()) " \u00b7 " + chapterLine else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 4.dp)

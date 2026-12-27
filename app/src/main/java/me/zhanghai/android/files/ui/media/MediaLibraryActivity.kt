@@ -22,6 +22,7 @@ import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.MediaSize
 import me.zhanghai.android.files.library.TagFilter
+import me.zhanghai.android.files.library.RatingStats
 import me.zhanghai.android.files.library.TagStats
 
 import me.zhanghai.android.files.library.MediaLibrary
@@ -514,6 +515,7 @@ private fun MediaLibraryRoot(
                 if (overview == null) Text("保险箱已锁定，无法查看统计。") else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
+                        Text(RatingStats.summaryLine(RatingStats.scopedDistribution(entries, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)

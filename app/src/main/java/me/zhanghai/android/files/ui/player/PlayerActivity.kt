@@ -15,6 +15,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -99,6 +101,7 @@ import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.VideoBookmark
 import me.zhanghai.android.files.library.VideoBookmarks
+import me.zhanghai.android.files.library.VideoBookmarkExport
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.io.File
 import java.util.Locale
@@ -325,6 +328,20 @@ private fun PlayerRoot(
     var showVideoBookmarks by remember { mutableStateOf(false) }
     var videoBookmarkSeq by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    // 视频书签导出：文本由 VideoBookmarkExport 生成（保险箱视频只时间点、不含视频名），经系统选择器写到用户自选 .txt
+    val videoBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bmKey = keyOf(ids.getOrElse(currentIndex) { ids[startIndex] })
+        val pending = VideoBookmarkExport.format(bmKey, names.getOrNull(currentIndex) ?: "", MediaLibrary.videoBookmarksOf(bmKey))
+        scope.launch(Dispatchers.IO) {
+            try {
+                activity.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { Toast.makeText(activity, "书签已导出", Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { Toast.makeText(activity, "导出失败：" + (e.message ?: "未知错误"), Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
 
     // 本地视频截图：以当前播放位置用 MediaMetadataRetriever 取帧写系统相册（MediaStore 两段式，无需存储权限）；
     // 保险箱视频禁止导出明文帧，只弹提示，不执行任何取帧/写盘动作
@@ -967,7 +984,12 @@ private fun PlayerRoot(
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showVideoBookmarks = false }) { Text("关闭") } })
+        }, confirmButton = {
+            Row {
+                TextButton(onClick = { videoBookmarkExportLauncher.launch("视频书签清单.txt") }) { Text("导出") }
+                TextButton(onClick = { showVideoBookmarks = false }) { Text("关闭") }
+            }
+        })
     }
 
     if (showGroups) {

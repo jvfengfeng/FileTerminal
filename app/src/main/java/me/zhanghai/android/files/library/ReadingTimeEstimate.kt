@@ -42,6 +42,18 @@ object ReadingTimeEstimate {
         return if (rest == 0L) "约 " + h + " 小时" else "约 " + h + " 小时 " + rest + " 分钟"
     }
 
+    /** 单章预计时长（分钟）：本章字数按所选速度档位估算，口径与全书 totalMinutes 一致
+     *  （字数负值钳 0、cpm 钳 ≥1、向上取整、0 字为 0 分钟）；章节索引越界返回 -1 表示无此章，
+     *  调用方据此不显示本章行。仅内存计算，不新增落盘。 */
+    fun chapterMinutes(chapterIndex: Int, chapterCount: Int, chapterChars: Long, charsPerMinute: Int = DEFAULT_CPM): Long {
+        if (chapterCount <= 0 || chapterIndex !in 0 until chapterCount) return -1L
+        return minutesOf(chapterChars, charsPerMinute)
+    }
+
+    /** 单章预计文案：无此章（chapterMinutes<0）返回空串，调用方不显示。 */
+    fun chapterLine(chapterMinutes: Long): String =
+        if (chapterMinutes < 0L) "" else "本章预计 " + formatMinutes(chapterMinutes)
+
     /** 一次算出「全书预计 + 剩余预计」文案所需的纯字段（调用方拼装显示）。 */
     data class Estimate(val totalChars: Long, val remainingChars: Long, val totalMinutes: Long, val remainingMinutes: Long)
 
