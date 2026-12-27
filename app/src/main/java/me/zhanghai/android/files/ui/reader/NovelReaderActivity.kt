@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.List as ListIconAlias
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -251,6 +254,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showCatalog by remember { mutableStateOf(false) }
     var showFullTextSearch by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var novelTopMoreMenu by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
     var showBookmarks by remember { mutableStateOf(false) }
@@ -646,16 +650,18 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     fontSize = NovelTopBarFontSize.spOf(topBarFontSizeIndex).sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    current.chapterTitle(chapterIndex), color = palette.title,
-                                    fontSize = NovelTopBarFontSize.secondarySp(topBarFontSizeIndex).sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
+                                val topSub = NovelTopInfo.subtitleText(current.title, current.chapterTitle(chapterIndex))
+                                if (topSub.isNotEmpty()) {
+                                    Text(
+                                        topSub, color = palette.title,
+                                        fontSize = NovelTopBarFontSize.secondarySp(topBarFontSizeIndex).sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
                             IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
                             IconButton(onClick = { addNoteOpen = true; addNoteText = "" }) { Icon(Icons.Filled.Edit, contentDescription = "记笔记", tint = palette.text) }
-                            IconButton(onClick = { showNotes = true }) { Icon(Icons.Filled.Edit, contentDescription = "笔记列表", tint = palette.text) }
                             IconButton(onClick = { showFullTextSearch = true }) {
                                 Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)
                             }
@@ -686,8 +692,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     tint = if (autoScrollEnabled && !autoScrollPaused) MaterialTheme.colorScheme.primary else palette.text
                                 )
                             }
-                            IconButton(onClick = { showGroups = true }) {
-                                Icon(Icons.Filled.Folder, contentDescription = "加入分组", tint = palette.text)
+                            Box {
+                                IconButton(onClick = { novelTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.text) }
+                                DropdownMenu(expanded = novelTopMoreMenu, onDismissRequest = { novelTopMoreMenu = false }) {
+                                    DropdownMenuItem(text = { Text("笔记列表") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { novelTopMoreMenu = false; showNotes = true })
+                                    DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { novelTopMoreMenu = false; showGroups = true })
+                                }
                             }
                             IconButton(onClick = { showSettings = !showSettings }) {
                                 Icon(Icons.Filled.Settings, contentDescription = "阅读设置", tint = palette.text)
@@ -713,7 +723,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     chapterIndex = (chapterIndex - 1).coerceAtLeast(0)
                                     barsVisible = true
                                 }
-                            ) { Text("上一章", color = if (chapterIndex > 0) palette.text else palette.text.copy(alpha = 0.35f)) }
+                            ) { Text("上一章", color = if (chapterIndex > 0) palette.text else palette.text.copy(alpha = 0.55f)) }
                             Text(
                                 "${chapterIndex + 1} / ${current.chapterCount}",
                                 color = palette.text,
@@ -726,21 +736,21 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     chapterIndex = (chapterIndex + 1).coerceAtMost(current.chapterCount - 1)
                                     barsVisible = true
                                 }
-                            ) { Text("下一章", color = if (chapterIndex < current.chapterCount - 1) palette.text else palette.text.copy(alpha = 0.35f)) }
+                            ) { Text("下一章", color = if (chapterIndex < current.chapterCount - 1) palette.text else palette.text.copy(alpha = 0.55f)) }
                         }
                         if (hintText != null) {
                             Text(
                                 hintText!!,
                                 color = palette.text.copy(alpha = 0.85f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         } else if (autoScrollEnabled) {
                             Text(
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -752,8 +762,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .padding(bottom = 64.dp)
-                                .background(palette.background.copy(alpha = 0.98f))
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .background(palette.background.copy(alpha = 0.98f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .heightIn(max = 520.dp)
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
@@ -972,7 +984,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                             .border(
                                                 width = if (themeIndex == index) 2.dp else 1.dp,
                                                 color = if (themeIndex == index) MaterialTheme.colorScheme.primary
-                                                else palette.text.copy(alpha = 0.35f),
+                                                else palette.text.copy(alpha = 0.55f),
                                                 shape = CircleShape
                                             )
                                             .clickable {
@@ -1025,7 +1037,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     if (visibleNotes.isNotEmpty()) TextButton(onClick = { clipboardManager.setText(AnnotatedString(filteredExportText)); hintText = "已复制筛选笔记" }) { Text("复制筛选结果") }
                 }
                 val summary = NovelHighlightNotes.filterSummary(notes.size, visibleNotes.size, notesFilter)
-                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(visibleNotes, key = { it.positionKey }) { b ->
@@ -1104,13 +1116,13 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     )
                     Spacer(Modifier.height(8.dp))
                     if (result == null) {
-                        Text("输入关键词，在全部章节正文中搜索", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("输入关键词，在全部章节正文中搜索", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     } else if (result.hits.isEmpty()) {
-                        Text("没有找到「${FullTextSearch.normalizeKeyword(searchQuery)}」", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("没有找到「${FullTextSearch.normalizeKeyword(searchQuery)}」", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     } else {
                         Text(
                             "找到 ${result.hits.size} 项" + if (result.truncated) "（已达上限 ${FullTextSearch.MAX_RESULTS} 条，仅显示前 ${FullTextSearch.MAX_RESULTS} 条）" else "",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface
                         )
                         LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                             items(result.hits, key = { hit -> "${hit.chapterIndex}:${hit.charOffset}" }) { hit ->
@@ -1156,7 +1168,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Text(
                         "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes) + if (chapterLine.isNotEmpty()) " \u00b7 " + chapterLine else "",
                         fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                     OutlinedTextField(
@@ -1178,7 +1190,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Text(
                             "没有匹配「${ChapterFilter.normalizeKeyword(catalogQuery)}」的章节",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     } else {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
@@ -1199,7 +1211,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 val wordSuffix = ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong())
-                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }

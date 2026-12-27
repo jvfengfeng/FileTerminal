@@ -1955,3 +1955,21 @@
 - 新增 ui/player/BmeBatch82PlayerLayoutTest（3 tests，断言先手工核算）：subtitleBottomPaddingDp 四种显隐组合（96/0/0/0）、residentBottomKeys 全量与无队列无小窗最小集、overflowBottomKeys 七项与 topOverflowKeys 两项顺序、previewLine（控制栏可见只位置 65000ms→01:05、负位置钳 00:00；隐藏完整行 65000/3725000ms/1.0x→「01:05 / 1:02:05 · 剩余 -1:01:00」；无总时长隐藏→「01:05 / 00:00」），Long 字面量带 L 对齐。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（底栏菜单 7 项入口与原逻辑对应、字幕抬起高度观感、顶栏标题可用宽度）。
 - API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 与 Icons.Filled.MoreVert（新增单个 import，本文件此前未导入 MoreVert；其余 Folder/Search 等均为已导入图标）、horizontalScroll 既有 foundation API（新增单个 import）、RemainingTime.format/controlLine 既有口径、VideoLoop/VideoSegmentLoop/SubtitleTextSize/OutroSkip/IntroSkip/PlayerSettingRowHeight/VideoAutoNext 既有标签与偏好键原样迁移；PlayerControlLayout 置于 ui/player 包调用同包 RemainingTime，无新跨域依赖；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（playerMoreMenu/bottomMoreMenu 在使用前声明）；未新增字号间距设置（字幕留白为固定布局值、非可调设置项）。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，截图对保险箱视频仍禁止口径不变）、向后兼容（播放逻辑、进度写入与数据格式不变，原有全部入口保留只是位置迁移）。
+### 1.8.80（125）第 83 批（BME 分支，未提交）：小说阅读器界面 UI 修复（顶栏挤压、标题重复、设置面板溢出、提示遮挡、对比度）
+
+> 延续 UI 修复批：暂停新大功能，只改布局与显示逻辑，不改阅读逻辑与数据格式。
+
+#### 修了什么（逐项）
+
+1. **顶栏按钮挤压（11 个图标 + 两段标题）**：NovelReaderActivity 顶栏原有返回/添加书签/书签列表/记笔记/笔记列表/全文搜索/目录/听书/自动滚动/加入分组/设置共 11 个 IconButton 再加书名+章节名两段标题，窄屏右侧按钮与长标题互挤，且「记笔记」与「笔记列表」同为 Edit 图标无法区分。本批抽纯逻辑 NovelTopInfo（新）：常驻保留添加书签/书签列表/记笔记/全文搜索/目录/听书/自动滚动/设置，「笔记列表」与「加入分组」收进顶栏「更多」溢出菜单（状态 novelTopMoreMenu 先声明后用，菜单项保留 Edit/Folder leadingIcon 带文字区分），原有点击逻辑逐字迁移（showNotes/showGroups 不变）。两段标题第二行改用 NovelTopInfo.subtitleText：章节名与书名相同或为空时不渲染第二行（单行书在无分章 TXT 中章节名常等于文件名，避免书名/章名两行重复且占正文首屏），其余照常 Ellipsis 单行；标题点击调字号口径不变。
+
+2. **设置面板溢出屏外（原无任何限高滚动）**：阅读设置面板为底部 Column 无 heightIn 上限无 verticalScroll，十余行设置（字号/行距/字距/段距/各栏字号行高等）直接撑出屏幕顶部不可达。本批面板加 `.heightIn(max = 520.dp)` + `.verticalScroll(rememberScrollState())`（均为文件既有 API）并给背景加 RoundedCornerShape 顶部圆角（既有 import），面板内控件与 persistSettings 调用不变，超高时面板内滚动触达全部行。
+
+3. **翻页/状态提示遮挡且对比度低**：底部中央 hint（章节切换提示/复制提示）与自动滚动状态提示原贴在底栏上方 48dp 纯色字浮在正文上无底，设置面板打开时被面板（底边距 64dp）盖住看不见；自动滚动提示用 palette.text 0.7 alpha 在纸白/纯黑主题下发虚。本批提示底部留白改 NovelTopInfo.hintBottomPaddingDp（设置打开 600dp 抬到面板上方、否则 48dp），提示文字加半透明主题底（palette.background 0.85 alpha + RoundedCornerShape 8dp + 内边距），在任意主题下可读、不再被面板遮挡；上一章/下一章禁用态由 text 0.35 alpha 提亮为 0.55 alpha（第一章/末章时「上一章/下一章」不再发虚）。
+
+4. **对话框小字低对比度**：笔记列表概要、全文搜索的输入提示/无结果/结果计数、目录的统计行（全书字数/预计/剩余/本章预计）与字数副行、目录无匹配提示，原均为 onSurfaceVariant 浅灰小字。本批文件内全部改为 onSurface（与第 80/81 批同口径），文件内 onSurfaceVariant 计数归零；当前章节标题 primary 强调与已读状态口径不变。目录/书签/笔记/搜索结果列表原已有限高 460dp LazyColumn（本批未改其结构），长章节名在目录行 maxLines=1 + Ellipsis、只占自身行宽不挤右侧。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch83NovelLayoutTest（3 tests，断言先手工核算）：topOverflowKeys/residentTopKeys 顺序与包含关系、subtitleText（异名两段、去首尾空白、同名空串、空白章节空串、空书名章节照显）、hintBottomPaddingDp（600/48）。沙箱无 kotlinc/Gradle 离线依赖，未跑 :app:testDebugUnitTest，需 CI 复核（顶栏溢出菜单两项入口对应、设置面板滚动触达、提示抬高后的观感）。
+- API 核对（均为既有/真实 API 已 grep）：DropdownMenu/DropdownMenuItem 新增 import（文件原未导入，集中声明），Icons.Filled.MoreVert 新增单个 import（其余 Edit/Folder/Bookmark 等均为本文件已导入图标）、RoundedCornerShape/heightIn/verticalScroll/rememberScrollState 均为文件既有 import；NovelTopInfo 置于 ui/reader 同包无新增跨域 import；无 produceState 新增、无 java.time、无 IntRange.isNotEmpty；变量先声明后用（novelTopMoreMenu 在使用前声明、topSub 在 Text 前计算）；未新增字号间距设置（600/520 为固定布局值，非可调设置项；既有各档字号行高设置不变）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（仅布局显示，保险箱小说的复制/导出限制口径不变）、向后兼容（阅读逻辑、进度与书签笔记数据格式不变，原有全部入口保留只是位置迁移）。
