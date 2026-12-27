@@ -25,6 +25,7 @@ import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.RandomOnePicker
 import me.zhanghai.android.files.library.ReadingMilestones
+import me.zhanghai.android.files.library.MangaPageSpeed
 import me.zhanghai.android.files.library.RecentWatched
 import me.zhanghai.android.files.library.LibraryGlobalSearch
 import me.zhanghai.android.files.library.EntryNotes
@@ -1672,6 +1673,13 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
         if (item != null) { NoteSummaryText(item, subtitleFontSizeIndex); SizeText(item, subtitleFontSizeIndex) }
         RecentOpenedText(progress.updatedAt, subtitleFontSizeIndex)
         ProgressLine(progress, subtitleFontSizeIndex)
+        if (progress.type == MediaLibrary.TYPE_MANGA) {
+            val mangaStats = MangaPageSpeed.statsOf(progress.spentMs, progress.value, progress.total)
+            val mangaLine = MangaPageSpeed.summaryLine(mangaStats)
+            if (mangaLine.isNotEmpty()) {
+                Text(mangaLine, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -1891,6 +1899,13 @@ private fun UngroupedItemCard(
             Text(item.tags.joinToString(" ") { "#$it" }, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ProgressLine(progress, subtitleFontSizeIndex)
+        if (item.type == MediaLibrary.TYPE_MANGA) {
+            val mangaStats = MangaPageSpeed.statsOf(item.spentMs, progress?.value ?: 0L, progress?.total ?: 0L)
+            val mangaLine = MangaPageSpeed.summaryLine(mangaStats)
+            if (mangaLine.isNotEmpty()) {
+                Text(mangaLine, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

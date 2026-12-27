@@ -49,6 +49,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.core.ui.AppTheme
 import me.zhanghai.android.files.filejob.FileJobService
 import me.zhanghai.android.files.library.LargeFileCleaner
+import me.zhanghai.android.files.library.TypedCleaner
 import me.zhanghai.android.files.library.MediaSize
 import java.io.File
 import java8.nio.file.Paths
@@ -145,7 +146,7 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("大文件清理") },
+                title = { Text("按类型智能清理") },
                 navigationIcon = {
                     IconButton(onClick = onExit) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
@@ -189,6 +190,23 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
+            val cleanGroups = remember(candidates, thresholdBytes) { TypedCleaner.groupsOf(candidates, thresholdBytes) }
+            for (group in cleanGroups) {
+                val groupPaths = TypedCleaner.groupPaths(group)
+                val groupAllPicked = groupPaths.isNotEmpty() && selected.containsAll(groupPaths)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        selected = if (groupAllPicked) selected - groupPaths else selected + groupPaths
+                    }.padding(horizontal = 12.dp, vertical = 2.dp)
+                ) {
+                    Checkbox(checked = groupAllPicked, onCheckedChange = { on -> selected = if (on) selected + groupPaths else selected - groupPaths })
+                    Text(TypedCleaner.groupSummary(group, selected), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (cleanGroups.isNotEmpty()) {
+                Text(TypedCleaner.summaryLine(cleanGroups, selected, candidates), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
             if (candidates.isEmpty() && !scanning) {
                 Text(if (hasScanned) "没有不小于所选阈值的文件。" else "点击顶部「扫描」开始。", modifier = Modifier.padding(16.dp))
             } else {

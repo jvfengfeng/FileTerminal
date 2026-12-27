@@ -92,6 +92,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MangaBookmark
+import me.zhanghai.android.files.library.MangaPageSpeed
 import me.zhanghai.android.files.library.MangaHighlightPages
 import me.zhanghai.android.files.library.MangaBookmarkExport
 import me.zhanghai.android.files.library.MangaBookmarkNote
@@ -718,6 +719,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
                                 modifier = Modifier.clickable { if (total > 0) showPageJump = true }
                             )
+                            val mangaSpeedStats = remember(key, currentPage, total, bookmarkSeq) { MangaPageSpeed.statsOf(MediaLibrary.spentMsOf(key), currentPage.toLong(), total.toLong()) }
+                            val mangaSpeedLine = MangaPageSpeed.summaryLine(mangaSpeedStats)
+                            if (mangaSpeedLine.isNotEmpty()) {
+                                Text(mangaSpeedLine, color = Color.White, fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             IconButton(
                                 enabled = currentPage < total - 1,
                                 onClick = { currentPage = (currentPage + 1).coerceAtMost(total - 1) }
