@@ -22,9 +22,11 @@ class BmeBatch19Test {
         assertEquals(32, NovelSideMargin.dpOf(2))
         assertEquals(48, NovelSideMargin.dpOf(3))
         assertEquals(22, NovelSideMargin.dpOf(99))
-        // 就近恢复：27 等距 22/32 时实现取较低档（严格 < 更新），期望为 1；越界钳到端点
+        // 就近恢复完整手算：档位表 [12(0),22(1),32(2),48(3)]，best 初为 DEFAULT_INDEX=1、bestDiff=INT_MAX，逐档严格 < 才更新。
+        // 27：|12-27|=15->best0；|22-27|=5<15->best1；|32-27|=5 不<5 保持 1；|48-27|=21 不更新 => 1（22/32 等距取低档 1）
         assertEquals(1, NovelSideMargin.nearestIndex(27))
-        assertEquals(1, NovelSideMargin.nearestIndex(17))
+        // 17：|12-17|=5->best0；|22-17|=5 不<5 保持 0；32 差 15、48 差 31 不更新 => 0（12/22 等距取先出现/低档 0，非默认档 1）
+        assertEquals(0, NovelSideMargin.nearestIndex(17))
         assertEquals(0, NovelSideMargin.nearestIndex(-100))
         assertEquals(3, NovelSideMargin.nearestIndex(1000))
         assertEquals(32, NovelSideMargin.clampDp(30))

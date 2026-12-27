@@ -92,8 +92,8 @@ class BmeBatch29Test {
         assertEquals("01:00 / 02:00 · 剩余 -01:00", RemainingTime.controlLine(60000L, 120000L, 1.0f))
         assertEquals("01:00 / 02:00 · 剩余 -00:30", RemainingTime.controlLine(60000L, 120000L, 2.0f))
         assertEquals("00:00 / 00:00", RemainingTime.controlLine(0L, 0L, 1.0f))
-        // 1小时以上总时长：0位置/1:01:01总时长，1x 剩余同总时长
-        assertEquals("0:00 / 1:01:01 · 剩余 -1:01:01", RemainingTime.controlLine(0L, 3661000L, 1.0f))
+        // 1小时以上总时长：0位置/1:01:01总时长，1x 剩余同总时长。手算口径：format()<1h 为 %02d:%02d，0 秒=>"00:00"（与上面 format(0) 同口径），≥1h 总时长为 1:01:01
+        assertEquals("00:00 / 1:01:01 · 剩余 -1:01:01", RemainingTime.controlLine(0L, 3661000L, 1.0f))
     }
 
     // ---- 任务 3 类型完成率统计（百分比/空类型/作用域隔离/文案） ----

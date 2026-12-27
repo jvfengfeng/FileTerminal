@@ -100,8 +100,8 @@ class BmeBatch25Test {
         val localD = RatingStats.scopedDistribution(mixed, "local")
         assertEquals(d, localD)
         val vaultD = RatingStats.scopedDistribution(mixed, "vault")
-        // 保险箱手算：5,2 -> counts=[0,0,0,1,0,1], 已评分 2 项平均 3.5
-        assertEquals(listOf(0, 0, 0, 1, 0, 1), vaultD.counts)
+        // 保险箱手算：counts 索引即星级，5星=>counts[5]=1、2星=>counts[2]=1，其余 0，故 counts=[0,0,1,0,0,1]，已评分 2 项平均 (5+2)/2=3.5
+        assertEquals(listOf(0, 0, 1, 0, 0, 1), vaultD.counts)
         assertEquals(2, vaultD.ratedCount)
         assertEquals(3.5, vaultD.avgRating, 0.0001)
         // 未知作用域按本地口径

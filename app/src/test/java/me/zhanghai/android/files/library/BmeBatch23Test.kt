@@ -27,7 +27,8 @@ class BmeBatch23Test {
         assertTrue(vaultText.contains("- 第 5 页 / 共 20 页"))
         // 空清单与空白书名回退（空白仅判前缀，避免 trim 口径误判）
         assertEquals("漫画书签清单：空漫画（共 0 项）\n暂无书签。", MangaBookmarkExport.format("f:/m/x", "空漫画", emptyList()))
-        assertTrue(MangaBookmarkExport.format("f:/m/x", "  ", listOf(b)).startsWith("漫画书签清单：  （共 1 项）"))
+        // 手算口径：format 对空白书名走 ifBlank 回退「未命名」（保留空格直拼会误导），故首行为 漫画书签清单：未命名（共 1 项）
+        assertTrue(MangaBookmarkExport.format("f:/m/x", "  ", listOf(b)).startsWith("漫画书签清单：未命名（共 1 项）"))
         assertTrue(MangaBookmarkExport.isVaultKey("v:1"))
         assertFalse(MangaBookmarkExport.isVaultKey("f:/a"))
     }
@@ -53,7 +54,8 @@ class BmeBatch23Test {
         assertEquals(1L, ReadingTimeEstimate.minutesOf(500L))
         assertEquals(2L, ReadingTimeEstimate.minutesOf(501L))
         assertEquals(2L, ReadingTimeEstimate.minutesOf(1000L))
-        assertEquals(1L, ReadingTimeEstimate.minutesOf(100L, 0))
+        // 手算口径：cpm 钳制下限为 1（0=>按 1 字/分），ceil(100/1)=100 分钟
+        assertEquals(100L, ReadingTimeEstimate.minutesOf(100L, 0))
         // 全书/剩余分钟（默认档）
         assertEquals(2L, ReadingTimeEstimate.totalMinutes(1000L))
         assertEquals(1L, ReadingTimeEstimate.remainingMinutes(1000L, 0.5f))

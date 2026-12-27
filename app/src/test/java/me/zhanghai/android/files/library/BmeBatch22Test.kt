@@ -55,7 +55,8 @@ class BmeBatch22Test {
         assertTrue(vaultText.contains("- 第 5 页 / 共 20 页"))
         // 空清单与空白文件名回退
         assertEquals("PDF书签清单：空.pdf（共 0 项）\n暂无书签。", PdfBookmarkExport.format("f:/x", "空.pdf", emptyList()))
-        assertTrue(PdfBookmarkExport.format("f:/x", "  ", listOf(b)).startsWith("PDF书签清单：  （共 1 项）"))
+        // 手算口径：format 对空白文件名走 ifBlank 回退「未命名」，故首行为 PDF书签清单：未命名（共 1 项）
+        assertTrue(PdfBookmarkExport.format("f:/x", "  ", listOf(b)).startsWith("PDF书签清单：未命名（共 1 项）"))
         assertTrue(PdfBookmarkExport.isVaultKey("v:1"))
         assertFalse(PdfBookmarkExport.isVaultKey("f:/a.pdf"))
     }

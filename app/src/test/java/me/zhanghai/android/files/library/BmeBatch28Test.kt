@@ -53,7 +53,8 @@ class BmeBatch28Test {
         assertEquals(false, TagExportList.isVaultScope("local"))
         assertEquals(true, TagExportList.isVaultScope("vault"))
         assertEquals("- #科幻 · 2 项", TagExportList.lineOf(TagStats.TagCount("科幻", 2)))
-        assertEquals("- #a · 1 项", TagExportList.lineOf(TagStats.TagCount("a\nb", 1)))
+        // 手算口径：sanitize 把 [\r\n]+ 替换为空格再 trim，"a\nb"=>"a b"（不断行、不截断后段），故行内为 - #a b · 1 项
+        assertEquals("- #a b · 1 项", TagExportList.lineOf(TagStats.TagCount("a\nb", 1)))
         val stats = listOf(
             TagStats.TagCount("科幻", 3),
             TagStats.TagCount("重读", 2),
