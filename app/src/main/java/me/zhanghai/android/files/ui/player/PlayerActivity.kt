@@ -344,55 +344,6 @@ private fun PlayerRoot(
         }
     }
 
-    fun rebuildPlayerFromQueue(preservePosition: Boolean) {
-        val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
-        if (cur < 0) return
-        val pos = if (preservePosition) player.currentPosition.coerceAtLeast(0L) else progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L)
-        val wasReady = player.playWhenReady
-        player.setMediaItems(buildMediaItems(null), cur, pos)
-        player.prepare()
-        player.playWhenReady = wasReady
-        pendingQueueSync = false
-    }
-
-    fun onQueueRemove(idx: Int) {
-        val wasCurrent = idx == currentIndex
-        val edited = VideoQueue.removeAt(queueIds, currentIndex, idx)
-        val newNames = queueNames.filterIndexed { i, _ -> i != idx }
-        queueIds = edited.items
-        queueNames = newNames
-        currentIndex = edited.currentIndex
-        if (wasCurrent) {
-            // 移除当前集不打断正在播放：播放器列表先不动，播完由过渡监听按调整后队列跳下一集
-            pendingQueueSync = true
-            hint = "已从队列移除，当前集播完后跳到队列中的下一集"
-        } else {
-            rebuildPlayerFromQueue(true)
-            hint = "已从队列移除"
-        }
-    }
-
-    fun onQueueMove(idx: Int, delta: Int) {
-        val edited = VideoQueue.moveBy(queueIds, currentIndex, idx, delta)
-        if (edited.movedFrom < 0) return
-        val newNames = queueNames.toMutableList().apply { val m = removeAt(edited.movedFrom); add(edited.movedTo, m) }
-        queueIds = edited.items
-        queueNames = newNames
-        currentIndex = edited.currentIndex
-        if (!pendingQueueSync) rebuildPlayerFromQueue(true)
-        hint = "队列顺序已调整"
-    }
-
-    fun onQueueClear() {
-        val edited = VideoQueue.clearKeepingCurrent(queueIds, currentIndex)
-        val keepName = queueNames.getOrElse(VideoQueue.clampIndex(currentIndex, queueNames.size)) { "" }
-        queueIds = edited.items
-        queueNames = if (edited.items.isEmpty()) emptyList() else listOf(keepName)
-        currentIndex = edited.currentIndex
-        if (!pendingQueueSync) rebuildPlayerFromQueue(true)
-        hint = "队列已清空，只保留当前集"
-    }
-
     LaunchedEffect(player) {
         val attrs = activity.window.attributes
         attrs.screenBrightness = GestureLevels.restoreBrightness(progressStore.prefs.getInt(GestureLevels.PREF_BRIGHTNESS_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_BRIGHTNESS_PERCENT))
@@ -521,6 +472,55 @@ private fun PlayerRoot(
             screenshotBusy = false
             Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
         }
+    }
+
+    fun rebuildPlayerFromQueue(preservePosition: Boolean) {
+        val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
+        if (cur < 0) return
+        val pos = if (preservePosition) player.currentPosition.coerceAtLeast(0L) else progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L)
+        val wasReady = player.playWhenReady
+        player.setMediaItems(buildMediaItems(null), cur, pos)
+        player.prepare()
+        player.playWhenReady = wasReady
+        pendingQueueSync = false
+    }
+
+    fun onQueueRemove(idx: Int) {
+        val wasCurrent = idx == currentIndex
+        val edited = VideoQueue.removeAt(queueIds, currentIndex, idx)
+        val newNames = queueNames.filterIndexed { i, _ -> i != idx }
+        queueIds = edited.items
+        queueNames = newNames
+        currentIndex = edited.currentIndex
+        if (wasCurrent) {
+            // 移除当前集不打断正在播放：播放器列表先不动，播完由过渡监听按调整后队列跳下一集
+            pendingQueueSync = true
+            hint = "已从队列移除，当前集播完后跳到队列中的下一集"
+        } else {
+            rebuildPlayerFromQueue(true)
+            hint = "已从队列移除"
+        }
+    }
+
+    fun onQueueMove(idx: Int, delta: Int) {
+        val edited = VideoQueue.moveBy(queueIds, currentIndex, idx, delta)
+        if (edited.movedFrom < 0) return
+        val newNames = queueNames.toMutableList().apply { val m = removeAt(edited.movedFrom); add(edited.movedTo, m) }
+        queueIds = edited.items
+        queueNames = newNames
+        currentIndex = edited.currentIndex
+        if (!pendingQueueSync) rebuildPlayerFromQueue(true)
+        hint = "队列顺序已调整"
+    }
+
+    fun onQueueClear() {
+        val edited = VideoQueue.clearKeepingCurrent(queueIds, currentIndex)
+        val keepName = queueNames.getOrElse(VideoQueue.clampIndex(currentIndex, queueNames.size)) { "" }
+        queueIds = edited.items
+        queueNames = if (edited.items.isEmpty()) emptyList() else listOf(keepName)
+        currentIndex = edited.currentIndex
+        if (!pendingQueueSync) rebuildPlayerFromQueue(true)
+        hint = "队列已清空，只保留当前集"
     }
 
     fun touch() {
