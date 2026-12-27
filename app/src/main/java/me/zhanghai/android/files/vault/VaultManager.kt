@@ -633,9 +633,12 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         return try {
             val chunkSize = header?.chunkSize ?: VaultCrypto.DEFAULT_CHUNK_SIZE
             VaultFileReader(blob, dek, node.size, chunkSize).use { reader ->
+                // VaultFileReader.read 是 ContentReader 的按位置读签名 (position, buffer, offset, length)
+                var pos = 0L
                 while (true) {
-                    val n = reader.read(buffer, 0, buffer.size)
-                    if (n < 0) break
+                    val n = reader.read(pos, buffer, 0, buffer.size)
+                    if (n <= 0) break
+                    pos += n.toLong()
                     actual += n.toLong()
                 }
             }
