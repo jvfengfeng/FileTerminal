@@ -1421,7 +1421,8 @@
 - 取舍说明：改暗码成功才清节流（写盘失败时旧暗码仍有效且失败计数保留）；旧暗码错误与解锁错误共用计数，攻击者无法借改暗码无限试探。
 
 ### 功能 2：视频画中画 PiP
-- 核查结论：Manifest PlayerActivity 原 configChanges 已含 orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden，缺 smallScreenSize，本批补齐并加 supportsPictureInPicture="true"。VaultManager 会话计数只看 vaultUiCount（onVaultUiStarted/onVaultUiStopped 的在屏计数，归零才启动自动上锁倒计时）；进入 PiP 不走 onStop，故保险箱视频进 PiP 后计数仍>=1、不会误触发上锁，退出小窗回后台才正常 onStop 并按既有倒计时上锁，未削弱上锁安全。FLAG_SECURE 在 PiP 期间仍挂在窗口上（系统拒绝截屏/录屏的 secure 标志），小窗画面本身仍为全屏解出帧经系统 PiP 面板呈现，未额外落明文。
+- 核查结论：Manifest PlayerActivity 原 configChanges 已含 orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden，加 supportsPictureInPicture="true"。VaultManager 会话计数只看 vaultUiCount（onVaultUiStarted/onVaultUiStopped 的在屏计数，归零才启动自动上锁倒计时）；进入 PiP 不走 onStop，故保险箱视频进 PiP 后计数仍>=1、不会误触发上锁，退出小窗回后台才正常 onStop 并按既有倒计时上锁，未削弱上锁安全。FLAG_SECURE 在 PiP 期间仍挂在窗口上（系统拒绝截屏/录屏的 secure 标志），小窗画面本身仍为全屏解出帧经系统 PiP 面板呈现，未额外落明文。
+- CI #98 修复说明：AAPT 报错 `smallScreenSize` 与 configChanges 不兼容——该词不是合法标志，我上一版误以为需要补上，合法的 `smallestScreenSize` 本已在列表中。已删掉 `smallScreenSize`，configChanges 改为 `orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden`，`supportsPictureInPicture="true"` 保留；全仓 grep 确认代码与清单中再无该误写（仅本文档说明文字除外）。
 - 实现：PlayerActivity 新增 pipPlayer（PlayerRoot 注册、销毁置空）/pipState 镜像；onUserLeaveHint 在播放中自动 enterPictureInPictureMode（API 26+ 守卫，低版本直接返回不崩）；宽高比取 ExoPlayer.videoSize，拿不到由 PictureInPictureSupport.clampRatio 回退 16:9 并钳制到约 0.42~2.39；控制条倍速前新增「小窗」按钮，仅 deviceSupportsPip()（API26+ 且 FEATURE_PICTURE_IN_PICTURE）时显示，暂停时也可手动进入；onPictureInPictureModeChanged 同步 pipState，PiP 中隐藏顶栏/控制条、禁止单击唤出与自动隐藏计时干扰，退出恢复；播放、续播/进度保存逻辑未改。
 - 纯逻辑：新增 PictureInPictureSupport（clampRatio/canEnterPip/shouldEnterOnUserLeave），尺寸无效不是进入门槛（内部兜底），判定只看 API+设备支持+正在播放。
 
