@@ -502,11 +502,13 @@ private fun MediaLibraryRoot(
     }
 
     if (showOverview) {
-        val overview = remember(version, dataScope, unlocked) {
-            val entries = LIB_TYPES.flatMap { (tp, _) ->
+        val overviewEntries = remember(version, dataScope) {
+            LIB_TYPES.flatMap { (tp, _) ->
                 MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope))
             }
-            if (vaultScope && !unlocked) null else MediaLibraryOverviewCalc.compute(entries)
+        }
+        val overview = remember(version, overviewEntries, unlocked) {
+            if (vaultScope && !unlocked) null else MediaLibraryOverviewCalc.compute(overviewEntries)
         }
         AlertDialog(
             onDismissRequest = { showOverview = false },
@@ -515,7 +517,7 @@ private fun MediaLibraryRoot(
                 if (overview == null) Text("保险箱已锁定，无法查看统计。") else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
-                        Text(RatingStats.summaryLine(RatingStats.scopedDistribution(entries, dataScope)), style = MaterialTheme.typography.bodyMedium)
+                        Text(RatingStats.summaryLine(RatingStats.scopedDistribution(overviewEntries, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
@@ -986,7 +988,7 @@ private fun GroupDetail(
                 groupContext.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { android.widget.Toast.makeText(groupContext, "分组清单已导出", android.widget.Toast.LENGTH_SHORT).show() }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { android.widget.Toast.makeText(groupContext, "分组清单导出失败：" + (e.message ?: "未知错误"), android.widget.LENGTH_LONG).show() }
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(groupContext, "分组清单导出失败：" + (e.message ?: "未知错误"), android.widget.Toast.LENGTH_LONG).show() }
             }
         }
     }
