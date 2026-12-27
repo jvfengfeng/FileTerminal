@@ -2213,3 +2213,5 @@ CI #173 修复：Manga/Player 外层 catch 中未声明的 display 改传 null �
 - 硬约束：master未动、未commit/未push、暗码6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（采样上限与改前逐字一致、播放缓冲仅收紧上限，可见画质不变）。
 
 CI 修复（第95批后）：PlayerActivity 去掉版本敏感的 setPrioritizeTimeAndSizeThresholds，仅保留各版本均有的 setBufferDurationsMs，版本保持 1.8.92（137）不变。
+
+CI #176 修复：PlayerActivity 的 DefaultLoadControl import 由错误的 .source. 包名改为 androidx.media3.exoplayer.DefaultLoadControl，版本保持 1.8.92（137）不变。
