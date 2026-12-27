@@ -44,6 +44,7 @@ import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.library.BatchRename
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.provider.common.newDirectoryStream
 import java.io.File
 import java8.nio.file.Files
 import java8.nio.file.LinkOption
@@ -123,11 +124,9 @@ object BatchRenameDialog {
                 val names = mutableSetOf<String>()
                 if (parent != null) {
                     runCatching {
-                        val stream = java8.nio.file.Files.list(parent)
-                        try {
-                            val iter = stream.iterator()
-                            while (iter.hasNext()) names.add(iter.next().fileName.toString())
-                        } finally { stream.close() }
+                        parent.newDirectoryStream().use { directoryStream ->
+                            for (child in directoryStream) names.add(child.fileName.toString())
+                        }
                     }
                 }
                 map.getOrPut(dir) { mutableSetOf() }.addAll(names)
