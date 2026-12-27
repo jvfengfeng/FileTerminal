@@ -279,7 +279,7 @@ private fun MediaLibraryRoot(
         scope.launch(Dispatchers.IO) {
             try {
                 val entries = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, dataScope), MediaLibrary.progresses(tp, dataScope)) }
-                val text = TagExportList.format(dataScope, entries)
+                val text = TagExportList.formatEntries(dataScope, entries)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
                 withContext(Dispatchers.Main) { notify("标签清单已导出") }
             } catch (e: Exception) { withContext(Dispatchers.Main) { notify("标签清单导出失败：" + (e.message ?: "未知错误")) } }

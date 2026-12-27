@@ -75,8 +75,8 @@ class BmeBatch28Test {
             entry("f:/b", listOf("科幻")),
             entry("v:1", listOf("科幻", "隐"))
         )
-        assertEquals("标签清单：共 2 个标签，3 项次\n- #科幻 · 2 项\n- #重读 · 1 项", TagExportList.format("local", entries))
-        assertEquals("保险箱标签清单（脱敏）：共 2 个标签，2 项次，不含标签名\n- 1 项 × 2 个标签", TagExportList.format("vault", entries))
+        assertEquals("标签清单：共 2 个标签，3 项次\n- #科幻 · 2 项\n- #重读 · 1 项", TagExportList.formatEntries("local", entries))
+        assertEquals("保险箱标签清单（脱敏）：共 2 个标签，2 项次，不含标签名\n- 1 项 × 2 个标签", TagExportList.formatEntries("vault", entries))
     }
 
     // ---- 任务 3 收藏完成率统计（收藏数/已读完/完成率、空收藏、作用域隔离） ----

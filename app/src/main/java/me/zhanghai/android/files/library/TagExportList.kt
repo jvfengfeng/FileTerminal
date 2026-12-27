@@ -34,6 +34,8 @@ object TagExportList {
         return lines.joinToString("\n")
     }
 
-    fun format(scope: String, entries: List<MediaEntry>): String =
+    /** 条目口径入口：按作用域对条目计数后生成清单（数据源 TagStats.scopedCounts）。
+     *  单独命名为 formatEntries，以区别于 stats 口径的 format（两者的 List 泛型擦除后 JVM 签名相同）。 */
+    fun formatEntries(scope: String, entries: List<MediaEntry>): String =
         format(scope, TagStats.scopedCounts(entries, scope))
 }
