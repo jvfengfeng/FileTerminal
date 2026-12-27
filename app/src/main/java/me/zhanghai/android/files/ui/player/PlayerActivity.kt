@@ -350,6 +350,11 @@ private fun PlayerRoot(
         activity.window.attributes = attrs
     }
 
+    // A-B segment loop (batch 60): session memory only, not persisted; cleared on item switch/clear/exit.
+    // Declared before DisposableEffect below: local vars cannot be forward-referenced from onDispose.
+    var segAms by remember { mutableStateOf(VideoSegmentLoop.UNSET) }
+    var segBms by remember { mutableStateOf(VideoSegmentLoop.UNSET) }
+
     DisposableEffect(player) {
         onDispose {
             segAms = VideoSegmentLoop.UNSET; segBms = VideoSegmentLoop.UNSET
@@ -370,9 +375,6 @@ private fun PlayerRoot(
     var interactionTick by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
     var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
-    // A-B segment loop (batch 60): session memory only, not persisted; cleared on item switch/clear/exit
-    var segAms by remember { mutableStateOf(VideoSegmentLoop.UNSET) }
-    var segBms by remember { mutableStateOf(VideoSegmentLoop.UNSET) }
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
     var outroSkipIndex by remember { mutableStateOf(OutroSkip.restoreIndex(progressStore.prefs.getInt(OutroSkip.PREF_KEY, OutroSkip.DEFAULT_INDEX))) }
