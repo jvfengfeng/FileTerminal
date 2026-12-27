@@ -1048,6 +1048,7 @@ private fun GroupDetail(
     }
     var menuKey by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var pickerItem by remember { mutableStateOf<MediaItem?>(null) }
     val groupContext = LocalContext.current
     val groupUiPrefs = remember { groupContext.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     var coverCornerIndexDetail by remember(group.id, scope) { mutableStateOf(CoverCorner.restoreIndex(groupUiPrefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
