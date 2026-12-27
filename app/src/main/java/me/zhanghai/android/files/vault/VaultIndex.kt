@@ -17,7 +17,9 @@ class VaultNode(
     override val isDirectory: Boolean,
     override val size: Long,
     override val lastModified: Long,
-    val wrappedKey: ByteArray?
+    val wrappedKey: ByteArray?,
+    var trashedAt: Long = 0L,
+    var originalParentId: String? = null
 ) : ContentNode {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -27,6 +29,8 @@ class VaultNode(
         put("size", size)
         put("mtime", lastModified)
         put("key", wrappedKey?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL)
+        if (trashedAt > 0L) put("trashedAt", trashedAt)
+        originalParentId?.let { put("origParent", it) }
     }
 
     companion object {
@@ -38,7 +42,9 @@ class VaultNode(
             size = obj.getLong("size"),
             lastModified = obj.getLong("mtime"),
             wrappedKey = if (obj.isNull("key")) null
-            else Base64.decode(obj.getString("key"), Base64.NO_WRAP)
+            else Base64.decode(obj.getString("key"), Base64.NO_WRAP),
+            trashedAt = obj.optLong("trashedAt", 0L),
+            originalParentId = if (obj.isNull("origParent")) null else obj.optString("origParent").ifEmpty { null }
         )
     }
 }
@@ -54,8 +60,20 @@ internal class VaultIndex {
         nodes[node.id] = node
     }
 
+    fun inTrash(node: VaultNode): Boolean {
+        var current: VaultNode? = node
+        val seen = HashSet<String>()
+        while (current != null && seen.add(current.id)) {
+            if (current.parentId == VaultTrash.TRASH_ROOT_ID || current.trashedAt > 0L) return true
+            current = current.parentId?.let { nodes[it] }
+        }
+        return false
+    }
+
+    fun activeNodes(): List<VaultNode> = nodes.values.filter { !inTrash(it) }
+
     fun children(parentId: String?): List<VaultNode> =
-        nodes.values.filter { it.parentId == parentId }
+        nodes.values.filter { it.parentId == parentId && !inTrash(it) }
             .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
 
     /** 删除节点及其整个子树，返回被删除的节点。 */
@@ -112,9 +130,9 @@ internal class VaultIndex {
         return result
     }
 
-    fun fileCount(): Int = nodes.values.count { !it.isDirectory }
-    fun folderCount(): Int = nodes.values.count { it.isDirectory }
-    fun totalSize(): Long = nodes.values.sumOf { if (it.isDirectory) 0L else it.size }
+    fun fileCount(): Int = activeNodes().count { !it.isDirectory }
+    fun folderCount(): Int = activeNodes().count { it.isDirectory }
+    fun totalSize(): Long = activeNodes().sumOf { if (it.isDirectory) 0L else it.size }
 
     fun toJson(): String {
         val array = JSONArray()

@@ -42,10 +42,10 @@ object VaultBatchOps {
         return Summary(success, failed, skipped, lockedStopped, total)
     }
 
-    /** 删除确认文案：含文件夹时说明连同子项、不可恢复。 */
+    /** 删除确认文案（第62批起进入保险箱回收站，30 天内可恢复）。 */
     fun deleteConfirmText(count: Int, folderCount: Int): String {
-        val folderPart = if (folderCount > 0) "其中包含 $folderCount 个文件夹，将连同里面的全部子项一并删除。" else ""
-        return "确定删除选中的 $count 项吗？$folderPart 删除后无法恢复，此操作不可撤销。"
+        val folderPart = if (folderCount > 0) "其中包含 $folderCount 个文件夹，将连同里面的全部子项一并移入回收站。" else ""
+        return "确定将选中的 $count 项移入回收站吗？$folderPart 30 天内可在回收站恢复，逾期自动彻底删除。"
     }
 
     /** 导出确认文案：明文落盘目标目录由调用方传入（如 Download）。 */

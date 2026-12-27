@@ -20,6 +20,7 @@ import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
+import me.zhanghai.android.files.vault.VaultTrash
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Search
 import me.zhanghai.android.files.core.media.MediaFileClassifier
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -447,6 +449,10 @@ private fun VaultBrowserScreen(
     var pendingImportName by remember { mutableStateOf("") }
     var showImportConfirm by remember { mutableStateOf(false) }
     var showRollbackDeleteConfirm by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
+    var trashSeq by remember { mutableStateOf(0) }
+    var purgeTrashNode by remember { mutableStateOf<VaultNode?>(null) }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
     var rollbackDirForDelete by remember { mutableStateOf<File?>(null) }
 
 
@@ -660,6 +666,9 @@ private fun VaultBrowserScreen(
                         }
                         IconButton(onClick = { showVerify = true }) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = "完整性校验")
+                        }
+                        IconButton(onClick = { scope.launch { withContext(Dispatchers.IO) { VaultManager.purgeExpiredTrash() }; trashSeq++; showTrash = true } }) {
+                            Icon(Icons.Filled.RestoreFromTrash, contentDescription = "回收站")
                         }
                         var backupMenuOpen by remember { mutableStateOf(false) }
                         Box {
@@ -1090,19 +1099,17 @@ private fun VaultBrowserScreen(
     deleteNode?.let { node ->
         AlertDialog(
             onDismissRequest = { deleteNode = null },
-            title = { Text("永久删除") },
+            title = { Text("移入回收站") },
             text = {
                 Text(
-                    "确定删除“${node.name}”${if (node.isDirectory) "及其中的所有内容" else ""}吗？保险箱文件删除后无法恢复，不会进入本地回收站。"
+                    "确定将“${node.name}”${if (node.isDirectory) "及其中的所有内容" else ""}移入回收站吗？30 天内可在回收站恢复，逾期自动彻底删除。"
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     deleteNode = null
-                    val removedSubtree = VaultManager.subtreeIds(node.id)
                     if (VaultManager.delete(node.id)) {
-                        MediaLibrary.purgeVaultKeys(removedSubtree)
-                        scope.launch { snackbarHostState.showSnackbar("已删除") }
+                        scope.launch { snackbarHostState.showSnackbar("已移入回收站") }
                     } else {
                         scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
                     }
@@ -1111,6 +1118,82 @@ private fun VaultBrowserScreen(
             dismissButton = {
                 TextButton(onClick = { deleteNode = null }) { Text("取消") }
             }
+        )
+    }
+
+
+    if (showTrash) {
+        val items = remember(version, trashSeq, showTrash) { VaultManager.trashItems() }
+        val nowForTrash = System.currentTimeMillis()
+        AlertDialog(
+            onDismissRequest = { showTrash = false },
+            title = { Text("回收站（" + items.size + "）") },
+            text = {
+                Column {
+                    if (items.isNotEmpty()) TextButton(onClick = { confirmEmptyTrash = true }) { Text("清空回收站", color = MaterialTheme.colorScheme.error) }
+                    if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    items(items, key = { it.id }) { node ->
+                        val delText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(node.name)
+                                Text((if (node.isDirectory) "文件夹" else formatSize(node.size)) + " · 删除于 " + delText + " · " + VaultTrash.remainingText(node.trashedAt, nowForTrash))
+                            }
+                            TextButton(onClick = {
+                                if (VaultManager.restoreFromTrash(node.id)) { trashSeq++; scope.launch { snackbarHostState.showSnackbar("已恢复") } }
+                                else scope.launch { snackbarHostState.showSnackbar("恢复失败，请检查存储空间") }
+                            }) { Text("恢复") }
+                            TextButton(onClick = { purgeTrashNode = node }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTrash = false }) { Text("关闭") } }
+        )
+    }
+
+    purgeTrashNode?.let { node ->
+        AlertDialog(
+            onDismissRequest = { purgeTrashNode = null },
+            title = { Text("彻底删除") },
+            text = { Text("确定彻底删除“" + node.name + "”吗？此操作不可恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    purgeTrashNode = null
+                    val sub = VaultManager.subtreeIds(node.id)
+                    if (VaultManager.purgeTrashItem(node.id)) {
+                        MediaLibrary.purgeVaultKeys(sub)
+                        trashSeq++
+                        scope.launch { snackbarHostState.showSnackbar("已彻底删除") }
+                    } else scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
+                }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { purgeTrashNode = null }) { Text("取消") } }
+        )
+    }
+
+    if (confirmEmptyTrash) {
+        AlertDialog(
+            onDismissRequest = { confirmEmptyTrash = false },
+            title = { Text("清空回收站") },
+            text = { Text("确定清空回收站吗？其中全部条目将被彻底删除，不可恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEmptyTrash = false
+                    scope.launch {
+                        val subs = withContext(Dispatchers.IO) {
+                            val all = VaultManager.trashItems().flatMap { VaultManager.subtreeIds(it.id) }
+                            val ok = VaultManager.emptyTrash()
+                            if (ok) all else emptyList()
+                        }
+                        if (subs.isNotEmpty()) MediaLibrary.purgeVaultKeys(subs)
+                        trashSeq++
+                        scope.launch { snackbarHostState.showSnackbar(if (subs.isNotEmpty()) "回收站已清空" else "清空失败，请检查存储空间") }
+                    }
+                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmEmptyTrash = false }) { Text("取消") } }
         )
     }
 
@@ -1132,7 +1215,6 @@ private fun VaultBrowserScreen(
                             }
                         }
                         batchBusyText = null
-                        if (res.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(res.second)
                         selectionMode = false
                         selectedIds = emptySet()
                         val lines = res.first.headline("删除") + res.first.detailLines().joinToString("\n") .let { if (it.isEmpty()) "" else "\n" + it }

@@ -511,6 +511,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         mainHandler.removeCallbacks(lockRunnable)
         bump()
         VaultMetadataCiphers.notifyUnlocked()
+        runCatching { purgeExpiredTrash() }
         true
     }
 
@@ -566,10 +567,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         result
     }
 
-    override fun findNode(id: String): VaultNode? = synchronized(lock) { index?.get(id) }
+    override fun findNode(id: String): VaultNode? = synchronized(lock) {
+        val idx = index ?: return null
+        val n = idx.get(id) ?: return null
+        if (idx.inTrash(n)) null else n
+    }
 
     /** 当前索引内全部节点快照（供媒体库扫描媒体文件用）。 */
-    override fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.allNodes() ?: emptyList() }
+    override fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.activeNodes() ?: emptyList() }
 
     fun fileCount(): Int = synchronized(lock) { index?.fileCount() ?: 0 }
     fun folderCount(): Int = synchronized(lock) { index?.folderCount() ?: 0 }
@@ -595,7 +600,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val snapshot: List<VaultNode>
         synchronized(lock) {
             if (!_unlocked.value || masterKey == null || index == null) return VaultIntegrity.Result.NotUnlocked
-            snapshot = index!!.allNodes()
+            snapshot = index!!.activeNodes()
         }
         val files = snapshot.filter { !it.isDirectory }
         val orphanIssues = VaultIntegrity.orphanIssues(snapshot.map { IntegrityNodeView(it.id, it.parentId, it.name, it.isDirectory) })
@@ -664,7 +669,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     fun stats(): VaultStats? = synchronized(lock) {
         val idx = index ?: return null
-        val nodes = idx.allNodes()
+        val nodes = idx.activeNodes()
         val referenced = nodes.filter { !it.isDirectory }.map { it.id }.toSet()
         val lengths = HashMap<String, Long>()
         runCatching {
@@ -827,7 +832,84 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     fun delete(nodeId: String): Boolean = synchronized(lock) {
         val idx = index ?: return false
-        // 删除会递归移除子树：先做索引快照，保存失败时整体回滚内存与磁盘保持一致
+        val node = idx.get(nodeId) ?: return false
+        if (idx.inTrash(node)) return false
+        val snapshot = try {
+            VaultIndex.fromJson(idx.toJson())
+        } catch (e: Throwable) {
+            return false
+        }
+        node.originalParentId = node.parentId
+        node.parentId = VaultTrash.TRASH_ROOT_ID
+        node.trashedAt = System.currentTimeMillis()
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            index = snapshot
+            return false
+        }
+        bump()
+        true
+    }
+
+    fun trashItems(): List<VaultNode> = synchronized(lock) {
+        val idx = index ?: return emptyList()
+        idx.allNodes().filter { it.parentId == VaultTrash.TRASH_ROOT_ID }.sortedByDescending { it.trashedAt }
+    }
+
+    fun trashCount(): Int = synchronized(lock) { index?.allNodes()?.count { it.parentId == VaultTrash.TRASH_ROOT_ID } ?: 0 }
+
+    fun isInTrash(nodeId: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val n = idx.get(nodeId) ?: return false
+        idx.inTrash(n)
+    }
+
+    fun restoreFromTrash(nodeId: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val node = idx.get(nodeId) ?: return false
+        if (node.parentId != VaultTrash.TRASH_ROOT_ID) return false
+        val origParent = node.originalParentId
+        val parentNode = origParent?.let { idx.get(it) }
+        val parentInTrash = parentNode?.let { idx.inTrash(it) } ?: false
+        val targetParent = VaultTrash.restoreParentId(origParent, parentNode != null && parentNode.isDirectory, parentInTrash)
+        val siblings = idx.allNodes().filter { it.parentId == targetParent && !idx.inTrash(it) }.map { it.name }
+        val unique = VaultTrash.uniqueRestoreName(node.name, siblings)
+        val oldParent = node.parentId
+        val oldName = node.name
+        val oldTrashedAt = node.trashedAt
+        val oldOrig = node.originalParentId
+        node.parentId = targetParent
+        node.name = unique
+        node.trashedAt = 0L
+        node.originalParentId = null
+        try {
+            saveIndexLocked()
+        } catch (e: Throwable) {
+            node.parentId = oldParent; node.name = oldName; node.trashedAt = oldTrashedAt; node.originalParentId = oldOrig
+            return false
+        }
+        bump()
+        true
+    }
+
+    fun purgeTrashItem(nodeId: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val node = idx.get(nodeId) ?: return false
+        if (node.parentId != VaultTrash.TRASH_ROOT_ID) return false
+        purgeSubtreeLocked(idx, nodeId)
+    }
+
+    fun emptyTrash(): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        val tops = idx.allNodes().filter { it.parentId == VaultTrash.TRASH_ROOT_ID }.map { it.id }
+        if (tops.isEmpty()) return true
+        var ok = true
+        for (id in tops) ok = purgeSubtreeLocked(idx, id) && ok
+        ok
+    }
+
+    private fun purgeSubtreeLocked(idx: VaultIndex, nodeId: String): Boolean {
         val snapshot = try {
             VaultIndex.fromJson(idx.toJson())
         } catch (e: Throwable) {
@@ -841,21 +923,22 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             index = snapshot
             return false
         }
-        removed.forEach { node ->
-            if (!node.isDirectory) {
-                runCatching { File(blobsDir, "${node.id}.bin").delete() }
-            }
+        removed.forEach { n ->
+            if (!n.isDirectory) runCatching { File(blobsDir, "${n.id}.bin").delete() }
         }
-        // 清理被删节点在阅读器缓存目录中的明文解包副本
-        if (removed.isNotEmpty()) {
-            cleanupCacheAsync {
-                removed.forEach { node ->
-                    VaultCacheHooks.onVaultNodeDeleted(appContext, node.id)
-                }
-            }
+        cleanupCacheAsync {
+            removed.forEach { n -> VaultCacheHooks.onVaultNodeDeleted(appContext, n.id) }
         }
         bump()
-        true
+        return true
+    }
+
+    fun purgeExpiredTrash(nowMs: Long = System.currentTimeMillis()): Int = synchronized(lock) {
+        val idx = index ?: return 0
+        val expired = idx.allNodes().filter { it.parentId == VaultTrash.TRASH_ROOT_ID && VaultTrash.isExpired(it.trashedAt, nowMs) }.map { it.id }
+        var done = 0
+        for (id in expired) if (purgeSubtreeLocked(idx, id)) done++
+        done
     }
 
     // ---- 移入式加密 ----
@@ -1176,6 +1259,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val idx = index ?: return null
         val mk = masterKey ?: return null
         val node = idx.get(nodeId) ?: return null
+        if (idx.inTrash(node)) return null
         if (node.isDirectory) return null
         val wrapped = node.wrappedKey ?: return null
         val dek = try {
@@ -1286,6 +1370,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun export(nodeId: String, destDir: File): File? = synchronized(lock) {
         val idx = index ?: return null
         val node = idx.get(nodeId) ?: return null
+        if (idx.inTrash(node)) return null
         destDir.mkdirs()
         val target = uniqueFile(destDir, node.name)
         if (node.isDirectory) {

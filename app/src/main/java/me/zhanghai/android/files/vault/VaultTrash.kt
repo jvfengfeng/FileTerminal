@@ -1,0 +1,88 @@
+package me.zhanghai.android.files.vault
+
+import java.util.Locale
+
+/**
+ * 保险箱回收站纯逻辑（第62批）：过期判定 / 剩余天数 / 恢复目标命名 / 子树计数。
+ * 不触文件系统、不解密 blob。时钟回拨按未到期处理（剩余天数钳制在 [0, RETENTION_DAYS]）。
+ */
+object VaultTrash {
+    const val RETENTION_DAYS = 30
+    const val RETENTION_MS = RETENTION_DAYS * 24L * 60L * 60L * 1000L
+    /** 回收站根节点 id（虚拟节点，不落盘为真实文件夹内容）。 */
+    const val TRASH_ROOT_ID = "__vault_trash__"
+    const val TRASH_ROOT_NAME = "回收站"
+
+    /** 是否已超过保留期（恰好 30 天整算过期）；deletedAt<=0 或未来时间（时钟回拨）不算过期。 */
+    fun isExpired(deletedAtMs: Long, nowMs: Long): Boolean {
+        if (deletedAtMs <= 0L) return false
+        if (nowMs <= deletedAtMs) return false
+        return nowMs - deletedAtMs >= RETENTION_MS
+    }
+
+    /** 剩余天数（向上取整到天，钳制 [0,30]）：刚删除=30；恰好满 30 天=0。时钟回拨钳制为 30。 */
+    fun remainingDays(deletedAtMs: Long, nowMs: Long): Int {
+        if (deletedAtMs <= 0L) return RETENTION_DAYS
+        if (nowMs <= deletedAtMs) return RETENTION_DAYS
+        val remainingMs = RETENTION_MS - (nowMs - deletedAtMs)
+        if (remainingMs <= 0L) return 0
+        val days = (remainingMs + 24L * 60L * 60L * 1000L - 1L) / (24L * 60L * 60L * 1000L)
+        return days.toInt().coerceIn(0, RETENTION_DAYS)
+    }
+
+    /** 恢复目标父目录：原父目录存在且未进回收站则回原处，否则根目录。 */
+    fun restoreParentId(originalParentId: String?, parentExists: Boolean, parentInTrash: Boolean): String? =
+        if (originalParentId != null && parentExists && !parentInTrash) originalParentId else null
+
+    /** 恢复重名自动编号：与 VaultIndex.uniqueName 同口径（名/扩展名分离，追加 " (n)"）。 */
+    fun uniqueRestoreName(desired: String, siblingNames: Collection<String>): String {
+        val siblings = siblingNames.toMutableSet()
+        if (desired !in siblings) return desired
+        val dot = desired.lastIndexOf('.')
+        val base = if (dot > 0) desired.substring(0, dot) else desired
+        val ext = if (dot > 0) desired.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val candidate = "$base ($i)$ext"
+            if (candidate !in siblings) return candidate
+            i++
+        }
+    }
+
+    /** 一棵回收站子树的文件数与总大小（文件夹节点计入文件夹数，文件计入文件数）。 */
+    data class SubtreeStats(val files: Int, val folders: Int, val bytes: Long)
+
+    fun subtreeStats(nodes: List<VaultNode>, rootId: String): SubtreeStats {
+        val byId = nodes.associateBy { it.id }
+        val children = HashMap<String, MutableList<VaultNode>>()
+        for (n in nodes) {
+            val p = n.parentId
+            if (p != null) children.getOrPut(p) { mutableListOf() }.add(n)
+        }
+        var files = 0
+        var folders = 0
+        var bytes = 0L
+        val seen = HashSet<String>()
+        fun visit(id: String) {
+            if (!seen.add(id)) return
+            val node = byId[id] ?: return
+            if (node.isDirectory) folders++ else { files++; bytes += node.size.coerceAtLeast(0L) }
+            children[id].orEmpty().forEach { visit(it.id) }
+        }
+        visit(rootId)
+        return SubtreeStats(files, folders, bytes)
+    }
+
+    /** 回收站条目是否属于直接顶层项（parentId 为回收站根）。 */
+    fun isTrashTopLevel(node: VaultNode): Boolean = node.parentId == TRASH_ROOT_ID
+
+    /** 删除时间文案格式化由调用方提供 SimpleDateFormat（避免库内依赖时区口径分歧）；这里只做剩余天数文案。 */
+    fun remainingText(deletedAtMs: Long, nowMs: Long): String {
+        val d = remainingDays(deletedAtMs, nowMs)
+        return when {
+            d <= 0 -> "已过期，待清理"
+            d == 1 -> "剩余 1 天"
+            else -> "剩余 $d 天"
+        }
+    }
+}

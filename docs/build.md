@@ -1586,3 +1586,17 @@
 #### 单测与约束核对
 - 新增 library/BmeBatch61Test：跨月本周/连续、断签与今天未读不断签、热力等级与 12 周网格未来标记、按日累加单日钳制与旧表规范化、笔记空摘录/截断/排序/本地与保险箱导出格式（不含明文）。独立 kotlinc 1.9.22 编译运行 OK (9 tests)（含 civil 日期回转校验；初版误用 java.time 在 minSdk 21 无 desugar，已改 epochDay 纯整数运算 + Calendar 取本地日）。
 - 硬约束：master 未动、未 commit/push、暗码下限 6 位与解锁节流未改、无新增网络权限/依赖、保险箱不落明文（笔记沿用 excerptEnc/noteEnc，日历仅数字按日表）、数据向后兼容（library.json 仅新增可选 dailySpent，旧文件无字段=空表）。
+
+
+### 1.8.59（104）第 62 批（BME 分支，未提交）：保险箱回收站
+
+#### 功能：保险箱回收站（默认删除入回收站，30 天可恢复）
+- 索引 VaultNode 新增可选 trashedAt/origParent 字段（旧索引无字段读 0/null 兼容）。默认删除（VaultManager.delete）改为移入回收站：顶层节点改挂虚拟根 TRASH_ROOT 并记录删除时间与原父目录，子树与 blob 原样保留（不解密、不落明文），保存失败快照回滚；批量删除 deleteMany 复用同一 delete 同样入回收站。彻底删除（purgeTrashItem/emptyTrash）才删 blob 与阅读器明文缓存并清理媒体库 v: 条目。
+- 隔离：VaultIndex.children/activeNodes 与 VaultManager.listAllNodes/findNode/openReader/export、stats、完整性校验统一排除回收站子树；保险箱搜索（listAllNodes）、媒体库扫描（listAllNodes）、普通列表均不可见；锁定后索引为 null，回收站不可见。
+- 恢复 restoreFromTrash：原父存在且未进回收站回原处，否则根目录；重名自动编号 uniqueRestoreName；恢复清除 trashedAt/origParent，保存失败回滚。过期清理 purgeExpiredTrash 在解锁完成与打开回收站时调用，恰好满 30 天过期，时钟回拨按未到期。
+- 界面 VaultActivity：删除确认文案改为移入回收站；顶栏新增回收站入口（RestoreFromTrash 图标，打开前先清过期）；回收站弹窗列名称/大小或文件夹/删除时间/剩余天数，可恢复、单项彻底删除（二次确认）、清空（二次确认）；状态变量 showTrash/trashSeq/purgeTrashNode/confirmEmptyTrash 均在调用前声明，跨包符号 VaultTrash 已补 import。
+- 纯逻辑 vault/VaultTrash：isExpired/remainingDays（恰好30天、时钟回拨、钳制[0,30]）、restoreParentId、uniqueRestoreName（扩展名分离）、subtreeStats（文件夹子树文件/文件夹/字节计数）。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch62Test：恰好30天边界、时钟回拨、恢复目标与重名编号、子树计数、顶层项判定。独立 kotlinc 编译运行 OK (5 tests)（含 ContentModels/VaultIndex/android.jar 协程依赖；中途修正 1 处单测自身期望后复跑通过）。
+- 硬约束：master 未动、未 commit/push、暗码下限 6 位与节流未改、无新增网络权限/依赖、保险箱不落明文（回收站 blob 仍密文）、向后兼容（索引仅新增可选字段）。风险：①子树成员 trashedAt 为 0，恢复仅允许顶层项；②purgeExpiredTrash 在解锁同步执行，过期项多时会有短暂耗时；③媒体库 v: 条目在移入回收站时保留，恢复后仍有效，彻底删除时清理。
