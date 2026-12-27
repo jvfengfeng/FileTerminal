@@ -313,6 +313,9 @@ private fun PlayerRoot(
     var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
+    var outroSkipIndex by remember { mutableStateOf(OutroSkip.restoreIndex(progressStore.prefs.getInt(OutroSkip.PREF_KEY, OutroSkip.DEFAULT_INDEX))) }
+    // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
+    var outroSkipFired by remember { mutableStateOf(false) }
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
     var introSkipIndex by remember { mutableStateOf(IntroSkip.restoreIndex(progressStore.prefs.getInt(IntroSkip.PREF_KEY, IntroSkip.DEFAULT_INDEX))) }
     var hasSubtitleTrack by remember { mutableStateOf(false) }
@@ -477,6 +480,7 @@ private fun PlayerRoot(
                     return
                 }
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
+                outroSkipFired = false
                 interactionTick++
                 // 切到本地视频且同目录有同名字幕、尚未提示过该集时，提示可加载（确认后才真正加载）
                 val videoId = ids.getOrNull(player.currentMediaItemIndex)
@@ -522,6 +526,11 @@ private fun PlayerRoot(
             val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
             position = pos
             duration = dur
+            // 片尾跳过：播放中且非拖动、剩余进入档位阈值且连播开时自动切下一集（每集只触发一次，守卫见 outroSkipFired）
+            if (player.isPlaying && !userSeeking && !outroSkipFired && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, ids.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
+                outroSkipFired = true
+                switchItem(1)
+            }
             if (player.isPlaying) {
                 val key = player.currentMediaItem?.mediaId
                 if (key != null && dur > 0L && pos < dur - 1000L) {
@@ -940,6 +949,14 @@ private fun PlayerRoot(
                             touch()
                         }) {
                             Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color.Gray else Color.White)
+                        }
+                        TextButton(onClick = {
+                            outroSkipIndex = OutroSkip.step(outroSkipIndex, 1)
+                            progressStore.prefs.edit().putInt(OutroSkip.PREF_KEY, outroSkipIndex).apply()
+                            hint = OutroSkip.label(outroSkipIndex)
+                            touch()
+                        }) {
+                            Text(OutroSkip.label(outroSkipIndex), color = if (OutroSkip.secondsOf(outroSkipIndex) > 0) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(onClick = {
                             introSkipIndex = IntroSkip.step(introSkipIndex, 1)

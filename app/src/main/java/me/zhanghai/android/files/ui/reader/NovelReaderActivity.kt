@@ -192,6 +192,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var brightnessIndex by remember { mutableStateOf(ReaderBrightness.restoreIndex(prefs.getInt(ReaderBrightness.PREF_KEY, ReaderBrightness.DEFAULT_INDEX))) }
     var readingSpeedIndex by remember { mutableStateOf(ReadingSpeed.restoreIndex(prefs.getInt(ReadingSpeed.PREF_KEY, ReadingSpeed.DEFAULT_INDEX))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
+    var fontWeightIndex by remember { mutableStateOf(NovelFontWeight.restoreIndex(prefs.getInt(NovelFontWeight.PREF_KEY, NovelFontWeight.DEFAULT_INDEX))) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
@@ -223,7 +224,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putFloat(TtsSettings.PREF_SPEECH_RATE, ttsSpeechRate).putFloat(TtsSettings.PREF_PITCH, ttsPitch)
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
-            .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled).apply()
+            .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
+            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -510,6 +512,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Text(
                             text = current.chapterTitle(chapterIndex),
                             color = palette.title,
+                            fontWeight = NovelFontWeight.titleWeightOf(fontWeightIndex),
                             fontSize = (fontSize + 4).sp,
                             lineHeight = (fontSize + 10).sp,
                             letterSpacing = LetterSpacing.emOf(letterSpacingIndex).em,
@@ -521,6 +524,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(
                                 text = FirstLineIndent.applyText(paraText, firstLineIndent),
                                 color = palette.text,
+                                fontWeight = NovelFontWeight.weightOf(fontWeightIndex),
                                 fontSize = fontSize.sp,
                                 lineHeight = (fontSize * lineSpacing).sp,
                                 letterSpacing = LetterSpacing.emOf(letterSpacingIndex).em,
@@ -731,6 +735,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         )
                                     }
                                 }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("粗细", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { fontWeightIndex = NovelFontWeight.step(fontWeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(NovelFontWeight.label(fontWeightIndex), color = palette.text)
+                                TextButton(onClick = { fontWeightIndex = NovelFontWeight.step(fontWeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("自动滚动", color = palette.text, modifier = Modifier.width(52.dp))

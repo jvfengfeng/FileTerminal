@@ -1071,3 +1071,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱只显示章号不显示章名明文，保险箱小说翻章提示仍在 FLAG_SECURE 界面内短显；无泛型擦除同签名重载（新文件函数名互不重叠）。
 - 数据兼容：仅新增可选偏好键 __intro_skip_index__/spread_gap/chapter_toast，旧数据回退默认（不跳/无中缝/提示开），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（片头跳过起播判定、双页中缝布局、翻章提示为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对（本批未新增 Toast 调用）。
+
+## 1.8.32 (77) — 视频片尾跳过、漫画条漫宽度、小说字体粗细
+
+### 任务 1：视频片尾跳过秒数
+- 核查结论：播完口径为三态互斥 VideoAutoNext.effectiveMode（OFF/AUTO_NEXT/LOOP_ONE）+ 播放器 AUTO 过渡，循环开时连播视为关；无片尾提前切集档位。本批新增纯逻辑 OutroSkip：0/15/30/60/90 秒五档（默认 0 不跳）、restore/step/label、remainingMs（position 钳 0..duration）、shouldAdvance（档位>0、总长>0、剩余<=档位秒数、存在下一集、模式 AUTO_NEXT 五条件同真；单集/末集/循环/连播关恒不触发）。
+- 接入：PlayerActivity 新增 outroSkipIndex 状态（player_progress 新可选键 __outro_skip_index__，旧数据回退默认 0）与每集一次守卫 outroSkipFired（切集时在 onMediaItemTransition 复位）；在既有 250ms 进度轮询里、保存进度之前判定：仅播放中（isPlaying）且非用户拖动（userSeeking==false）且本集未触发过时才评估，满足即 switchItem(1) 并置守卫——故拖动中松手前不误触发、松手落回阈值内仍可按「拖到片尾即切集」语义在下一轮触发、切回本集从片尾区重播可再触发一次；控制条在「跳片头」按钮前方新增「跳片尾 Ns」循环档位按钮并写回同一键（非 0 档位蓝色高亮，沿用既有按钮配色）。
+
+### 任务 2：漫画条漫宽度档位
+- 核查结论：条漫为 LazyColumn 单列全宽图片（fitWidth=true + fillMaxWidth），无宽度档位；页间距已有 MangaStripSpacing（仅条漫）先例。本批新增纯逻辑 MangaStripWidth：全宽/90%/80%/70% 四档（默认全宽）、restore/step/label（全宽档文案「全宽」其余「N%」）、fractionOf、nearestIndex（严格 < 更新、等距取先出现更宽档）、effectiveFraction（仅 mode=2 生效，分页恒 1.0）。
+- 接入：MangaReaderActivity 新增 stripWidthIndex 状态并持久化到 manga_prefs 新可选键 strip_width（随既有 persist() 写盘，旧数据回退默认全宽）；条漫每页外包一层 fillMaxWidth + Center 的 Box，图片 modifier 改 fillMaxWidth(effectiveFraction) 按比例居中（全宽时与原先等价，分页分支不经此 Box 不受影响）；设置面板在「条漫页间距」行上方新增「条漫宽度（仅条漫）」一行（－/+/当前值，与既有页边距行同款）。
+
+### 任务 3：小说字体粗细档位
+- 核查结论：小说字体设置此前只有字号/行距/字间距/段间距/字体族，正文与章节标题 Text 均无 fontWeight。本批新增纯逻辑 NovelFontWeight：细/常规/中粗/粗四档映射 FontWeight.Light/Normal/Medium/Bold（默认常规保持旧版行为）、restore/step/label、titleWeightOf（标题字重 = 正文档位索引-1 并下限钳到常规，即细/常规/中粗时标题均为常规、粗时标题为中粗——标题恒不粗于正文）。
+- 接入：NovelReaderActivity 新增 fontWeightIndex 状态并持久化到 reader_prefs 新可选键 font_weight（随 persistSettings() 写盘，旧数据回退默认常规）；正文 Text 应用 weightOf、章节标题 Text 应用 titleWeightOf（仅正文区标题，顶栏小标题样式不变）；设置面板在「字体」行与「自动滚动」行之间新增「粗细」一行（－/+/当前标签，与既有字间距行同款）。
+
+### 单测与约束核对
+- 新增 BmeBatch33Test：片尾跳过手算（档位值/非法回退/step 钳制/label、remainingMs 钳制、shouldAdvance 五条件：剩余 10 秒/恰 30 秒触发、31 秒不触发、档位 0/总长未知/单集/末集/循环/关模式不触发）；条漫宽度手算（百分比与比例、最近档等距取宽档 95->全宽/85->90%/75->80%、effectiveFraction 仅 mode=2、label 全宽）；字体粗细手算（四档映射、非法回退常规、标题字重三档为常规/粗档为中粗）。断言均按实现口径逐项手算，浮点比较带容差，构造参数写全、空集合补显式类型（本批单测无空集合构造）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（新文件函数名互不重叠）。
+- 数据兼容：仅新增可选偏好键 __outro_skip_index__/strip_width/font_weight，旧数据回退默认（不跳片尾/全宽/常规），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（片尾跳过轮询触发、条漫宽度居中、字体粗细应用为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对（本批未新增 Toast 调用）。

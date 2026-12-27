@@ -208,6 +208,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var zoomLock by remember(key) { mutableStateOf(prefs.getBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, false)) }
     var pageMarginIndex by remember(key) { mutableStateOf(MangaPageMargin.restoreIndex(prefs.getInt(MangaPageMargin.PREF_KEY, MangaPageMargin.DEFAULT_INDEX))) }
     var stripSpacingIndex by remember(key) { mutableStateOf(MangaStripSpacing.restoreIndex(prefs.getInt(MangaStripSpacing.PREF_KEY, MangaStripSpacing.DEFAULT_INDEX))) }
+    var stripWidthIndex by remember(key) { mutableStateOf(MangaStripWidth.restoreIndex(prefs.getInt(MangaStripWidth.PREF_KEY, MangaStripWidth.DEFAULT_INDEX))) }
     var spreadGapIndex by remember(key) { mutableStateOf(MangaSpreadGap.restoreIndex(prefs.getInt(MangaSpreadGap.PREF_KEY, MangaSpreadGap.DEFAULT_INDEX))) }
     var backgroundIndex by remember(key) { mutableStateOf(MangaBackground.restoreIndex(prefs.getInt(MangaBackground.PREF_KEY, MangaBackground.DEFAULT_INDEX))) }
     var autoPageEnabled by remember(key) { mutableStateOf(MangaAutoPage.restoreEnabled(prefs.contains(MangaAutoPage.PREF_KEY_ENABLED), prefs.getBoolean(MangaAutoPage.PREF_KEY_ENABLED, false))) }
@@ -289,7 +290,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -401,10 +402,15 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 .pointerInput(Unit) { detectTapGestures { toggleBars() } }
                         ) {
                             items(total) { index ->
-                                MangaPageImage(
-                                    book = currentBook, cache = cache, index = index,
-                                    fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth(), foregroundTint = onBackground
-                                )
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    MangaPageImage(
+                                        book = currentBook, cache = cache, index = index,
+                                        fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth(MangaStripWidth.effectiveFraction(stripWidthIndex, mode)), foregroundTint = onBackground
+                                    )
+                                }
                             }
                         }
                     }
@@ -676,6 +682,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { spreadGapIndex = MangaSpreadGap.step(spreadGapIndex, -1); persist() }) { Text("－", color = Color.White) }
                             Text(MangaSpreadGap.label(spreadGapIndex), color = Color.White)
                             TextButton(onClick = { spreadGapIndex = MangaSpreadGap.step(spreadGapIndex, 1); persist() }) { Text("＋", color = Color.White) }
+                        }
+                        SettingRow("条漫宽度（仅条漫）") {
+                            TextButton(onClick = { stripWidthIndex = MangaStripWidth.step(stripWidthIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaStripWidth.label(stripWidthIndex), color = Color.White)
+                            TextButton(onClick = { stripWidthIndex = MangaStripWidth.step(stripWidthIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                         SettingRow("条漫页间距") {
                             TextButton(onClick = { stripSpacingIndex = MangaStripSpacing.step(stripSpacingIndex, -1); persist() }) { Text("－", color = Color.White) }
