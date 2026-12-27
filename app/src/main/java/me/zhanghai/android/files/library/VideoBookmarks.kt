@@ -6,7 +6,10 @@ import java.util.Locale
  *  （本地与保险箱视频格式相同；保险箱条目上锁清内存、解锁从磁盘恢复，见 MediaLibrary）。 */
 data class VideoBookmark(
     val positionMs: Long = 0L,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    /** 可选备注（仅本地视频落盘；保险箱条目禁用、恒空，见 VideoBookmarkNote）；
+     *  旧文件无 note 字段时为空，规范化口径见 normalize。 */
+    val note: String = ""
 ) {
     val positionKey: String get() = positionMs.toString()
 }
@@ -16,8 +19,19 @@ object VideoBookmarks {
 
     fun normalize(b: VideoBookmark): VideoBookmark = b.copy(
         positionMs = b.positionMs.coerceAtLeast(0L),
-        createdAt = b.createdAt.coerceAtLeast(0L)
+        createdAt = b.createdAt.coerceAtLeast(0L),
+        note = EntryNotes.normalize(b.note)
     )
+
+    /** 按时间点设置/清除备注（仅本地条目调用方保证 key 非保险箱）：
+     *  未找到时间点原样返回；规范化后与原备注相同原样返回；空规范化结果=清除备注。
+     *  其余字段（positionMs/createdAt）不变，顺序不变。 */
+    fun withNote(list: List<VideoBookmark>, target: VideoBookmark, rawNote: String?): List<VideoBookmark> {
+        val pos = normalize(target).positionMs
+        val note = EntryNotes.normalize(rawNote)
+        if (list.none { it.positionMs == pos }) return list
+        return list.map { if (it.positionMs == pos) it.copy(note = note) else it }
+    }
 
     fun contains(list: List<VideoBookmark>, b: VideoBookmark): Boolean =
         list.any { it.positionMs == normalize(b).positionMs }

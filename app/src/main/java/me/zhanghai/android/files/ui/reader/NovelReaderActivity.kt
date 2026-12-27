@@ -98,6 +98,7 @@ import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.NovelBookmark
 import me.zhanghai.android.files.library.BookmarkExport
 import me.zhanghai.android.files.library.ReadingTimeEstimate
+import me.zhanghai.android.files.library.ChapterWordCount
 import me.zhanghai.android.files.ui.reader.ReadingSpeed
 import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.ViewerForegroundTime
@@ -920,7 +921,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             items(visibleIndices, key = { it }) { index ->
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
                                 Text(
-                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + if (chapterState == ChapterProgress.State.CURRENT) "（当前）" else if (chapterState == ChapterProgress.State.READ) "（已读）" else "",
+                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong()) + if (chapterState == ChapterProgress.State.CURRENT) "（当前）" else if (chapterState == ChapterProgress.State.READ) "（已读）" else "",
                                     color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,

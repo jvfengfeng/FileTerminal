@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -102,6 +103,7 @@ import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.VideoBookmark
 import me.zhanghai.android.files.library.VideoBookmarks
 import me.zhanghai.android.files.library.VideoBookmarkExport
+import me.zhanghai.android.files.library.VideoBookmarkNote
 import me.zhanghai.android.files.core.ui.AppTheme
 import java.io.File
 import java.util.Locale
@@ -327,6 +329,7 @@ private fun PlayerRoot(
     var screenshotBusy by remember { mutableStateOf(false) }
     var showVideoBookmarks by remember { mutableStateOf(false) }
     var videoBookmarkSeq by remember { mutableStateOf(0) }
+    var editingVideoBookmark by remember { mutableStateOf<VideoBookmark?>(null) }
     val scope = rememberCoroutineScope()
     // 视频书签导出：文本由 VideoBookmarkExport 生成（保险箱视频只时间点、不含视频名），经系统选择器写到用户自选 .txt
     val videoBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -979,7 +982,11 @@ private fun PlayerRoot(
             if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.positionMs }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
+                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                        }
+                        if (VideoBookmarkNote.canEdit(bmKey)) TextButton(onClick = { editingVideoBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeVideoBookmark(bmKey, b); videoBookmarkSeq++ }) { Text("删除", color = Color.Red) }
                     }
                 }
@@ -990,6 +997,17 @@ private fun PlayerRoot(
                 TextButton(onClick = { showVideoBookmarks = false }) { Text("关闭") }
             }
         })
+    }
+
+    if (editingVideoBookmark != null) {
+        val target = editingVideoBookmark!!
+        val bmKey = (if (isVault) "v:" else "f:") + ids.getOrElse(currentIndex) { ids[startIndex] }
+        var noteText by remember(target.positionMs, target.note) { mutableStateOf(target.note) }
+        AlertDialog(onDismissRequest = { editingVideoBookmark = null }, title = { Text("书签备注 · " + VideoBookmarks.formatTime(target.positionMs)) }, text = {
+            OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
+        }, confirmButton = {
+            TextButton(onClick = { if (MediaLibrary.setVideoBookmarkNote(bmKey, target, noteText)) { videoBookmarkSeq++ }; editingVideoBookmark = null; touch() }) { Text("保存") }
+        }, dismissButton = { TextButton(onClick = { editingVideoBookmark = null }) { Text("取消") } })
     }
 
     if (showGroups) {

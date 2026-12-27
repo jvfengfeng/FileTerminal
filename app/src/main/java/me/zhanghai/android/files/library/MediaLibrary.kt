@@ -919,6 +919,19 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
     fun clearVideoBookmarks(key: String) { synchronized(lock) { if (videoBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+    /** 设置视频书签备注：仅本地条目（保险箱 v: 条目禁用、跳过不计数、不落盘明文，与批量备注跳过口径一致）；
+     *  未找到时间点或规范化后无变化返回 false、不落盘。 */
+    fun setVideoBookmarkNote(key: String, bookmark: VideoBookmark, rawNote: String?): Boolean = synchronized(lock) {
+        if (!VideoBookmarkNote.canEdit(key)) return false
+        val list = videoBookmarks[key] ?: return false
+        val note = VideoBookmarkNote.normalize(rawNote)
+        val current = list.firstOrNull { it.positionMs == VideoBookmarks.normalize(bookmark).positionMs } ?: return false
+        if (!VideoBookmarkNote.wouldChange(current.note, note)) return false
+        val next = VideoBookmarks.withNote(list, bookmark, note)
+        if (next == list) return false
+        videoBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
 
     /** 当前全部状态快照（供备份导出/导入合并）。保险箱条目在导出层再做脱敏。 */
     fun backupSnapshot(): LibraryBackupData = synchronized(lock) {
@@ -995,7 +1008,8 @@ object MediaLibrary {
                         var list: List<VideoBookmark> = emptyList()
                         for (j in 0 until arr.length()) {
                             val o = arr.optJSONObject(j) ?: continue
-                            list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt")))
+                            // 保险箱视频书签备注恒空（note 从不落盘）
+                            list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt"), note = ""))
                         }
                         if (list.isNotEmpty()) videoBookmarks[key] = list
                     }
@@ -1264,7 +1278,8 @@ object MediaLibrary {
                 var list: List<VideoBookmark> = emptyList()
                 for (j in 0 until arr.length()) {
                     val o = arr.optJSONObject(j) ?: continue
-                    list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt")))
+                    // 备注仅本地条目保留（保险箱条目恒空，防旧/异常文件明文恢复到内存）
+                    list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt"), note = if (isVaultKey(key)) "" else o.optString("note", "")))
                 }
                 if (list.isNotEmpty()) newVideoBookmarks[key] = list
             }
@@ -1413,8 +1428,11 @@ object MediaLibrary {
         for ((key, list) in videoBookmarks) {
             val arr = JSONArray()
             for (b in list) {
-                // 视频时间点书签只有数字字段，本地与保险箱格式相同，绝不写标题/备注
-                arr.put(JSONObject().put("pos", b.positionMs).put("createdAt", b.createdAt))
+                // 保险箱条目备注恒空且不落盘（只写数字）；本地条目备注非空才写 note 可选字段，旧文件无此字段兼容
+                val obj = JSONObject().put("pos", b.positionMs).put("createdAt", b.createdAt)
+                val noteNorm = if (isVaultKey(key)) "" else EntryNotes.normalize(b.note)
+                if (noteNorm.isNotEmpty()) obj.put("note", noteNorm)
+                arr.put(obj)
             }
             if (arr.length() > 0) vbObj.put(key, arr)
         }

@@ -211,6 +211,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var autoPageEnabled by remember(key) { mutableStateOf(MangaAutoPage.restoreEnabled(prefs.contains(MangaAutoPage.PREF_KEY_ENABLED), prefs.getBoolean(MangaAutoPage.PREF_KEY_ENABLED, false))) }
     var autoPageIntervalIndex by remember(key) { mutableStateOf(MangaAutoPage.restoreIndex(prefs.getInt(MangaAutoPage.PREF_KEY_INTERVAL, MangaAutoPage.DEFAULT_INDEX))) }
     var brightnessIndex by remember(key) { mutableStateOf(MangaBrightness.restoreIndex(prefs.getInt(MangaBrightness.PREF_KEY, MangaBrightness.DEFAULT_INDEX))) }
+    var readingTimeIndex by remember(key) { mutableStateOf(MangaReadingTime.restoreIndex(prefs.getInt(MangaReadingTime.PREF_KEY, MangaReadingTime.DEFAULT_INDEX))) }
     LaunchedEffect(brightnessIndex) {
         val a = activity.window.attributes; a.screenBrightness = MangaBrightness.valueOf(brightnessIndex); activity.window.attributes = a
     }
@@ -285,7 +286,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -591,7 +592,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 )
                             }
                             Text(
-                                "${currentPage + 1} / $total",
+                                "${currentPage + 1} / $total" + if (MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)).isNotEmpty()) " · " + MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)) else "",
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.clickable { if (total > 0) showPageJump = true }
@@ -690,6 +691,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             MangaBrightness.LABELS.indices.forEach { i ->
                                 OptionButton(MangaBrightness.label(i), brightnessIndex == i) { brightnessIndex = i; persist() }
                             }
+                        }
+                        SettingRow("每页时长") {
+                            TextButton(onClick = { readingTimeIndex = MangaReadingTime.step(readingTimeIndex, -1); persist() }) { Text("－", color = Color.White) }
+                            Text(MangaReadingTime.label(readingTimeIndex), color = Color.White)
+                            TextButton(onClick = { readingTimeIndex = MangaReadingTime.step(readingTimeIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                     }
                 }
