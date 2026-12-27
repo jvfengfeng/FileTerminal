@@ -313,7 +313,7 @@ object MangaBooks {
      * 调用方须在后台线程调用本函数；返回旧目录列表由调用方自行删除（或忽略，留待下次启动/上锁清理）。
      */
     fun resetVaultCacheOnProcessStartLight(context: Context): List<File> {
-        val dirs = cacheRoot(context.applicationContext).listFiles().orEmpty()
+        val dirs = cacheRoot(context.applicationContext).listFiles()?.toList().orEmpty()
         val picked = staleVaultDirs(dirs)
         synchronized(cacheGenLock) {
             if (vaultCacheGen < picked.maxGen) vaultCacheGen = picked.maxGen
