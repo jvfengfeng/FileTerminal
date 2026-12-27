@@ -1,0 +1,134 @@
+package me.zhanghai.android.files.vault
+
+import java.util.Locale
+
+/** 保险箱导入冲突预检纯逻辑（第 75 批）：批量导入本地文件进保险箱根目录前，对每个顶层条目判定
+ *  正常/同名/空文件/超大/不支持类型，并按策略（跳过同名或自动编号）决定是否导入。
+ *  纯函数不读盘：调用方注入条目名、大小、是否为目录、是否符号链接与根目录已存在名集合。
+ *  超大阈值沿用常量口径：单文件 > 2GiB 239487... 文档见 MAX_FILE_BYTES；目录按其自身（大小由调用方给 0）不判超大，
+ *  目录内单文件超限在导入时仍按原链路逐个处理（预检只判顶层条目）。不支持类型指符号链接（既有导入口径拒绝）
+ *  与空名；空文件指普通文件 size==0。 */
+object VaultImportCheck {
+    /** 单文件超大阈值：2 GiB（2*1024^3）；大于此判超大、建议先压缩或单独处理。 */
+    const val MAX_FILE_BYTES: Long = 2L * 1024L * 1024L * 1024L
+
+    enum class Issue(val label: String) {
+        OK("正常"),
+        SAME_NAME("同名冲突"),
+        EMPTY_FILE("空文件"),
+        TOO_LARGE("超大文件"),
+        UNSUPPORTED("不支持")
+    }
+
+    enum class Strategy(val label: String) {
+        SKIP_SAME("跳过同名"),
+        AUTO_RENAME("自动编号")
+    }
+
+    data class Entry(
+        val name: String,
+        val sizeBytes: Long,
+        val isDirectory: Boolean = false,
+        val isSymlink: Boolean = false
+    )
+
+    data class Checked(
+        val entry: Entry,
+        val issue: Issue,
+        /** 策略执行后的入库名：自动编号时为编号名；跳过同名且同名冲突时为 null（不导入）；
+         *  其余正常/空/超大/不支持条目的入库名保持原名（是否导入由 shouldImport 另行决定，超大与不支持默认跳过）。 */
+        val importName: String?,
+        val shouldImport: Boolean
+    ) {
+        val displayName: String get() = importName ?: entry.name
+    }
+
+    /** 与既有 VaultIndex.uniqueName 同口径的编号规则（纯逻辑版，不依赖索引）：
+     *  desired 不在已用名集合中原样返回；冲突时在扩展名前追加 " (1)"、" (2)"…首个未用编号。
+     *  扩展名以最后一个 '.'（位置>0）切分，无扩展名时整名作 base。 */
+    fun uniqueName(desired: String, usedNames: Set<String>): String {
+        if (desired !in usedNames) return desired
+        val dot = desired.lastIndexOf('.')
+        val base = if (dot > 0) desired.substring(0, dot) else desired
+        val ext = if (dot > 0) desired.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val candidate = base + " (" + i + ")" + ext
+            if (candidate !in usedNames) return candidate
+            i++
+        }
+    }
+
+    /** 判定单条问题（优先级：不支持（空名/符号链接）> 超大 > 空文件 > 同名 > 正常）。
+     *  同名判定为条目名命中已存在名集合（大小写敏感，与 VaultIndex.uniqueName 口径一致）。 */
+    fun issueOf(entry: Entry, existingRootNames: Set<String>): Issue {
+        if (entry.name.isBlank()) return Issue.UNSUPPORTED
+        if (entry.isSymlink) return Issue.UNSUPPORTED
+        val size = entry.sizeBytes.coerceAtLeast(0L)
+        if (!entry.isDirectory && size > MAX_FILE_BYTES) return Issue.TOO_LARGE
+        if (!entry.isDirectory && size == 0L) return Issue.EMPTY_FILE
+        if (entry.name in existingRootNames) return Issue.SAME_NAME
+        return Issue.OK
+    }
+
+    /** 按策略预检整批：依次判定，自动编号时把已分配的入库名追加进已用集合（同批重名逐个编号）；
+     *  跳过同名策略下同名冲突条目 shouldImport=false 且 importName=null、不占用新名。
+     *  空文件/超大/不支持恒跳过（shouldImport=false）、importName 保留原名供列表展示。 */
+    fun checkAll(entries: List<Entry>, existingRootNames: Set<String>, strategy: Strategy): List<Checked> {
+        val used = existingRootNames.toMutableSet()
+        val out = ArrayList<Checked>(entries.size)
+        for (entry in entries) {
+            val issue = issueOf(entry, used)
+            when (issue) {
+                Issue.SAME_NAME -> {
+                    if (strategy == Strategy.AUTO_RENAME) {
+                        val finalName = uniqueName(entry.name, used)
+                        used.add(finalName)
+                        out.add(Checked(entry, issue, finalName, true))
+                    } else {
+                        out.add(Checked(entry, issue, null, false))
+                    }
+                }
+                Issue.OK -> {
+                    used.add(entry.name)
+                    out.add(Checked(entry, issue, entry.name, true))
+                }
+                else -> out.add(Checked(entry, issue, entry.name, false))
+            }
+        }
+        return out
+    }
+
+    /** 执行结果汇总（纯逻辑）：成功数取实际导入计数，跳过/失败列表计数由调用方传入的检查结果与失败名推导。
+     *  给定预检结果与执行失败名集合，汇总三段计数与一行文案（与界面 Snackbar 同口径「已移入 X 项」起头保留）。 */
+    data class Summary(val imported: Int, val skipped: Int, val failed: Int) {
+        fun line(): String = "已移入 " + imported + " 项" +
+            (if (skipped > 0) "；跳过 " + skipped + " 项" else "") +
+            (if (failed > 0) "；失败 " + failed + " 项" else "")
+    }
+
+    fun summarize(checked: List<Checked>, importedCount: Int, failedCount: Int): Summary {
+        val skipped = checked.count { !it.shouldImport }
+        return Summary(importedCount.coerceAtLeast(0), skipped, failedCount.coerceAtLeast(0))
+    }
+
+    /** 预检列表一行文案：名 + 大小口径数字 + 问题标签（保险箱内列表用，纯数字与状态词、无路径）。 */
+    fun lineOf(checked: Checked): String {
+        val sizeText = if (checked.entry.isDirectory) "文件夹" else checked.entry.sizeBytes.coerceAtLeast(0L).toString() + " 字节"
+        val actionText = if (checked.shouldImport) {
+            if (checked.importName != null && checked.importName != checked.entry.name) "编号为 " + checked.importName else "将导入"
+        } else {
+            when (checked.issue) {
+                Issue.SAME_NAME -> "将跳过（同名）"
+                Issue.EMPTY_FILE -> "将跳过（空文件）"
+                Issue.TOO_LARGE -> "将跳过（超大）"
+                Issue.UNSUPPORTED -> "将跳过（不支持）"
+                Issue.OK -> "将跳过"
+            }
+        }
+        return checked.displayName + " · " + sizeText + " · " + checked.issue.label + " · " + actionText
+    }
+
+    /** 目录名是否为空白（界面层快速口径，底层判定见 issueOf）。 */
+    fun isBlankName(name: String?): Boolean = name.isNullOrBlank() || name.lowercase(Locale.ROOT).isBlank()
+}

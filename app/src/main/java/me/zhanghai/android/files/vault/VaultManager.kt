@@ -1128,7 +1128,11 @@ object VaultManager : ContentStore, VaultMetadataCipher {
      * 加密/删除阶段不持全局锁（期间通过 [ingestRunning] 保护主密钥不被上锁清零），
      * 仅在读取索引、登记节点与保存索引时短暂持有全局锁，避免大目录导入阻塞其它保险箱操作。
      */
-    fun ingest(files: List<File>): IngestResult {
+    /** 导入策略（第 75 批预检）：SKIP_SAME 时同名条目在预检阶段已由界面过滤、不进入本函数；
+     *  AUTO_RENAME 时同名条目按预检编号名进入。提交阶段原有 uniqueName 兜底编号在两种策略下均保留（防竞态）。 */
+    fun ingest(files: List<File>): IngestResult = ingest(files, null)
+
+    fun ingest(files: List<File>, renamedNames: Map<String, String>?): IngestResult {
         val mk: ByteArray
         val chunkSize: Int
         val total = files.size
@@ -1196,7 +1200,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                             sessionLost = true
                         } else {
                             val root = batch.nodes.last()
-                            root.name = idx.uniqueName(null, root.name)
+                            val desiredName = renamedNames?.get(file.absolutePath) ?: root.name
+                            root.name = idx.uniqueName(null, desiredName)
                             batch.nodes.forEach { idx.add(it) }
                             try {
                                 saveIndexLocked()

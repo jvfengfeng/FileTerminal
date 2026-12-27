@@ -19,6 +19,7 @@ import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
 import me.zhanghai.android.files.vault.VaultTags
+import me.zhanghai.android.files.vault.VaultImportCheck
 import me.zhanghai.android.files.library.FavoriteDirectories
 import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
@@ -440,6 +441,7 @@ private fun VaultBrowserScreen(
     var moveNodes by remember { mutableStateOf<List<VaultNode>>(emptyList()) }
     var deleteNode by remember { mutableStateOf<VaultNode?>(null) }
     var confirmIngest by remember { mutableStateOf(pendingFiles.isNotEmpty()) }
+    var ingestStrategy by remember { mutableStateOf(VaultImportCheck.Strategy.AUTO_RENAME) }
     var groupPickerType by remember { mutableStateOf<String?>(null) }
     var groupPickerNode by remember { mutableStateOf<VaultNode?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -1021,6 +1023,13 @@ private fun VaultBrowserScreen(
         }
     }
 
+    // 导入冲突预检（第 75 批）：在对话框外计算（确认按钮同作用域可用），只用内存索引名与文件元数据，不读盘内容
+    val ingestExistingRootNames = remember(version, confirmIngest) { if (confirmIngest) VaultManager.listChildren(null).map { it.name }.toSet() else emptySet() }
+    val ingestEntries = remember(pendingFiles) {
+        pendingFiles.map { f -> VaultImportCheck.Entry(f.name, if (f.isDirectory) 0L else f.length(), f.isDirectory, try { java.nio.file.Files.isSymbolicLink(f.toPath()) } catch (e: Exception) { false }) }
+    }
+    val checkedEntries = remember(ingestEntries, ingestExistingRootNames, ingestStrategy) { VaultImportCheck.checkAll(ingestEntries, ingestExistingRootNames, ingestStrategy) }
+
     if (confirmIngest) {
         AlertDialog(
             onDismissRequest = {
@@ -1039,6 +1048,16 @@ private fun VaultBrowserScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        for (strat in VaultImportCheck.Strategy.values()) {
+                            TextButton(onClick = { ingestStrategy = strat }) { Text((if (ingestStrategy == strat) "✓ " else "") + strat.label) }
+                        }
+                    }
+                    Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                        for (checked in checkedEntries) {
+                            Text(VaultImportCheck.lineOf(checked), style = MaterialTheme.typography.bodySmall, color = if (checked.shouldImport) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     Text(
                         "移入后只能凭暗码在保险箱内访问；请确认没有其他应用或电脑正在使用这些文件，且已做好备份。",
                         style = MaterialTheme.typography.bodySmall,
@@ -1050,22 +1069,29 @@ private fun VaultBrowserScreen(
                 TextButton(
                     enabled = progress == null,
                     onClick = {
+                        val toImport = pendingFiles.filterIndexed { idx, _ -> checkedEntries.getOrNull(idx)?.shouldImport == true }
+                        val renameMap = pendingFiles.mapIndexedNotNull { idx, f ->
+                            val checked = checkedEntries.getOrNull(idx)
+                            if (checked?.importName != null && checked.importName != f.name) f.absolutePath to checked.importName!! else null
+                        }.toMap()
                         confirmIngest = false
                         onPendingConsumed()
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 try {
-                                    VaultManager.ingest(pendingFiles)
+                                    VaultManager.ingest(toImport, renameMap)
                                 } catch (t: Throwable) {
                                     val reason = if (t is OutOfMemoryError) "内存不足" else "导入失败"
-                                    IngestResult(0, pendingFiles.map { "${it.name}（$reason）" })
+                                    IngestResult(0, toImport.map { "${it.name}（$reason）" })
                                 }
                             }
+                            val failedCount = if (result.cancelled) result.failed.size else result.failed.size
+                            val summary = VaultImportCheck.summarize(checkedEntries, result.imported, failedCount)
                             val message = buildString {
-                                append("已移入 ${result.imported} 项")
+                                append(summary.line())
                                 if (result.cancelled) append("（已取消，剩余条目未处理）")
                                 if (result.failed.isNotEmpty()) {
-                                    append("；失败 ${result.failed.size} 项：")
+                                    append("：")
                                     append(result.failed.take(3).joinToString("、"))
                                     if (result.failed.size > 3) append("…")
                                 }

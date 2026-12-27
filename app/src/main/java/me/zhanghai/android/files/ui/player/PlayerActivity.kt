@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -105,6 +106,7 @@ import android.media.MediaMetadataRetriever
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -303,6 +305,20 @@ private fun PlayerRoot(
             return Uri.fromFile(File(subPath))
         }
     }
+    // 外挂字幕搜索（第 75 批）：仅本地已加载外挂字幕，读取文本在内存解析，定位 seek 到 cue 开始；保险箱不读明文字幕
+    fun currentExternalSubtitlePath(): String? {
+        val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
+        return subtitleByVideo[id]?.firstOrNull()
+    }
+    fun loadExternalSubtitleCues(): List<SubtitleSearch.Cue> {
+        if (isVault) return emptyList()
+        val path = currentExternalSubtitlePath() ?: return emptyList()
+        return try {
+            val isVtt = path.endsWith(".vtt", ignoreCase = true)
+            val text = File(path).readText(Charsets.UTF_8)
+            SubtitleSearch.parseCues(text, isVtt)
+        } catch (e: Exception) { emptyList() }
+    }
     fun subtitleDelayFor(id: String): Int = SubtitleDelay.restore(progressStore.prefs.contains(SubtitleDelay.prefKey(keyOf(id))), progressStore.prefs.getLong(SubtitleDelay.prefKey(keyOf(id)), 0L))
     fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = queueIds.map { id ->
         val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
@@ -441,6 +457,9 @@ private fun PlayerRoot(
     var showScreenshotVaultTip by remember { mutableStateOf(false) }
     var screenshotBusy by remember { mutableStateOf(false) }
     var showVideoBookmarks by remember { mutableStateOf(false) }
+    var showSubtitleSearch by remember { mutableStateOf(false) }
+    var subtitleSearchQuery by rememberSaveable { mutableStateOf("") }
+    var subtitleSearchSeq by remember { mutableStateOf(0) }
     var showEpisodes by remember { mutableStateOf(false) }
     var videoBookmarkSeq by remember { mutableStateOf(0) }
     var editingVideoBookmark by remember { mutableStateOf<VideoBookmark?>(null) }
@@ -1299,6 +1318,9 @@ private fun PlayerRoot(
                         }) {
                             Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color.Gray else Color.White)
                         }
+                        IconButton(onClick = { showSubtitleSearch = true; touch() }) {
+                            Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })) Color.White else Color.Gray)
+                        }
                         Box {
                             TextButton(enabled = SubtitleDelay.isAdjustable(externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })), onClick = { subtitleDelayMenu = true; touch() }) {
                                 Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFF8AB4F8) else Color.White)
@@ -1367,6 +1389,42 @@ private fun PlayerRoot(
                 }
             }
         }
+    }
+
+    if (showSubtitleSearch) {
+        val cues = remember(showSubtitleSearch, currentIndex, subtitleSearchSeq) { loadExternalSubtitleCues() }
+        val hasExternal = currentExternalSubtitlePath() != null
+        val hits = remember(cues, subtitleSearchQuery) { SubtitleSearch.search(cues, subtitleSearchQuery) }
+        AlertDialog(
+            onDismissRequest = { showSubtitleSearch = false },
+            title = { Text("搜索字幕台词") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (!hasExternal || cues.isEmpty()) {
+                        Text(if (isVault) "保险箱视频不加载外挂字幕，无法搜索。" else if (!hasExternal) "当前集未加载外挂字幕，无法搜索台词。" else "字幕已加载但解析不到台词。")
+                    } else {
+                        OutlinedTextField(value = subtitleSearchQuery, onValueChange = { subtitleSearchQuery = it }, label = { Text("台词关键词") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val summary = SubtitleSearch.resultSummary(subtitleSearchQuery, hits.size, cues.size)
+                        if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (SubtitleSearch.normalizeKeyword(subtitleSearchQuery).isNotEmpty() && hits.isEmpty()) {
+                            Text("无符合条件的台词。")
+                        } else if (hits.isNotEmpty()) {
+                            Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                for (hit in hits) {
+                                    TextButton(onClick = {
+                                        player.seekTo(player.currentMediaItemIndex, SubtitleSearch.seekTargetMs(hit))
+                                        player.play()
+                                        showSubtitleSearch = false
+                                        touch()
+                                    }) { Text(SubtitleSearch.hitLine(hit), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSubtitleSearch = false }) { Text("关闭") } }
+        )
     }
 
     if (subtitlePromptVideo != null) {
