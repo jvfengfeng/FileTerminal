@@ -352,7 +352,7 @@ private fun PlayerRoot(
 
     DisposableEffect(player) {
         onDispose {
-            clearSegmentLoop()
+            segAms = VideoSegmentLoop.UNSET; segBms = VideoSegmentLoop.UNSET
             (activity as? PlayerActivity)?.pipPlayer = null
             saveProgress()
             player.release()
@@ -496,7 +496,7 @@ private fun PlayerRoot(
         segAms = pos
         segBms = VideoSegmentLoop.bAfterSettingA(pos, segBms)
         hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)
-        touch()
+        interactionTick++
     }
 
     fun setSegmentB() {
@@ -508,7 +508,7 @@ private fun PlayerRoot(
             segBms = accepted
             hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)
         }
-        touch()
+        interactionTick++
     }
 
     fun onQueueRemove(idx: Int) {

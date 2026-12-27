@@ -973,7 +973,7 @@ private fun MangaPageImage(
     val cached = cache.get(index)
     val state by produceState<PageImageState>(
         initialValue = if (cached != null) PageImageState(cached, false) else PageImageState(null, false),
-        key1 = index, key2 = book, key3 = attempt, key4 = cropEnabled
+        key1 = index, key2 = book, key3 = (attempt to cropEnabled)
     ) {
         val hit = cache.get(index)
         var loadError: String? = null
