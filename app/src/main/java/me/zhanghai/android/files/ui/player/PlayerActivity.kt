@@ -421,7 +421,6 @@ private fun PlayerRoot(
     var subtitleDelayMenu by remember { mutableStateOf(false) }
     var trackMenu by remember { mutableStateOf(false) }
     val currentSubtitleDelay: Int = subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })
-    fun refreshSubtitleDelayHint() { hint = SubtitleDelay.label(subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })) }
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
@@ -438,6 +437,7 @@ private fun PlayerRoot(
     var sliderValue by remember { mutableStateOf(0f) }
     var seekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var hint by remember { mutableStateOf<String?>(null) }
+    fun refreshSubtitleDelayHint() { hint = SubtitleDelay.label(subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })) }
     var showScreenshotVaultTip by remember { mutableStateOf(false) }
     var screenshotBusy by remember { mutableStateOf(false) }
     var showVideoBookmarks by remember { mutableStateOf(false) }
