@@ -153,6 +153,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var readingTimeIndex by remember(key) { mutableStateOf(PdfReadingTime.restoreIndex(prefs.getInt(PdfReadingTime.PREF_KEY, PdfReadingTime.DEFAULT_INDEX))) }
     var pageMarginIndex by remember(key) { mutableStateOf(PdfPageMargin.restoreIndex(prefs.getInt(PdfPageMargin.PREF_KEY_CHIP, PdfPageMargin.DEFAULT_INDEX))) }
     var pageLabelSizeIndex by remember(key) { mutableStateOf(PdfPageLabelSize.restoreIndex(prefs.getInt(PdfPageLabelSize.PREF_KEY, PdfPageLabelSize.DEFAULT_INDEX))) }
+    var barVisible by remember(key) { mutableStateOf(PdfBarVisible.restore(prefs.contains(PdfBarVisible.PREF_KEY), prefs.getBoolean(PdfBarVisible.PREF_KEY, PdfBarVisible.DEFAULT_ENABLED))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -174,6 +175,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(PdfReadingTime.PREF_KEY, readingTimeIndex)
             .putInt(PdfPageMargin.PREF_KEY_CHIP, pageMarginIndex)
             .putInt(PdfPageLabelSize.PREF_KEY, pageLabelSizeIndex)
+            .putBoolean(PdfBarVisible.PREF_KEY, barVisible)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -355,7 +357,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (pageCount > 0) {
+                if (pageCount > 0 && PdfBarVisible.shouldShow(barVisible)) {
                     Text(
                         "${currentPage + 1} / $pageCount" + (RemainingPages.remainingLine(currentPage, pageCount).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                         color = Color.White,
@@ -426,6 +428,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfPageMargin.label(pageMarginIndex))
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, 1); persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("页码栏显示", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { barVisible = PdfBarVisible.next(barVisible); persistPdfSettings() }) { Text(PdfBarVisible.label(barVisible)) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("页码字号", modifier = Modifier.weight(1f))
@@ -544,8 +550,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }, dismissButton = { TextButton(onClick = { editingPdfBookmark = null }) { Text("取消") } })
             }
 
-            // 底部页码滑条
-            if (pageCount > 1) {
+            // 底部页码滑条（页码栏关时随顶栏页码一并隐藏，恢复见设置对话框「页码栏显示」）
+            if (pageCount > 1 && PdfBarVisible.shouldShow(barVisible)) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

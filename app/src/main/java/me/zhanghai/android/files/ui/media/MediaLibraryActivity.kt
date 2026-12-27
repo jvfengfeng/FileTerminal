@@ -718,6 +718,7 @@ private fun GroupsOverview(
     var coverCornerIndex by remember(type, scope) { mutableStateOf(CoverCorner.restoreIndex(prefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
     var listRowHeightIndex by remember(type, scope) { mutableStateOf(ListRowHeight.restoreIndex(prefs.getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))) }
     var gridTitleLinesIndex by remember(type, scope) { mutableStateOf(GridTitleLines.restoreIndex(prefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
+    var listTitleLinesIndex by remember(type, scope) { mutableStateOf(ListTitleLines.restoreIndex(prefs.getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
@@ -852,6 +853,11 @@ private fun GroupsOverview(
                     Text("网格标题 " + GridTitleLines.label(gridTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
                     GridTitleLines.LABELS.indices.forEach { i ->
                         TextButton(onClick = { gridTitleLinesIndex = i; prefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(GridTitleLines.label(i), color = if (gridTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("列表标题 " + ListTitleLines.label(listTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
+                    ListTitleLines.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { listTitleLinesIndex = i; prefs.edit().putInt(ListTitleLines.PREF_KEY, i).apply() }) { Text(ListTitleLines.label(i), color = if (listTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)

@@ -194,6 +194,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var fontWeightIndex by remember { mutableStateOf(NovelFontWeight.restoreIndex(prefs.getInt(NovelFontWeight.PREF_KEY, NovelFontWeight.DEFAULT_INDEX))) }
     var tocFontSizeIndex by remember { mutableStateOf(TocFontSize.restoreIndex(prefs.getInt("toc_font_size_index", TocFontSize.DEFAULT_INDEX))) }
+    var tocRowHeightIndex by remember { mutableStateOf(TocRowHeight.restoreIndex(prefs.getInt(TocRowHeight.PREF_KEY, TocRowHeight.DEFAULT_INDEX))) }
     var barFontSizeIndex by remember { mutableStateOf(NovelBarFontSize.restoreIndex(prefs.getInt(NovelBarFontSize.PREF_KEY, NovelBarFontSize.DEFAULT_INDEX))) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
@@ -227,7 +228,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
             .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
-            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).apply()
+            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).putInt(TocRowHeight.PREF_KEY, tocRowHeightIndex).putInt(NovelBarFontSize.PREF_KEY, barFontSizeIndex).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -707,6 +708,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("目录行高", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { tocRowHeightIndex = TocRowHeight.step(tocRowHeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(TocRowHeight.label(tocRowHeightIndex), color = palette.text)
+                                TextButton(onClick = { tocRowHeightIndex = TocRowHeight.step(tocRowHeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("目录字号", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = { tocFontSizeIndex = TocFontSize.step(tocFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(TocFontSize.label(tocFontSizeIndex), color = palette.text)
@@ -978,7 +985,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
                             items(visibleIndices, key = { it }) { index ->
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
-                                Column(modifier = Modifier.fillMaxWidth().clickable {
+                                Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).clickable {
                                             stopSpeaking()
                                             chapterIndex = index
                                             showCatalog = false

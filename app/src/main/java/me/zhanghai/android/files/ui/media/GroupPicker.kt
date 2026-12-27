@@ -6,6 +6,7 @@ package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaScanner
 import me.zhanghai.android.files.library.ListRowHeight
+import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.MediaLibraryAddResult
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MediaGroup
@@ -147,6 +148,7 @@ fun AddToLibraryDialog(
     listRowHeightIndex: Int = -1
 ) {
     val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
+    val titleLines = ListTitleLines.linesOf(ListTitleLines.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX)))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     val existing = remember(type, scope) {
@@ -219,7 +221,7 @@ fun AddToLibraryDialog(
                                 Spacer(Modifier.width(4.dp))
                                 MediaThumbnail(key = row.key, type = type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(row.title, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         row.subtitle,
                                         style = MaterialTheme.typography.bodySmall,
@@ -260,6 +262,7 @@ fun AddToGroupDialog(
     listRowHeightIndex: Int = -1
 ) {
     val rowHeightIndex = if (listRowHeightIndex in ListRowHeight.LABELS.indices) listRowHeightIndex else ListRowHeight.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))
+    val titleLines = ListTitleLines.linesOf(ListTitleLines.restoreIndex(LocalContext.current.getSharedPreferences("library_ui", Context.MODE_PRIVATE).getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX)))
     var loading by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<MediaCandidate>>(emptyList()) }
     val existing = remember(group.id) {
@@ -332,7 +335,7 @@ fun AddToGroupDialog(
                                 Spacer(Modifier.width(4.dp))
                                 MediaThumbnail(key = row.key, type = group.type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(row.title, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         row.subtitle,
                                         style = MaterialTheme.typography.bodySmall,

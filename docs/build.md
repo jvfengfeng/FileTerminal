@@ -1171,3 +1171,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（MangaBarFontSize 独立于 NovelBarFontSize、键同名 bar_font_size 分属 manga_prefs/reader_prefs 不同偏好文件）。
 - 数据兼容：仅新增可选偏好键 grid_title_lines/bar_font_size（manga_prefs）/__player_bar_font_size__，旧数据回退默认（两行/中档 14sp/中档 12sp），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（网格标题行数透传五类卡、漫画底栏整行字号缩放、控制条时间字号循环切换为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（详情页自读同一偏好键）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
+
+## 1.8.37 (82) — 列表标题行数、PDF 页码栏开关、小说目录行高
+
+### 任务 1：媒体库列表标题行数
+- 核查结论：媒体库主界面无独立列表模式，第 38 批的「列表」指弹窗内行列表——添加到媒体库/添加到分组两弹窗（GroupPicker.kt）的候选行标题固定 maxLines=1、省略号；书架网格卡片标题走 CardTitle（第 39 批 GridTitleLines 1/2/3 行）为独立口径。本批新增纯逻辑 ListTitleLines：一行/两行两档（1/2 行，默认一行与旧版固定 1 行一致）、restoreIndex/linesOf/step/label。
+- 接入：MediaLibraryActivity 新增 listTitleLinesIndex 状态（library_ui 新可选键 list_title_lines 全局单键两作用域共用，随继续专区行「列表标题」按钮即时写盘，旧数据回退一行）；GroupPicker 两弹窗自读同一偏好键（与 ListRowHeight 弹窗自读同口径、调用点不传参），候选行标题改 maxLines=titleLines；网格卡片（CardTitle/GridTitleLines）、自定义封面/标签弹窗预览标题（bodySmall/maxLines=2）不受本档影响。
+
+### 任务 2：PDF 页码栏显示开关
+- 核查结论：PDF 阅读器无漫画式底部页码栏——页码文案（当前/总数 · 剩余/完成率 · 预计时长整串）在顶栏标题旁，底部仅页码滑杆栏（pageCount>1 时显示）；页面点击无临时唤出栏的手势（AndroidPdfViewer 双击缩放），顶栏设置齿轮常驻。本批新增纯逻辑 PdfBarVisible：缺键默认开、next 取反、shouldShow、label「页码栏开/关」，持久化 pdf_prefs 新可选键 bar_visible。
+- 接入：PdfReaderActivity 新增 barVisible 状态随 persistPdfSettings 写盘，旧数据回退开；关闭时顶栏页码整串（页码、剩余/完成率、预计时长三段一并隐藏，口径三者同关）与底部页码滑杆栏同步不渲染，跳页改由大纲/书签跳转；设置对话框「页码字号」上方新增「页码栏显示」开关行，恢复方式为经顶栏设置齿轮重新开启（页面无点击临时唤出，设置齿轮常驻可达）。
+
+### 任务 3：小说目录行高档位
+- 核查结论：小说目录弹窗章节行无最小高度，行高由竖直内边距 12dp+12dp 与标题字号（TocFontSize 四档）及可选字数副行自然决定；字数副行与标题同行成列时行高随内容增高。本批新增纯逻辑 TocRowHeight：紧凑/标准/宽松三档 dp（40/44/52，默认标准档 44dp 与旧版量级一致）、restoreIndex/dpOf/step/label。
+- 接入：NovelReaderActivity 新增 tocRowHeightIndex 状态（reader_prefs 新可选键 toc_row_height，随 persistSettings 写盘，旧数据回退标准档）；目录弹窗章节行改 heightIn(min=dpOf(档位).dp)（补 import heightIn，.dp 既有 import 齐全）；设置面板「目录字号」上方新增「目录行高」一行（－/标签/＋）。目录字号、正文行高与段落间距不受影响；有字数副行时行高按内容超过最小高度自然增高。
+
+### 单测与约束核对
+- 新增 BmeBatch38Test：列表标题行数（1/2 行、默认一行、非法回退、step 钳制、label、递增）；PDF 页码栏开关（缺键默认开、存量恢复、取反、shouldShow、label）；目录行高（40/44/52dp、默认标准 44dp、非法回退、step 钳制）。断言均按实现口径逐项手算，构造参数写全、无空集合与时区/浮点依赖。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；新文件函数名互不重叠无泛型擦除同签名重载（ListTitleLines 独立于 GridTitleLines、1/2 两档与 1/2/3 三档键名不同）。
+- 数据兼容：仅新增可选偏好键 list_title_lines/bar_visible/toc_row_height，旧数据回退默认（一行/开/标准档），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境 SDK/Gradle wrapper 未就绪，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（弹窗行标题两行、PDF 页码栏关时顶栏滑杆同隐、目录行高三档为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引（弹窗自读同一偏好键）、局部函数声明在调用点之前均已核对（本批未新增 Toast 调用）。
