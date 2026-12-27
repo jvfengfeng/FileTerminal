@@ -1091,3 +1091,23 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（新文件函数名互不重叠）。
 - 数据兼容：仅新增可选偏好键 __outro_skip_index__/strip_width/font_weight，旧数据回退默认（不跳片尾/全宽/常规），无新增落盘字段。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（片尾跳过轮询触发、条漫宽度居中、字体粗细应用为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、Toast 常量全限定名均已核对（本批未新增 Toast 调用）。
+
+## 1.8.33 (78) — PDF 页边距、小说目录字号、视频画面比例四档
+
+### 任务 1：PDF 页边距档位
+- 核查结论：PDF 容器为全屏黑底 Box，AndroidView 现 .padding(top=56dp, bottom=84dp) 避让顶栏与底部条，左右无边距。设置对话框已有页间距等行可加行。本批新增纯逻辑 PdfPageMargin：0/8/16/24dp 四档（默认 0 保持旧版）、restore/step/label、nearestIndex（严格 <、等距取低档）、clampDp。
+- 接入：PdfReaderActivity 新增 pageMarginIndex 状态（pdf_prefs 新可选键 page_margin，随 persistPdfSettings 写盘，旧数据回退默认 0）；容器 padding 左右改按档位 dp、上下不变，背景仍用外层黑底；设置对话框在「休息提醒」行上方新增「页边距」一行（－/值/＋）。注：纯逻辑常数名 PREF_KEY_CHIP 仅为文件内命名，持久化键值 page_margin。
+
+### 任务 2：小说目录字号档位
+- 核查结论：目录弹窗 LazyColumn 行此前为单个 Text（标题+字数后缀+已读标记同串、默认字号），无独立字数副行。本批新增纯逻辑 TocFontSize：小/中/大/特大四档映射 14/16/18/20sp（默认中档 16sp）、restore/step/label、secondarySp（主字号-2 下限 10）。
+- 接入：NovelReaderActivity 新增 tocFontSizeIndex 状态（reader_prefs 新可选键 toc_font_size_index，随 persistSettings 写盘，旧数据回退中档）；目录行由单 Text 拆为 Column（标题 Text 按 spOf 应用字号、原后缀中的字数部分拆为独立副行 Text 按 secondarySp 渲染，空后缀不显示；点击行为不变）；设置面板「首行缩进」上方新增「目录字号」一行（－/标签/＋）。
+
+### 任务 3：视频画面比例四档（适配/填充/16:9/4:3）
+- 核查结论：播放器此前有 VideoResizeMode 三档（适应/填充/拉伸），经 PlayerView.resizeMode 接入。本批要求四档且「不拉伸变形」，故新增 VideoAspect 取代旧拉伸入口：适配=RESIZE_MODE_FIT 完整显示、填充=RESIZE_MODE_ZOOM 裁剪铺满（保比例不拉伸）、16:9/4:3=容器 aspectRatio 居中（FIT 在指定比例框内完整显示，不拉伸）；拉伸档不再可选（旧键 __resize_mode__ 与 VideoResizeMode 代码保留不删，仅不再经按钮入口切换）。
+- 接入：PlayerActivity 新增 aspectIndex 状态（player_progress 新可选键 __aspect_index__，旧数据回退适配）；update 中 resizeMode 改_videoAspect.media3Mode(aspectIndex)；16:9/4:3 档时容器 modifier 增 padding(horizontal=16dp).aspectRatio(ratio)，其余档无此约束；控制条原比例按钮改为四档循环并写回新键（非适配档蓝色高亮，沿用既有配色）。
+
+### 单测与约束核对
+- 新增 BmeBatch34Test：PDF 页边距手算（nearestIndex 等距取低档 4->0/12->8dp/20->16dp）；目录字号手算（四档 sp、secondarySp=主-2、非法回退中档）；视频比例手算（next 循环回绕、aspectRatio 适配/填充 null vs 16:9/4:3、media3Mode 填充与适配不同/比例档与适配同）。构造参数写全、浮点带容差、无空集合。
+- master 未动，未 commit/push（BME 分支待提交，本批基于含 CI #77 修复的 1.8.32）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；无明文落盘变化；无泛型擦除同签名重载（注：PdfPageMargin 用 PREF_KEY_CHIP 而非 PREF_KEY 仅为本文件内命名，键值仍为 page_margin）。
+- 数据兼容：仅新增可选偏好键 page_margin/toc_font_size_index/__aspect_index__，旧数据回退默认（0dp/中档/适配），无新增落盘字段。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 及括号配平/作用域核对见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（PDF 页边距增减容器宽度、目录两段字号、16:9/4:3 容器比例为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断；remember 局部变量不外引、局部函数须声明在调用点之前均已核对（本批未新增 Toast 调用）。

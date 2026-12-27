@@ -193,6 +193,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var readingSpeedIndex by remember { mutableStateOf(ReadingSpeed.restoreIndex(prefs.getInt(ReadingSpeed.PREF_KEY, ReadingSpeed.DEFAULT_INDEX))) }
     var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
     var fontWeightIndex by remember { mutableStateOf(NovelFontWeight.restoreIndex(prefs.getInt(NovelFontWeight.PREF_KEY, NovelFontWeight.DEFAULT_INDEX))) }
+    var tocFontSizeIndex by remember { mutableStateOf(TocFontSize.restoreIndex(prefs.getInt("toc_font_size_index", TocFontSize.DEFAULT_INDEX))) }
     var themeIndex by remember { mutableStateOf(ReaderThemePrefs.restoreIndex(prefs.getInt(ReaderThemePrefs.PREF_THEME, ReaderThemePrefs.DEFAULT_THEME), READER_THEMES.size)) }
     // 听书语速/音调：持久化在 reader_prefs，下次打开自动恢复（非法存量经 TtsSettings 钳到合法档位）
     var ttsSpeechRate by remember { mutableStateOf(TtsSettings.restoreSpeechRate(prefs.getFloat(TtsSettings.PREF_SPEECH_RATE, TtsSettings.DEFAULT_SPEECH_RATE))) }
@@ -225,7 +226,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putBoolean(AutoScrollSettings.PREF_ENABLED, autoScrollEnabled)
             .putInt(AutoScrollSettings.PREF_SPEED, autoScrollSpeed)
             .putBoolean(ChapterToast.PREF_KEY, chapterToastEnabled)
-            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).apply()
+            .putInt(NovelFontWeight.PREF_KEY, fontWeightIndex).putInt("toc_font_size_index", tocFontSizeIndex).apply()
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
 
@@ -699,6 +700,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("目录字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                TextButton(onClick = { tocFontSizeIndex = TocFontSize.step(tocFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
+                                Text(TocFontSize.label(tocFontSizeIndex), color = palette.text)
+                                TextButton(onClick = { tocFontSizeIndex = TocFontSize.step(tocFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("首行缩进", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = { firstLineIndent = FirstLineIndent.next(firstLineIndent); persistSettings() }) { Text(FirstLineIndent.label(firstLineIndent), color = palette.text) }
                             }
@@ -964,21 +971,23 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
                             items(visibleIndices, key = { it }) { index ->
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
+                                Column(modifier = Modifier.fillMaxWidth().clickable {
+                                            stopSpeaking()
+                                            chapterIndex = index
+                                            showCatalog = false
+                                        }.padding(vertical = 12.dp, horizontal = 4.dp)) {
                                 Text(
-                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong()) + if (chapterState == ChapterProgress.State.CURRENT) "（当前）" else if (chapterState == ChapterProgress.State.READ) "（已读）" else "",
+                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + if (chapterState == ChapterProgress.State.CURRENT) "（当前）" else if (chapterState == ChapterProgress.State.READ) "（已读）" else "",
                                     color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            stopSpeaking()
-                                            chapterIndex = index
-                                            showCatalog = false
-                                        }
-                                        .padding(vertical = 12.dp, horizontal = 4.dp)
+                                    fontSize = TocFontSize.spOf(tocFontSizeIndex).sp,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
+                                val wordSuffix = ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong())
+                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }

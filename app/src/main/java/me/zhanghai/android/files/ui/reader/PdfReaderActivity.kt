@@ -150,6 +150,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(prefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
     var brightnessIndex by remember(key) { mutableStateOf(PdfBrightness.restoreIndex(prefs.getInt(PdfBrightness.PREF_KEY, PdfBrightness.DEFAULT_INDEX))) }
     var readingTimeIndex by remember(key) { mutableStateOf(PdfReadingTime.restoreIndex(prefs.getInt(PdfReadingTime.PREF_KEY, PdfReadingTime.DEFAULT_INDEX))) }
+    var pageMarginIndex by remember(key) { mutableStateOf(PdfPageMargin.restoreIndex(prefs.getInt(PdfPageMargin.PREF_KEY_CHIP, PdfPageMargin.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
         pdfActivity?.window?.let { w -> val a = w.attributes; a.screenBrightness = PdfBrightness.valueOf(brightnessIndex); w.attributes = a }
@@ -169,6 +170,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             .putInt(ReaderRestReminder.PREF_KEY, restMinutes)
             .putInt(PdfBrightness.PREF_KEY, brightnessIndex)
             .putInt(PdfReadingTime.PREF_KEY, readingTimeIndex)
+            .putInt(PdfPageMargin.PREF_KEY_CHIP, pageMarginIndex)
             .apply()
     }
     var pdfBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -320,7 +322,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 56.dp, bottom = 84.dp)
+                    .padding(start = PdfPageMargin.dpOf(pageMarginIndex).dp, end = PdfPageMargin.dpOf(pageMarginIndex).dp, top = 56.dp, bottom = 84.dp)
             )
 
             if (!loaded) {
@@ -415,6 +417,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing - 2)).spacing; persistPdfSettings() }) { Text("－") }
                             Text("$pageSpacing")
                             TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing + 2)).spacing; persistPdfSettings() }) { Text("＋") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("页边距", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, -1); persistPdfSettings() }) { Text("－") }
+                            Text(PdfPageMargin.label(pageMarginIndex))
+                            TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("休息提醒", modifier = Modifier.weight(1f))

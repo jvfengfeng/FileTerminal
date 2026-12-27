@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -323,6 +324,8 @@ private fun PlayerRoot(
     val longPressController = remember { LongPressSpeed.Controller(speed) }
     var longPressBoosting by remember { mutableStateOf(false) }
     var videoResizeMode by remember { mutableStateOf(VideoResizeMode.restore(progressStore.prefs.getInt(VideoResizeMode.PREF_KEY, VideoResizeMode.MODE_FIT))) }
+    // 本批新画面比例四档（适配/填充/16:9/4:3）替代旧拉伸入口，独立键 __aspect_index__，旧数据回退适配
+    var aspectIndex by remember { mutableStateOf(VideoAspect.restoreIndex(progressStore.prefs.getInt(VideoAspect.PREF_KEY, VideoAspect.DEFAULT_INDEX))) }
     var speedMenu by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var userSeeking by remember { mutableStateOf(false) }
@@ -619,12 +622,12 @@ private fun PlayerRoot(
             update = { view ->
                 view.subtitleView?.visibility = if (SubtitleToggle.shouldShow(subtitleEnabled, hasSubtitleTrack)) android.view.View.VISIBLE else android.view.View.GONE
                 view.subtitleView?.setFractionalTextSize(SubtitleTextSize.fractionOf(subtitleTextSizeIndex))
-                view.resizeMode = VideoResizeMode.toMedia3(videoResizeMode)
+                view.resizeMode = VideoAspect.media3Mode(aspectIndex)
                 if (view.player !== player) {
                     view.player = player
                 }
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
         )
 
         // 手势层：单击显隐控制 / 双击播放暂停 / 横滑进度 / 竖滑亮度或音量
@@ -918,11 +921,12 @@ private fun PlayerRoot(
                             }
                         }
                         TextButton(onClick = {
-                            videoResizeMode = VideoResizeMode.next(videoResizeMode)
-                            progressStore.prefs.edit().putInt(VideoResizeMode.PREF_KEY, videoResizeMode).apply()
+                            aspectIndex = VideoAspect.next(aspectIndex)
+                            progressStore.prefs.edit().putInt(VideoAspect.PREF_KEY, aspectIndex).apply()
+                            hint = VideoAspect.label(aspectIndex)
                             touch()
                         }) {
-                            Text(VideoResizeMode.label(videoResizeMode), color = Color.White)
+                            Text(VideoAspect.label(aspectIndex), color = if (aspectIndex != VideoAspect.DEFAULT_INDEX) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(onClick = {
                             loopEnabled = VideoLoop.next(loopEnabled)
