@@ -23,6 +23,7 @@ import me.zhanghai.android.files.library.BottomNavFontSize
 import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
+import me.zhanghai.android.files.library.TransientSelection
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.RandomOnePicker
 import me.zhanghai.android.files.library.ReadingMilestones
@@ -1145,8 +1146,18 @@ private fun GroupsOverview(
     var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
     LaunchedEffect(groupFilterId) { groupFilterIdState = groupFilterId }
     val groupFilterIdEffective = groupFilterIdState
-    // 多选（批量操作）：非空即进入多选模式，长按卡片进入
-    var selectedKeys by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
+    // 多选（批量操作）：非空即进入多选模式，长按卡片进入。选择集经 rememberSaveable 列表保存，
+    // 进程重建/旋转后按当前存活条目恢复并剪掉失效 key（第 97 批）。
+    var selectedKeysSaved by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var selectedKeys by remember(type, scope) {
+        mutableStateOf<Set<String>>(TransientSelection.restored(selectedKeysSaved, allEntries.map { it.item.key }.toSet()))
+    }
+    LaunchedEffect(selectedKeys) { selectedKeysSaved = TransientSelection.toSavedList(selectedKeys) }
+    LaunchedEffect(allEntries) {
+        val alive = allEntries.map { it.item.key }.toSet()
+        val pruned = TransientSelection.pruned(selectedKeys, alive)
+        if (pruned.size != selectedKeys.size) selectedKeys = pruned
+    }
     var showBatchRemoveConfirm by remember { mutableStateOf(false) }
     var showBatchGroupPicker by remember { mutableStateOf(false) }
     var showBatchTags by remember { mutableStateOf(false) }

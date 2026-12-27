@@ -151,6 +151,7 @@ import me.zhanghai.android.files.ui.reader.MangaReaderActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.TransientSelection
 import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
@@ -454,8 +455,8 @@ private fun VaultBrowserScreen(
     var ingestStrategy by remember { mutableStateOf(VaultImportCheck.Strategy.AUTO_RENAME) }
     var groupPickerType by remember { mutableStateOf<String?>(null) }
     var groupPickerNode by remember { mutableStateOf<VaultNode?>(null) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showChangePasscode by remember { mutableStateOf(false) }
     var showVerify by remember { mutableStateOf(false) }
@@ -593,10 +594,10 @@ private fun VaultBrowserScreen(
     LaunchedEffect(version, children) {
         if (selectedIds.isNotEmpty()) {
             val alive = children.map { it.id }.toSet()
-            val pruned = selectedIds.intersect(alive)
+            val pruned = TransientSelection.pruned(selectedIds, alive)
             if (pruned.size != selectedIds.size) {
                 selectedIds = pruned
-                if (pruned.isEmpty()) selectionMode = false
+                if (!TransientSelection.isActive(pruned)) selectionMode = false
             }
         }
     }
