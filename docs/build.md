@@ -846,3 +846,24 @@
 - master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱备注与书签摘录均未新增明文落盘（导出文件由用户经系统选择器自选位置，保险箱内容仅位置）。
 - 数据兼容：仅新增可选键 brightness（pdf_prefs），无字段删除或类型变更。
 - 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（本批推送后 CI 重跑，另含上批 Maven Central 429 限流拉包失败的重试；PDF 窗口亮度实际效果、书签导出文件内容为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。
+
+## 1.8.21 (66) — 漫画亮度档位、PDF 书签导出、继续专区数量档位
+
+### 任务 1：漫画阅读亮度档位
+- 核查结论：漫画阅读器此前无窗口亮度处理（设置面板 SettingRow 最后一项为「翻页间隔」）。本批新增纯逻辑 MangaBrightness：跟随系统/低/中/高/最亮五档，与小说 ReaderBrightness、PDF PdfBrightness 同口径（独立实现、独立键，互不影响），默认跟随系统（旧版行为）、非法回退跟随系统，值映射 -1/0.25/0.5/0.8/1.0，exitValue 恒 -1（恢复跟随系统）。
+- 接入：漫画阅读设置面板在「翻页间隔」下新增「亮度」五档行，持久化 manga_prefs/brightness（新可选键，旧数据默认跟随系统）；LaunchedEffect 按档位应用到当前窗口 screenBrightness（activity.window，仅当前窗口、不改系统设置、无需任何权限），DisposableEffect 退出恢复跟随系统（-1）。
+
+### 任务 2：PDF 书签导出文本
+- 核查结论：PdfBookmark 只含页码/总页数/时间，无标题/摘录字段，本地与保险箱同为纯数字——故本地导出含文件名+页码，保险箱只页码。本批新增纯逻辑 PdfBookmarkExport：单行「第 N 页 / 共 M 页」（totalPages>0 才附总页，页码负值规范化口径）；本地首行「PDF书签清单：文件名（共 N 项）」，保险箱首行恒为「保险箱PDF书签清单」且绝不导出文件名/标题明文。
+- 界面：PDF 书签列表新增导出入口（关闭按钮旁，保险箱显示「导出（仅页码）」），经 CreateDocument(text/plain) 写到用户自选 .txt；无书签不显示入口。
+
+### 任务 3：媒体库继续专区数量档位
+- 核查结论：continueWatching 与 recentAdded 均默认 limit=12 且现调用处未传 limit，继续专区无数量切换。本批新增纯逻辑 ContinueLimit：6/12/24/全部四档，默认 12 条与旧版一致、非法回退默认档；「全部」映射 Int.MAX_VALUE 实际不截取。仅截取条数，不改变既有排序（继续专区按最近进度时间倒序、最近添加按加入时间倒序）与进度口径。
+- 持久化口径：library_ui/continue_limit 全局单键（不按作用域/类型分开）——继续与最近添加两专区共用一个入口切换，用户调一次、本地与保险箱及各类媒体库行为一致；旧数据无此键时回退默认 12 条。
+- 界面：继续专区标题旁加「数量」档位切换（复用既有 TextButton 档位风格），切换后继续专区与最近添加同步按新档位截取并持久化。
+
+### 单测与约束核对
+- 新增 BmeBatch22Test：漫画亮度五档文案/值映射/非法回退/循环/退出值、PDF 书签导出本地含文件名/无总页省略/负页规范化/保险箱脱敏（不含文件名）/空清单、继续档位文案与 limit 映射（全部=Int.MAX_VALUE）/非法回退/截取口径（仅截条数不改序、短列表全取、空列表）。断言均按实现口径手算（空白文件名仅判前缀，避免 trim 口径误判）。
+- master 未动，未 commit/push（BME 分支待提交）；暗码下限 6 位与解锁节流未改；未新增网络权限或依赖；保险箱 PDF 书签导出仅页码、不导出文件名，无新增明文落盘。
+- 数据兼容：仅新增可选键 brightness（manga_prefs）、continue_limit（library_ui），无字段删除或类型变更。
+- 校验：python3 scripts/check_architecture.py 与 git diff --check 见提交前复核记录；本环境无 Android SDK/Gradle，未跑 :app:testDebugUnitTest 与模拟器实测，待 CI 验证（漫画窗口亮度实际效果、PDF 书签导出文件内容、继续专区截取为本批新增，重点复核）。编辑均用分段替换，改后核对行数与 git diff 无截断。

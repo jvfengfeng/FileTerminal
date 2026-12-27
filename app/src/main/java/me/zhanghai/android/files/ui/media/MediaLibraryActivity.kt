@@ -6,6 +6,7 @@ package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
+import me.zhanghai.android.files.library.ContinueLimit
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
@@ -648,11 +649,13 @@ private fun GroupsOverview(
         )
     }
     val stats = remember(allEntries) { MediaLibraryQuery.stats(allEntries) }
-    val continuing = remember(allEntries) { MediaLibraryQuery.continueWatching(allEntries) }
-    val recentAdded = remember(allEntries) { MediaLibraryQuery.recentAdded(allEntries) }
-    val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
+    // 继续/最近专区数量档位：全局单键 continue_limit（不按作用域/类型分开），默认 12 条与旧版一致
+    var continueLimitIndex by remember(type, scope) { mutableStateOf(ContinueLimit.restoreIndex(prefs.getInt(ContinueLimit.PREF_KEY, ContinueLimit.DEFAULT_INDEX))) }
+    val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
+    val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
+    val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
     val collapseKey = "recent_collapsed_${scope}_${type}"
     var recentCollapsed by remember(type, scope) {
         mutableStateOf(prefs.getBoolean(collapseKey, false))
@@ -764,7 +767,16 @@ private fun GroupsOverview(
             }
         }
         if (!hasActiveFilter && continuing.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("继续观看/阅读（${continuing.size}）") }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("继续观看/阅读（${continuing.size}）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text("数量 " + ContinueLimit.label(continueLimitIndex), style = MaterialTheme.typography.labelMedium)
+                    ContinueLimit.LABELS.indices.forEach { i ->
+                        TextButton(onClick = { continueLimitIndex = i; prefs.edit().putInt(ContinueLimit.PREF_KEY, i).apply() }) { Text(ContinueLimit.label(i), color = if (continueLimitIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                    }
+                }
+            }
             items(continuing, key = { "c:" + it.item.key }) { entry ->
                 ContinueCard(entry = entry, onClick = { onOpenLibraryItem(entry.item) }, onToggleFavorite = { MediaLibrary.setFavorite(entry.item.key, !entry.item.favorite) }, onMarkRead = { MediaLibrary.setReadOverride(entry.item.key, true) }, onRemoveRecord = { MediaLibrary.clearProgress(entry.item.key) })
             }

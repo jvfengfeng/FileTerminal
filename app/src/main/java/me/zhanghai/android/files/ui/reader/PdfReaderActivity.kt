@@ -8,6 +8,7 @@ package me.zhanghai.android.files.ui.reader
 import me.zhanghai.android.files.library.MediaLibrary
 import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
+import me.zhanghai.android.files.library.PdfBookmarkExport
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding as layoutPadding
@@ -27,6 +28,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -50,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +74,7 @@ import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
 import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
 import com.github.barteksc.pdfviewer.util.FitPolicy
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.core.ui.AppTheme
@@ -181,6 +186,20 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showPdfOutline by remember { mutableStateOf(false) }
     var showPageJump by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    // PDF 书签导出：文本由 PdfBookmarkExport 生成（保险箱 PDF 只页码、不含文件名），经系统选择器写到用户自选 .txt
+    val pdfBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pending = PdfBookmarkExport.format(key, name, MediaLibrary.pdfBookmarksOf(key))
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, "书签已导出", android.widget.Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, "导出失败：" + (e.message ?: "未知错误"), android.widget.Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
     var pdfOutline by remember { mutableStateOf<List<OutlineEntry>>(emptyList()) }
 
     // 读取文件内容（保险箱文件在内存中解密，不落地明文）
@@ -478,7 +497,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                         }
                     }
-                }, confirmButton = { TextButton(onClick = { showPdfBookmarks = false }) { Text("关闭") } })
+                }, confirmButton = {
+                    Row {
+                        if (list.isNotEmpty()) TextButton(onClick = { pdfBookmarkExportLauncher.launch("PDF书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出（仅页码）" else "导出书签文本") }
+                        TextButton(onClick = { showPdfBookmarks = false }) { Text("关闭") }
+                    }
+                } })
             }
 
             // 底部页码滑条
