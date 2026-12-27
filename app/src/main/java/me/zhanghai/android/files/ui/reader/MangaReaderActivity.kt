@@ -152,8 +152,8 @@ class MangaReaderActivity : AppActivity() {
 
 private class PageCache(maxBytes: Int) : LruCache<Int, Bitmap>(maxBytes) {
     override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
-    /** 当前缓存键的快照副本（LruCache 本身无 snapshot()，预加载薄逻辑需枚举现存页）。 */
-    fun snapshotKeys(): Set<Int> = synchronized(this) { keys.toSet() }
+    /** 当前缓存键的快照副本（android.util.LruCache.snapshot() 返回 Map 的副本，线程安全）。 */
+    fun snapshotKeys(): Set<Int> = snapshot().keys.toSet()
 }
 
 private data class PageLoadResult(val bitmap: Bitmap?, val error: String?)
