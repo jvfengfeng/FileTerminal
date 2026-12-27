@@ -352,6 +352,7 @@ private fun PlayerRoot(
 
     DisposableEffect(player) {
         onDispose {
+            clearSegmentLoop()
             (activity as? PlayerActivity)?.pipPlayer = null
             saveProgress()
             player.release()
@@ -369,6 +370,9 @@ private fun PlayerRoot(
     var interactionTick by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED))) }
     var loopEnabled by remember { mutableStateOf(VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) }
+    // A-B segment loop (batch 60): session memory only, not persisted; cleared on item switch/clear/exit
+    var segAms by remember { mutableStateOf(VideoSegmentLoop.UNSET) }
+    var segBms by remember { mutableStateOf(VideoSegmentLoop.UNSET) }
     var autoNextEnabled by remember { mutableStateOf(VideoAutoNext.restore(progressStore.prefs.contains(VideoAutoNext.PREF_KEY), progressStore.prefs.getBoolean(VideoAutoNext.PREF_KEY, VideoAutoNext.DEFAULT_ENABLED))) }
     var subtitleTextSizeIndex by remember { mutableStateOf(SubtitleTextSize.restoreIndex(if (progressStore.prefs.contains(SubtitleTextSize.PREF_KEY)) progressStore.prefs.getInt(SubtitleTextSize.PREF_KEY, SubtitleTextSize.DEFAULT_INDEX) else SubtitleTextSize.DEFAULT_INDEX)) }
     var outroSkipIndex by remember { mutableStateOf(OutroSkip.restoreIndex(progressStore.prefs.getInt(OutroSkip.PREF_KEY, OutroSkip.DEFAULT_INDEX))) }
@@ -485,7 +489,30 @@ private fun PlayerRoot(
         pendingQueueSync = false
     }
 
+    fun clearSegmentLoop() { segAms = VideoSegmentLoop.UNSET; segBms = VideoSegmentLoop.UNSET }
+
+    fun setSegmentA() {
+        val pos = if (userSeeking) sliderValue.toLong() else player.currentPosition.coerceAtLeast(0L)
+        segAms = pos
+        segBms = VideoSegmentLoop.bAfterSettingA(pos, segBms)
+        hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)
+        touch()
+    }
+
+    fun setSegmentB() {
+        val pos = if (userSeeking) sliderValue.toLong() else player.currentPosition.coerceAtLeast(0L)
+        val accepted = VideoSegmentLoop.acceptedB(segAms, pos)
+        if (accepted == VideoSegmentLoop.UNSET) {
+            hint = if (segAms < 0L) "请先设A点" else "B点须晚于A点"
+        } else {
+            segBms = accepted
+            hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)
+        }
+        touch()
+    }
+
     fun onQueueRemove(idx: Int) {
+        clearSegmentLoop()
         val wasCurrent = idx == currentIndex
         val edited = VideoQueue.removeAt(queueIds, currentIndex, idx)
         val newNames = queueNames.filterIndexed { i, _ -> i != idx }
@@ -503,6 +530,7 @@ private fun PlayerRoot(
     }
 
     fun onQueueMove(idx: Int, delta: Int) {
+        clearSegmentLoop()
         val edited = VideoQueue.moveBy(queueIds, currentIndex, idx, delta)
         if (edited.movedFrom < 0) return
         val newNames = queueNames.toMutableList().apply { val m = removeAt(edited.movedFrom); add(edited.movedTo, m) }
@@ -514,6 +542,7 @@ private fun PlayerRoot(
     }
 
     fun onQueueClear() {
+        clearSegmentLoop()
         val edited = VideoQueue.clearKeepingCurrent(queueIds, currentIndex)
         val keepName = queueNames.getOrElse(VideoQueue.clampIndex(currentIndex, queueNames.size)) { "" }
         queueIds = edited.items
@@ -605,6 +634,7 @@ private fun PlayerRoot(
                         currentIndex = cur
                     }
                     outroSkipFired = false
+                    clearSegmentLoop()
                     interactionTick++
                     return
                 }
@@ -615,10 +645,12 @@ private fun PlayerRoot(
                     player.seekTo(prev, (player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L))
                     currentIndex = prev
                     if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; hint = "播完本集，睡眠定时到时已暂停" }
+                    clearSegmentLoop()
                     return
                 }
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
                 outroSkipFired = false
+                clearSegmentLoop()
                 interactionTick++
                 // 切到本地视频且同目录有同名字幕、尚未提示过该集时，提示可加载（确认后才真正加载）
                 val videoId = queueIds.getOrNull(player.currentMediaItemIndex)
@@ -657,6 +689,7 @@ private fun PlayerRoot(
     }
 
     fun switchItem(delta: Int) {
+        clearSegmentLoop()
         if (pendingQueueSync) {
             val target = (currentIndex + delta).coerceIn(0, queueIds.size - 1)
             currentIndex = target
@@ -691,8 +724,13 @@ private fun PlayerRoot(
                 controlsVisible = true
                 touch()
             }
+            // A-B segment loop: active segment reached B while playing and not user-seeking -> seek back to A
+            val seg = VideoSegmentLoop.activeSegment(segAms, segBms)
+            if (VideoSegmentLoop.shouldLoopBack(pos, seg, player.isPlaying, userSeeking)) {
+                player.seekTo(player.currentMediaItemIndex, VideoSegmentLoop.loopBackTarget(seg))
+            }
             // 片尾跳过：播放中且非拖动、剩余进入档位阈值且连播开时自动切下一集（每集只触发一次，守卫见 outroSkipFired）
-            if (player.isPlaying && !userSeeking && !outroSkipFired && !SleepTimer.isEndOfEpisode(sleepOption) && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, queueIds.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
+            if (player.isPlaying && !userSeeking && !outroSkipFired && !SleepTimer.isEndOfEpisode(sleepOption) && VideoSegmentLoop.activeSegment(segAms, segBms) == null && OutroSkip.shouldAdvance(outroSkipIndex, pos, dur, currentIndex, queueIds.size, VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled))) {
                 outroSkipFired = true
                 switchItem(1)
             }
@@ -1116,6 +1154,15 @@ private fun PlayerRoot(
                             touch()
                         }) {
                             Text(VideoLoop.label(loopEnabled), color = if (loopEnabled) Color(0xFF8AB4F8) else Color.White)
+                        }
+                        TextButton(onClick = { setSegmentA() }) {
+                            Text("设A", color = if (segAms >= 0L) Color(0xFF8AB4F8) else Color.White)
+                        }
+                        TextButton(onClick = { setSegmentB() }) {
+                            Text("设B", color = if (segBms >= 0L) Color(0xFF8AB4F8) else Color.White)
+                        }
+                        TextButton(onClick = { clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() }) {
+                            Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime), color = if (VideoSegmentLoop.isActive(segAms, segBms)) Color(0xFF8AB4F8) else Color.White)
                         }
                         TextButton(onClick = {
                             subtitleTextSizeIndex = SubtitleTextSize.next(subtitleTextSizeIndex)

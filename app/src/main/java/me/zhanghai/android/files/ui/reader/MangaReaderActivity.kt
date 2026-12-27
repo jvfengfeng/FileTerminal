@@ -9,6 +9,7 @@ import me.zhanghai.android.files.reader.MangaBooks
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaPaging
 import me.zhanghai.android.files.reader.MangaPreload
+import me.zhanghai.android.files.reader.MangaAutoCrop
 import me.zhanghai.android.files.core.content.ContentStores
 import android.app.Activity
 import android.content.Context
@@ -212,6 +213,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var fitWidth by remember(key) { mutableStateOf(initialMangaPrefs.fitWidth) }
     var coverAlone by remember(key) { mutableStateOf(initialMangaPrefs.coverAlone) }
     var zoomLock by remember(key) { mutableStateOf(prefs.getBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, false)) }
+    var autoCropEnabled by remember(key) { mutableStateOf(MangaAutoCrop.restore(prefs.contains(MangaAutoCrop.PREF_KEY), prefs.getBoolean(MangaAutoCrop.PREF_KEY, MangaAutoCrop.DEFAULT_ENABLED))) }
     var pageMarginIndex by remember(key) { mutableStateOf(MangaPageMargin.restoreIndex(prefs.getInt(MangaPageMargin.PREF_KEY, MangaPageMargin.DEFAULT_INDEX))) }
     var stripSpacingIndex by remember(key) { mutableStateOf(MangaStripSpacing.restoreIndex(prefs.getInt(MangaStripSpacing.PREF_KEY, MangaStripSpacing.DEFAULT_INDEX))) }
     var stripWidthIndex by remember(key) { mutableStateOf(MangaStripWidth.restoreIndex(prefs.getInt(MangaStripWidth.PREF_KEY, MangaStripWidth.DEFAULT_INDEX))) }
@@ -305,7 +307,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var restMinutes by remember(key) { mutableStateOf(ReaderRestReminder.restoreMinutes(restPrefs.getInt(ReaderRestReminder.PREF_KEY, ReaderRestReminder.DEFAULT_MINUTES))) }
 
     fun persist() {
-        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).putInt(MangaBarFontSize.PREF_KEY, barFontSizeIndex).putBoolean(MangaBarVisible.PREF_KEY, barVisibleEnabled).putInt(MangaTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(MangaBookmarkFontSize.PREF_KEY, bookmarkFontSizeIndex).putInt(MangaSettingRowHeight.PREF_KEY, settingRowHeightIndex).putInt(MangaBookmarkRowHeight.PREF_KEY, bookmarkRowHeightIndex).putInt(MangaTocRowHeight.PREF_KEY, tocRowHeightIndex).apply()
+        prefs.edit().putInt("mode", mode).putBoolean("rtl", rtl).putBoolean("fit_width", fitWidth).putBoolean("cover_alone", coverAlone).putBoolean(MangaZoomLock.PREF_KEY_ZOOM_LOCK, zoomLock).putBoolean(MangaAutoCrop.PREF_KEY, autoCropEnabled).putInt(MangaPageMargin.PREF_KEY, pageMarginIndex).putInt(MangaStripSpacing.PREF_KEY, stripSpacingIndex).putInt(MangaSpreadGap.PREF_KEY, spreadGapIndex).putInt(MangaStripWidth.PREF_KEY, stripWidthIndex).putInt(MangaBackground.PREF_KEY, backgroundIndex).putBoolean(MangaAutoPage.PREF_KEY_ENABLED, autoPageEnabled).putInt(MangaAutoPage.PREF_KEY_INTERVAL, autoPageIntervalIndex).putInt(MangaBrightness.PREF_KEY, brightnessIndex).putInt(MangaReadingTime.PREF_KEY, readingTimeIndex).putBoolean(MangaPageLabel.PREF_KEY, pageLabelEnabled).putInt(MangaTapZone.PREF_KEY, tapZoneIndex).putInt(MangaBarFontSize.PREF_KEY, barFontSizeIndex).putBoolean(MangaBarVisible.PREF_KEY, barVisibleEnabled).putInt(MangaTopBarFontSize.PREF_KEY, topBarFontSizeIndex).putInt(MangaBookmarkFontSize.PREF_KEY, bookmarkFontSizeIndex).putInt(MangaSettingRowHeight.PREF_KEY, settingRowHeightIndex).putInt(MangaBookmarkRowHeight.PREF_KEY, bookmarkRowHeightIndex).putInt(MangaTocRowHeight.PREF_KEY, tocRowHeightIndex).apply()
         MediaLibrary.setMangaPrefs(key, MangaItemPrefs(mode = mode, rtl = rtl, fitWidth = fitWidth, coverAlone = coverAlone))
         restPrefs.edit().putInt(ReaderRestReminder.PREF_KEY, restMinutes).apply()
     }
@@ -313,6 +315,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val cache = remember {
         val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(MangaPreload.MAX_BYTES).toInt()
         PageCache(maxBytes)
+    }
+    val cropCache = remember {
+        val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(MangaPreload.MAX_BYTES).toInt()
+        CropCache(maxBytes)
     }
 
     ViewerForegroundTime(key)
@@ -434,7 +440,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 ) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = index,
-                                        fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth(MangaStripWidth.effectiveFraction(stripWidthIndex, mode)), foregroundTint = onBackground
+                                        fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth(MangaStripWidth.effectiveFraction(stripWidthIndex, mode)), foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache
                                     )
                                 }
                             }
@@ -534,7 +540,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (perSpread == 1 || pages.size < 2) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = a,
-                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground
+                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache
                                     )
                                 } else {
                                     val b = pages[1]
@@ -546,11 +552,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         horizontalArrangement = Arrangement.spacedBy(MangaSpreadGap.effectiveDp(spreadGapIndex, mode).dp)
                                     ) {
                                         Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground)
+                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache)
                                         }
                                         if (right < total) {
                                             Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground)
+                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache)
                                             }
                                         }
                                     }
@@ -689,6 +695,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         SettingRow("封面单独一页") {
                             OptionButton("关", !coverAlone) { coverAlone = false; persist() }
                             OptionButton("开（双页时）", coverAlone) { coverAlone = true; persist() }
+                        }
+                        SettingRow("自动裁白边") {
+                            OptionButton("关", !autoCropEnabled) { autoCropEnabled = false; persist() }
+                            OptionButton("开", autoCropEnabled) { autoCropEnabled = true; persist() }
                         }
                         SettingRow("阅读方向") {
                             OptionButton("左→右", !rtl) { rtl = false; persist() }
@@ -870,6 +880,81 @@ private fun OptionButton(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+private class CropCache(maxBytes: Int) : LruCache<String, Bitmap>(maxBytes) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+}
+
+private fun isNearWhitePixel(argb: Int): Boolean {
+    val r = (argb shr 16) and 0xFF
+    val g = (argb shr 8) and 0xFF
+    val b = argb and 0xFF
+    return r >= 248 && g >= 248 && b >= 248
+}
+
+private fun computeCropRectForBitmap(src: Bitmap): MangaAutoCrop.CropRect? {
+    return try {
+        val w = src.width
+        val h = src.height
+        if (w < MangaAutoCrop.MIN_DIM_PX || h < MangaAutoCrop.MIN_DIM_PX) return null
+        val maxDim = 240
+        var step = 1
+        while (maxOf(w, h) / step > maxDim) step *= 2
+        val sw = (w + step - 1) / step
+        val sh = (h + step - 1) / step
+        val scaled = if (step == 1) src else Bitmap.createScaledBitmap(src, sw, sh, true)
+        try {
+            val pixels = IntArray(sw * sh)
+            scaled.getPixels(pixels, 0, sw, 0, 0, sw, sh)
+            val rows = IntArray(sh)
+            val cols = IntArray(sw)
+            for (y in 0 until sh) {
+                for (x in 0 until sw) {
+                    if (!isNearWhitePixel(pixels[y * sw + x])) { rows[y]++; cols[x]++ }
+                }
+            }
+            val rect = MangaAutoCrop.computeCrop(
+                MangaAutoCrop.CropInput(width = sw, height = sh, nonBlankRows = rows, nonBlankCols = cols)
+            )
+            if (MangaAutoCrop.isFullRect(rect, sw, sh) || !MangaAutoCrop.isValid(rect, sw, sh)) {
+                null
+            } else {
+                val l = rect.left * step
+                val t = rect.top * step
+                val cw = (rect.width * step).coerceAtMost(w - l)
+                val ch = (rect.height * step).coerceAtMost(h - t)
+                val mapped = MangaAutoCrop.CropRect(left = l, top = t, width = cw, height = ch)
+                if (MangaAutoCrop.isValid(mapped, w, h)) mapped else null
+            }
+        } finally {
+            if (scaled !== src) scaled.recycle()
+        }
+    } catch (e: Exception) {
+        null
+    } catch (e: OutOfMemoryError) {
+        null
+    }
+}
+
+private suspend fun displayBitmapForPage(
+    src: Bitmap,
+    pageIndex: Int,
+    cropEnabled: Boolean,
+    cropCache: CropCache
+): Bitmap {
+    if (!cropEnabled) return src
+    val rect = withContext(Dispatchers.IO) { computeCropRectForBitmap(src) } ?: return src
+    val key = MangaAutoCrop.cacheKey(pageIndex, src.width, src.height, rect)
+    cropCache.get(key)?.let { return it }
+    return try {
+        val sub = Bitmap.createBitmap(src, rect.left, rect.top, rect.width, rect.height)
+        cropCache.put(key, sub)
+        sub
+    } catch (e: Exception) {
+        src
+    } catch (e: OutOfMemoryError) {
+        src
+    }
+}
 private data class PageImageState(val bitmap: Bitmap?, val failed: Boolean, val error: String? = null)
 
 @Composable
@@ -880,22 +965,29 @@ private fun MangaPageImage(
     fitWidth: Boolean,
     modifier: Modifier = Modifier,
     wrapScroll: Boolean = true,
-    foregroundTint: Color = Color.White
+    foregroundTint: Color = Color.White,
+    cropEnabled: Boolean = false,
+    cropCache: CropCache? = null
 ) {
     var attempt by remember(index, book) { mutableStateOf(0) }
     val cached = cache.get(index)
     val state by produceState<PageImageState>(
         initialValue = if (cached != null) PageImageState(cached, false) else PageImageState(null, false),
-        key1 = index, key2 = book, key3 = attempt
+        key1 = index, key2 = book, key3 = attempt, key4 = cropEnabled
     ) {
         val hit = cache.get(index)
-        value = if (hit != null) {
-            PageImageState(hit, false)
+        var loadError: String? = null
+        val raw: Bitmap? = if (hit != null) hit else withContext(Dispatchers.IO) {
+            val r = loadPageBitmap(book, cache, index)
+            loadError = r.error
+            r.bitmap
+        }
+        value = if (raw == null) {
+            PageImageState(null, true, loadError)
         } else {
-            withContext(Dispatchers.IO) {
-                val result = loadPageBitmap(book, cache, index)
-                PageImageState(result.bitmap, result.bitmap == null, result.error)
-            }
+            val cc = cropCache
+            val disp = if (cropEnabled && cc != null) displayBitmapForPage(raw, index, true, cc) else raw
+            PageImageState(disp, false)
         }
     }
     val bmp = state.bitmap
