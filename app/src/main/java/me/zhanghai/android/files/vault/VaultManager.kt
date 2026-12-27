@@ -822,7 +822,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         for (parentId in parents) {
             existing[parentId] = idx.allNodes().filter { it.parentId == parentId && !idx.inTrash(it) }.map { it.name }.toSet()
         }
-        VaultBatchRename.preview(items, existing, rule)
+        return VaultBatchRename.preview(items, existing, rule)
     }
 
     /**
