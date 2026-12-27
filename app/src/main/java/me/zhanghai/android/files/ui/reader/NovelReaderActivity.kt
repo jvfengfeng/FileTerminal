@@ -97,6 +97,7 @@ import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.NovelBookmark
 import me.zhanghai.android.files.library.BookmarkExport
+import me.zhanghai.android.files.library.ReadingTimeEstimate
 import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.ViewerForegroundTime
 import me.zhanghai.android.files.core.ui.AppTheme
@@ -882,6 +883,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             title = { Text("目录（${current.chapterCount} 章）") },
             text = {
                 Column {
+                    val totalChars = remember(current) { var t = 0L; for (i in 0 until current.chapterCount) t += current.chapterText(i).length; t }
+                    val est = ReadingTimeEstimate.estimate(totalChars, if (current.chapterCount > 0) (chapterIndex.coerceIn(0, current.chapterCount - 1) + 1).toFloat() / current.chapterCount.toFloat() else 0f)
+                    Text(
+                        "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
                     OutlinedTextField(
                         value = catalogQuery,
                         onValueChange = { catalogQuery = it },

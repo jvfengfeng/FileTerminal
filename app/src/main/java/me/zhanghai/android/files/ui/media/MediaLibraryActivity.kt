@@ -25,6 +25,7 @@ import me.zhanghai.android.files.library.TagFilter
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
+import me.zhanghai.android.files.library.GroupExportList
 import me.zhanghai.android.files.library.LibraryExportList
 import me.zhanghai.android.files.library.MediaItem
 import me.zhanghai.android.files.library.MediaGroup
@@ -969,6 +970,20 @@ private fun GroupDetail(
     var menuKey by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var pickerItem by remember { mutableStateOf<MediaItem?>(null) }
+    val groupContext = LocalContext.current
+    val groupScope = rememberCoroutineScope()
+    val groupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        groupScope.launch(Dispatchers.IO) {
+            try {
+                val text = GroupExportList.format(scope, group.name, items, MediaLibrary.progresses(group.type, scope))
+                groupContext.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(groupContext, "分组清单已导出", android.widget.Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(groupContext, "分组清单导出失败：" + (e.message ?: "未知错误"), android.widget.LENGTH_LONG).show() }
+            }
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
@@ -1009,6 +1024,7 @@ private fun GroupDetail(
                         Text("添加内容")
                     }
                     Spacer(Modifier.weight(1f))
+                    if (items.isNotEmpty()) TextButton(onClick = { groupExportLauncher.launch("分组清单.txt") }) { Text(if (scope == "vault") "导出清单（脱敏）" else "导出分组清单") }
                     TextButton(onClick = onRename) { Text("重命名") }
                     TextButton(onClick = onDelete) {
                         Text("删除", color = MaterialTheme.colorScheme.error)

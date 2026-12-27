@@ -18,6 +18,8 @@ import android.os.Bundle
 import android.util.LruCache
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -84,6 +86,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.MangaBookmark
+import me.zhanghai.android.files.library.MangaBookmarkExport
 import me.zhanghai.android.files.library.MangaItemPrefs
 import me.zhanghai.android.files.library.MangaItemPrefsLogic
 import android.content.ContentValues
@@ -221,6 +224,20 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var showGroups by remember { mutableStateOf(false) }
     var showMangaBookmarks by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
+    // 漫画书签导出：文本由 MangaBookmarkExport 生成（保险箱只页码、不含书名），经系统选择器写到用户自选 .txt
+    val mangaBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val currentBook = book ?: return@rememberLauncherForActivityResult
+        val pending = MangaBookmarkExport.format(key, currentBook.title.ifBlank { name }, MediaLibrary.mangaBookmarksOf(key))
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
+                withContext(Dispatchers.Main) { Toast.makeText(context, "书签已导出", Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { Toast.makeText(context, "导出失败：" + (e.message ?: "未知错误"), Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
     var exportBusy by remember { mutableStateOf(false) }
     var showExportVaultTip by remember { mutableStateOf(false) }
 
@@ -696,7 +713,12 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showMangaBookmarks = false }) { Text("关闭") } })
+        }, confirmButton = {
+            Row {
+                if (list.isNotEmpty()) TextButton(onClick = { mangaBookmarkExportLauncher.launch("漫画书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出（仅页码）" else "导出书签文本") }
+                TextButton(onClick = { showMangaBookmarks = false }) { Text("关闭") }
+            }
+        })
     }
 
     if (showExportVaultTip) {
