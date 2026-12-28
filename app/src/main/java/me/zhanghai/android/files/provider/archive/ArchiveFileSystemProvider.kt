@@ -43,6 +43,8 @@ import java.net.URI
 object ArchiveFileSystemProvider : FileSystemProvider(), PathObservableProvider, Searchable {
     private const val SCHEME = "archive"
 
+    private val HIDDEN_FILE_NAME_PREFIX = ".".toByteString()
+
     private val fileSystems = FileSystemCache<Path, ArchiveFileSystem>()
 
     override fun getScheme(): String = SCHEME
@@ -204,7 +206,9 @@ object ArchiveFileSystemProvider : FileSystemProvider(), PathObservableProvider,
 
     override fun isHidden(path: Path): Boolean {
         path as? ArchivePath ?: throw ProviderMismatchException(path.toString())
-        return false
+        // 第181批：归档内隐藏口径与本地与文档一致（点开头隐藏），原恒假致关闭隐藏开关时归档内点文件仍显示。
+        val fileName = path.fileNameByteString ?: return false
+        return fileName.startsWith(HIDDEN_FILE_NAME_PREFIX)
     }
 
     override fun getFileStore(path: Path): FileStore {

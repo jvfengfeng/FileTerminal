@@ -22,4 +22,33 @@ object FileListDisplayRules {
     /** 空状态是否显示：仅成功加载且实际显示项为空时显示；加载中与失败恒不显示。 */
     fun showEmpty(isSuccess: Boolean, displayedCount: Int): Boolean =
         isSuccess && displayedCount <= 0
+    /** 隐藏文件名口径（与本地及文档提供方一致）：以点开头即隐藏，点与双点同属隐藏；空与未知不隐藏。 */
+    fun isHiddenFileName(name: String?): Boolean = name != null && name.startsWith(".")
+
+    /** 特殊文件打开守门：其余类型（管道、字符与块设备、套接字）直接打开会阻塞或无意义，禁止进入打开链。 */
+    fun shouldBlockOpen(isOther: Boolean): Boolean = isOther
+
+    /** 路径归一纯口径（与底层路径实现的归一语义同源）：点段丢弃、双点段抵消上一段、绝对路径在根处双点不越根、相对路径保留前置双点、尾斜杠与重复斜杠折叠；相对归一为空返回空串。 */
+    fun normalizePathString(path: String): String {
+        val absolute = path.startsWith("/")
+        val out = mutableListOf<String>()
+        for (segment in path.split("/")) {
+            if (segment.isEmpty() || segment == ".") {
+                continue
+            } else if (segment == "..") {
+                if (out.isEmpty()) {
+                    if (!absolute) out.add(segment)
+                } else if (out.last() == "..") {
+                    out.add(segment)
+                } else {
+                    out.removeAt(out.size - 1)
+                }
+            } else {
+                out.add(segment)
+            }
+        }
+        if (!absolute && out.isEmpty()) return ""
+        return (if (absolute) "/" else "") + out.joinToString("/")
+    }
+
 }

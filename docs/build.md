@@ -3642,3 +3642,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；三处修复均在 vault 同文件内，PasscodeInputRules 与 UnlockThrottle 均为 vault 同包无需新增导入；局部变量先声明后用（kept 与 candidate 先算后用）；未新增自定义 InputStream；手算断言已逐项复核高水位不抬到期时间的剩余口径；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：节流文件写坏后重启不被清零、回拨系统时间后连续试错退避仍逐次递增、异常退后台再进保险箱自动上锁倒计时正常取消、暗码粘贴拒绝与自动上锁档位行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.67/222、暗码 6 位下限与节流保留（本批只增强节流不放宽）、无新增网络权限与依赖（仅同文件逻辑修正）、保险箱不落明文（解锁链口径未改）、向后兼容（无节流文件按全新计数、正常时钟下到期与原口径一致、计数正常时进入行为不变）。
+
+### 第181批：系统分区与特殊目录边界排查修复（1.10.68/223）
+
+> 暂停新大功能，不加字号间距类设置；只查系统分区与特殊目录链路的真实边界：符号链接循环与目标失效、伪文件系统大小与读取、根目录只读判定与操作入口隐藏、点与双点及尾随斜杠路径归一、隐藏文件判定口径一致性、特殊文件（管道与设备）打开防阻塞。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 FileListFragment 与 FileItem 与提供方隐藏链路，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-特殊文件点开无守门会阻塞】filelist/FileListFragment.openFile 原对非常规项无类型守门：管道与字符与块设备与套接字点开会进入通用打开（文本编辑整读或外部查看器），管道无写入方时打开即阻塞、设备读走整读器易挂起。修法：判定收敛到纯逻辑 FileListDisplayRules.shouldBlockOpen（仅 isOther 为真拦截），openFile 首行拦截并给明确提示（新增 file_special_open_unsupported 文案），不进任何打开链；常规文件、目录与链接的跟随目标类型不拦截。纯逻辑对 Attributes.isOther 的三类来源（PosixFileAttributes、AbstractBasicFileAttributes 的 OTHER、内容提供方的其余类型为假）同口径。
+2. 【真实，已修-归档内隐藏判定恒假与本地不一致】provider/archive/ArchiveFileSystemProvider.isHidden 原恒返回假，归档内点开头文件在隐藏开关关闭时仍显示，与本地及文档提供方（点开头隐藏）口径不一致。修法：归档提供方改按文件名点前缀判定（根与空名不隐藏），与 LocalLinux 与 Document 提供方同口径，FileItem.loadFileItem 经提供方取得隐藏标记后列表过滤与计数同源收敛。
+3. 【真实，已修-跳转路径未归一面包屑残留】filelist/FileListFragment.navigateTo 原直传路径：手工输入带点段、双点段或尾随斜杠的路径时面包屑留点段、返回上级栈含前向残留。修法：判定收敛到纯逻辑 FileListDisplayRules.normalizePathString（点段丢弃、双点抵消、绝对路径根处双点不越根、相对保留前置双点、斜杠折叠，与底层 ByteStringListPath.normalize 语义同源），navigateTo 先归一再入栈，归一为空或抛异常回退原路径；点击进入的已归一路径行为不变。
+4. 【核查合格不改-符号链接循环与目标失效】FileItem.loadFileItem 已区分：链接本身用 NOFOLLOW 属性，目标失效（读目标属性抛 IOException）置目标属性为空并判为破损链接，徽标与详情以破损文案呈现；循环链接目标属性读取同样抛 IOException 落入破损分支，不会无界追随。搜索链 WalkFileTreeSearchable 首层对子项用跟随读失败后回退 NOFOLLOW、子目录再用系统 walkFileTree 跟随链接由系统对循环抛错走 visitFileFailed 继续，不会挂死；保险箱导入拒绝链接既有。合格不动。
+5. 【核查合格不改-伪文件系统大小与读取】列表大小取 BasicFileAttributes.size（伪文件多为零），展示层 FileSize 对零值按空或零字节口径既有；文本阅读整读链只对常规文本打开，本批问题 1 已保证管道与设备不进文本编辑整读。根目录只读判定走文件系统 isReadOnly（Linux 卷查挂载选项只读标志、归档与内容系统恒只读），操作入口（剪切、删除、打包、加密）已按 isReadOnly 门控既有。合格不动。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch181SpecialPathTest（3 test，纯逻辑无需 Robolectric）：隐藏口径手工复算（点配置与点与双点隐藏、普通与空与未知不隐藏）、特殊打开守门两组合、归一九组手工复算（绝对双点抵消、点段、根不越根、重复斜杠、相对保留双点、归一为空、伪系统路径点段）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；FileListDisplayRules 在 filelist 同包，FileListFragment 走同包引用无新增跨包导入，Paths 与 getString 与 Toast 均为文件既有导入；归档提供方新增点前缀常量用既有 toByteString（文件已导入），fileNameByteString 为基类既有成员；局部变量先声明后用（isOtherFile 与 normalizedPathText 与 normalizedPath 先算后用）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：管道与设备点开提示不可打开不挂起、归档内点文件在隐藏开关关闭时隐藏、跳转输入带双点与尾斜杠路径归一入栈、伪系统文件列表大小与只读入口行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.68/223、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有提供方判定）、保险箱不落明文（保险箱路径未动）、向后兼容（常规打开与链接跟随、归档外隐藏、已归一点击路径行为不变，仅特殊文件拦截与归档隐藏对齐与未归一跳转归一）。

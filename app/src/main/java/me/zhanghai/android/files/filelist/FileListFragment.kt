@@ -1010,7 +1010,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     override fun navigateTo(path: Path) {
         collapseSearchView()
         val state = layoutManager.onSaveInstanceState()
-        viewModel.navigateTo(state!!, path)
+        // 第181批：跳转路径先归一（点与双点段、尾斜杠），避免面包屑尾随点段与前向残留；归一失败回退原路径。
+        val normalizedPathText = FileListDisplayRules.normalizePathString(path.toUserFriendlyString())
+        val normalizedPath = try {
+            if (normalizedPathText.isEmpty()) path else Paths.get(normalizedPathText)
+        } catch (e: Exception) {
+            path
+        }
+        viewModel.navigateTo(state!!, normalizedPath)
     }
 
     override fun copyPath(path: Path) {
@@ -1454,6 +1461,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun openFile(file: FileItem) {
+        // 第181批：特殊文件（管道、设备、套接字）直接打开会阻塞界面，点开给明确提示不进打开链；常规文件、目录、链接跟随目标的其他属性不拦截。
+        val isOtherFile = file.attributes.isOther
+        if (FileListDisplayRules.shouldBlockOpen(isOtherFile)) {
+            showToast(getString(R.string.file_special_open_unsupported, file.name), android.widget.Toast.LENGTH_LONG)
+            return
+        }
         val pickOptions = viewModel.pickOptions
         if (pickOptions != null) {
             if (file.attributes.isDirectory) {
