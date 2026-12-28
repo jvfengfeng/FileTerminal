@@ -2457,3 +2457,20 @@ CI 修复（#193）：`BmeBatch56TesttrashExpiryBoundary` 旧断言仍按第 105
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 未动）、无新增网络权限/依赖、保险箱不落明文（parse 容错不触 vaultTitleCipher 明文路径、去重不解密）、向后兼容（正常 library.json 解析结果逐字不变，坏行由整库回滚改为跳行保留其余）。
 
 CI 修复（#197）：`BmeBatch10TeststaleLibraryItemsDetection` 旧断言 `checkedLocalCount==4` 含第 108 批去重前的重复计数（keys 含两次 `f:/old/gone.mp4`）；手工复算去重后本地唯一 key 为 `/a/movie.mp4`、`/b/novel.txt`、`/old/gone.mp4` 共 3（空 key 不计、重复 gone 只计一次），保险箱唯一 3（node1/nodeGone/node2），与新 `GroupItemKeys.deduped` 口径一致（staleKeys 内容不变）。将该测试 unlocked/locked 两处期望由 4 改 3；全仓核对 `checkedLocalCount/checkedVaultCount` 其余断言（BmeBatch76/BmeBatch108）均无重复计数数据，无需改，未动主代码语义。版本保持 1.9.5（150）不变。
+
+### 1.9.6（151）第 109 批（BME 分支，未提交）：文件名冲突与特殊字符排查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】解压冲突对话框用户自定义改名只编号一次且未复查磁盘，可覆盖已有文件（filejob/ZipArchiveJobs.kt ZipExtractFileJob 旧逻辑：result.name 指定的新名与磁盘 dest 冲突时调 autoRenamedName(newName, createdFiles) 得候选后直接 FileOutputStream(dest) 截断写入，不再判 exists——当用户输入的新名恰为「a (1).txt」且该名已存在于磁盘（不在本批 createdFiles 中）时编号出「a (2).txt」恰不冲突尚可，但输入「a.txt」而磁盘已有「a.txt」与「a (1).txt」时 autoRenamedName 按 createdFiles 集返回「a (1).txt」仍与磁盘冲突、直接覆盖「a (1).txt」原文件且无备份（REPLACE 分支才备份、RENAME 分支无）。修法：新增纯逻辑 ZipArchiveRules.firstFreeName(desired, isTaken)（从原始 stem 一次计算 (1)(2)…首个未占用，不累积「(1) (1)」、不跳过未占用编号、支持目录与子路径），自定义改名分支循环编号至磁盘空闲位；同批自动重命名分支亦统一改用 firstFreeName（避开 createdFiles 与磁盘已有集），删除原 guard<10000 累积编号循环（其 autoRenamedName(candidate,setOf(candidate)) 会把「a (1)」再编号成「a (1) (1)」属跳号/累积）。正常无冲突解压逐字不变。
+2. 【真实，已修】本地新建/重命名对话框放行保留名 `.`/`..`（filelist/FileNameDialogFragment 校验链：trim 后非空 + String.asFileNameOrNull（PathName.kt isValidFileName 仅非空/无NUL/无'/'）+ 255 字节 + 同目录重名——「.」「..」全过，后续 FileJob rename/create 落盘时指向目录自身/父目录、抛错或无明确提示）：修法抽纯逻辑 util/FileNameRules.isReservedName/isValidSingleName（非空、非保留名、无NUL、无'/'），String.isValidFileName 改委托之（对话框链自动生效）。尾点「a.」、三点「...」在 Linux 合法不拦截；BytePathName 侧为 provider 字节路径不经此对话框，本批不扩改。
+3. 【真实，已修】保险箱批量重命名 isValidName 放行控制字符（vault/VaultBatchRename.kt：仅判空白/./../'/'/'\\'/255 字长，含 \x01/\t/\n 的新名可通过预览执行、落入加密索引，导出到本地时与本地 library BatchRename 口径不一致且可能在部分文件系统/展示端异常）：修法追加 `it.code < 0x20` 拦截，与 library/BatchRename.isValidName 同口径；普通空格（0x20）放行不变。
+4. 【核查合格，不改】保险箱单新建/重命名（VaultManager.createDirectory/rename 原生 trim + 空/./../'/' 检查 + VaultIndex.uniqueName 大小写敏感编号）、手动 import/export 多文件冲突处理（见下）、本地批量重命名冲突（library/BatchRename 大小写敏感、isValidName 已拦控制字符）、库内分组名大小写不敏感重名（GroupNameValidation Locale.ROOT）、显示名不参与路径不限制字符种类，均与各自既有口径自洽；本地单重命名对话框 hasFileWithName 大小写敏感与 Linux 文件系统一致（大小写仅差在 ext4 上是不同文件、非冲突）；超长名本地链有 255 字节拦截（第 93 批）、保险箱链依加密索引+导出时由文件系统报错，无实锤本批不扩改。
+5. 【核查合格，不改】导入/导出自动编号跳号与覆盖：vault/VaultImportCheck.uniqueName 与 VaultExportCheck（委托前者）均从原始 stem 按 (1)(2)… 取首个未占用集合元素——checkAll 依次把已分配名加入 used 集，同批重名逐个编号、不累积、不跳过未占用编号、不覆盖已占用名（含磁盘/根目录既有集）；VaultIndex.uniqueName 同口径并以 excludeNodeId 处理自身改名、CONFLICT 假报防护（VaultManager.rename unique==当前名时返回 CONFLICT 不改动）。解压包内打包侧 ZipArchiveRules.uniqueEntryName/uniqueArchiveFileName 均大小写不敏感查集、从 stem 编号，firstFreeName 与之同算法仅谓词不同（磁盘存在性），无跳号实锤。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch109NameConflictsTest（3 tests）：保留名单文件名判定、保险箱批改名控制字符拦截、firstFreeName 编号（a.txt 与 (1) 占用→(2)、无占用原名、目录/子路径）——断言全手工复算（stem 切分：a.txt→stem=a ext=.txt；d/→目录）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：FileNameRules 跨文件委托、VaultBatchRename 单行追加、ZipArchiveJobs 两处替换括号平衡）。
+- API 核对：局部变量先声明后用（freeName/freeRel 先声明后赋值 dest；firstFreeName 内 dirPart/base/stem/ext 先声明）；跨包新增 import 仅单测侧（ZipArchiveRules/VaultBatchRename→util 测试包），主代码 FileNameRules 与 PathName 同包无新 import、ZipArchiveJobs 已有 ZipArchiveRules 引用；未新增 produceState、未用 java.time、未加图标；单测断言全字符串/布尔 equality，无 Int/Long 数值断言。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（名称校验不触明文内容、编号仅比较名称集合）、向后兼容（合法名称与无冲突解压/导入导出路径逐字不变，仅拦截原本落盘失败或覆盖已有文件的命名）。

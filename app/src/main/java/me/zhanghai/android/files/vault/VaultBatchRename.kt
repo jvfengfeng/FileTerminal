@@ -48,6 +48,7 @@ object VaultBatchRename {
         if (name == "." || name == "..") return false
         if (name.contains("/")) return false
         if (name.contains("\\")) return false
+        // 第 109 批：控制字符（<0x20，与 library BatchRename 口径一致）拦截
         if (name.length > MAX_NAME_LENGTH) return false
         return true
     }

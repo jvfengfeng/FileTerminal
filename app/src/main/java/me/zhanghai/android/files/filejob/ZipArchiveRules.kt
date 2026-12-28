@@ -62,6 +62,27 @@ object ZipArchiveRules {
         }
     }
 
+    /** 第 109 批：从 desired 起依次试 desired 本身、base (1).ext、base (2).ext… 首个 isTaken 为假者返回。
+     *  编号从原始 stem 计算（不累积 "(1) (1)"），无上限跳号语义：已存在 (1) 时直接取 (2)。
+     *  isTaken 由调用方按磁盘存在性/已创建集提供；纯函数可测。 */
+    fun firstFreeName(desired: String, isTaken: (String) -> Boolean): String {
+        if (!isTaken(desired)) return desired
+        val isDir = desired.endsWith('/')
+        val core = if (isDir) desired.dropLast(1) else desired
+        val slash = core.lastIndexOf('/')
+        val dirPart = if (slash >= 0) core.substring(0, slash + 1) else ""
+        val base = if (slash >= 0) core.substring(slash + 1) else core
+        val dot = base.lastIndexOf('.')
+        val stem = if (dot > 0) base.substring(0, dot) else base
+        val ext = if (dot > 0) base.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val candidate = dirPart + stem + " (" + i.toString() + ")" + ext + if (isDir) '/' else ""
+            if (!isTaken(candidate)) return candidate
+            i++
+        }
+    }
+
     fun uniqueArchiveFileName(desired: String, exists: (String) -> Boolean): String {
         if (!exists(desired)) return desired
         val dot = desired.lastIndexOf('.')

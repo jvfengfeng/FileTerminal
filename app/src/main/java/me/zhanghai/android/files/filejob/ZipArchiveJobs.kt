@@ -203,11 +203,11 @@ class ZipExtractFileJob(
                                     val newName = result.name
                                     if (!newName.isNullOrEmpty()) {
                                         dest = File(dest.parentFile, newName)
-                                        // 改名后仍冲突则自动编号
+                                        // 第 109 批：改名后仍冲突须循环编号至磁盘空闲位；原实现只编号一次且未复查磁盘，可能覆盖已有文件。
                                         if (dest.exists()) {
-                                            val parentRel = dest.parentFile.relativeTo(targetDirectory.toFile()).path.replace('\\', '/')
-                                            val renamed = ZipArchiveRules.autoRenamedName(newName, takenFilesOf(targetDirectory, createdFiles))
-                                            dest = File(targetDirectory.toFile(), if (parentRel == "." || parentRel.isEmpty()) renamed else parentRel + "/" + renamed)
+                                            val parentDir = dest.parentFile
+                                            val freeName = ZipArchiveRules.firstFreeName(newName) { candidate -> File(parentDir, candidate).exists() }
+                                            dest = File(parentDir, freeName)
                                         }
                                     }
                                 }
@@ -226,15 +226,10 @@ class ZipExtractFileJob(
                             }
                             ZipArchiveRules.ConflictAction.RENAME -> {
                                 if (dest == targetFile) {
-                                    val desired = ZipArchiveRules.autoRenamedName(rel, takenFilesOf(targetDirectory, createdFiles))
-                                    // autoRenamedName 仅避开本批已创建集；磁盘已有同名时继续编号
-                                    var candidate = desired
-                                    var guard = 0
-                                    while (File(targetDirectory.toFile(), candidate.trim('/')).exists() && guard < 10000) {
-                                        candidate = ZipArchiveRules.autoRenamedName(candidate, setOf(candidate))
-                                        guard++
-                                    }
-                                    dest = File(targetDirectory.toFile(), candidate)
+                                    // 第 109 批：统一首个空闲名（避开已创建集与磁盘已有），编号不累积、不跳过未占用编号
+                                    val createdRel = takenFilesOf(targetDirectory, createdFiles)
+                                    val freeRel = ZipArchiveRules.firstFreeName(rel) { candidate -> candidate in createdRel || File(targetDirectory.toFile(), candidate.trim('/')).exists() }
+                                    dest = File(targetDirectory.toFile(), freeRel)
                                 }
                             }
                             ZipArchiveRules.ConflictAction.NONE -> Unit

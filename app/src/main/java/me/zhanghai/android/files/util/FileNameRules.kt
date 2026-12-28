@@ -13,6 +13,14 @@ object FileNameRules {
     /** 名称 UTF-8 字节数（手工核算测试基准；空串为 0）。 */
     fun utf8ByteCount(name: String): Int = name.toByteArray(Charsets.UTF_8).size
 
+    /** 第 109 批：保留名 "."/".."（经 trim 后）不合法；其余（尾点、首尾空格已由对话框 trim）按既有口径放行。 */
+    fun isReservedName(name: String): Boolean = name == "." || name == ".."
+
+    /** 合法单文件名：非空、非保留名、无 NUL、无 '/'。控制字符（除 NUL）与既有 asFileNameOrNull 口径一致放行，
+     *  仅路径分隔与保留名在此拦截，避免误杀编辑器等合法控制字符名。 */
+    fun isValidSingleName(name: String): Boolean =
+        name.isNotEmpty() && !isReservedName(name) && !name.contains('\u0000') && !name.contains('/')
+
     /** 是否在 255 字节内。空名不在此处判（对话框空名另有提示），本判定空名返回 false 与整体校验一致。 */
     fun isWithinMaxBytes(name: String): Boolean = name.isNotEmpty() && utf8ByteCount(name) <= MAX_NAME_BYTES
 
