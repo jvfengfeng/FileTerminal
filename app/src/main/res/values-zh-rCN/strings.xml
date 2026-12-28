@@ -660,4 +660,9 @@
     <string name="about_author_name_title">张海</string>
     <string name="about_author_github_title">在 GitHub 上关注</string>
     <string name="about_author_twitter_title">在 Twitter 上关注</string>
+    <string name="file_properties_image_f_number_format">f/%1$.1f</string>
+    <string name="file_properties_image_shutter_speed_with_denominator_format">1/%1$d</string>
+    <string name="storage_add_storage_android_data">Android/data</string>
+    <string name="storage_add_storage_android_obb">Android/obb</string>
+    <string name="image_viewer_move_to_trash_button">移入回收站</string>
 </resources>

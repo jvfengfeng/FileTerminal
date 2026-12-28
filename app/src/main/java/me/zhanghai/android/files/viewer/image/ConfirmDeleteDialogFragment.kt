@@ -28,8 +28,8 @@ class ConfirmDeleteDialogFragment : AppCompatDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return MaterialAlertDialogBuilder(requireContext(), theme)
-            .setMessage("将移入回收站，30 天后自动清理：" + args.path.fileName.toString())
-            .setPositiveButton("移入回收站") { _, _ -> listener.delete(args.path) }
+            .setMessage(getString(R.string.file_delete_message_trash_file_format, args.path.fileName.toString()))
+            .setPositiveButton(R.string.image_viewer_move_to_trash_button) { _, _ -> listener.delete(args.path) }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
     }
