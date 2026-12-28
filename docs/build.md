@@ -3076,3 +3076,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱 Gradle 包装器网络失败（同 143-147 批），未跑单测，需 CI 复核（重点：createViewIntent 默认不授写对纯查看恒一致（五处调用删 WRITE 后仅读）；createEditIntent 仍授读写未动、EditFileActivity 编辑流不受影响）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.35/190、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（分享/外部打开不处理保险箱条目、查看只读不产生新明文）、向后兼容（仅授权收紧：查看由读写收为只读，合法查看/分享/编辑流不变）。
 - CI #260 修复（1.10.35/190 不变）：ShareAccessRules 与 BmeBatch148ShareAccessTest 的 KDoc 内通配 MIME 字面量（星号/星号）中星号加斜杠提前结束块注释致 compileDebugKotlin 失败；注释改写为文字描述「星号/星号」「星号尾通配」，代码内字符串字面量与语义不变；全仓复搜块注释内同类写法已清零。
+- CI #261 修复（1.10.35/190 不变）：BmeBatch148ShareAccessTest KDoc 第9行注释中斜杠星号开启嵌套块注释吞掉类声明致 Expecting a top level declaration；该处改写为「image/星号」文字描述，ShareAccessRules 复扫无残留（两文件注释内斜杠星号/星号斜杠序列已清零，代码字符串字面量不变、语义不变）。

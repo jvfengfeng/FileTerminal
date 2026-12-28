@@ -6,7 +6,7 @@ import org.junit.Test
 
 /** 第148批：分享/外部打开授权面纯逻辑单测（断言手工推导）。
  *  shouldGrantWrite：仅编辑意图 true、查看 false；isWildcardMimeType：精确星号/星号（大小写/首尾空白归一）true，
- *  强类型 image/png、通配 image/* 均 false。纯逻辑无需 Robolectric/Paths。 */
+ *  强类型 image/png、通配 image/星号 均 false。纯逻辑无需 Robolectric/Paths。 */
 class BmeBatch148ShareAccessTest {
 
     @Test fun writeGrantOnlyForEdit() {
