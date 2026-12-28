@@ -3393,3 +3393,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；跨包用全限定名调用 PasscodeInputRules（VaultActivity 在 ui.vault 包、规则在 vault 包）与同包调用（VaultManager 在 vault 包）；局部变量先声明后用（kept 先算再逐项赋值）；Int/Long 对齐（failures Int、毫秒 Long 分别钳零）；无新数据类构造（Triple 为 Kotlin 标准库按参数表 (first, second, third) 使用）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：粘贴长暗码被拒绝保持原值、逐字输入正常解锁、throttle.json 损坏后仍节流到期、改密三框粘贴同拒）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.54/209、暗码 6 位与节流强度保留（下限与退避参数未改、仅收紧粘贴通道）、无新增网络权限/依赖、保险箱不落明文（拒绝粘贴减少剪贴板中转，暗码永不落盘口径不变）、向后兼容（逐字输入与退格不变、throttle.json 格式不变、旧文件缺字段仍按0兼容）。
+- CI #287 修复：本批 UnlockScreen 解锁框原以全限定名写语义密码标记，但本工程 Compose BOM 2024.02.02 对应 UI 1.6，ContentType 与 contentType 属性在该版本位于 autofill 包而非 semantics 包（1.8 才迁入 semantics 包），全限定名无法解析致 compileDebugKotlin 失败；改为从 autofill 包正确导入 ContentType 与 contentType 并以导入名书写，密码语义与逐字输入行为不变，版本保持 1.10.54/209、BME 未 commit/未 push。
