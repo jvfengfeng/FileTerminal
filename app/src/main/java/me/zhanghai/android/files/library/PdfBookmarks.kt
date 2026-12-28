@@ -38,7 +38,9 @@ object PdfBookmarks {
     }
 
     fun contains(list: List<PdfBookmark>, b: PdfBookmark): Boolean =
-        containsPage(list, b.pageIndex, b.totalPages)
+        // CI #242：恢复 Batch2 原始页码判重（contains(list, PdfBookmark(3,0,0)) 命中页 3）；
+        // 走 containsPage 时 totalPages=0 钳到 0 会误判 false。当前总页钳制判定走 containsPage。
+        list.any { it.pageIndex == b.pageIndex }
 
     /** 第136批：书签点击恢复目标页（纯逻辑，与 MangaHighlightPages.restorePage 同口径）——
      *  当前总页已知则按当前总页钳制，未知（<=0）回退按书签自带总页钳制。 */

@@ -19,8 +19,10 @@ class BmeBatch136PdfBookmarkBoundaryTest {
         assertFalse(PdfBookmarks.containsPage(list, pageIndex = 9, totalPages = 10))
         // 页 5 在新旧范围内 -> 命中
         assertTrue(PdfBookmarks.containsPage(list, pageIndex = 5, totalPages = 10))
-        // 当前总页未知（<=0）：仅按书签自有总页钳制（clamp(19,20)=19）命中页 19
-        assertTrue(PdfBookmarks.containsPage(list, pageIndex = 19, totalPages = 0))
+        // CI #242 复核：当前总页未知（<=0）时查询页钳为 0（与 Batch135 MangaHighlightPages 同口径）；
+        // 无页 0 书签 -> 不命中；含页 0 时命中（与 Manga 135 断言「当前总页未知仅页 0 命中」一致）
+        assertFalse(PdfBookmarks.containsPage(list, pageIndex = 19, totalPages = 0))
+        assertTrue(PdfBookmarks.containsPage(listOf(PdfBookmark(pageIndex = 0, totalPages = 20, createdAt = 0L), PdfBookmark(pageIndex = 5, totalPages = 20, createdAt = 1L)), pageIndex = 19, totalPages = 0))
         // 查询页负数钳到 0：无页 0 书签 -> 不命中
         assertFalse(PdfBookmarks.containsPage(list, pageIndex = -1, totalPages = 20))
     }
@@ -50,8 +52,10 @@ class BmeBatch136PdfBookmarkBoundaryTest {
         // 按当前共 10 页删末页 9：仅删原始页 9<10 且钳制相等第 3 条；旧页 19 不被钳制相等误删
         val removed = PdfBookmarks.removePage(list, pageIndex = 9, totalPages = 10)
         assertEquals(listOf(19, 5), removed.map { it.pageIndex })
-        // 未知当前总页：钳制查询页 19 与旧书签自有钳制相等 -> 删除第 1 条
-        assertEquals(listOf(5, 9), PdfBookmarks.removePage(list, pageIndex = 19, totalPages = 0).map { it.pageIndex })
+        // CI #242 复核：当前总页未知（<=0）时查询页钳为 0（与 Batch135 removePage 同口径）；
+        // 删「页 0」：本表无页 0 书签 -> 原表不变；删页 5（当前总页 10）-> 仅剩旧页 19 与页 9
+        assertEquals(listOf(19, 5, 9), PdfBookmarks.removePage(list, pageIndex = 0, totalPages = 0).map { it.pageIndex })
+        assertEquals(listOf(19, 9), PdfBookmarks.removePage(list, pageIndex = 5, totalPages = 10).map { it.pageIndex })
         // 新增判重与钳制口径统一：页 99/共 10 钳到 9，与既有页 9 相等 -> 保留首条不双存
         val after = PdfBookmarks.add(listOf(PdfBookmark(pageIndex = 9, totalPages = 10, createdAt = 1L)), PdfBookmark(pageIndex = 99, totalPages = 10, createdAt = 2L))
         assertEquals(1, after.size)
