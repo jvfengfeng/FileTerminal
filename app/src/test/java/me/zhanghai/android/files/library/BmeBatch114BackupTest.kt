@@ -11,7 +11,7 @@ import org.junit.Test
 class BmeBatch114BackupTest {
 
     private fun item(key: String, title: String) = MediaItem(key = key, type = MediaLibrary.TYPE_NOVEL, title = title, addedAt = 1L)
-    private fun prog(key: String, value: Long) = MediaProgress(key = key, type = MediaLibrary.TYPE_NOVEL, title = "t", value = value, updatedAt = 1L)
+    private fun prog(key: String, value: Long) = MediaProgress(key = key, type = MediaLibrary.TYPE_NOVEL, title = "t", value = value, extra = null, updatedAt = 1L)
 
     @Test fun orphanProgressDroppedOnMerge() {
         val cur = LibraryBackupData(listOf(item("f:/a.txt", "A")), emptyList(), listOf(prog("f:/a.txt", 1), prog("f:/gone.txt", 9)))
