@@ -1375,7 +1375,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val sourcePaths = makePathListForJob(pasteState.files)
         val isCut = !pasteState.copy
         val effective = sourcePaths.filterNot { src ->
-            val looped = isCut && PastePrecheck.isCutPasteIntoSameDirectory(src.parent, src.parent?.isLinuxPath == true, targetDirectory)
+            val looped = isCut && PastePrecheck.isCutPasteIntoSameDirectory(src.parent?.toString(), src.parent?.isLinuxPath == true, targetDirectory.toString())
             val stale = PastePrecheck.isLocalSourceMissing(src.isLinuxPath, src.exists())
             if (stale) {
                 showToast(getString(R.string.file_list_paste_source_missing_format, src.name), android.widget.Toast.LENGTH_LONG)
