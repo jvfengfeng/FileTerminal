@@ -60,9 +60,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.hoverable
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.isSecondaryButtonPressed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -2111,8 +2114,8 @@ private fun VaultNodeRow(
     LaunchedEffect(hoverSource) {
         hoverSource.interactions.collect { interaction ->
             when (interaction) {
-                is androidx.compose.foundation.interaction.HoverEnter -> hovered = true
-                is androidx.compose.foundation.interaction.HoverExit -> hovered = false
+                is HoverInteraction.Enter -> hovered = true
+                is HoverInteraction.Exit -> hovered = false
             }
         }
     }
@@ -2129,7 +2132,7 @@ private fun VaultNodeRow(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
-                        if (PointerInputPolicy.secondaryActsAsLongPress(event.buttons.isSecondaryButtonPressed, event.changes.any { it.pressed })) {
+                        if (PointerInputPolicy.secondaryActsAsLongPress(event.buttons.isSecondaryPressed, event.changes.any { it.pressed })) {
                             onLongClick()
                         }
                     }
