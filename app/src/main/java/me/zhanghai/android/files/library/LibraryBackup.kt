@@ -14,6 +14,9 @@ object LibraryBackupMerge {
     const val BACKUP_VERSION = 1
     const val APP = "FileTerminal"
 
+    /** 第137批：备份文本上限（字符数 ≈ UTF-8 字节上界粗判）——现有媒体库量级（万条）远低于此，越界整包拒绝。 */
+    const val MAX_BACKUP_CHARS: Int = 16 * 1024 * 1024
+
     /** Batch114: strict group-field gate for backup parse (id/type required; scope normalized to local/vault). Pure. */
     fun isValidGroupFields(id: String, type: String): Boolean = id.isNotBlank() && type.isNotBlank()
 
@@ -23,7 +26,18 @@ object LibraryBackupMerge {
         var itemsAdded = 0; var itemsUpdated = 0; var progUpdated = 0; var groupsAdded = 0
         val items = LinkedHashMap<String, MediaItem>()
         current.items.forEach { items[it.key] = it }
+        // 第137批：重复 key 先去重（同 key 保留首条非空标题条目、spentMs 取较大者、addedAt 取较大者），
+        // 再与现有库合并计数——重复条目不得虚增 itemsUpdated、标题不取末条覆盖。
+        val dedupedInc = LinkedHashMap<String, MediaItem>()
         for (inc in incoming.items) {
+            val prev = dedupedInc[inc.key]
+            if (prev == null) { dedupedInc[inc.key] = inc }
+            else {
+                val title = when { inc.key.startsWith("v:") -> prev.title; prev.title.isNotBlank() -> prev.title; inc.title.isNotBlank() -> inc.title; else -> prev.title }
+                dedupedInc[inc.key] = prev.copy(title = title, spentMs = maxOf(prev.spentMs, inc.spentMs), addedAt = maxOf(prev.addedAt, inc.addedAt))
+            }
+        }
+        for (inc in dedupedInc.values) {
             val old = items[inc.key]
             if (old == null) { items[inc.key] = inc; itemsAdded++ }
             else {
@@ -35,7 +49,13 @@ object LibraryBackupMerge {
         }
         val progs = LinkedHashMap<String, MediaProgress>()
         current.progresses.forEach { progs[it.key] = it }
+        // 第137批：重复 key 进度先去重（updatedAt 较大者胜出，平局保留首条），再与现有库判定更新（计数与胜出值一致）。
+        val dedupedProg = LinkedHashMap<String, MediaProgress>()
         for (inc in incoming.progresses) {
+            val prev = dedupedProg[inc.key]
+            if (prev == null || inc.updatedAt > prev.updatedAt) dedupedProg[inc.key] = inc
+        }
+        for (inc in dedupedProg.values) {
             val old = progs[inc.key]
             if (old == null || inc.updatedAt >= old.updatedAt) { progs[inc.key] = inc; if (old != null) progUpdated++ }
         }
@@ -96,7 +116,16 @@ object LibraryBackupJson {
         return root.toString()
     }
 
+    /** 第137批：数值字段的严格取值——仅当值为 Number 时返回其 longValue，否则 null（字符串冒充数字在此被拒）。 */
+    private fun numField(o: JSONObject, name: String): Long? {
+        val v = o.opt(name)
+        return if (v is Number) v.toLong() else null
+    }
+
     fun parse(text: String): LibraryBackupData {
+        // 第137批：超大备份整包拒绝（调用方整读后先判，否则内存/解析双倍占用且提示不可读）。
+        // MAX_BACKUP_CHARS 常量收敛在 LibraryBackupMerge，空备份提示在调用方（MediaLibraryActivity）。
+        if (text.length > LibraryBackupMerge.MAX_BACKUP_CHARS) throw IllegalArgumentException("备份文件过大，请确认选择的是媒体库备份文件")
         val root = try { JSONObject(text) } catch (e: Exception) { throw IllegalArgumentException("备份文件不是有效的 JSON") }
         if (root.optString("app") != LibraryBackupMerge.APP) throw IllegalArgumentException("备份文件格式不正确（缺少 app 标识）")
         val ver = root.optInt("backupVersion", -1)
@@ -108,7 +137,17 @@ object LibraryBackupJson {
             val key = o.optString("key"); val type = o.optString("type")
             if (key.isEmpty() || type.isEmpty()) throw IllegalArgumentException("备份条目缺少 key/type（第 ${i + 1} 项）")
             val tagsArr = o.optJSONArray("tags"); val tags = if (tagsArr == null) emptyList() else (0 until tagsArr.length()).map { tagsArr.optString(it) }
-            items.add(MediaItem(key = key, type = type, title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), addedAt = o.optLong("addedAt"), favorite = o.optBoolean("favorite", false), readOverride = if (o.isNull("read")) null else o.optBoolean("read"), tags = tags, spentMs = o.optLong("spentMs", 0L), rating = o.optInt("rating", 0).coerceIn(0, 5), note = if (key.startsWith("v:")) "" else EntryNotes.normalize(o.optString("note"))))
+            // 第137批：类型错误字段整包拒绝（字符串冒充数字/数字冒充布尔），避免 opt* 静默改义
+            // （readOverride 被误设已读、favorite 被吞、rating 被清零）且导入后无从察觉；错误信息带项号。
+            val ratingVal = o.optInt("rating", 0)
+            if (o.has("rating") && !o.isNull("rating") && ratingVal != numField(o, "rating")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 rating）")
+            if (o.has("favorite") && !o.isNull("favorite") && o.opt("favorite") !is Boolean) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 favorite）")
+            if (o.has("read") && !o.isNull("read") && o.opt("read") !is Boolean) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 read）")
+            val spentVal = o.optLong("spentMs", 0L)
+            if (o.has("spentMs") && !o.isNull("spentMs") && spentVal != numField(o, "spentMs")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 spentMs）")
+            val addedVal = o.optLong("addedAt", 0L)
+            if (o.has("addedAt") && !o.isNull("addedAt") && addedVal != numField(o, "addedAt")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 addedAt）")
+            items.add(MediaItem(key = key, type = type, title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), addedAt = addedVal, favorite = o.optBoolean("favorite", false), readOverride = if (o.isNull("read")) null else o.optBoolean("read"), tags = tags, spentMs = spentVal, rating = ratingVal.coerceIn(0, 5), note = if (key.startsWith("v:")) "" else EntryNotes.normalize(o.optString("note"))))
         }
         val groups = ArrayList<LibraryBackupGroup>()
         val gArr = root.optJSONArray("groups") ?: JSONArray()

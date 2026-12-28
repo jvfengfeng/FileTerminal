@@ -415,6 +415,8 @@ private fun MediaLibraryRoot(
             try {
                 val text = context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: throw IllegalArgumentException("无法读取文件")
                 val parsed = LibraryBackupJson.parse(text)
+                // 第137批：空备份（合法 JSON 但无条目）给明确提示，不与「导入完成 0 项」混淆
+                if (parsed.items.isEmpty() && parsed.groups.isEmpty() && parsed.progresses.isEmpty()) throw IllegalArgumentException("备份内容为空（没有可导入的条目）")
                 val r = MediaLibrary.importBackupData(parsed)
                 withContext(Dispatchers.Main) { notify("导入完成：新增 ${r.itemsAdded} 项，更新 ${r.itemsUpdated} 项") }
             } catch (e: IllegalArgumentException) { withContext(Dispatchers.Main) { notify("导入失败：${e.message}") } }
