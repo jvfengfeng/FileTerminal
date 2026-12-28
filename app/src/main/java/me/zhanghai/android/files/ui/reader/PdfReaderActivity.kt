@@ -383,32 +383,42 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     fun renderPdfThumb(page: Int): Bitmap? {
-        var tempFile: File? = null
+        // 第126批：保险箱 PDF 缩略图此前把全部解密字节写入 cacheDir 临时明文文件再喂 PdfRenderer，
+        // 与正文 fromBytes 内存口径不一致（进程被杀/清理间隙即明文落盘，违反保险箱不落明文）。改走底层库
+        // PdfiumCore.newDocument(byte[]) + renderPageBitmap 纯内存渲染（签名已核 AAR 4.0.0 javap），不再写临时文件。
         return try {
-            val srcFile: File = if (key.startsWith("v:")) {
+            if (key.startsWith("v:")) {
                 val bytes = pdfBytes ?: return null
-                val tf = File.createTempFile("pdfthumb_", ".pdf", context.cacheDir)
-                tempFile = tf
-                tf.writeBytes(bytes)
-                tf
-            } else {
-                File(localPath ?: key.removePrefix("f:"))
-            }
-            ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                PdfRenderer(pfd).use { renderer ->
-                    if (page < 0 || page >= renderer.pageCount) null else renderer.openPage(page).use { pg ->
-                        val (tw, th) = PdfThumbnails.thumbSize(pg.width, pg.height)
+                val core = io.github.petretiandrea.pdfium.PdfiumCore(context)
+                val doc = core.newDocument(bytes)
+                try {
+                    if (page < 0 || page >= core.getPageCount(doc)) null else {
+                        val size = core.getPageSize(doc, page)
+                        val (tw, th) = PdfThumbnails.thumbSize(size.width, size.height)
                         val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(AndroidColor.WHITE)
-                        pg.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        core.renderPageBitmap(doc, bmp, page, 0, 0, tw, th)
                         bmp
+                    }
+                } finally {
+                    core.closeDocument(doc)
+                }
+            } else {
+                val srcFile = File(localPath ?: key.removePrefix("f:"))
+                ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        if (page < 0 || page >= renderer.pageCount) null else renderer.openPage(page).use { pg ->
+                            val (tw, th) = PdfThumbnails.thumbSize(pg.width, pg.height)
+                            val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(AndroidColor.WHITE)
+                            pg.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bmp
+                        }
                     }
                 }
             }
         } catch (e: Exception) {
             null
-        } finally {
-            runCatching { tempFile?.delete() }
         }
     }
     fun ensureThumb(page: Int) {

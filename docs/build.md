@@ -2735,3 +2735,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - CI #223 修复：reader/Books.kt:370 EPUB 空章标题正则在普通字符串中双写反斜杠（`[\\s\\S]`，与同文件 :378 等既有写法一致），消除 Illegal escape '\\s'/'\\S' 致 compileDebugKotlin FAILED；全仓扫描普通字符串内同类非法转义无其他命中（仅注释文本含 \\s/\\d，非字符串字面量）；版本保持 1.10.12/167、暗码 6 位不变、分支 BME 未 commit/push。
 - CI #224 修复：无 BOM UTF-16 启发式漏判（测试字节手工复算无误："abcdabcd" LE=61 00 62 00…/BE 反序，GBK/UTF-8 中文两端序码位均不全命中）——主代码两级修复：①纯 ASCII 的 UTF-16 字节可通过严格 UTF-8(0x00 合法)，故一级单侧零分布判据前置于 UTF-8 尝试先行拦截（原仅在 UTF-8 失败后兜底永不生效，回 "a?b?c?d?"）；②汉字 UTF-16 高字节 0x4E-0x9F 非零、旧单侧零判据漏判，新增二级判据（前64B每对码位全落可打印ASCII/CJK常用区且端序唯一，>=8对，UTF-8失败后兜底，GBK中文两端序不全命中不误判）。测试补汉字 LE/BE 与 GBK/UTF-8 不误判断言；版本保持 1.10.12/167，BME 未 commit/push。
 - CI #225 修复：#224 替换切片误吞 Books.kt 的 TxtBook 类头与嵌套 Chapter 类两行（203 行起成员裸露至顶层、254 行多余闭合），已原样恢复（TxtBook→EpubBook 段落与 #224 前逐字一致），UTF-16 两级启发式逻辑保留；全仓 974 个 .kt 括号配平扫描（忽略字符串/字符/注释）零异常；版本保持 1.10.12/167，BME 未 commit/push。
+
+### 第126批：PDF 阅读边界排查修复（1.10.13/168）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（缩略图尺寸口径微调、渲染路径改内存 API，文件/进度/书签格式不变）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-明文落盘】保险箱 PDF 缩略图写明文临时文件（ui/reader/PdfReaderActivity.kt renderPdfThumb 旧实现：v: 分支把 pdfBytes 全部写入 cacheDir/pdfthumb_*.pdf 再喂 PdfRenderer，进程被杀或清理间隙即在缓存目录留完整明文）。正文走 fromBytes 内存渲染，唯缩略图此路破例。修法：v: 分支改 PdfiumCore.newDocument(byte[]) + getPageSize/renderPageBitmap 纯内存渲染（签名已核 AAR 4.0.0 javap：newDocument(byte[])/getPageCount/renderPageBitmap(doc,bitmap,page,x,y,w,h)，Size 含 width/height；proguard 已 keep io.github.petretiandrea.pdfium.**），closeDocument 收尾；本地文件路径不变。
+2. 【真实，已修-内存】超大页缩略图尺寸无总像素上限（ui/reader/PdfThumbnails.thumbSize 旧口径仅钳最长边 360：360x360 正常页即 129600px，612x792 标准页缩为 (278,360)=100080px，批量缩略图内存随页数线性堆积）。修法：先按 MAX_THUMB_PIXELS=60000 等比缩小再钳最长边，手工复算：612x792->(215,278)、360x360->(244,244)、10000x1000->(360,35)、1x100000->(1,360)，小页不变。
+3. 【核查合格，不改】损坏/加密 PDF 提示：onError/loadComplete 零页均置明确 errorText（含加密/损坏/为空合并文案），reader 冷启动异常进「无法打开」态，无无限转圈（onError 已置错）；零页与超大页已钳（ReaderBounds.pdfZeroPages/loadComplete 钳 currentPage、PdfThumbnails.loadWindow/batchOf 对 pageCount<=0 返回空/0）；页码跳转极值：PdfPageJump.targetPage/displayPage 已钳 [1,total]/[0,total-1] 且空/非数字回 null 不跳，输入框限 9 位数字（本批单测锁定：0/负数/超尾/999999999/空格/abc/零总页）；缩略图与正文页码一致：两者同 0 基 pageIndex、标签同 +1 口径（PdfThumbnails.pageLabel/顶栏合并行），点选经同一钳制 jumpTo；保险箱正文不落盘：VaultActivity 913 经 createVaultIntent，PdfReaderActivity v: 分支 readAll 至内存 pdfBytes + fromBytes，此前唯一破例为缩略图临时文件（本批已修第 1 项）；旋转后页码与缩放恢复：Manifest PdfReaderActivity 已声明 configChanges(orientation|screenSize|…)，旋转不重建 Activity，Compose remember 状态与 PDFView 不销毁，currentPage/缩放自动保留，DisplaySettings 变化经 LaunchedEffect 以 currentPage 为 defaultPage 重加载同页。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch126PdfBoundaryTest（3 test）：thumbSize 像素上限（标准页/正方形/极端宽页/极细长页/自定义上限，手工复算尺寸与像素数）、页码跳转极值（9 位最大值/负数/超尾/空格/abc/null/零总页，displayPage 越界钳制）、零页与超大页数窗口/进度钳制（loadWindow 空区间、batchLabel 零页、pageIndexClamped、pdfZeroPages）。BmeBatch64Test.thumbSizeClamp 同步更新两例期望（720x480->(300,200)、1000x500->(346,173)，手工复算）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；PdfiumCore 全限定调用免新增 import（文件已导入 PdfDocument），renderPageBitmap 7 参重载经 javap 核对；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：PdfiumCore.newDocument(byte[]) 在加密 PDF 上抛 IOException 是否被 catch 回 null 缩略图、renderPageBitmap 布尔默认参数的 7 参重载解析、thumbSize 自定义 maxPixels 命名参数调用）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.13/168、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（本批正是消除缩略图明文临时文件，正文内存口径不变）、向后兼容（仅缩略图渲染路径与尺寸口径变化，页码/书签/进度格式不变）。

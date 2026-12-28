@@ -30,11 +30,13 @@ class BmeBatch64Test {
     }
 
     @Test fun thumbSizeClamp() {
-        assertEquals(360 to 240, PdfThumbnails.thumbSize(720, 480))
+        // 第126批补总像素上限后手工复算：720x480=345600>60000 -> 等比 sqrt(60000/345600)=0.41666 -> (300,200)；再钳最长边<=360 不变
+        assertEquals(300 to 200, PdfThumbnails.thumbSize(720, 480))
         assertEquals(100 to 200, PdfThumbnails.thumbSize(100, 200))
         assertEquals(1 to 1, PdfThumbnails.thumbSize(0, 0))
         assertEquals(1 to 1, PdfThumbnails.thumbSize(-3, 10))
-        assertEquals(360, PdfThumbnails.thumbSize(1000, 500).first)
+        // 1000x500=500000>60000 -> sqrt(0.12)=0.34641 -> (346,173)；首边不再是 360（像素上限先行）
+        assertEquals(346 to 173, PdfThumbnails.thumbSize(1000, 500))
     }
 
     @Test fun thumbLruEviction() {

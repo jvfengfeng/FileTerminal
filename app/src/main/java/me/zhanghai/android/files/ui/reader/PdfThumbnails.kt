@@ -12,6 +12,8 @@ object PdfThumbnails {
     const val MAX_CACHED_PAGES = 48
     /** 单页缩略图最长边像素上限。 */
     const val MAX_EDGE_PX = 360
+    /** 单页缩略图总像素上限（第126批）：超大页仅钳最长边仍可达 360x360，补总像素上限防单页 Bitmap 内存失控。 */
+    const val MAX_THUMB_PIXELS = 60_000
 
     /** 应加载的页区间 [from, to]（含端点）：以当前页为中心、按批对齐，钳制到文档范围。 */
     fun loadWindow(currentPage: Int, pageCount: Int, batch: Int = PAGE_BATCH): IntRange {
@@ -48,13 +50,27 @@ object PdfThumbnails {
         return from until minOf(pageCount, from + b)
     }
 
-    /** 缩略图尺寸：最长边钳到 MAX_EDGE_PX，等比，结果至少 1px。 */
-    fun thumbSize(srcW: Int, srcH: Int, maxEdge: Int = MAX_EDGE_PX): Pair<Int, Int> {
+    /** 缩略图尺寸（第126批修订）：先按总像素上限等比缩小、再钳最长边到 MAX_EDGE_PX，结果至少 1px 且不超过两项上限。
+     *  旧口径仅钳最长边：360x360 以内页面像素可达 129600（约 0.5MB/页），超大页缩略图仍可能放大内存占用。 */
+    fun thumbSize(srcW: Int, srcH: Int, maxEdge: Int = MAX_EDGE_PX, maxPixels: Int = MAX_THUMB_PIXELS): Pair<Int, Int> {
         if (srcW <= 0 || srcH <= 0) return 1 to 1
-        val longest = maxOf(srcW, srcH)
-        if (longest <= maxEdge) return srcW to srcH
-        val scale = maxEdge.toFloat() / longest.toFloat()
-        return maxOf(1, (srcW * scale).toInt()) to maxOf(1, (srcH * scale).toInt())
+        var tw = srcW
+        var th = srcH
+        val pixels = srcW.toLong() * srcH.toLong()
+        val cap = maxPixels.coerceAtLeast(1).toLong()
+        if (pixels > cap) {
+            val scale = kotlin.math.sqrt(cap.toDouble() / pixels.toDouble())
+            tw = maxOf(1, (srcW * scale).toInt())
+            th = maxOf(1, (srcH * scale).toInt())
+        }
+        val longest = maxOf(tw, th)
+        val edge = maxEdge.coerceAtLeast(1)
+        if (longest > edge) {
+            val scale = edge.toFloat() / longest.toFloat()
+            tw = maxOf(1, (tw * scale).toInt())
+            th = maxOf(1, (th * scale).toInt())
+        }
+        return tw to th
     }
 
     /** 页码标签：第 N 页（从 1 起）。 */
