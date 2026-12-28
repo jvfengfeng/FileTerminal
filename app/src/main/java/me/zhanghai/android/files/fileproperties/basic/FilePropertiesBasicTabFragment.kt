@@ -193,15 +193,11 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     private fun getSizeText(file: FileItem): String {
         val size = file.attributes.fileSize
         val context = requireContext()
-        val sizeInBytes = size.formatInBytes(context)
+        // 第 106 批：>900B 只显示人读值（原「1.24 MB (1,300,000 bytes)」信息重复）；<=900B 显示精确字节不带括号重复
         return if (size.isHumanReadableInBytes) {
-            sizeInBytes
+            size.formatInBytes(context)
         } else {
-            val humanReadableSize = size.formatHumanReadable(context)
-            getString(
-                R.string.file_properties_basic_size_with_human_readable_format, humanReadableSize,
-                sizeInBytes
-            )
+            size.formatHumanReadable(context)
         }
     }
 

@@ -2914,13 +2914,18 @@ private fun ContinueCard(
         ProgressLine(entry.progress, subtitleFontSizeIndex)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                CardInfoDedup.bottomLine(item.favorite, entry.progress?.let { progressSummary(it) }, item.spentMs) { MediaLibraryQuery.formatSpent(it) }.ifEmpty { "未开始" },
-                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            // 第 106 批：与主卡片同口径——无收藏/进度/累计时不渲染底部行（原无条件 Text + "未开始" 占位每卡多空一行）
+            if (CardInfoDedup.hasBottomLine(item.favorite, entry.progress?.let { progressSummary(it) }, item.spentMs)) {
+                Text(
+                    CardInfoDedup.bottomLine(item.favorite, entry.progress?.let { progressSummary(it) }, item.spentMs) { MediaLibraryQuery.formatSpent(it) },
+                    fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.MoreVert, contentDescription = A11yLabels.itemMoreLabel(item.title), modifier = Modifier.size(24.dp))

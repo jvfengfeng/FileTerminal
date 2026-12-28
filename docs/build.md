@@ -2404,3 +2404,21 @@ CI 修复（第 103 批推送后仍红自查）：逐文件复核四个改动—
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 节流/自动锁路径未动）、无新增网络权限/依赖、保险箱不落明文（仅内存判定/排序键）、向后兼容（恰 30 天提前至多 1ms 清理、排序次序键只增不减）。
 
 CI 修复（#193）：`BmeBatch56TesttrashExpiryBoundary` 旧断言仍按第 105 批前 `>` 口径断言恰满 30 天未过期，与已统一的 `>=`（恰满过期、差 1ms 未过期，与保险箱 VaultTrash 同口径）冲突而红；改该处断言为新口径并补差 1ms 用例（手工复算：RETENTION_MS=30L*day=2592000000ms）。全仓核对 `TrashRules.isExpired`/`VaultTrash.isExpired` 引用：BmeBatch105/BmeBatch62/BmeBatch79 均为新口径，BmeBatch56 分区用例（deletedAt=now-RETENTION_MS-1）不受临界影响，业务文案「30 天后自动清理/30 天内可恢复」为概览表述非恰满判定、无需改。未改主代码语义（`>` 不改回），版本保持 1.9.2（147）不变。
+
+### 1.9.3（148）第 106 批（BME 分支，未提交）：文本截断与信息密度复查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】文件列表行副标题空段悬空分隔符（filelist/FileListAdapter.kt descriptionText=时间.join(大小)无过滤）：lastModifiedTime/size 任一为空串时拼出「 · 1.2 MB」/「时间 · 」/皆空拼出孤分隔符。修法：新增纯逻辑 filelist/FileItemDescription.join（trim 后过滤空段再 join），Adapter 改用之（同包无新 import）；布局层 nameText singleLine+descriptionText ellipsize=end 已合格不动。
+2. 【真实，已修-次扎实】属性页大小信息重复（fileproperties/basic/FilePropertiesBasicTabFragment.kt getSizeText：>900B 显示「人读值 (精确字节)」如「1.24 MB (1,300,000 bytes)」）：同一大小两种口径并列重复挤占属性行。修法：>900B 只显示 formatHumanReadable 人读值，<=900B 显示精确字节（formatInBytes），删除括号重复段（对应字符串资源 file_properties_basic_size_with_human_readable_format 不再引用，保留资源不删向后兼容）。
+3. 【真实，已修】智能列表/分组卡片底部行空占位（ui/media/MediaLibraryActivity.kt ContinueCard：无条件 Text(bottomLine.ifEmpty{"未开始"})，而主卡片 ContinueCard 同信息已用 CardInfoDedup.hasBottomLine 隐藏空行）：未开始卡片每张多渲染一行「未开始」占位，与主卡片口径不一致且挤占网格密度。修法：ContinueCard 改与主卡片同口径——hasBottomLine 为假时 Spacer(weight) 不渲染文本行（「未开始」状态仍由进度区/无进度条表达，不丢失信息）。
+4. 【核查合格，不改】长名称截断与徽章重叠：file_item_list.xml/file_item_grid.xml nameText 均 singleLine/ellipsize=end 且 nameText 与右侧菜单/徽章为独立控件（layout 约束不重叠）；媒体库各标题/副标题均 maxLines+Ellipsis（GroupsOverview/Smart/GroupDetail/全局搜索命中行），DialogText.ellipsizeOneLine 亦有 weight 约束；保险箱 VaultNodeRow 副行已由 VaultRowInfo 合并（大小·时间单行、文件夹·子项数、标签/备注只占一段）核查合格。
+5. 【核查合格，不改】数字单位：应用内 MediaSize.format/formatBytes、CacheUsage.format、FileHash.formatBytes 均为 1024 进制 KB/MB/GB（非 KiB 字样），三套实现仅小数位不同（GB 一位/两位）属既有稳定口径，本批以单测固定 1024->「1.0 KB」一致性，1024 进制标 KB 为应用既有约定不硬改 KiB（改后缀属文案 churn 且牵动多处旧断言）。系统 Formatter.formatFileSize（文件列表行/属性页）为 Android 平台口径，与应用内 KB 并存属既有设计。
+6. 【核查合格，不改】空值「null」/空白：VaultRowInfo.baseLine 空大小+空时间返回空串且副行不渲染、MediaSize.format 未知(-1)返回空串、RecentOpenedFormat <=0 返回空串、属性类型行 getMimeTypeName 平台实现非空；未发现把字面量 "null" 写上界面的路径（formatUserFriendly 等上游路径不产生 null 文本）。分组页统计条（GroupStats/MediaLibraryOverviewCalc）数字均为计数格式化非空拼接，无空白占位问题。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch106TextDensityTest（4 tests）：FileItemDescription 两段/单段空/皆空/trim（手工复算「2024-01-02 · 1.2 MB」等）、CardInfoDedup.hasBottomLine 空隐藏与收藏/进度显示、MediaSize/CacheUsage 1024->「1.0 KB」单位一致性（Long 字面量与被测返回对齐）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：FileItemDescription 同包引用与 ContinueCard 显隐分支编译）。
+- API 核对：局部变量先声明后用（Adapter 内 descriptionSeparator 之后调用、ContinueCard 内 hasBottomLine 判断在 Text 前）；FileItemDescription 同包 filelist 无跨包新 import，MediaLibraryActivity 片段未增新符号；未新增 produceState、未用 java.time、未加图标。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 未动）、无新增网络权限/依赖、保险箱不落明文（仅展示文案/内存判定）、向后兼容（副标题空段过滤、属性大小只显示一人读值、卡片空行隐藏均不影响数据/存储/恢复）。

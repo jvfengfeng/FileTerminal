@@ -327,7 +327,8 @@ class FileListAdapter(
                 .formatShort(context)
             val size = attributes.fileSize.formatHumanReadable(context)
             val descriptionSeparator = context.getString(R.string.file_item_description_separator)
-            listOf(lastModificationTime, size).joinToString(descriptionSeparator)
+            // 第 106 批：过滤空段再拼接，时间/大小为空时不留悬空分隔符
+            FileItemDescription.join(listOf(lastModificationTime, size), descriptionSeparator)
         }
         val isArchivePath = path.isArchivePath
         menu.findItem(R.id.action_copy)
