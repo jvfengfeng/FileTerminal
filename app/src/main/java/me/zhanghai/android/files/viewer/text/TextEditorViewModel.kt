@@ -82,6 +82,10 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                 }
                 file.readAllBytes()
             }
+            // 第 151 批：打开时按字节识别初始编码（BOM/GBK/UTF-16），
+            // 避免 GBK 文件按 UTF-8 解码成替换字符后保存改编码；仅本次打开生效，菜单仍可手改。
+            // 须在下行 Success 赋值前完成，_textState 的 combine 据此解码。
+            encoding.value = TextEncodingRules.charsetOrDefault(TextEncodingRules.detectCharsetName(bytes))
             currentCoroutineContext().ensureActive()
             _bytesState.value = DataState.Success(bytes)
         } catch (e: CancellationException) {
@@ -106,7 +110,8 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                             _textState.value = _textState.value.toLoading()
                             try {
                                 val text = withContext(Dispatchers.Default) {
-                                    String(bytesState.data, encoding)
+                                    // 第 151 批：剥离所选编码的 BOM，避免其进编辑区并回写进文件
+                                    TextEncodingRules.decodeBytes(bytesState.data, encoding.name())
                                 }
                                 currentCoroutineContext().ensureActive()
                                 _textState.value = DataState.Success(text)
