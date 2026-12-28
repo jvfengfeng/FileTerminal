@@ -135,8 +135,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -426,8 +424,7 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (passcode.isNotEmpty() && !busy) onUnlock(passcode) }),
             visualTransformation = PasswordVisualTransformation(),
-            // 第167批：显式密码语义类型（系统自动填充不将其当普通文本字段回填明文到输入框外）。
-            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }
+            modifier = Modifier.fillMaxWidth()
         )
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error)
