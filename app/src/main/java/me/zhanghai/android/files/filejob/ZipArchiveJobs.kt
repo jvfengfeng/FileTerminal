@@ -26,6 +26,9 @@ class ZipCompressFileJob(
     private val sources: List<Path>,
     private val archiveFile: Path
 ) : FileJob() {
+    // 第 158 批：压缩进度通知节流（此前每写 512KB 与每条目无节流刷一发通知栏）
+    private var lastZipNotifyMillis = 0L
+
     @Throws(IOException::class)
     override fun run() {
         val parent = archiveFile.parent ?: throw IOException("archive has no parent")
@@ -102,14 +105,24 @@ class ZipCompressFileJob(
     }
 
     private fun postZipNotification67(current: String, target: Path, transferred: Long, total: Long, idx: Int) {
+        // 第 158 批：节流 + 大总量等比缩放（此前总量超 2GB 时进度钳顶误导完成度）
+        val nowMillis = System.currentTimeMillis()
+        if (!FileJobNotificationRules.shouldPostZipNotification(
+                lastZipNotifyMillis, nowMillis, FileJobNotificationRules.ZIP_NOTIFICATION_INTERVAL_MILLIS
+            )
+        ) {
+            return
+        }
+        lastZipNotifyMillis = nowMillis
         val curFile = File(current)
         val shown = curFile.name.ifEmpty { current }
+        val scaled = FileJobNotificationRules.scaledProgress(total, transferred)
         postNotification(
             getString(R.string.file_job_archive_notification_title_one_format, shown, target.fileName.toString()),
             getString(R.string.file_job_transfer_size_notification_text_one_format, transferred.toString(), total.toString()),
             null, null,
-            if (total > Int.MAX_VALUE) Int.MAX_VALUE else total.toInt(),
-            if (transferred > Int.MAX_VALUE) Int.MAX_VALUE else transferred.toInt(),
+            scaled.first,
+            scaled.second,
             false, true
         )
     }
@@ -145,6 +158,9 @@ class ZipExtractFileJob(
     private val archiveFile: Path,
     private val targetDirectory: Path
 ) : FileJob() {
+    // 第 158 批：解压进度通知节流（此前每条目无节流刷一发通知栏）
+    private var lastExtractNotifyMillis = 0L
+
     @Throws(IOException::class)
     override fun run() {
         val zipFileObj = archiveFile.toFile()
@@ -180,11 +196,19 @@ class ZipExtractFileJob(
                     val canonTarget = targetFile.canonicalPath
                     val canonBase = targetDirectory.toFile().canonicalPath
                     if (!canonTarget.startsWith(canonBase + File.separator) && canonTarget != canonBase) { skippedUnsafe++; continue }
-                    postNotification(
-                        getString(R.string.file_job_extract_notification_title_one_format, archiveFile.fileName.toString(), targetDirectory.fileName.toString()),
-                        idx.toString() + "/" + totalEntries.toString() + " " + rel,
-                        null, null, totalEntries, idx, false, true
-                    )
+                    // 第 158 批：按 500ms 节流刷进度（此前每条目无节流，大量小条目时通知栏狂刷）
+                    val nowMillis158 = System.currentTimeMillis()
+                    if (FileJobNotificationRules.shouldPostZipNotification(
+                            lastExtractNotifyMillis, nowMillis158, FileJobNotificationRules.ZIP_NOTIFICATION_INTERVAL_MILLIS
+                        )
+                    ) {
+                        lastExtractNotifyMillis = nowMillis158
+                        postNotification(
+                            getString(R.string.file_job_extract_notification_title_one_format, archiveFile.fileName.toString(), targetDirectory.fileName.toString()),
+                            idx.toString() + "/" + totalEntries.toString() + " " + rel,
+                            null, null, totalEntries, idx, false, true
+                        )
+                    }
                     if (isDir) {
                         if (!targetFile.exists()) { targetFile.mkdirs(); createdFiles.add(targetFile) }
                         continue
