@@ -5,6 +5,28 @@ package me.zhanghai.android.files.ui.media
  *  保险箱条目封面仍走既有密文存储，本纯逻辑不涉及任何明文落盘。 */
 object CoverCacheKeys {
     const val CUSTOM_SUFFIX = "|custom"
+    /** 第132批：指纹段格式版本前缀，硬区分旧裸段，避免碰撞与歧义。 */
+    const val FINGERPRINT_PREFIX = "f1:"
+
+    /** 第132批：缓存键短哈希（FNV-1a 32 位，纯逻辑跨进程稳定），防 16MiB 上限碰撞串图。 */
+    fun shortHash(bytes: ByteArray): String {
+        var h = 2166136261u
+        for (b in bytes) {
+            h = h xor (b.toInt() and 0xFF).toUInt()
+            h *= 16777619u
+        }
+        return h.toString(16).padStart(8, '0')
+    }
+
+    /** 第132批：自定义封面缓存键含内容哈希，同键换图必换键。 */
+    fun customKey(key: String, type: String, contentHash: String): String =
+        if (contentHash.isEmpty()) customKey(key, type) else customKey(key, type) + "|" + contentHash
+
+    /** 第132批：该键是否属该条目的自定义封面（含内容哈希段）。 */
+    fun isCustomCoverKey(cacheKey: String, key: String, type: String): Boolean {
+        val exact = customKey(key, type)
+        return cacheKey == exact || cacheKey.startsWith(exact + "|")
+    }
 
     fun autoKey(key: String, type: String): String = "$type|$key"
 
@@ -12,7 +34,11 @@ object CoverCacheKeys {
     fun autoKey(key: String, type: String, fingerprint: String): String =
         if (fingerprint.isEmpty()) autoKey(key, type) else autoKey(key, type) + "|" + fingerprint
 
-    fun fingerprint(size: Long, mtimeMillis: Long): String = size.coerceAtLeast(-1L).toString() + ":" + mtimeMillis.coerceAtLeast(-1L).toString()
+    fun fingerprint(size: Long, mtimeMillis: Long): String =
+        FINGERPRINT_PREFIX + size.coerceAtLeast(-1L).toString() + ":" + mtimeMillis.coerceAtLeast(-1L).toString()
+
+    /** 第132批：指纹段是否合法（旧裸段/空段均视为无指纹）。 */
+    fun isFingerprinted(body: String): Boolean = body.startsWith(FINGERPRINT_PREFIX)
     fun customKey(key: String, type: String): String = autoKey(key, type) + CUSTOM_SUFFIX
 
     /** 刷新封面时应清除的缓存键：仅自动封面键。 */

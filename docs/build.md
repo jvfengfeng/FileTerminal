@@ -2821,3 +2821,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：tagsEnc 与旧版程序的向后兼容（旧版忽略新字段、tags 缺失回退空）、首次解锁迁移落盘时序（onVaultUnlocked 解密+补密封后 scheduleSaveLocked 回写清明文）、锁定态保存时密文沿用分支不写明文、BatchEditReport 在三对话框的 Toast 触发时机）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.18/173、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（标签本批由明文收紧为 tagsEnc 密文，迁移窗口仅保留旧明文不新增）、向后兼容（library.json 结构/字段口径不变，旧明文 tags 读取迁移、本地条目标签明文不变）。
 - CI #233 修复（1.10.18/173 保持）：library/BatchEditReport.kt line() 中 `+ if (sk>0) …` 无 else 分支作表达式被拒编译，补 else "" 并加括号保证拼接优先级（operator precedence：+ 误绑进 if 分支文本），文案逐字不变；全仓扫 `+ if (` 共 33 处均为带 else 的既有合法写法，无第二处同类。
+
+
+### 第132批：封面与缩略图边界排查修复（1.10.19/174）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（library.json 结构/封面文件命名/自动封面指纹语义不变，仅缓存键加内容哈希段、指纹段加 f1: 前缀）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-锁定态 cached() 泄露】ui/media/MediaThumbnails.kt cached() 无条件先查自定义/自动缓存再返回，load() 的 unlocked 门控只管生成不管命中：保险箱上锁后 clearVault() 虽清 |v: 内存键，但 clearVault 与 VaultManager.lockLocked 顺序上 clearVault 在主密钥清零后、_unlocked=false 置位前同步调用——窗口内新 load 已被 unlocked 门控拦住，然而 Compose 已组合的 MediaThumbnail 经 LaunchedEffect 再触发时走 cached() 仍可取回上锁前残留 Bitmap（clearVault 只在上锁瞬间扫一次，之后靠其它路径回填的键不扫）。修法：cached() 首行加与 load() 同口径门控——v: 条目且 vault 未解锁直接回 null（本地不受影响）；clearVault 既有清理不变。自定义封面加密文件锁定态 本就由 loadCustomCoverBytes 的 unlocked 校验守住、不落明文不变。
+2. 【真实，已修-自定义封面换图串旧图】MediaThumbnails.load() 自定义缓存键为固定 customKey（不含内容）：用户更换自定义封面后靠对话框手动 invalidate() 才清，RecentCard「恢复自动封面」也手动 invalidate——但 migrateLocalKey 改名、removeFromLibrary 后同 key 重入、或调用方漏 invalidate 时，固定键仍命中旧 Bitmap 串图；且自定义文件被删/清空后固定键残留，下次仍优先返回旧图而非自动封面。修法：CoverCacheKeys 新增 shortHash（FNV-1a 32 纯逻辑）与 customKey(key,type,hash)（空哈希回退旧键保兼容）、isCustomCoverKey 判定；load() 改为先读字节算哈希再查带哈希键，命中后淘汰同条目旧哈希键，无自定义字节时清该条目全部自定义内存键（恢复自动/文件删除后不串旧图）；setCustomCover 前加 isDecodableImage 校验（MediaLibrary，bounds-first 与对话框同口径，拒绝零字节/损坏图落盘后永久空白占位，对话框既有 bounds 校验不变）。源文件删除/替换对自动封面：既有 Batch112 指纹（size+mtime）已使缓存键失效，MediaThumbnail 以 fingerprint 作 remember/LaunchedEffect key 同步刷新，本批仅把指纹段加 f1: 前缀硬区分新旧格式（旧裸段不再与新键碰撞），空指纹回退基础键口径不变。
+3. 【真实，已修-损坏/零字节与超大图】loadCustomCover 此前对零字节/损坏自定义图直接 decodeImageThumb 回 null 后走自动流程尚可，但损坏图已落盘后每次重复读+解码且占位语义不清；receive 端 CustomCoverDialog 已 bounds 校验（Batch113），MediaLibrary.setCustomCover 无校验是唯一缺口。修法见第 2 项 isDecodableImage 双保险；decodeImageThumb 本就 bounds-first+ImageDecodeRules.sampleSize（420）采样、零字节 bounds<=0 回 null 走 PlaceholderCover，核查合格不改；超大自定义图 16MiB 上限（本地 file.length / 保险箱 enc.size）与采样口径已验不改。缓存键含路径：CoverCacheKeys.autoKey 含完整 key（f: 绝对路径 / v: nodeId）+指纹，Batch112 已含 size/mtime，本批加前缀区分格式，无串图键碰撞；封面清理误删在用缓存：clearAll/evictAll 仅内存 LruCache（不删 library_covers 文件）、refresh 仅清自动键、invalidate 按前缀扫指纹变体且排除 custom 键，均已验合格不改（第 2 项淘汰旧哈希键仅摘内存 Bitmap、不删文件）。
+
+#### 单测与约束核对
+- 新增 ui/media/BmeBatch132CoverBoundaryTest（3 test）：FNV-1a 手工复算（空=811c9dc5、'a'=e40c292c、零字节异键）、fingerprint f1: 前缀与 autoKey 拼接及空指纹回退、customKey 带哈希/空回退/isCustomCoverKey 判定与异键不串。纯逻辑无 org.json/Android 依赖，无需 Robolectric；局部变量先声明后用（hk 先于 put）、跨包未新增 import（CoverCacheKeys/MediaLibrary 同包既有引用，isDecodableImage 用全限定 android.graphics 避免动 import）、未新增 produceState、未用 java.time、未加图标；Int/Long 按既有类型（size/mtime Long、hash UInt 32 位）对齐。既有 Batch112 断言需复核：其 fingerprint 期望为裸 "100:2000" 与 "-1:-1"，本批加 f1: 前缀后该两行期望应改为带前缀——此为本批刻意格式变更，CI 复核 Batch112 两条断言；Batch6 isCustomKey 旧口径不变应仍绿，MediaSpentAndCoverTest coverFileName 命名未改应仍绿。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：cached() 门控在 MediaThumbnail LaunchedEffect 重跑时的空窗占位闪烁、短哈希 32 位碰撞概率在 16MiB 上限内的可接受性、isDecodableImage 对 Animated WebP/HEIC bounds 的兼容、Batch112 两条裸指纹断言的同步更新）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.19/174、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（自定义 .enc 不变、解密字节仅内存、锁定态 cached 不返回）、向后兼容（封面文件命名/library.json/自动指纹语义不变，仅内存缓存键加哈希段与指纹前缀）。

@@ -11,10 +11,10 @@ class BmeBatch112CacheTest {
     @Test fun coverFingerprintKeys() {
         val key = "f:/sdcard/a.zip"
         assertEquals("manga|f:/sdcard/a.zip", CoverCacheKeys.autoKey(key, "manga", ""))
-        assertEquals("manga|f:/sdcard/a.zip|100:2000", CoverCacheKeys.autoKey(key, "manga", CoverCacheKeys.fingerprint(100L, 2000L)))
+        assertEquals("manga|f:/sdcard/a.zip|f1:100:2000", CoverCacheKeys.autoKey(key, "manga", CoverCacheKeys.fingerprint(100L, 2000L))) // Batch132 fingerprint prefix
         assertEquals("manga|f:/sdcard/a.zip|100:3000", CoverCacheKeys.autoKey(key, "manga", CoverCacheKeys.fingerprint(100L, 3000L)))
         assertFalse(CoverCacheKeys.autoKey(key, "manga", CoverCacheKeys.fingerprint(100L, 2000L)) == CoverCacheKeys.autoKey(key, "manga", CoverCacheKeys.fingerprint(100L, 3000L)))
-        assertEquals("-1:-1", CoverCacheKeys.fingerprint(-5L, -9L))
+        assertEquals("f1:-1:-1", CoverCacheKeys.fingerprint(-5L, -9L)) // Batch132 fingerprint prefix
         assertEquals("0:0", CoverCacheKeys.fingerprint(0L, 0L))
         assertEquals(listOf("manga|f:/sdcard/a.zip"), CoverCacheKeys.keysToInvalidateOnRefresh(key, "manga"))
     }

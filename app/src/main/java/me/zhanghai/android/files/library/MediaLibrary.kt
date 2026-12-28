@@ -226,6 +226,8 @@ object MediaLibrary {
                 scheduleSaveLocked(); bump(); true
             }
         }
+        // 第132批：写入前校验可解码，拒绝零字节/损坏图落盘后永久空白（对话框已 bounds 校验，此为双保险）
+        if (!isDecodableImage(bytes)) return false
         val tmp = File(dir, name + ".tmp")
         try {
             if (isVaultKey(key)) {
@@ -242,6 +244,16 @@ object MediaLibrary {
             libraryItems[key] = old.copy(customCover = name)
             scheduleSaveLocked(); bump(); true
         }
+    }
+
+    /** 第132批：自定义封面字节可解码校验（bounds-first 只读头，损坏/零字节回 false）。 */
+    fun isDecodableImage(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        return try {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            o.outWidth > 0 && o.outHeight > 0
+        } catch (e: Exception) { false }
     }
 
     fun customCoverFile(key: String): File? {

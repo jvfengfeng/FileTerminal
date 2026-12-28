@@ -90,10 +90,13 @@ object MediaThumbnails {
     private fun fingerprintedKey(key: String, type: String): String =
         CoverCacheKeys.autoKey(key, type, currentFingerprint(key))
 
-    fun cached(key: String, type: String): Bitmap? =
-        cache.get(CoverCacheKeys.customKey(key, type))
+    /** 第132批：保险箱条目上锁期间任何封面（含自定义）缓存不对外返回，防锁定态旧 Bitmap 经 cached() 泄露。 */
+    fun cached(key: String, type: String): Bitmap? {
+        if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return null
+        return cache.get(CoverCacheKeys.customKey(key, type))
             ?: cache.get(fingerprintedKey(key, type))
             ?: cache.get(cacheKey(key, type))
+    }
 
     fun invalidate(key: String, type: String) {
         val base = cacheKey(key, type)
@@ -140,10 +143,20 @@ object MediaThumbnails {
      */
     fun load(context: Context, key: String, type: String, title: String): Bitmap? {
         // 自定义封面优先（本地明文 jpg / 保险箱密文 .enc 解密后解码）
-        val customCacheKey = CoverCacheKeys.customKey(key, type)
-        cache.get(customCacheKey)?.let { return it }
-        loadCustomCover(key)?.let { bmp ->
-            cache.put(customCacheKey, bmp); return bmp
+        // 第132批：先读字节算内容哈希再查缓存，同键换图必换键；旧哈希自定义键一并淘汰防串图。
+        val customBytes = loadCustomCoverBytes(key)
+        if (customBytes != null) {
+            val hk = CoverCacheKeys.customKey(key, type, CoverCacheKeys.shortHash(customBytes))
+            cache.get(hk)?.let { return it }
+            val bmp = decodeImageThumb(customBytes, MAX_DIMEN)
+            if (bmp != null) {
+                cache.snapshot().keys.filter { CoverCacheKeys.isCustomCoverKey(it, key, type) && it != hk }.forEach { cache.remove(it) }
+                cache.put(hk, bmp)
+                return bmp
+            }
+            // 自定义图损坏/零字节：落到自动封面流程（不再直接沿用旧内存图）
+        } else {
+            cache.snapshot().keys.filter { CoverCacheKeys.isCustomCoverKey(it, key, type) }.forEach { cache.remove(it) }
         }
         if (type != MediaLibrary.TYPE_MANGA && type != MediaLibrary.TYPE_VIDEO) return null
         // Batch112: auto-cover key carries source fingerprint; changed source (even same size) misses old bitmap and regenerates.
@@ -174,12 +187,13 @@ object MediaThumbnails {
         return bitmap
     }
 
-    private fun loadCustomCover(key: String): Bitmap? {
+    /** 第132批：取自定义封面原始字节（保险箱解密字节仅内存不落盘；锁定/缺失/超限回 null），供哈希键与解码共用。 */
+    private fun loadCustomCoverBytes(key: String): ByteArray? {
         val file = MediaLibrary.customCoverFile(key) ?: return null
         val vault = key.startsWith("v:")
         if (vault && me.zhanghai.android.files.core.content.ContentStores.vault?.unlocked?.value != true) return null
         return try {
-            val bytes = if (vault) {
+            if (vault) {
                 val enc = file.readBytes()
                 if (enc.size > 16 * 1024 * 1024) return null
                 me.zhanghai.android.files.core.content.VaultMetadataCiphers.openChunk(enc)
@@ -187,9 +201,11 @@ object MediaThumbnails {
                 if (file.length() > 16 * 1024 * 1024) return null
                 file.readBytes()
             }
-            decodeImageThumb(bytes, MAX_DIMEN)
         } catch (e: Exception) { null }
     }
+
+    private fun loadCustomCover(key: String): Bitmap? =
+        loadCustomCoverBytes(key)?.let { decodeImageThumb(it, MAX_DIMEN) }
 
     private fun sourceSize(key: String): Long = if (key.startsWith("v:")) {
         ContentStores.vault?.findNode(key.removePrefix("v:"))?.size ?: -1L
