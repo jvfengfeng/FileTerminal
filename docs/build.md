@@ -3795,3 +3795,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.76/231、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（Vault 行改动仅菜单触发与背景色不触文件链）、向后兼容（触摸点击与长按与双击缩放行为逐字不变，仅补次键与捏合与悬停入口）。
 - CI #319 修复（1.10.76/231 未升版本）：第189批的悬停与右键代码所用 HoverEnter 与 HoverExit 与 isSecondaryButtonPressed 三符号在 BOM 2024.02 对应版本中不存在（官方 API 为 HoverInteraction.Enter 与 HoverInteraction.Exit 及 PointerButtons.isSecondaryPressed），且 PointerInputPolicy 在 ui 包被 ui.media 与 ui.reader 子包引用而缺跨包导入，故三文件补齐 HoverInteraction 与 isSecondaryPressed 等标准导入并按官方名改写两符号，Vault 文件同批代码一并修正，Manga 文件补 PointerInputPolicy 跨包导入；awaitPointerEventScope 与 awaitPointerEvent 为 PointerInputScope 成员无需单独导入、hoverable 与 pointerInput 原导入保留；除符号改名与补导入外逻辑与版本不变。
 - CI #320 修复（1.10.76/231 未升版本）：按本地核对结论精确修正三处，hoverable 的包名由 foundation.interaction.hoverable 更正为 androidx.compose.foundation.hoverable（MediaLibrary 与 Vault 两文件）、两文件补齐 PointerInputPolicy 的 ui 包跨包导入（Manga 文件已备）、漫画 detectTransformGestures 去掉 BOM 2024.02.02 不存在的 onGestureStart 参数与 pinchStartScale，onGesture 改为按 (centroid, pan, zoom, rotation) 顺序逐事件以当前倍率乘缩放因子走 pinchScale 钳制；pointerInput 的 import 经核为 androidx.compose.ui.input.pointer.pointerInput 无误保留，awaitPointerEventScope 与 awaitPointerEvent 为其作用域成员随之可解析。
+
+### 第190批：桌面小部件与快捷入口边界排查修复（1.10.77/232）
+
+> 暂停新大功能，不加字号间距类设置，不新增桌面小部件（全仓无 AppWidget 提供者，仅静态 shortcuts.xml 一项下载快捷）；只查快捷与深链入口的真实边界：快捷目标已删或失效提示、深链参数与路径穿越、锁定态标题暴露、应用快捷数量与图标。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 shortcuts 与 OpenFileActivity 与各阅读器 createVaultIntent/createLocalIntent 与 MediaLibrary 最近标题链路，再回源码逐项确认（第161批已修书签去重、归档内路径守卫、快捷改名更新、上锁标题占位，本批在其上补外部打开启动校验）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-桌面快捷与外部打开指向已删文件无提示】filelist/OpenFileActivity 对 extraPath 与 mimeType 均非空即 openFile，无目标存活校验：通过 FileProviderUri 建查看意图后由系统落到空页或报错页，用户无明确失效提示；桌面快捷（第161批 createShortcut 更新链）点击已删目标同样经此入口。修法：新增 ui/ShortcutEntryRules.shouldOpenExternalTarget 纯逻辑（路径非空且存活，或归档内部路径交由 FileJobService 处理），OpenFileActivity 启动前先 path.exists 校验并过该门控，失效时以长 Toast 明确提示文件不存在可能已被移动或删除后 finish，不再建查看意图，存活路径行为逐字不变。
+2. 【核查合格不改-深链参数注入与路径穿越】三阅读器与 Player 均 exported=false 无对外 intent-filter，createVaultIntent/createLocalIntent 仅应用内调用方以 v 前缀或 f 前缀拼 key，onCreate 对缺 key 直接 finish；VaultActivity 的 EXTRA_PATHS 仅应用内导入入口消费且导入链另有符号链接拒绝与存在校验；OpenFileActivity 虽 exported=true 但只读查看且其 extraPath 经 Paths.get 规范化，穿越面由本批第 1 项存活门控收口（不存在不打开），不另加白名单以免误伤正常外部打开。
+3. 【核查合格不改-锁定态标题暴露】媒体库最近与标题在上锁时经第116/131/161批密文保留加占位收口（VAULT_LOCKED_TITLE 保险箱文件），本地作用域不回退明文；三阅读器 Root 均有 v 键未解锁即退出的守卫，EXTRA 携带的保险箱明文名在未解锁路径不可见，解锁后展示真名属既有口径。核查中曾试在三 Root 加标题占位行，因守卫已退出且无实际展示面已撤回不落盘，仅保留与之同口径的 ShortcutEntryRules.displayName 纯逻辑与单测备查，未改三文件。
+4. 【核查合格不改-应用快捷数量与图标】静态 shortcuts.xml 仅 downloads 一项（图标为专用 mipmap、标签为系统字符串），启动器长按菜单数量与图标合格；动态固定快捷由第161批 updateShortcuts 与 disableShortcuts 维护标签与旧 id 失效提示，删除节点类场景启动器侧显示失效属既有兜底，本批不新增快捷类型。DocumentManagerShortcut 为存储配置模型非桌面入口面，无泄露。
+
+#### 单测与约束核对
+- 新增 ui/BmeBatch190ShortcutTest（2 test，纯逻辑无需 Robolectric）：外部目标门控六组合手工复算（存活本地放行、已删拦截、归档放行、空与纯空白拦截）、标题占位四组合手工复算（保险箱未解锁占位、解锁真名、本地两态真名）。新增 ui/ShortcutEntryRules 纯逻辑供 OpenFileActivity 与单测同源。OpenFileActivity 跨包补 showToast 与 ShortcutEntryRules 两标准导入，pathExists 局部变量在门控前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：桌面快捷与外部打开指向已删文件时弹失效长提示且不启动查看器、存活文件打开行为不变、归档内文件仍经文件服务打开）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.77/232、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（存活目标打开路径逐字不变，仅失效目标由系统空页改为明确提示）。
