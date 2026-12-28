@@ -88,6 +88,7 @@ import me.zhanghai.android.files.navigation.NavigationFragment
 import me.zhanghai.android.files.navigation.NavigationRootMapLiveData
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.ErrorMessageRules
@@ -1368,18 +1369,30 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun pasteFiles(targetDirectory: Path) {
         val pasteState = viewModel.pasteState
-        if (viewModel.pasteState.copy) {
-            FileJobService.copy(
-                makePathListForJob(pasteState.files), targetDirectory, requireContext()
-            )
+        // 第146批：粘贴前一致性预检：同目录剪切短路 + 源失效隔离（其余源照常入队），避免外部删除/改名后
+        // scan 首源即抛 NoSuchFileException 整批中止且提示不指明源。剪切同目录移动目标即源本身无操作，
+        // 复制同目录走既有自动编号名「副本」不短路。预检只读 exists，不写盘、不动 Job 冲突流。
+        val sourcePaths = makePathListForJob(pasteState.files)
+        val isCut = !pasteState.copy
+        val effective = sourcePaths.filterNot { src ->
+            val looped = isCut && PastePrecheck.isCutPasteIntoSameDirectory(src.parent, src.parent?.isLinuxPath == true, targetDirectory)
+            val stale = PastePrecheck.isLocalSourceMissing(src.isLinuxPath, src.exists())
+            if (stale) {
+                showToast(getString(R.string.file_list_paste_source_missing_format, src.name), android.widget.Toast.LENGTH_LONG)
+            }
+            looped || stale
+        }
+        if (effective.isEmpty()) {
+            viewModel.clearPasteState()
+            return
+        }
+        if (pasteState.copy) {
+            FileJobService.copy(effective, targetDirectory, requireContext())
         } else {
-            FileJobService.move(
-                makePathListForJob(pasteState.files), targetDirectory, requireContext()
-            )
+            FileJobService.move(effective, targetDirectory, requireContext())
         }
         viewModel.clearPasteState()
     }
-
     private fun makePathListForJob(files: FileItemSet): List<Path> =
         files.map { it.path }.sortedBy { it.toUri() }
 
