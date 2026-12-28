@@ -18,7 +18,8 @@ class WakeWifiLock(tag: String) {
             .apply { setReferenceCounted(false) }
 
     // 第185批：获取带安全超时（十分钟）防异常未释放持续耗电；释放前查 isHeld 防重复释放抛异常；任务计数归零才释放的收敛口径在服务层把关。
-    var isAcquired: Boolean = false
+    // CI #312 修复：自定义取值与赋值属性无后备字段，不可带初始值（编译器报错），故声明不带初始值，初值由取值器按锁实际持有态返回。
+    var isAcquired: Boolean
         get() = wakeLock.isHeld
         set(value) {
             if (value) {
