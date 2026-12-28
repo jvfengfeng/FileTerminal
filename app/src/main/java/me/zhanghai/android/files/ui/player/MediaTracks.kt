@@ -90,6 +90,9 @@ object SubtitleSourceMode {
     fun isEmbeddedActive(mode: Int): Boolean = mode == MODE_EMBEDDED
     fun isExternalActive(mode: Int): Boolean = mode == MODE_EXTERNAL
 
+    /** 第 119 批：切集时轨道 override 统计量（纯逻辑）。override 绑定 (Media3 groupIndex,trackIndex) 位置而非语言/标签，切集不清空即把上一集选轨位置套到下一集同位置轨（串集）；调用方在过渡回调清 override 前以本口径判定并同步清会话模式/选中态。 */
+    fun overrideCountOnSwitch(audioOverrides: Int, textOverrides: Int): Int = audioOverrides.coerceAtLeast(0) + textOverrides.coerceAtLeast(0)
+
     fun shouldSelect(mode: Int, isExternal: Boolean, isChosenTrack: Boolean): Boolean {
         if (!isChosenTrack) return false
         return if (isExternal) mode == MODE_EXTERNAL else mode == MODE_EMBEDDED

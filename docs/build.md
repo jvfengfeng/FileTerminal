@@ -2623,3 +2623,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch118SortRestoreTest（4 test）：MediaLibraryQuery.restoreSortOrder 合法直通/非法旧名/null/空/小写回退默认、sortPrefKey 作用域+类型隔离（local/vault、novel/video 键互不相等，手工复算字符串）、FileViewSortRestore.restoreViewType/restoreSortBy/restoreSortOrder 序数边界（By 0..3、Order 0..1、越界与 null 回默认、组合 restoreSortOptions 全等比对）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；FileViewSortRestore 与 FileSortOptions 同 filelist 包、MediaLibraryQuery 同 library 包，无跨包 import 新增；rememberSaveable 导入 MediaLibraryActivity 文件内已有（:177）；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（回调内先求值再写偏好不变）。
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：rememberSaveable(type, scope) 双 key 形式可编译、MediaStateFilter/String 的 Saver 自动生成、sortPrefKey 替换后旧偏好键「sort_local_novel」读值不变）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.5/160、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（媒体库排序偏好只存枚举名、保险箱作用域键与本地隔离）、向后兼容（旧偏好键名与值域不变，非法旧值回退默认不崩）。
+
+### 第119批：字幕与音轨边界修复（1.10.6/161）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（字幕延迟偏好键/值域不变，shifted 副本缓存键不变）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】切集不清轨道 override 串集（ui/player/PlayerActivity.kt onMediaItemTransition 切集分支 + applyAudioTrackSelection/applyTextTrackSelection 的 TrackSelectionOverride）：override 绑定 Media3 (groupIndex,trackIndex) 位置而非语言/标签，切集只清了 subtitleSourceMode/chosenEmbeddedText 会话态、未清播放器内 override，上一集选的音轨/内嵌字幕轨位置会被套到下一集同位置轨（语言不同也照选），且 externalSubtitleLoaded 未复位使下一集误以为外挂仍加载。修法：切集分支清 AUDIO/TEXT 两类 override 并恢复两类轨启用、同步复位 externalSubtitleLoaded/currentTrackInfos（runCatching 包裹不阻切集），新集按默认选轨与字幕提示流程重新判定；抽纯函数 SubtitleSourceMode.overrideCountOnSwitch 守门统计口径。
+2. 【真实，已修】end<=start 损坏 cue 显示/定位为空（ui/player/SubtitleSearch.kt parseTimeLine/parseCues + SubtitleTimeShift.kt shiftedCue）：end<start 整块丢弃、end==start 放行入列但区间为空，搜索命中定位到该 cue 时 seek 后无显示、字幕行消失；时间戳乱序/重叠本身由 parseCues 按 startMs 升序排序兜底，重叠区间 Media3 按文件序显示不另改。修法：抽纯函数 SubtitleTimeShift.sanitizeRange（负值钳 0、end<start 先钳到 start、end<=start 兜 start+1000ms），parseCues 入列时对每条 cue 就地修复、shiftedCue 平移后同样兜底，end<start 的时间行仍按既有口径整块跳过不硬留。
+3. 【真实，已修】外挂字幕非 UTF-8 时 shifted 副本固化乱码（ui/player/PlayerActivity.kt shiftedSubtitleUri 原 Charsets.UTF_8 读取）：GBK/Latin-1 字幕以 UTF-8 宽容读取变替换符、再 shift 后写回 cache 副本，乱码被固化且 Media3 读副本继续乱码；offset==0 直接用原文件 Uri 不受影响。修法：改为严格 UTF-8 解码（REPORT），失败抛错走既有 catch 回退原文件 Uri 由 Media3 自身解码，不崩、不再写出乱码副本；与 loadExternalSubtitleCues 严格读取口径一致（搜索解析失败返回空列表不崩属实）。
+4. 【核查合格，不改】延迟微调极值与开关记忆（ui/player/SubtitleDelay.kt、SubtitleToggle.kt、SubtitleTimeShift.kt）：延迟 restore/step/snap 三入口均钳 ±5000 且 500ms 步进对齐，菜单 ±步进到极值停在边界属预期；负偏移时间戳钳 0（shiftedMs）不产生负时间、VTT/SRT 双形态解析与格式化口径一致；字幕开关缺键默认开、无字幕轨按钮禁用属既有口径；ASS 外挂不支持属既有范围（仅 SRT/VTT），本批不扩。
+5. 【核查合格，不改】保险箱字幕不落明文（PlayerActivity.kt buildMediaItems 以 isVault 门禁、VideoSubtitles.candidatesFor 保险箱恒空、loadExternalSubtitleCues 保险箱返回空、shifted 副本仅本地文件）：保险箱视频无外挂轨接入（仅内嵌轨可选，属既有设计），shifted 副本落在应用 cacheDir 且仅本地路径生成，保险箱明文不落盘；外挂字幕损坏时 shiftedSubtitleUri catch 回退原 Uri、loadExternalSubtitleCues catch 返回空，均不崩属实。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch119SubtitleBoundsTest（5 test）：sanitizeRange 负值/逆序/零时长/正常区间四类、shiftedCue 负偏移钳零与兜底、正偏移平移、parseCues 对 end==start 损坏 cue 就地修复后入列（2 条全区间 end>start）、SubtitleDelay 极值钳制与步进停留边界（Int.MIN/MAX、±5000、restore 缺键回退）、overrideCountOnSwitch 统计与 MODE_NONE 三轨不选回归。纯逻辑无 org.json/Android 依赖，无需 Robolectric；sanitizeRange 与 parseCues 同 player 包复用无跨包 import 新增；PlayerActivity 严格解码用全限定名（java.nio.charset.CodingErrorAction/java.nio.ByteBuffer）零新增 import；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（切集 resetBuilder、shifted originalBytes/strictUtf8 先声明构建）；Int/Long 对齐（延迟 ms 存 Long 读回 toInt 经钳制）。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：切集 runCatching 内 setTrackTypeDisabled(false) 两轨恢复、sanitizeRange 长整型数组下标、严格解码失败回退原 Uri 的 Media3 播放）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.6/161、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（shifted 副本仅本地、保险箱字幕恒空）、向后兼容（延迟偏好键/值域、cue 解析对合法文件结果不变）。

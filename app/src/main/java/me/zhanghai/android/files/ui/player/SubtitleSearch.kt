@@ -93,7 +93,11 @@ object SubtitleSearch {
                 i++
             }
             val cleanText = stripTags(body.joinToString(" "))
-            if (cleanText.isNotEmpty()) out.add(Cue(times[0], times[1], cleanText))
+            if (cleanText.isNotEmpty()) {
+                // 第 119 批：end<=start（含 0 时长损坏 cue）在此钳最小 1 秒再入列——parseTimeLine 对 end<start 丢整块、end==start 放行但定位/显示为空；就地修复而非丢条目
+                val range = SubtitleTimeShift.sanitizeRange(times[0], times[1])
+                out.add(Cue(range[0], range[1], cleanText))
+            }
         }
         return out.sortedWith(compareBy<Cue> { it.startMs }.thenBy { it.endMs })
     }

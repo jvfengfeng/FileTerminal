@@ -300,7 +300,12 @@ private fun PlayerRoot(
         val cacheKey = subPath + "|" + offsetMs
         try {
             val shifted = shiftedSubtitleCache.getOrPut(cacheKey) {
-                val original = File(subPath).readText(Charsets.UTF_8)
+                // 第 119 批：外挂字幕统一严格 UTF-8 解码（与 loadExternalSubtitleCues 同口径）——GBK/Latin-1 在 UTF-8 读取下变替换符且写回副本会固化乱码；严格失败回退原文件 Uri 走 Media3 自身解码，不崩、不固化乱码副本
+                val originalBytes = File(subPath).readBytes()
+                val strictUtf8 = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                val original = strictUtf8.decode(java.nio.ByteBuffer.wrap(originalBytes)).toString()
                 SubtitleTimeShift.shift(original, isVtt, offsetMs)
             }
             cacheFile.writeText(shifted, Charsets.UTF_8)
@@ -807,8 +812,19 @@ private fun PlayerRoot(
                     clearSegmentLoop()
                     return
                 }
+                // 第 119 批：切集清上一集音轨/字幕轨 override（override 绑 groupIndex/trackIndex 位置非语言标签，不清即串集到下一集同位置轨）；连外挂来源模式与已加载标志一并复位，新集按默认选轨/字幕提示流程重新判定
+                runCatching {
+                    val resetBuilder = player.trackSelectionParameters.buildUpon()
+                    resetBuilder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                    resetBuilder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    resetBuilder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    resetBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    player.setTrackSelectionParameters(resetBuilder.build())
+                }
                 subtitleSourceMode = SubtitleSourceMode.MODE_NONE
                 chosenEmbeddedText = null
+                externalSubtitleLoaded = false
+                currentTrackInfos = emptyList()
                 currentIndex = mediaItem?.let { player.currentMediaItemIndex } ?: 0
                 outroSkipFired = false
                 clearSegmentLoop()

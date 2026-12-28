@@ -9,6 +9,14 @@ object SubtitleTimeShift {
     private val SRT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2}),(\\d{3})")
     private val VTT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2})\\.(\\d{3})|(\\d{2}):(\\d{2})\\.(\\d{3})")
 
+    /** 第 119 批：偏移前时间戳规范化——负时间戳钳 0、end<start 钳到 start、end<=0 兜底起点后 1 秒（避免 end<=start 被解析层丢弃/显示为空）；start/end 先后钳制，不把损坏时间原样写回去。 */
+    fun sanitizeRange(startMs: Long, endMs: Long): LongArray {
+        val s = startMs.coerceAtLeast(0L)
+        var e = endMs.coerceAtLeast(s)
+        if (e <= s) e = s + 1000L
+        return longArrayOf(s, e)
+    }
+
     fun shiftSrt(content: String, offsetMs: Int): String {
         if (offsetMs == 0) return content
         return content.split("\n").joinToString("\n") { line ->
@@ -35,6 +43,7 @@ object SubtitleTimeShift {
     fun shiftedCue(startMs: Long, endMs: Long, offsetMs: Int): LongArray {
         val s = (startMs + offsetMs).coerceAtLeast(0L)
         val e = (endMs + offsetMs).coerceAtLeast(s)
+        if (e <= s) return longArrayOf(s, s + 1000L)
         return longArrayOf(s, e)
     }
 
