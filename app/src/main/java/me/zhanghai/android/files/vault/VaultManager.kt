@@ -1060,6 +1060,20 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     fun trashCount(): Int = synchronized(lock) { index?.allNodes()?.count { it.parentId == VaultTrash.TRASH_ROOT_ID } ?: 0 }
 
+    // 第129批：回收站顶层项子树占用（文件数+字节）——供占用统计与实际一致（旧仅顶层直属文件，文件夹子树漏计）。只读元数据，不读 blob 明文。
+    fun trashSubtreeById(): Map<String, Pair<Int, Long>> = synchronized(lock) {
+        val idx = index ?: return emptyMap()
+        val all = idx.allNodes()
+        val out = HashMap<String, Pair<Int, Long>>()
+        for (n in all) {
+            if (n.parentId == VaultTrash.TRASH_ROOT_ID && n.isDirectory) {
+                val st = VaultTrash.subtreeStats(all, n.id)
+                out[n.id] = st.files to st.bytes
+            }
+        }
+        out
+    }
+
     fun isInTrash(nodeId: String): Boolean = synchronized(lock) {
         val idx = index ?: return false
         val n = idx.get(nodeId) ?: return false
@@ -1108,6 +1122,31 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         var ok = true
         for (id in tops) ok = purgeSubtreeLocked(idx, id) && ok
         ok
+    }
+
+    // 第129批：清空回收站逐项结果——仅成功项子树 id 进媒体库清理名单（旧 emptyTrash 布尔口径下任一失败则全不清理、或全报失败，与部分成功不一致）。
+    fun emptyTrashOutcome(): Pair<VaultTrashReminder.PurgeOutcome, List<String>> = synchronized(lock) {
+        val idx = index ?: return VaultTrashReminder.purgeOutcome(0, 0) to emptyList()
+        val tops = idx.allNodes().filter { it.parentId == VaultTrash.TRASH_ROOT_ID }.map { it.id }
+        val okSubs = ArrayList<String>()
+        var succeeded = 0
+        for (id in tops) {
+            // 子树 id 按 VaultIndex 原始父子关系收集（children() 排除回收站内节点不可用），与 subtreeIds 同口径
+            val sub = ArrayList<String>()
+            val stack = arrayListOf(id)
+            val seen = HashSet<String>()
+            while (stack.isNotEmpty()) {
+                val cur = stack.removeAt(stack.size - 1)
+                if (!seen.add(cur)) continue
+                sub.add(cur)
+                for (child in idx.allNodes()) if (child.parentId == cur) stack.add(child.id)
+            }
+            if (purgeSubtreeLocked(idx, id)) {
+                succeeded++
+                okSubs.addAll(sub)
+            }
+        }
+        VaultTrashReminder.purgeOutcome(tops.size, succeeded) to okSubs
     }
 
     private fun purgeSubtreeLocked(idx: VaultIndex, nodeId: String): Boolean {

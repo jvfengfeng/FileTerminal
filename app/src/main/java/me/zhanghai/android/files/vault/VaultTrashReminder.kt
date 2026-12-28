@@ -69,6 +69,61 @@ object VaultTrashReminder {
         )
     }
 
+    // 第129批：含子树的占用统计——顶层文件夹按其子树文件数/字节计入（旧 summarize 只算顶层直属文件，文件夹整棵漏计，与实际占用不一致）。
+    // subtreeById：顶层 id -> (子树文件数, 子树字节数)；缺失的顶层文件夹按 0 计，文件条目忽略映射用自身 size。
+    fun summarizeWithSubtrees(entries: List<Entry>, subtreeById: Map<String, Pair<Int, Long>>, nowMs: Long): Reminder {
+        var fileCount = 0
+        var bytes = 0L
+        var expiredCount = 0
+        var expiredBytes = 0L
+        var oldest = 0
+        for (entry in entries) {
+            val size = if (entry.isDirectory) {
+                subtreeById[entry.id]?.let { it.second.coerceAtLeast(0L) } ?: 0L
+            } else {
+                entry.size.coerceAtLeast(0L)
+            }
+            val files = if (entry.isDirectory) {
+                subtreeById[entry.id]?.let { it.first.coerceAtLeast(0) } ?: 0
+            } else {
+                1
+            }
+            fileCount += files
+            bytes += size
+            if (VaultTrash.isExpired(entry.trashedAt, nowMs)) {
+                expiredCount++
+                expiredBytes += size
+            }
+            val age = ageDays(entry.trashedAt, nowMs)
+            if (age > oldest) oldest = age
+        }
+        return Reminder(
+            topCount = entries.size,
+            fileCount = fileCount,
+            bytes = bytes,
+            expiredCount = expiredCount,
+            expiredBytes = expiredBytes,
+            oldestDays = oldest,
+            hasExpired = expiredCount > 0
+        )
+    }
+
+    /** 一键清理过期条目的逐项结果（第129批）：仅成功项的子树 id 进媒体库清理名单；文案按成功/失败如实拼（禁全成功误报）。 */
+    data class PurgeOutcome(val total: Int, val succeeded: Int, val failed: Int) {
+        fun line(kind: String = "过期条目"): String = when {
+            total <= 0 -> "没有可清理的" + kind
+            failed <= 0 -> kind + "已清空（" + succeeded + " 项）"
+            succeeded <= 0 -> kind + "清理失败（" + failed + " 项），请检查存储空间"
+            else -> kind + "部分清空：成功 " + succeeded + " 项，失败 " + failed + " 项"
+        }
+    }
+
+    fun purgeOutcome(total: Int, succeeded: Int): PurgeOutcome {
+        val t = total.coerceAtLeast(0)
+        val s = succeeded.coerceIn(0, t)
+        return PurgeOutcome(t, s, t - s)
+    }
+
     /** 过期顶层条目 id（保持输入顺序）：供一键清理逐个彻底删除。 */
     fun expiredIds(entries: List<Entry>, nowMs: Long): List<String> {
         val result = ArrayList<String>()

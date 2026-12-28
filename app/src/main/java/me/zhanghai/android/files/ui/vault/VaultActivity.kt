@@ -1268,7 +1268,8 @@ private fun VaultBrowserScreen(
         val trashEntries = items.map { node ->
             VaultTrashReminder.Entry(node.id, node.size, node.isDirectory, node.trashedAt)
         }
-        val trashReminder = VaultTrashReminder.summarize(trashEntries, nowForTrash)
+        // 第129批：占用按子树口径（文件夹整棵计入），与实际占用一致
+        val trashReminder = VaultTrashReminder.summarizeWithSubtrees(trashEntries, VaultManager.trashSubtreeById(), nowForTrash)
         AlertDialog(
             onDismissRequest = { showTrash = false },
             title = { Text("回收站（" + items.size + "）") },
@@ -1328,14 +1329,11 @@ private fun VaultBrowserScreen(
                 TextButton(onClick = {
                     confirmEmptyTrash = false
                     scope.launch {
-                        val subs = withContext(Dispatchers.IO) {
-                            val all = VaultManager.trashItems().flatMap { VaultManager.subtreeIds(it.id) }
-                            val ok = VaultManager.emptyTrash()
-                            if (ok) all else emptyList()
-                        }
-                        if (subs.isNotEmpty()) MediaLibrary.purgeVaultKeys(subs)
+                        // 第129批：逐项成功名单（部分失败只清成功项记录并如实提示）
+                        val result = withContext(Dispatchers.IO) { VaultManager.emptyTrashOutcome() }
+                        if (result.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(result.second)
                         trashSeq++
-                        scope.launch { snackbarHostState.showSnackbar(if (subs.isNotEmpty()) "回收站已清空" else "清空失败，请检查存储空间") }
+                        scope.launch { snackbarHostState.showSnackbar(result.first.line("回收站")) }
                     }
                 }) { Text("清空", color = MaterialTheme.colorScheme.error) }
             },
@@ -1347,7 +1345,7 @@ private fun VaultBrowserScreen(
         val purgeEntries = VaultManager.trashItems().map { node ->
             VaultTrashReminder.Entry(node.id, node.size, node.isDirectory, node.trashedAt)
         }
-        val purgeReminder = VaultTrashReminder.summarize(purgeEntries, System.currentTimeMillis())
+        val purgeReminder = VaultTrashReminder.summarizeWithSubtrees(purgeEntries, VaultManager.trashSubtreeById(), System.currentTimeMillis())
         AlertDialog(
             onDismissRequest = { confirmPurgeExpired = false },
             title = { Text("一键清空过期条目") },
@@ -1356,21 +1354,23 @@ private fun VaultBrowserScreen(
                 TextButton(onClick = {
                     confirmPurgeExpired = false
                     scope.launch {
-                        val subs = withContext(Dispatchers.IO) {
+                        // 第129批：只把成功项的子树进媒体库清理名单，部分失败如实提示（旧口径任一成功即清全部记录并报全成功）
+                        val outcome = withContext(Dispatchers.IO) {
                             val topIds = VaultTrashReminder.expiredIds(purgeEntries, System.currentTimeMillis())
-                            val allSubs = ArrayList<String>()
-                            for (topId in topIds) {
-                                allSubs.addAll(VaultManager.subtreeIds(topId))
-                            }
+                            val okSubs = ArrayList<String>()
                             var purged = 0
                             for (topId in topIds) {
-                                if (VaultManager.purgeTrashItem(topId)) purged++
+                                val sub = VaultManager.subtreeIds(topId)
+                                if (VaultManager.purgeTrashItem(topId)) {
+                                    purged++
+                                    okSubs.addAll(sub)
+                                }
                             }
-                            if (purged > 0) allSubs else emptyList<String>()
+                            Triple(VaultTrashReminder.purgeOutcome(topIds.size, purged), okSubs.toList(), purged)
                         }
-                        if (subs.isNotEmpty()) MediaLibrary.purgeVaultKeys(subs)
+                        if (outcome.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(outcome.second)
                         trashSeq++
-                        scope.launch { snackbarHostState.showSnackbar(if (subs.isNotEmpty()) "过期条目已清空" else "没有可清理的过期条目") }
+                        scope.launch { snackbarHostState.showSnackbar(outcome.first.line()) }
                     }
                 }, enabled = purgeReminder.hasExpired) { Text("一键清空过期", color = MaterialTheme.colorScheme.error) }
             },
