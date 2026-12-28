@@ -11,7 +11,7 @@ object BatchEditReport {
         val sk = skipped.coerceAtLeast(0)
         return when {
             sel == 0 -> action + "：未选择条目"
-            ch == 0 -> action + "：0 项变更（共 " + sel + " 项" + if (sk > 0) "，" + sk + " 项未生效）"
+            ch == 0 -> action + "：0 项变更（共 " + sel + " 项" + (if (sk > 0) "，" + sk + " 项未生效" else "") + "）"
             sk > 0 -> action + "：已更新 " + ch + " 项，" + sk + " 项未生效（共 " + sel + " 项）"
             else -> action + "：已更新 " + ch + " 项"
         }
