@@ -668,6 +668,7 @@ private fun MediaLibraryRoot(
                     onGroupFilterChange = { rootGroupFilterId = it },
                     menuGroupId = menuGroupId,
                     onMenuGroupIdChange = { menuGroupId = it },
+                    vaultUnlocked = unlocked,
                     topBarFontSizeIndex = topBarFontSizeIndex,
                     onTopBarFontSizeChange = { topBarFontSizeIndex = it; topBarPrefs.edit().putInt(LibraryTopBarFontSize.PREF_KEY, it).apply() },
                     bottomNavFontSizeIndex = bottomNavFontSizeIndex,
@@ -1101,7 +1102,9 @@ private fun GroupsOverview(
     groupFilterId: String? = null,
     onGroupFilterChange: (String?) -> Unit = {},
     menuGroupId: String?,
-    onMenuGroupIdChange: (String?) -> Unit
+    onMenuGroupIdChange: (String?) -> Unit,
+    // 第122批补接线（#219）：锁定清选择的解锁状态由根Composable 传入（GroupsOverview 内无 unlocked 变量）；默认 true 保持既有调用兼容（保险箱作用域根已在 locked 时 onExit，本地作用域恒可达）
+    vaultUnlocked: Boolean = true
 ) {
     val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
     val recent = remember(version, type, scope) { MediaLibrary.recent(type, scope = scope) }
@@ -1171,8 +1174,8 @@ private fun GroupsOverview(
         if (pruned.size != selectedKeys.size) selectedKeys = pruned
     }
     // 第122批：保险箱作用域锁定时清空选择（此前 selectedKeysSaved 经 rememberSaveable 保留，切页回来虽按当前存活条目剪枝，但锁定期间批量条悬挂在计数>0 的空列表上、且 showBatch* 的 remember 态会残留到解锁后首帧）：锁定即退出多选并清保存清单，解锁后从未选中态进入，与保险箱 VaultActivity 锁定时径（UnlockScreen 门控）一致
-    LaunchedEffect(scope, unlocked) {
-        if (scope == MediaLibrary.SCOPE_VAULT && !unlocked && selectedKeys.isNotEmpty()) {
+    LaunchedEffect(scope, vaultUnlocked) {
+        if (scope == MediaLibrary.SCOPE_VAULT && !vaultUnlocked && selectedKeys.isNotEmpty()) {
             selectedKeys = emptySet()
             selectedKeysSaved = emptyList()
         }
