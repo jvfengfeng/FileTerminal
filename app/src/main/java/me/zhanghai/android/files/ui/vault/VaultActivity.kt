@@ -352,7 +352,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         )
         OutlinedTextField(
             value = confirm,
-            onValueChange = { confirm = it },
+            onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(confirm, it)) confirm = it },
             label = { Text("再输入一次") },
             singleLine = true,
             enabled = !busy,
@@ -417,7 +417,7 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
         Text("输入暗码解锁保险箱。未解锁时不会显示任何条目名称。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         OutlinedTextField(
             value = passcode,
-            onValueChange = { passcode = it },
+            onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(passcode, it)) passcode = it },
             label = { Text("暗码") },
             singleLine = true,
             enabled = !busy,

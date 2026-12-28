@@ -3516,3 +3516,21 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：小可用空间复制大文件在写入前被拒且无半成品、解压写满时半成品被回滚且覆盖文件恢复原样、超 4GiB 文件拷往 FAT32 卷明确提示并跳过）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.60/215、暗码 6 位与节流保留（未动解锁链）、不新增网络权限/依赖、保险箱不落明文（预检只比对字节数与文件系统类型）、向后兼容（未知空间不拦截、旧行为在空间充足时不变）。
 - CI #297 修复：compileDebugKotlin 报 FileJobs 两处 Unresolved reference result（copy/move into/over itself 分支对话框返回值未声明，与 FileJobErrorAction 比较连带报错），系第173批清理未用返回值时误去掉该两处原有声明；已恢复两个分支的 val result 声明，其余三处173批新增对话框调用本就不使用返回值未动，仅修此两处，版本保持 1.10.60/215。
+
+### 第174批：外接键盘与快捷键边界排查修复（1.10.61/216）
+
+> 暂停新大功能，不加字号间距类设置；先用 graphify query/explain 定位键盘事件处理链路，再回源码逐项核对文件列表快捷键与文本框冲突、阅读器翻页键、保险箱暗码键盘与粘贴、焦点与危险操作确认。暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-搜索框输入态下菜单字母快捷键误触】filelist/FileListFragment.kt onKeyShortcut 在 ActionMode 激活时直接 menu.performShortcut，而菜单项带字母快捷键（刷新 r、全选 a、显示隐藏 h、剪切 x、复制 c、粘贴 v 等，见 res/menu/file_list.xml、file_list_select.xml、file_list_paste.xml）；搜索框展开时外接键盘在框内打字会误触这些命令（例如输入含 r 的查询触发刷新、含 a 触发全选）。修法：新增纯逻辑 filelist/KeyboardShortcutRules（ActionMode 激活且非文本输入态才分发；搜索展开即文本输入态），onKeyShortcut 入口先以 viewModel.isSearchViewExpanded 判定，文本输入态直接返回 false 让按键进搜索框；非搜索态行为不变。
+2. 【真实，已修-保险箱两处暗码框未接粘贴护栏】ui/vault/VaultActivity.kt 创建保险箱的确认暗码框（再输入一次）与解锁暗码框 onValueChange 为无条件赋值，而其余暗码框（创建首框、改暗码三框）均走 vault/PasscodeInputRules.acceptsChange（增量超 1 字符视为粘贴/填充拒绝，第167批口径）；外接键盘整段粘贴或自动填充可绕过声明的防粘贴意图入框。修法：两框均接 acceptsChange 并保持旧值，逐字符与硬件键盘逐字输入不受影响；暗码下限 6 位、节流与本批无关未动。
+3. 【核查合格不改-阅读器无硬编码翻页键、与输入法无冲突】全阅读器（小说、漫画、PDF）未注册 onKeyEvent 或 onPreviewKeyEvent，翻页与切章靠点按手势（detectTapGestures 等），不存在空格/方向键被输入法吞或反吞的问题：无文本框时本就无输入法在场，有设置或搜索浮层文本框时系统按键自然归文本框。音量键未被阅读器占用（仅播放器手势调音量），外接键盘音量键保持系统行为不拦截。合格不动。
+4. 【核查合格不改-快捷键触发删除必经确认框】文件列表删除无 alphabeticShortcut，危险操作不经字母快捷键直达；点击删除菜单项走 confirmDeleteFiles 的 ConfirmDeleteFilesDialogFragment 确认框（默认移入回收站、彻底删除亦须对话框内明确选项），快捷键或鼠标误触不会跳过确认。合格不动。
+5. 【核查合格不改-焦点丢失后快捷键口径】onKeyShortcut 仅在 ActionMode.isActive 时分发，ActionMode 随焦点与生命周期结束自然失效，不存在窗口失焦后残留命令；FileListActivity 转发为既有渠道，非搜索态外接键盘方向键与回车由 Android 焦点与列表既有交互处理（未发现自定义拦截）。合格不动。
+6. 【核查合格不改-方向键与回车在文本组件】util/ClickableArrowKeyMovementMethod 与 TextViewExtensions.setOnEditorConfirmActionListener 对回车/方向键的既有处理带修饰键与重复事件护栏（如无修饰、repeatCount 为 0），与本批无冲突面。合格不动。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch174KeyboardShortcutTest（2 test，纯逻辑无需 Robolectric）：分发表手工复算四组合（激活且非输入态放行、其余三组合拒绝）、搜索展开即输入态与组合口径（搜索中阻断、收起放行）。保险箱两框接线为同行 onValueChange 替换，复用既有 PasscodeInputRules 并由 BmeBatch167PasscodeInputTest 锁增量口径，本批未改其判定。
+- 未新增 produceState/java.time/图标/权限/网络；KeyboardShortcutRules 在 filelist 同包无新增跨包导入，FileListFragment 与 VaultActivity 的改动均同文件内既有引用；局部变量先声明后用（textInputActive 先算后判）；注释无斜杠星号/星号斜杠字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索展开后外接键盘打字不触发刷新/全选、收起后快捷键恢复、解锁与确认暗码框粘贴整段被拒而逐字可输）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.61/216、暗码 6 位与节流保留（仅补两框粘贴护栏接线）、不新增网络权限/依赖、保险箱不落明文（拒绝粘贴明文入框）、向后兼容（非搜索态快捷键行为不变、逐字输入不变）。

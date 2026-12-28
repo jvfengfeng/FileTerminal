@@ -624,6 +624,15 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
+        // 第 174 批：搜索展开为文本输入态时字母快捷键不进 ActionMode 菜单（应进搜索框），
+        // 否则外接键盘在搜索框打字会误触刷新、全选、剪切等命令。判定走纯逻辑 KeyboardShortcutRules。
+        val textInputActive = KeyboardShortcutRules.isTextInputActive(viewModel.isSearchViewExpanded)
+        if (!KeyboardShortcutRules.shouldDispatchToActionMode(
+                bottomActionMode.isActive || overlayActionMode.isActive, textInputActive
+            )
+        ) {
+            return false
+        }
         if (bottomActionMode.isActive) {
             val menu = bottomActionMode.menu
             menu.setQwertyMode(
