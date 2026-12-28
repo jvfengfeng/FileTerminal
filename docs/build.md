@@ -2402,3 +2402,5 @@ CI 修复（第 103 批推送后仍红自查）：逐文件复核四个改动—
 - 新增 library/BmeBatch105TimeRulesTest（4 tests）：TrashRules 恰 30 天临界（+30d-1ms 不过期/+30d 过期）与孤儿/回拨/刚删边界、formatSpent 负数钳 0 与 25 小时/90 分钟、RecentOpenedFormat 未来时间按今天与 0 不显示——断言全手工复算（30d=2592000000ms、90min=5400000ms->1小时30分、25h->25小时0分）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：FileSortOptions 路径兜底编译与 TrashRules 边界断言）。
 - API 核对：局部变量先声明后用（路径兜底在 comparator 链内无新变量）；跨包无新增 import（FileSortOptions 同文件既有 API、TrashRules 同包）；未新增 produceState、未用 java.time、未加图标；单测 Long 字面量（1_700_000_000_000L/dayMs Long）与被测 Long 返回对齐，无 Int/Long 混排断言。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 节流/自动锁路径未动）、无新增网络权限/依赖、保险箱不落明文（仅内存判定/排序键）、向后兼容（恰 30 天提前至多 1ms 清理、排序次序键只增不减）。
+
+CI 修复（#193）：`BmeBatch56TesttrashExpiryBoundary` 旧断言仍按第 105 批前 `>` 口径断言恰满 30 天未过期，与已统一的 `>=`（恰满过期、差 1ms 未过期，与保险箱 VaultTrash 同口径）冲突而红；改该处断言为新口径并补差 1ms 用例（手工复算：RETENTION_MS=30L*day=2592000000ms）。全仓核对 `TrashRules.isExpired`/`VaultTrash.isExpired` 引用：BmeBatch105/BmeBatch62/BmeBatch79 均为新口径，BmeBatch56 分区用例（deletedAt=now-RETENTION_MS-1）不受临界影响，业务文案「30 天后自动清理/30 天内可恢复」为概览表述非恰满判定、无需改。未改主代码语义（`>` 不改回），版本保持 1.9.2（147）不变。

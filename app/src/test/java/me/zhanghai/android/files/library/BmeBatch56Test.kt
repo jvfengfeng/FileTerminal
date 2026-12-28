@@ -25,7 +25,9 @@ class BmeBatch56Test {
 
     @Test fun trashExpiryBoundary() {
         assertFalse(TrashRules.isExpired(now, now))
-        assertFalse(TrashRules.isExpired(now, now + TrashRules.RETENTION_MS))
+        // 第 105 批统一口径：恰满 30 天算过期（>= RETENTION_MS，与保险箱 VaultTrash.isExpired 一致）；差 1ms 未过期
+        assertFalse(TrashRules.isExpired(now, now + TrashRules.RETENTION_MS - 1L))
+        assertTrue(TrashRules.isExpired(now, now + TrashRules.RETENTION_MS))
         assertTrue(TrashRules.isExpired(now, now + TrashRules.RETENTION_MS + 1L))
         assertFalse(TrashRules.isExpired(now, now - 1000L))
         assertTrue(TrashRules.isExpired(0L, now))
