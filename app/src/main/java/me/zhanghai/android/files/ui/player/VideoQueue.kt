@@ -73,6 +73,37 @@ object VideoQueue {
         else -> "队列（" + size + "）"
     }
 
+    /** 第133批：入队去重纯逻辑——按 id 保首个出现、保输入顺序，剔空串；恢复点映射供恢复起始索引。 */
+    fun dedup(ids: List<String>): List<String> = ids.filter { it.isNotEmpty() }.distinct()
+
+    /** 第133批：去重后索引映射——原 start 索引在去重表中的首位置（查不到钳最后一格，空表 -1）。 */
+    fun restoredStart(ids: List<String>, startIndex: Int): Int {
+        val d = dedup(ids)
+        if (d.isEmpty()) return -1
+        val target = ids.getOrNull(startIndex)
+        if (target == null || target.isEmpty()) return startIndex.coerceIn(0, d.size - 1)
+        val at = d.indexOf(target)
+        return if (at >= 0) at else startIndex.coerceIn(0, d.size - 1)
+    }
+
+    /** 第133批：下一首/上一首纯逻辑（手动跳转）——无下一首/上一首回 -1（调用方据此淡置按钮/不 seek），
+     *  空表/单集时 next/prev 均 -1；下标越界钳制后判定。delta 方向：>0 向后至首个满足下标，<0 向前。 */
+    fun nextIndex(currentIndex: Int, size: Int, delta: Int = 1): Int {
+        if (size <= 0) return -1
+        val cur = clampIndex(currentIndex, size)
+        if (cur < 0) return -1
+        return if (delta > 0) {
+            if (cur < size - 1) cur + 1 else -1
+        } else {
+            if (cur > 0) cur - 1 else -1
+        }
+    }
+
+    fun prevIndex(currentIndex: Int, size: Int): Int = nextIndex(currentIndex, size, -1)
+
+    /** 第133批：模式切换回退口径——effectiveMode 冲突时循环优先（既有规则不变），此处集中供 UI 回退校验复用。 */
+    fun normalizedMode(autoNext: Boolean, loopOne: Boolean): VideoPlayMode = VideoAutoNext.effectiveMode(autoNext, loopOne)
+
     fun canManage(size: Int): Boolean = size > 1
 
     fun emptyText(size: Int): String = when {

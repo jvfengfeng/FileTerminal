@@ -272,9 +272,13 @@ private fun PlayerRoot(
     val progressStore = remember { PlayerProgress(activity) }
     fun keyOf(id: String): String = (if (isVault) "v:" else "f:") + id
 
+    // 第133批：初始队列去重（同批传入重复 id 按首出现去重，索引随之映射），杜绝同集重复入队/切集死循环
+    val dedupIds = VideoQueue.dedup(ids)
+    val dedupNames = dedupIds.map { id -> names.getOrElse(ids.indexOf(id)) { id.substringAfterLast('/') } }
+    val dedupStart = VideoQueue.restoredStart(ids, startIndex).coerceAtLeast(0)
     // 连播队列（第 57 批）：会话内存可编辑队列，初始为传入列表；须在 buildMediaItems 之前声明以便按新队列重建播放列表
-    var queueIds by remember { mutableStateOf<List<String>>(ids) }
-    var queueNames by remember { mutableStateOf<List<String>>(names) }
+    var queueIds by remember { mutableStateOf<List<String>>(dedupIds) }
+    var queueNames by remember { mutableStateOf<List<String>>(dedupNames) }
     var showQueue by remember { mutableStateOf(false) }
     var pendingQueueSync by remember { mutableStateOf(false) }
     // 本地视频：只在同目录文件名层面逐集匹配外挂字幕（.srt/.vtt），不读取正文；保险箱视频不扫描明文字幕。
@@ -353,7 +357,7 @@ private fun PlayerRoot(
                 volume = GestureLevels.restoreVolume(progressStore.prefs.getInt(GestureLevels.PREF_VOLUME_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_VOLUME_PERCENT))
                 repeatMode = if (VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 val startPosition = progressStore.get(keyOf(ids[startIndex]))
-                setMediaItems(mediaItems, startIndex, 0L)
+                setMediaItems(mediaItems, dedupStart, 0L)
                 prepare()
                 playWhenReady = true
             }
@@ -412,7 +416,7 @@ private fun PlayerRoot(
 
     var isPlaying by remember { mutableStateOf(false) }
     var playbackState by remember { mutableStateOf(Player.STATE_IDLE) }
-    var currentIndex by remember { mutableStateOf(startIndex) }
+    var currentIndex by remember { mutableStateOf(dedupStart) }
     // 外挂字幕搜索（第 75 批）：仅本地已加载外挂字幕，读取文本在内存解析，定位 seek 到 cue 开始；保险箱不读明文字幕
     fun currentExternalSubtitlePath(): String? {
         val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
@@ -762,10 +766,11 @@ private fun PlayerRoot(
                         // 新打开且无续播进度：自动跳到片头秒数（跳点由 IntroSkip 钳制到总时长-5 秒）；
                         // 仅本分支在首次就绪时执行一次，手动拖回开头不重复跳（无周期监听）
                         val skipPos = IntroSkip.skipPositionMs(introSkipIndex, dur)
-                        if (skipPos > 0L) player.seekTo(startIndex, skipPos)
+                        if (skipPos > 0L) player.seekTo(dedupStart, skipPos)
                     } else if (saved > 0L) {
                         // 不提示时仍按既有续播位置播放（进度为 0 的条目该值为 0，无变化）
-                        player.seekTo(startIndex, ResumePrompt.resumePosition(saved, dur))
+                        // 第133批：去重后播放器坐标为 dedupStart
+                        player.seekTo(dedupStart, ResumePrompt.resumePosition(saved, dur))
                     }
                     // 首集字幕提示兜底：若过渡监听未触发（如起始集直接就绪），在此补一次（同一集只提示一次）
                     val firstId = ids.getOrNull(startIndex)
@@ -875,16 +880,22 @@ private fun PlayerRoot(
         // 第 115 批：切集前先存当前集进度（此前只靠 1 秒轮询，空窗内切集会丢当前集最后位置）；OuttroSkip 自动切集时当前集已近片尾，saveProgress 的尾 1 秒门槛会跳过写盘不误标已播完
         saveProgress()
         clearSegmentLoop()
+        // 第133批：无下一首/上一首时纯逻辑回 -1，不 seek、不空转（空表/单集/已在首尾均如此）；
+        // |delta|==1 走 nextIndex 单步口径，选集跳转（|delta|>1）钳制到合法范围（仍保持越界不崩）
+        val target = if (kotlin.math.abs(delta) == 1) {
+            VideoQueue.nextIndex(currentIndex, queueIds.size, delta)
+        } else {
+            VideoQueue.clampIndex(currentIndex + delta, queueIds.size)
+        }
+        if (target < 0 || target == currentIndex) return
         if (pendingQueueSync) {
-            val target = (currentIndex + delta).coerceIn(0, queueIds.size - 1)
             currentIndex = target
             rebuildPlayerFromQueue(false)
             player.play()
             touch()
             return
         }
-        val next = (currentIndex + delta).coerceIn(0, queueIds.size - 1)
-        if (next == currentIndex) return
+        val next = target
         val key = keyOf(queueIds[next])
         val saved = progressStore.get(key)
         player.seekTo(next, saved.coerceAtLeast(0L))
@@ -966,8 +977,8 @@ private fun PlayerRoot(
         val pos = resumePromptPosition!!
         AlertDialog(
             onDismissRequest = {
-                // 点外部关闭 = 继续播放（默认续播，不丢失进度）
-                player.seekTo(startIndex, pos)
+                // 点外部关闭 = 继续播放（默认续播，不丢失进度）；第133批：去重后播放器坐标 dedupStart
+                player.seekTo(dedupStart, pos)
                 player.play()
                 resumePromptPosition = null
             },
@@ -975,14 +986,14 @@ private fun PlayerRoot(
             text = { Text("上次播放到 ${formatPlayTime(pos)}，是否继续上次位置？") },
             confirmButton = {
                 TextButton(onClick = {
-                    player.seekTo(startIndex, pos)
+                    player.seekTo(dedupStart, pos)
                     player.play()
                     resumePromptPosition = null
                 }) { Text("继续播放") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    player.seekTo(startIndex, ResumePrompt.RESTART_POSITION_MS)
+                    player.seekTo(dedupStart, ResumePrompt.RESTART_POSITION_MS)
                     player.play()
                     resumePromptPosition = null
                 }) { Text("从头播放") }
@@ -1277,7 +1288,7 @@ private fun PlayerRoot(
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight,
                                     contentDescription = "下一个",
-                                    tint = if (currentIndex < ids.size - 1) Color.White else Color(0xFFBDBDBD)
+                                    tint = if (currentIndex < queueIds.size - 1) Color.White else Color(0xFFBDBDBD)
                                 )
                             }
                         }

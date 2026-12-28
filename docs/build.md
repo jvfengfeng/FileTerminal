@@ -2837,3 +2837,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：cached() 门控在 MediaThumbnail LaunchedEffect 重跑时的空窗占位闪烁、短哈希 32 位碰撞概率在 16MiB 上限内的可接受性、isDecodableImage 对 Animated WebP/HEIC bounds 的兼容、Batch112 两条裸指纹断言的同步更新）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.19/174、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（自定义 .enc 不变、解密字节仅内存、锁定态 cached 不返回）、向后兼容（封面文件命名/library.json/自动指纹语义不变，仅内存缓存键加哈希段与指纹前缀）。
 - CI #235 修复（1.10.19/174 保持）：BmeBatch112CacheTest#coverFingerprintKeys 两处 CoverCacheKeys.fingerprint 旧裸段断言同步为 f1: 新格式（|100:3000 -> |f1:100:3000、0:0 -> f1:0:0），仅改断言不改主代码口径；MangaBooks.extractFingerprint 为 reader 包独立函数、仍回裸段，断言不变。
+
+
+### 第133批：连播队列与播放列表边界排查修复（1.10.20/175）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（队列仍为会话内存列表、连播/循环持久化键与三态口径不变，仅入队去重与 next/prev 纯逻辑收紧）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-初始队列重复条目】ui/player/PlayerActivity.kt PlayerRoot 直接以传入 ids/names 建队列，调用方（FileListFragment 同目录列表、MediaLibraryActivity 分组连播、VaultActivity 同目录）均可能传入同一视频的重复 id（如媒体库分组含同文件多条目的旧数据自愈后重复、保险箱同目录重名节点）——同集在队列里出现两次，播完自动切到「下一集」实为同一集重播，易被误判为单曲循环失效；选集列表同名两行无法区分当前集。修法：VideoQueue 新增 dedup/restoredStart 纯逻辑（按 id 保首出现、保顺序、剔空串，恢复点映射去重表首位置），PlayerRoot 建队列前去重并以映射后下标作起始集（续播/片头 seek 与 seekTo 坐标同步 dpStart，进度仍按 keyOf(id) 媒体 id 存取不串集）。手工复算：[a,b,a,c] start=2（重复 a）-> 去重 [a,b,c] 下标 0；start=3 -> 2。
+2. 【真实，已修-下一首/上一首空转与尾集 tint 误色】VideoQueue 原只有 clampIndex，无下一首纯逻辑：PlayerActivity.switchItem 以 (currentIndex+delta).coerceIn 在首尾时 target==currentIndex 直接 return（表面无 seek，但 pendingQueueSync 分支在钳制后仍会 rebuildPlayerFromQueue(false)+play，哪怕已在首/尾也重建播放列表重播当前集，属空转）；且「下一个」按钮 tint 误用 ids.size-1 判断（去重/删项后与 queueIds 不一致，队列缩短时按钮恒白、恢复时恒灰，与 enabled=currentIndex<queueIds.size-1 不一致）。尾集自动切换 OutroSkip.shouldAdvance 与 VideoAutoNext.shouldAdvanceOnEnded 经核查已双重把关 AUTO_NEXT 且非尾集，合格不改。修法：VideoQueue 新增 nextIndex/prevIndex 纯逻辑（|delta|=1 单步表意，空表/单集/首尾回 -1，越界 currentIndex 先钳制）；switchItem 改走该逻辑，|delta|>1 的选集跳转仍走钳制（保选集直达语义），target<0 或 ==currentIndex 直接 return 不重建；「下一个」tint 改 queueIds.size-1 与 enabled 一致。
+3. 【核查合格，不改-播放中删当前/下一项衔接与模式切换】删当前集：onQueueRemove 置 pendingQueueSync 不动播放器，next 触发过渡监听按调整后队列 setMediaItems 落位（连播关时停在本集结尾暂停），VideoQueue.removeAt 对删当前（尾集回退前一集）/删前（current-1）/删后（不变）/只剩一项清空（-1）均已由 Batch55 锁定；删下一项走 rebuildPlayerFromQueue(true) 保位置不打断，moveBy 跨当前集索引跟随已由 Batch55 锁定（复算 [A,B,C,D] cur=2 移 B 下移 -> [A,C,B,D] cur=1 正确）。模式切换：VideoAutoNext.effectiveMode 循环优先 + 开一侧自动关另一侧（menu 内两处接线已用 loopAfterEnablingAutoNext/autoNextAfterEnablingLoop 并写回 prefs+repeatMode，Batch17/127 已锁三态与 shouldAdvance），索引不参与模式判定、切模式不动队列顺序，合格不改。保险箱锁定/条目删除后残留：PlayerRoot 首行 isVault&&!unlocked 即 LaunchedEffect onExit 返回销毁（队列随组合销毁），条目删除后 id 仅在 Intent extras 内存、不落盘；播放中删当前集节点则 DataSource 下一次读回源失败走 onPlayerError 显示错误（不崩、不落明文），已验。本批 normalizedMode 仅为 effectiveMode 的队列侧别名收敛，不引入新模式。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch133QueueBoundaryTest（3 test）：dedup（保序/去空/大小写区分手工对）、restoredStart（重复映射/越界钳制/空表 -1 手工对）、nextPrevBoundaries（首尾/单集/空表 -1、越界钳制、normalizedMode 与 shouldAdvance 尾集口径）。无 org.json/Android 依赖，无需 Robolectric；switchItem 的 target 局部变量先声明后用、dedupStart 声明于 queueIds/player 之前先于使用，跨包未新增 import（VideoQueue 同包既有引用），未新增 produceState、未用 java.time、未加图标；Int/Long 按既有索引 Int、时长 Long 对齐；VideoQueue.nextIndex 的 curios:-1 分支断言以 let 夹具保持手工可验。既有 Batch55 removeAt/moveBy/clear 与 Batch17/127 连播三态断言口径不变（新函数为追加，switchItem |delta|=1 走新口径与旧 seek 目标一致）。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：去重后 dedupStart 在续播 seekTo 坐标与 player 初始 setMediaItems 一致性、pendingQueueSync 下手动下一首 target 与 rebuildPlayerFromQueue(false) 的落位、nextIndex 在 currentIndex 为 -1（空表移除当前后）时回 -1 不崩）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.20/175、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（队列仍为 Intent extras 内存 id、锁定即退出销毁）、向后兼容（连播/循环键、三态文案与进度存取 key 不变，仅入队去重与首尾跳转口径收紧）。
