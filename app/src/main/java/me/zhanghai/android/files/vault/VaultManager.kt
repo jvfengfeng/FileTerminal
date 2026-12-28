@@ -794,7 +794,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun createDirectory(parentId: String?, rawName: String): Boolean = synchronized(lock) {
         val idx = index ?: return false
         val name = rawName.trim()
-        if (name.isEmpty() || name == "." || name == ".." || name.contains('/')) return false
+        // 第147批：与保险箱批量重命名（VaultBatchRename.isValidName）同口径补控制字符/纯空白拦截：
+        // 原仅判空串/保留名/斜杠，含 tab/换行的名字直入库；且对话框 isNotBlank 已拦纯空白，此处后端兜底。
+        if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.any { it.code < 0x20 }) return false
         val node = VaultNode(
             UUID.randomUUID().toString(), parentId, idx.uniqueName(parentId, name),
             true, 0L, System.currentTimeMillis(), null

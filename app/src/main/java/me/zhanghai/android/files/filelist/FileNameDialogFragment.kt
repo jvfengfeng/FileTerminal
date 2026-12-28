@@ -7,6 +7,7 @@ package me.zhanghai.android.files.filelist
 
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.asFileNameOrNull
+import me.zhanghai.android.files.util.FileNameConflict
 import me.zhanghai.android.files.util.FileNameRules
 
 abstract class FileNameDialogFragment : NameDialogFragment() {
@@ -21,7 +22,9 @@ abstract class FileNameDialogFragment : NameDialogFragment() {
             binding.nameLayout.error = getString(R.string.file_name_error_empty)
             return false
         }
-        if (name.asFileNameOrNull() == null) {
+        if (name.asFileNameOrNull() == null || FileNameConflict.hasControlChar(name)) {
+            // 第147批：控制字符（<0x20，含内嵌 tab）与非法名同提示拦截（VaultBatchRename/本地批量重命名同口径）；
+            // trim 只去首尾，内嵌控制符原直达 Job 抛 ENAMETOOLONG/错误流。
             binding.nameLayout.error = getString(R.string.file_name_error_invalid)
             return false
         }

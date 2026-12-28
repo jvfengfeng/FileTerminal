@@ -121,6 +121,7 @@ import me.zhanghai.android.files.ui.SpeedDialViewOnBackPressedCallback
 import me.zhanghai.android.files.ui.ThemedFastScroller
 import me.zhanghai.android.files.ui.ToolbarActionMode
 import me.zhanghai.android.files.util.DebouncedRunnable
+import me.zhanghai.android.files.util.FileNameConflict
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.ParcelableArgs
@@ -1673,7 +1674,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     override fun hasFileWithName(name: String): Boolean {
         val fileListData = viewModel.fileListStateful
-        return fileListData is Success && fileListData.value.any { it.name == name }
+        if (fileListData !is Success) return false
+        // 第147批：大小写不敏感比较（SD 卡/FAT 卷上 A.txt 与 a.txt 同一文件）：原精确相等在不敏感卷绕过
+        // 对话框、到 CreateFileJob 才抛 FileAlreadyExists 弹错误流。对话框已有「已存在」明确提示，
+        // 此处统一不敏感拦截；本地 ext4 大小写敏感卷至多多拦大小写变体名（罕见且无数据风险）。
+        return FileNameConflict.hasCaseInsensitiveConflict(name, fileListData.value.map { it.name })
     }
 
     override fun renameFile(file: FileItem, newName: String) {
