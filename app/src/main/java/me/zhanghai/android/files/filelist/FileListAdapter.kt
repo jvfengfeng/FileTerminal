@@ -65,11 +65,10 @@ class FileListAdapter(
         get() = _sortOptions
         set(value) {
             _sortOptions = value
-            if (!isSearching) {
-                val sortedList = list.sortedWith(value.createComparator())
-                super.replace(sortedList, true)
-                rebuildFilePositionMap()
-            }
+            // 第 156 批：搜索态也按新排序重排（原跳过重排致快滚头按新排序取值与实际遍历序文不对题）
+            val sortedList = list.sortedWith(value.createComparator())
+            super.replace(sortedList, true)
+            rebuildFilePositionMap()
         }
 
     var pickOptions: PickOptions? = null
@@ -158,7 +157,7 @@ class FileListAdapter(
     fun replaceListAndIsSearching(list: List<FileItem>, isSearching: Boolean) {
         val clear = this.isSearching != isSearching
         this.isSearching = isSearching
-        val sortedList = if (!isSearching) list.sortedWith(sortOptions.createComparator()) else list
+        val sortedList = list.sortedWith(sortOptions.createComparator())
         super.replace(sortedList, clear)
         rebuildFilePositionMap()
     }

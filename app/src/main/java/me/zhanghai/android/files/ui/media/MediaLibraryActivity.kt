@@ -2281,12 +2281,8 @@ private fun GroupItemCard(
         RecentOpenedText(item.lastOpenedAt, subtitleFontSizeIndex)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (vault) "保险箱" else "本地文件",
-                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
+            // 第 156 批：来源文字与封面角标重复显示，去其一（角标已常驻）
+            Spacer(Modifier.weight(1f))
             Box {
                 IconButton(
                     onClick = { onMenuOpenChange(true) },

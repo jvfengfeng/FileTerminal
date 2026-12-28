@@ -662,6 +662,15 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             else -> binding.toolbar.subtitle = getSubtitleAndSearchCount(files!!)
         }
         val hasFiles = !files.isNullOrEmpty()
+        // 第 156 批：空状态与计数以隐藏过滤后的实际显示项为准（全隐藏文件夹不再误报加载完仍无件却计数非空）
+        val showHiddenNow = Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
+        val visibleCountNow = FileListDisplayRules.visibleCount(files?.size ?: 0, files?.count { it.isHidden } ?: 0, showHiddenNow)
+        val shownCountNow = if (viewModel.searchState.isSearching) {
+            if (viewModel.searchFilter.isEmpty) visibleCountNow
+            else applySearchFilterToAdapter(visibleFilesAfterHiddenFilter(files ?: emptyList())).size
+        } else visibleCountNow
+        val displayedCountNow = FileListDisplayRules.displayedCount(visibleCountNow, shownCountNow)
+        val showEmptyNow = FileListDisplayRules.showEmpty(stateful is Success, displayedCountNow)
         binding.swipeRefreshLayout.isRefreshing = stateful is Loading && (hasFiles || isSearching)
         binding.progress.fadeToVisibilityUnsafe(stateful is Loading && !(hasFiles || isSearching))
         binding.errorText.fadeToVisibilityUnsafe(stateful is Failure && !hasFiles)
@@ -677,11 +686,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         // 第 117 批：空状态文案跟随搜索/筛选口径（纯逻辑 SearchFilter.emptyHint），真空/搜不到/筛不到分开说；加载与错误态仍由 progress/errorText 单独显示不混淆
         // CI #211：Binding.emptyView 声明为 View 无 text 属性（布局中实为 TextView），与 errorText 同型经 (binding.emptyView as? TextView) 取文本视图写入，不改 Binding 声明口径
-        if (stateful is Success && !hasFiles) {
+        if (showEmptyNow) {
             val emptyHintText = SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
             (binding.emptyView as? TextView)?.text = emptyHintText
         }
-        binding.emptyView.fadeToVisibilityUnsafe(stateful is Success && !hasFiles)
+        binding.emptyView.fadeToVisibilityUnsafe(showEmptyNow)
         if (files != null) {
             updateAdapterFileList()
         } else {
@@ -694,6 +703,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun getSubtitle(files: List<FileItem>): String {
+        // 第 156 批：副标题计数与列表实际显示项同口径（隐藏开关关时不计隐藏项）
+        val files = visibleFilesAfterHiddenFilter(files)
         val directoryCount = files.count { it.attributes.isDirectory }
         val fileCount = files.size - directoryCount
         val directoryCountText = if (directoryCount > 0) {

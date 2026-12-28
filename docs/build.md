@@ -3178,3 +3178,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch155ResponsiveTest（3 test，纯逻辑无需 Robolectric/Paths/org.json）：主网格窄宽降列手工复算（360 宽用户 4 列间距 10 得 2、间距 6 得 2、300 宽用户 3 列间距 6 得 2、411 宽用户 3 列间距 10 得 3、800 宽用户 4 列间距 14 得 4、360 宽用户 2 列间距 10 得 2、未测量 0 回退 4）、PDF 设置弹窗限高复算（矮屏 360 取 56% 得 240 下限、800 得 448、1200 取小 520）、窄宽与横滑复算（360 窄、800 不窄、序号行需求 274 对可用 300 不需横滑对 240 需横滑）。数值均逐项手算：内容宽为可用减 24、总间距为间距乘列减一、所需宽为 120 乘列加总间距。未新增 produceState/java.time/图标/权限/网络；跨包补 import（MediaLibraryActivity 既有 ResponsiveLayout 与 LocalConfiguration 与 GridSpacing 三 import 已在，无新增；VaultActivity weight 为 RowScope 既有用法无需 import；PdfReaderActivity 新增 ResponsiveLayout、rememberScrollState、verticalScroll、LocalConfiguration 四 import）；局部变量先声明后用（先算 effectiveGridColumns 再建网格、纯逻辑复用第 92 批既有判定无新函数）；Int 全程对齐（偏好列、间距档横向值、屏宽皆 Int 域）。构造数据类未涉新增。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：主网格 effectiveGridColumns 在横竖屏切换与分屏拖动时随 LocalConfiguration 重组更新、PDF 设置弹窗在横屏矮高下可纵滚且底部行可达、批量重命名序号行在极窄宽下两字段仍可编辑）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.42/197、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（仅布局修饰符与列数现算）、向后兼容（列偏好与间距档持久化不变，宽屏布局与既有完全一致，窄宽由挤压改为降列）。
+
+### 第156批：文件列表重复信息与排序视图一致性排查修复（1.10.43/198）
+
+> 暂停新大功能，不加字号间距类设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（仅收紧计数与排序口径、去一处重复文字）。范围：文件列表（FileListFragment/FileListAdapter）、媒体库分组详情卡。注：本节行内注释内无星号斜杠与斜杠星号字面序列（KDoc 为标准块注释起止、代码字符串不变）。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-隐藏开关与搜索口径不一致致计数与空状态错位】FileListFragment.getSubtitle 与 onFileListChanged 原以未过滤原始列表计数与判空：关隐藏开关且文件夹全为隐藏文件时列表为空但副标题仍报非空计数，空状态以原始非空判隐而永不显示；搜索筛选后同类。修法：纯逻辑新增 FileListDisplayRules（visibleCount 按开关减隐藏项并钳零、displayedCount 钳到可见总数、showEmpty 仅成功且显示为空时 true），getSubtitle 先走 visibleFilesAfterHiddenFilter，onFileListChanged 先算可见与显示数再定空状态显隐与文案，加载中与失败仍由 progress 与 errorText 单独承担不混淆。
+2. 【真实，已修-排序切换后分组头（快滚头）与实际顺序不一致】FileListAdapter 原两处在搜索态跳过重排（sortOptions setter 与 replaceListAndIsSearching 均以非搜索为条件），但 getPopupText 仍按当前 sortOptions.by 取值、排序菜单也照常可切：搜索中切排序，列表仍遍历序而快滚头文案已按新排序，文不对题。修法：两处无条件按所选排序重排（非搜索行为逐值不变，搜索结果由遍历序改为所选排序，与菜单及快滚头一致）。
+3. 【真实，已修-媒体库分组卡来源信息重复显示】MediaLibraryActivity.GroupItemCard 封面已有 CoverWithBadge 常驻来源角标（保险箱/本地），卡片底部行又以文字重复同一来源（保险箱/本地文件），同信息两处占行。修法：去底部文字一处、保留角标，底部行改 Spacer 保持菜单位不变，其余卡（Recent/Ungrouped/Continue）无此底部来源文字不涉。
+4. 【核查合格不改-文件列表行内大小/日期与徽章不重复、媒体库其余卡信息】文件行：列表副标题为修改时间加大小两段（FileItemDescription 第106批），网格无副标题，徽章仅链接/加密图标不承载大小日期类型文本，无重复；名称的扩展名与类型图标为图标通道非文字重复。媒体库卡：大小（SizeText）、最近打开（RecentOpenedText）、进度条与百分比、底部收藏/进度摘要已由 CardInfoDedup 第106批合并（收藏优先、摘要与累计互斥），漫画累计行与页速行分属时长与速度非同一信息；继续卡的 ProgressLine 与底部摘要为条形与文字互补既有口径，不硬改。
+5. 【核查合格不改-网格/列表切换后选中态与滚动位置】选中态在 ViewModel 的 selectedFilesLiveData（跨视图复用同一 Filter）、Adapter 仅存镜像并经 replaceSelectedFiles 同步，切视图类型仅换 viewType 重绑（isSearching 时不整表重建）不丢选中；滚动由 TrailLiveData 的 pendingState 按路径在 navigateTo 保存、Success 后恢复，切列表/网格为同一 LayoutManager 改 spanCount，位置按锚点项保留为既有口径。媒体库多选经 rememberSaveable 列表加存活剪枝（第97/122批），切类型/作用域重置。无丢失面，不硬改且不新增恢复设置。
+6. 【核查合格不改-排序方式切换后媒体库分组头与实际顺序】媒体库总览排序仅作用于未分组区（filteredUngrouped 经 sortFavoriteFirst 按 sortOrder），分组头「未分组（N）」为未过滤总量、筛选时改「筛选结果（M）」与实际显示数同源；继续/最近添加/智能分组为各自专区顺序不冒充排序结果，分组详情为原文顺序（无排序菜单不误导）。文件列表除第2项搜索态外，非搜索排序与菜单勾选同源（onSortOptionsChanged 同置适配器与勾选）。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch156ListConsistencyTest（3 test，纯逻辑无需 Robolectric/Paths/org.json）：visibleCount 手工复算（开 5 含 2 隐藏得 5、关得 3、全隐藏得 0、无隐藏得 4、负总数钳 0、隐藏超总数钳总数）、displayedCount 手工复算（3 对 3 得 3、超钳 3、负钳 0、可见 0 得 0、5 对 2 得 2）、showEmpty 手工复算（成功空示 true、成功负示 true、成功非空 false、失败空 false）。未新增 produceState/java.time/图标/权限/网络；跨包补 import 为零（FileListDisplayRules 与 Adapter/Fragment 同包 filelist，调用点无新跨包引用；MediaLibraryActivity 仅删文字无新 import）；局部变量先声明后用（先建纯逻辑再改副标题与空状态两处、再改适配器两处与卡片一处）；Int 全程对齐（计数皆 Int、coerceIn 域一致）；FileItem 构造参数表未涉新增（FileListAdapter 排序入参仍 FileSortOptions 三参既有）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：关隐藏且全隐藏文件夹副标题为 Empty 且空状态显示、搜索中切排序后列表顺序与快滚头一致、分组卡底部无重复来源文字）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.43/198、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（仅本地列表与媒体库显示口径）、向后兼容（非搜索排序与含可见项计数逐值不变，合法搜索结果由遍历序改为所选排序，关隐藏全隐藏文件夹由误报非空计数改为空状态）。
