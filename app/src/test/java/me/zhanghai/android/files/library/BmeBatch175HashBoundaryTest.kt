@@ -15,6 +15,12 @@ class BmeBatch175HashBoundaryTest {
     private class ZeroReadStream(private val data: ByteArray, private val zerosBeforeEach: Int) : InputStream() {
         private var pos = 0
         private var zerosLeft = zerosBeforeEach
+        // 单字节版供编译与合理语义：先耗零读再逐字节返回；computeSha256 走三参版本不受影响
+        override fun read(): Int {
+            val one = ByteArray(1)
+            val n = read(one, 0, 1)
+            return if (n <= 0) -1 else one[0].toInt() and 0xFF
+        }
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (zerosLeft > 0) { zerosLeft--; return 0 }
             zerosLeft = zerosBeforeEach
@@ -50,6 +56,12 @@ class BmeBatch175HashBoundaryTest {
         val drip = object : InputStream() {
             private var pos = 0
             private var zeros = 0
+            // 单字节版仅需编译通过：委托三参版本逐字节返回
+            override fun read(): Int {
+                val one = ByteArray(1)
+                val n = read(one, 0, 1)
+                return if (n <= 0) -1 else one[0].toInt() and 0xFF
+            }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 if (zeros < 5) { zeros++; return 0 }
                 zeros = 0

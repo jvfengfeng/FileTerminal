@@ -3553,3 +3553,5 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；FileHashDialog 新增的 WindowManager 为 android.view 同文件补齐导入，FileHash 与 DuplicateFiles 的改动均在 library 同包无新增跨包导入，DuplicateFilesActivity 复用既有 DuplicateFiles 引用；局部变量先声明后用（zeroReads 与 done 先声明再循环、openedLength 与 checked 先算后判）；Int 与 Long 对齐（读字节数以 Long 累加、格式掩码用 Int 与 0xFF）；注释无斜杠星号与星号斜杠字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：中途零读流不截断摘要、持续零读明确报错、扫描中途被截断的文件不误入重复组、大文件全哈希点取消及时停、保险箱哈希弹窗截屏为空且上锁中止不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.62/217、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库流与既有窗口标志）、保险箱不落明文（哈希仍走内存解密流、弹窗仅加安全标志）、向后兼容（正常流与正常文件结果不变、仅截断与零读异常情形由静默错值改为跳过或报错）。
+
+- CI #300 修复：compileDebugUnitTestKotlin 报 ZeroReadStream 与 drip 匿名 InputStream 未实现单字节 read，已为两者补委托三参版本的单字节 read（零读语义与既有断言不变），仅修测试文件，版本保持 1.10.62/217。
