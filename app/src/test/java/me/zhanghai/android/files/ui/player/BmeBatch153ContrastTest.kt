@@ -21,9 +21,10 @@ class BmeBatch153ContrastTest {
         val eff = ContrastFix153.effectiveBarOverWhite(0.6)
         assertTrue(ContrastGuard.contrastRatio(ContrastFix153.PLAYER_SELECTED_BLUE, eff) >= 3.0)
         assertTrue(ContrastGuard.contrastRatio(0xFF8AB4F8L, eff) < 3.0)
-        // 禁用灰新旧：旧 BDBDBD 约 1.79、新 E0E0E0 约 4.35
+        // 禁用灰新旧（CI #269 复算纠正）：新 E0E0E0 对有效底约 4.35（lin224=0.74540、lin102=0.13287 之比 (0.74540+0.05)/(0.13287+0.05)=4.3496）；
+        // 旧 BDBDBD 对有效底为 (0.50888+0.05)/(0.13287+0.05)=3.0562 不达正文 4.5（原断言小于 2.0 系把旧 alpha 0.45 有效底 8C8C8C 下的 1.79 误用到 0.6 有效底，断言期望错、实现无误）
         assertTrue(ContrastGuard.contrastRatio(ContrastFix153.PLAYER_DISABLED_GRAY, eff) > 4.0)
-        assertTrue(ContrastGuard.contrastRatio(0xFFBDBDBDL, eff) < 2.0)
+        assertTrue(ContrastGuard.contrastRatio(0xFFBDBDBDL, eff) < 4.5)
     }
 
     @Test fun novelTitleFix() {
