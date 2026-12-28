@@ -3395,3 +3395,22 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.54/209、暗码 6 位与节流强度保留（下限与退避参数未改、仅收紧粘贴通道）、无新增网络权限/依赖、保险箱不落明文（拒绝粘贴减少剪贴板中转，暗码永不落盘口径不变）、向后兼容（逐字输入与退格不变、throttle.json 格式不变、旧文件缺字段仍按0兼容）。
 - CI #287 修复：本批 UnlockScreen 解锁框原以全限定名写语义密码标记，但本工程 Compose BOM 2024.02.02 对应 UI 1.6，ContentType 与 contentType 属性在该版本位于 autofill 包而非 semantics 包（1.8 才迁入 semantics 包），全限定名无法解析致 compileDebugKotlin 失败；改为从 autofill 包正确导入 ContentType 与 contentType 并以导入名书写，密码语义与逐字输入行为不变，版本保持 1.10.54/209、BME 未 commit/未 push。
 - CI #288 修复：CI 复跑证明本工程 Compose 版本中 autofill 包的 ContentType 与 contentType 同样无法解析（实验 API 未对该版本开放），故直接去掉解锁暗码框的 contentType 语义写法与相关 import，不再尝试其他包名；第167批多字符粘贴拦截（PasscodeInputRules）与节流损坏回退修复保持不变，逐字输入与密码掩码显示行为不变，版本保持 1.10.54/209、BME 未 commit/未 push。
+
+### 第168批：媒体库幽灵条目与失效清理排查修复（1.10.55/210）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实幽灵残留问题（过期回收站自动清理漏清媒体库、条目移除漏清阅读日历累计、分组连播含已删源文件）。暗码下限6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（条目移除口径仅多清一张关联表、过期清理名单仅在节点真正删除后才进媒体库清理）。本批先用 graphify query/explain 定位 MediaLibrary/LibraryOpenGuard/MediaThumbnails，再回源码核清理链路。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-过期回收站自动清理漏清媒体库】vault/VaultManager.purgeExpiredTrash 仅删索引节点与 blob（unlock 成功自动触发、回收站菜单手动触发两处调用），不回任何已删子树 id；媒体库 v: 条目/进度/标题/封面只能靠用户手动「清理失效条目」或下次保险箱扫描才发现，保险箱作用域里长期挂着指向已不存在节点的幽灵条目。修法：新增 VaultManager.purgeExpiredTrashOutcome（与 emptyTrashOutcome 同口径，仅 purgeSubtreeLocked 成功项的子树 id 进名单），回收站菜单改为调用它并在成功名单非空时经 MediaLibrary.purgeVaultKeys 清理；unlock 自动清理路径走既有 purgeExpiredTrash（现同步记录成功子树 id 到 lastExpiredTrashPurgedIds），经 VaultCacheHooks 新回调 onExpiredTrashPurged 由组合根调 MediaLibrary.purgeVaultKeys，避免 vault 反向依赖 library 触发架构检查失败；旧 purgeExpiredTrash 签名保留。check_architecture 一度因 vault 直调 library 报红，已按此拆分后复检。
+2. 【真实，已修-条目完整移除漏清阅读日历累计】library/MediaLibrary 的 removeFromLibrary（单条/批量）、purgeVaultKeys、removeEntriesCompletely 四处移除路径均清分组/进度/标题/四类书签/偏好/最近观看/自定义封面，唯独 dailySpent（阅读日历按日累计，落盘 library.json）从不按 key 删除：源文件外部删除后经「清理失效条目」移出媒体库，日历里仍残留其阅读时长；同路径新文件继承旧日历的口径与进度条目本身不一致（进度随条目清除、日历不清除）。修法：新增纯逻辑 EntryRemovalCleanup（按 key 集合生成清后表 + 命中计数），四处移除路径同步删除对应 dailySpent key 并计入 changed，保证落盘。
+3. 【真实，已修-分组连播本地分支含已删源文件】ui/media/MediaLibraryActivity.openGroupPlaylist 本地分支原直接把分组全部条目路径交给播放器，含源文件已被外部删除/移动的幽灵条目，点连播后播放器对缺失文件报错且条目次序错位。修法：本地分支先以 File.exists 过滤可播项，全缺失时给明确提示不启动播放器，部分缺失时跳过并提示跳过数量；保险箱分支原有 mapNotNull 过滤保持不变。
+4. 【核查合格不改-点击幽灵条目的表现】MediaLibraryActivity.openItem 经 LibraryOpenGuard 拦截（保险箱锁定/节点缺失/本地文件不存在三档），给准确 Snackbar 不启动阅读器/播放器；最近区、随机一本、分组首项、续播均走同一 openItem。保险箱节点移入回收站而非彻底删除时 findNode 仍能找到节点（条目仍可打开，与回收站可恢复口径一致），彻底删除后经 purgeVaultKeys 清条目（第1项补上自动过期清理缺口）。合格不动。
+5. 【核查合格不改-源文件外部删除/移动后的封面残留】MediaThumbnails 自动封面按源文件 size+mtime 指纹取键（CoverCacheKeys），源文件消失后指纹回落基础键、旧指纹缓存成 LruCache 孤儿但有 24MiB 上限自然淘汰，不落盘不泄露；自定义封面文件随条目移除在删除路径一并删（第2项四处移除路径均已删 coverFileName 文件），源文件外部删除时条目本身靠「清理失效条目」显式清理（StaleLibraryItems 检测口径本地看 exists、保险箱仅解锁时看节点在否）。自动封面指纹让同路径新文件（size/mtime 不同）不吃旧图，合格不动。
+6. 【核查合格不改-同路径新文件继承旧进度】进度以 f:绝对路径 为 key，源文件被删后同路径放入新文件会继承旧进度/标题/日历（第2项后日历随条目移除才清，条目未移除时同口径保留）。此为既有按路径寻址设计（同 VaultNode id 寻址口径），且阅读器打开时会以新内容总章数/页数钳制进度显示，不越界；改按内容哈希寻址属大改且与媒体库既有迁移逻辑冲突，一律不动。
+7. 【核查合格不改-收藏/标签/评分/备注指向已删条目】收藏/标签/评分/备注/已读标记均为 MediaItem 字段本身（非独立按 key 外表），条目被四处移除路径删除时随条目一并消失，无独立孤儿表；分组引用在四处路径均同步移除。唯独 dailySpent 为独立外表漏清，即第2项。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch168GhostCleanupTest（5 test，纯逻辑无需 Robolectric/org.json）：日历清表手工复算（删两 key 留一、原表三项不变、留存值 7000 不变）、空名单原样返回、命中计数手工复算（两命中一未命中计 2、空名单计 0、全命中计 3）、连播过滤手工复算（两存一失留两、跳过 1、全失留 0）、失效检测手工复算（重复 key 只计一次、本地计数 2、保险箱计数 1、解锁看节点）。
+- 未新增 produceState/java.time/图标/权限/网络；跨包补 import（VaultActivity 已导入 MediaLibrary 无新增；MediaLibraryActivity 本地连播过滤用全限定 java.io.File 与文件内既有写法一致；VaultManager 不引 library，经 core.cache VaultCacheHooks 回调由组合根 AppInitializers 调 MediaLibrary）；局部变量先声明后用（sub/stack/seen 先建再收集、next 先建再过滤、playable 先算再分支）；Int/Long 对齐（日历值全 Long 毫秒原样搬运、计数全 Int、过期清理 Pair<Int, List<String>> 计数 Int 与名单 List<String> 分明）；构造数据类先核参数表（StaleLibraryItems.Detection 字段 staleKeys/checkedLocalCount/checkedVaultCount 与测试断言逐项对齐、MediaItem/MediaProgress 字段未增删）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：过期回收站节点在解锁自动清理后保险箱媒体库不再残留对应条目、清理失效条目后阅读日历不再含已删源文件时长、分组连播跳过已删源文件并给出提示）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.55/210、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（纯逻辑与既有调用）、保险箱不落明文（过期清理名单仅节点 id、媒体库清理走既有 purgeVaultKeys 密文口径）、向后兼容（旧 purgeExpiredTrash 签名保留、条目移除返回值口径不变仅多清日历、分组连播全存活时行为不变）。

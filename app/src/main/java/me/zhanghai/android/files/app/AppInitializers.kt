@@ -59,6 +59,11 @@ private fun initializeVault() {
         override fun onVaultNodeDeleted(context: Context, nodeId: String) {
             MangaBooks.evictCache(context, "v:$nodeId")
         }
+
+        override fun onExpiredTrashPurged(context: Context) {
+            val purgedIds = VaultManager.lastExpiredTrashPurgedIds
+            if (purgedIds.isNotEmpty()) MediaLibrary.purgeVaultKeys(purgedIds)
+        }
     })
     VaultManager.init(application)
     ContentStores.vault = VaultManager

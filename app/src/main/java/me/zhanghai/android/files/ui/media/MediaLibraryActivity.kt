@@ -515,14 +515,20 @@ private fun MediaLibraryRoot(
                         context.startActivity(PlayerActivity.createVaultIntent(context, nodes, 0))
                     }
                 } else {
-                    context.startActivity(
-                        PlayerActivity.createLocalIntent(
-                            context,
-                            items.map { it.key.removePrefix("f:") },
-                            items.map { it.title },
-                            0
+                    val playable = items.filter { java.io.File(it.key.removePrefix("f:")).exists() }
+                    if (playable.isEmpty()) {
+                        notify("分组内源文件均不存在，可能已被移动或删除")
+                    } else {
+                        if (playable.size < items.size) notify("已跳过 " + (items.size - playable.size) + " 个源文件不存在的条目")
+                        context.startActivity(
+                            PlayerActivity.createLocalIntent(
+                                context,
+                                playable.map { it.key.removePrefix("f:") },
+                                playable.map { it.title },
+                                0
+                            )
                         )
-                    )
+                    }
                 }
             }
             else -> {

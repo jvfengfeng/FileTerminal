@@ -595,6 +595,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         bump()
         VaultMetadataCiphers.notifyUnlocked()
         runCatching { purgeExpiredTrash() }
+        VaultCacheHooks.onExpiredTrashPurged(appContext!!)
         true
     }
 
@@ -1187,12 +1188,55 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         return true
     }
 
+    // 第168批：解锁自动过期清理最近一次成功项子树 id（供组合根 VaultCacheHooks 回调清媒体库）
+    @Volatile var lastExpiredTrashPurgedIds: List<String> = emptyList()
+        private set
+
     fun purgeExpiredTrash(nowMs: Long = System.currentTimeMillis()): Int = synchronized(lock) {
         val idx = index ?: return 0
         val expired = idx.allNodes().filter { it.parentId == VaultTrash.TRASH_ROOT_ID && VaultTrash.isExpired(it.trashedAt, nowMs) }.map { it.id }
         var done = 0
-        for (id in expired) if (purgeSubtreeLocked(idx, id)) done++
+        val purgedIds = ArrayList<String>()
+        for (id in expired) {
+            val sub = ArrayList<String>()
+            val stack = arrayListOf(id)
+            val seen = HashSet<String>()
+            while (stack.isNotEmpty()) {
+                val cur = stack.removeAt(stack.size - 1)
+                if (!seen.add(cur)) continue
+                sub.add(cur)
+                for (child in idx.allNodes()) if (child.parentId == cur) stack.add(child.id)
+            }
+            if (purgeSubtreeLocked(idx, id)) { done++; purgedIds.addAll(sub) }
+        }
+        lastExpiredTrashPurgedIds = purgedIds.toList()
         done
+    }
+
+    // 第168批：过期回收站自动清理的媒体库清理名单——与 emptyTrashOutcome 同口径（仅成功项子树），
+    // 供解锁后自动清理与回收站菜单手动触发共用；调用方据名单调用 MediaLibrary.purgeVaultKeys，
+    // 避免节点已删但媒体库条目/进度/封面长期残留（旧 purgeExpiredTrash 只清节点与 blob）。
+    fun purgeExpiredTrashOutcome(nowMs: Long = System.currentTimeMillis()): Pair<Int, List<String>> = synchronized(lock) {
+        val idx = index ?: return 0 to emptyList()
+        val expired = idx.allNodes().filter { it.parentId == VaultTrash.TRASH_ROOT_ID && VaultTrash.isExpired(it.trashedAt, nowMs) }.map { it.id }
+        val okSubs = ArrayList<String>()
+        var done = 0
+        for (id in expired) {
+            val sub = ArrayList<String>()
+            val stack = arrayListOf(id)
+            val seen = HashSet<String>()
+            while (stack.isNotEmpty()) {
+                val cur = stack.removeAt(stack.size - 1)
+                if (!seen.add(cur)) continue
+                sub.add(cur)
+                for (child in idx.allNodes()) if (child.parentId == cur) stack.add(child.id)
+            }
+            if (purgeSubtreeLocked(idx, id)) {
+                done++
+                okSubs.addAll(sub)
+            }
+        }
+        done to okSubs.toList()
     }
 
     // ---- 移入式加密 ----

@@ -19,6 +19,9 @@ interface VaultCacheHandler {
 
     /** 保险箱节点被删除后清理该节点对应的缓存。 */
     fun onVaultNodeDeleted(context: Context, nodeId: String)
+
+    /** 解锁后过期回收站自动清理完成：清理成功项对应媒体库条目（组合根实现，默认空操作）。 */
+    fun onExpiredTrashPurged(context: Context) {}
 }
 
 object VaultCacheHooks {
@@ -38,5 +41,10 @@ object VaultCacheHooks {
 
     fun onVaultNodeDeleted(context: Context, nodeId: String) {
         handler?.onVaultNodeDeleted(context, nodeId)
+    }
+
+    // 第168批：解锁自动过期清理后通知组合根清媒体库（vault 层不反向依赖 library，架构检查禁止）
+    fun onExpiredTrashPurged(context: Context) {
+        handler?.onExpiredTrashPurged(context)
     }
 }
