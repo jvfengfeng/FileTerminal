@@ -6,6 +6,13 @@ import java.util.Locale
 object VaultSearch {
     const val MAX_RESULTS = 200
 
+    /** 第143批：命中总数（截断判定用，与 search() 同一匹配口径，不做排序/取前 N）。 */
+    fun countMatches(nodes: List<VaultNode>, keyword: String): Int {
+        val kw = normalizeKeyword(keyword)
+        if (kw.isEmpty()) return 0
+        return nodes.count { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
+    }
+
     /** 搜索结果：节点与其所在文件夹路径（根目录用空串表示）。 */
     data class Hit(val node: VaultNode, val pathLabel: String)
 
@@ -20,6 +27,12 @@ object VaultSearch {
     /** 第 117 批：保险箱当前文件夹空状态文案（纯逻辑）：根目录真空说明如何导入；子文件夹为空说明该文件夹为空、导入入口仍在工具栏，避免误以为整个保险箱为空。 */
     fun vaultFolderEmptyHint(isRoot: Boolean): String =
         if (isRoot) "保险箱是空的\n在文件管理器中长按选择文件夹或文件，点“移入保险箱”" else "这个文件夹是空的\n点右上角菜单导入文件，或返回上级文件夹查看"
+
+    /** 第143批：截断提示纯逻辑：真实命中数超过上限时界面需明示「仅显示前 N 项」，否则「找到 200 项」会被误读为全部命中。 */
+    fun isTruncated(matchCount: Int): Boolean = matchCount > MAX_RESULTS
+
+    fun truncatedHint(matchCount: Int): String =
+        if (isTruncated(matchCount)) "命中过多，仅显示前 " + MAX_RESULTS + " 项；请缩小关键词范围" else ""
 
     /** 关键词匹配：不区分大小写、包含匹配；空关键词返回空结果（界面显示为空状态）。 */
     fun matches(name: String, keyword: String): Boolean {
@@ -46,9 +59,8 @@ object VaultSearch {
             }
             return parts.joinToString(" / ")
         }
-        return nodes.filter { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
+        val matched = nodes.filter { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
             .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) }.thenBy { it.id })
-            .take(MAX_RESULTS)
-            .map { Hit(it, pathLabel(it)) }
+        return matched.take(MAX_RESULTS).map { Hit(it, pathLabel(it)) }
     }
 }

@@ -9,6 +9,10 @@ import java.util.Locale
  *  锁定时保险箱条目不入列表（见 MediaLibraryActivity 全局搜索作用域判断）。 */
 object LibraryGlobalSearch {
 
+    /** 第143批：保险箱锁定占位标题（与 MediaLibrary.VAULT_LOCKED_TITLE 同值）。锁定态内存条目标题恒为此值，
+     *  全局搜索不得凭占位标题命中保险箱条目（否则搜「保险箱」会把全部锁定条目列出并回显计数/分组，属标题侧泄露）。 */
+    const val VAULT_LOCKED_PLACEHOLDER_TITLE = "保险箱文件"
+
     enum class Rank { TITLE, GROUP, TAG }
 
     data class Hit(
@@ -47,8 +51,12 @@ object LibraryGlobalSearch {
         val tokens = NoteSearch.tokensOf(query)
         if (tokens.isEmpty()) return emptyList()
         val hits = ArrayList<Hit>()
+        // 第143批：同 key 去重——同一条目若以两种 type 出现在输入里（损坏/旧库迁移），只保留首次命中，
+        // 否则同 key 会在两个类型段各出现一次：LazyColumn key=k 重复抛错、totalHits 与对话框 per-key 计数双计。
+        val seenKeys = HashSet<String>()
         for (item in items) {
             if (MediaLibrary.keyScope(item.key) != scope) continue
+            if (!seenKeys.add(item.key)) continue
             val groupNames = groupNamesByKey[item.key].orEmpty()
             if (!matches(item, groupNames, tokens)) continue
             hits.add(toHit(item, groupNames, tokens))
@@ -68,22 +76,32 @@ object LibraryGlobalSearch {
         return sections
     }
 
-    private fun matches(item: MediaItem, groupNames: List<String>, tokens: List<String>): Boolean =
-        tokens.all { tok ->
-            tok in item.title.lowercase(Locale.ROOT) ||
+    private fun isVaultLockedPlaceholder(item: MediaItem): Boolean =
+        MediaLibrary.keyScope(item.key) == MediaLibrary.SCOPE_VAULT &&
+            item.title == VAULT_LOCKED_PLACEHOLDER_TITLE
+
+    private fun matches(item: MediaItem, groupNames: List<String>, tokens: List<String>): Boolean {
+        // 第143批：锁定占位条目不凭占位标题命中（见 VAULT_LOCKED_PLACEHOLDER_TITLE）；
+        // 分组名/标签仍可命中——锁定态调用方不得传入保险箱分组名/标签明文，此为纯逻辑兜底。
+        val titleHit = !isVaultLockedPlaceholder(item)
+        return tokens.all { tok ->
+            (titleHit && tok in item.title.lowercase(Locale.ROOT)) ||
                 groupNames.any { tok in it.lowercase(Locale.ROOT) } ||
                 item.tags.any { tok in it.lowercase(Locale.ROOT) }
         }
+    }
 
     private fun toHit(item: MediaItem, groupNames: List<String>, tokens: List<String>): Hit {
         val titleLower = item.title.lowercase(Locale.ROOT)
+        // toHit 仅在 matches 为真后调用；若 tokens 全靠分组/标签命中而标题恰为占位，rank 自然落 GROUP/TAG 分支。
         val firstGroup = groupNames.firstOrNull()
         val rank: Rank
         val matchedText: String
         val hitGroup = groupNames.firstOrNull { g -> tokens.any { it in g.lowercase(Locale.ROOT) } }
         val hitTag = item.tags.firstOrNull { t -> tokens.any { it in t.lowercase(Locale.ROOT) } }
         when {
-            tokens.any { it in titleLower } -> { rank = Rank.TITLE; matchedText = item.title }
+            // 占位标题不算标题命中：靠分组/标签入选的占位条目 rank 落 GROUP/TAG，matchedText 不回显占位标题
+            !isVaultLockedPlaceholder(item) && tokens.any { it in titleLower } -> { rank = Rank.TITLE; matchedText = item.title }
             hitGroup != null -> { rank = Rank.GROUP; matchedText = hitGroup }
             else -> { rank = Rank.TAG; matchedText = hitTag ?: item.title }
         }

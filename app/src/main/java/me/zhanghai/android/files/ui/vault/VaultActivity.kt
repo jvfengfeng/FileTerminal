@@ -606,6 +606,10 @@ private fun VaultBrowserScreen(
     val searchHits = remember(showSearch, searchQuery, version) {
         if (showSearch) VaultSearch.search(VaultManager.listAllNodes(), VaultSearch.normalizeKeyword(searchQuery)) else emptyList()
     }
+    // 第143批：命中总数与 searchHits 同一 remember 键同步计算（截断提示用），避免界面正文每次重组重复遍历索引
+    val searchMatchCount = remember(showSearch, searchQuery, version) {
+        if (showSearch) VaultSearch.countMatches(VaultManager.listAllNodes(), searchQuery) else 0
+    }
     val selectedNodes = children.filter { it.id in selectedIds }
     val selectedHasMedia = remember(version, selectedNodes) {
         selectedNodes.any { vaultNodeMediaType(it) != null }
@@ -823,12 +827,17 @@ private fun VaultBrowserScreen(
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     } else {
+                        val matchCount = searchMatchCount
                         Text(
-                            "找到 ${searchHits.size} 项",
+                            if (VaultSearch.isTruncated(matchCount)) "找到多于 ${VaultSearch.MAX_RESULTS} 项，仅显示前 ${VaultSearch.MAX_RESULTS} 项" else "找到 ${searchHits.size} 项",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
+                        val truncHint = VaultSearch.truncatedHint(matchCount)
+                        if (truncHint.isNotEmpty()) {
+                            Text(truncHint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+                        }
                         LazyColumn(modifier = Modifier.fillMaxSize().heightIn(max = 700.dp)) {
                             items(searchHits, key = { it.node.id }) { hit ->
                                 Column(

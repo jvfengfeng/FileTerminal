@@ -313,6 +313,14 @@ private fun MediaLibraryRoot(
     var showDuplicateDialog by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by rememberSaveable { mutableStateOf("") }
+    // 第143批：全局搜索词在保险箱作用域锁定时同步清零并关闭搜索框（此前仅详情页 queryText 有锁定清理，
+    // 全局搜索词经 rememberSaveable 跨锁定存活，解锁后首帧会恢复上次保险箱搜索词与结果计数）
+    LaunchedEffect(unlocked, vaultScope) {
+        if (vaultScope && !unlocked) {
+            globalSearchQuery = SearchKeywordGuard.clearedOnLock(dataScope, unlocked, globalSearchQuery)
+            showGlobalSearch = false
+        }
+    }
     var globalSearchSeq by remember { mutableStateOf(0) }
     var menuGroupId by remember { mutableStateOf<String?>(null) }
 
