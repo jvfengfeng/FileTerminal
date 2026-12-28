@@ -2353,6 +2353,7 @@ private fun CoverWithBadge(
             Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
         }
         Surface(
+            // 第121批：徽章底色为既定深彩色（保险箱橙 4.66 / 本地绿 5.39 对白字均达正文对比度），白字不随主题变、不改；浅彩底改走 BadgeTextColor 深字前的既有口径不变
             color = if (vault) Color(0xFFC2520A) else Color(0xFF1F7A38),
             shape = RoundedCornerShape(4.dp),
             modifier = Modifier

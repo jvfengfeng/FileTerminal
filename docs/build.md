@@ -2657,3 +2657,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：四处四舍五入公式与钳制、RecentWatched 949 边界由未看完变已看完、MediaEntry 与 Activity 私有 percentOf 同口径）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.7/162、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（统计只读数字、作用域隔离不变）、向后兼容（完成率口径、存储与回填不变，仅百分比显示/平均值边界统一）。
 - CI #216（百分比四舍五入旧断言同步）：只修断言不改主代码。复算新口径 (value*100+total/2)/total 钳 0..100、平均 (sum+count/2)/count：MediaLibraryQueryTest#statsCounts 条目 25(1/4) 与 100(4/4) 平均应为 63（原错写 62）；BmeBatch71Test#watchedPercentClampAndWatchedMark 949/1000 应为 95 已看完（原 94 未完）。全仓排查其余 .percent/percentOf 断言复算均与新口径一致（整除例、990/1000=99、99/100=99 不变），完成率/章节/剩余页/手势等不同量纲口径不变。版本保持 1.10.7/162，未 commit/push，需 CI 复核。
+
+### 第121批：深色浅色模式对比度复查（1.10.8/163）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（主题与动态取色不变，仅弹窗次要/标签文字改主题色、深色模式视觉不变）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】PDF 缩略图弹窗白字与浅色面融为一体（ui/reader/PdfReaderActivity.kt showPdfThumbs AlertDialog）：卡片底 Color.White 半透明 + 页码白字 + 加载圈白字，在浅色模式（AlertDialog 主题 surface 近白）下白对白对比约 1.1 分辨不清；深色模式无此问题。修法：卡片底改主题 surfaceVariant 半透明（当前页 alpha 更高）、加载圈改 onSurfaceVariant、页码改 onSurface（当前页保留选中蓝 8AB4F8 加对勾），深色模式下主题色自动转深底浅字视觉等价。
+2. 【真实，已修】漫画跳转页码提示与书签次要文字硬编码浅灰（ui/reader/MangaReaderActivity.kt showPageJump 提示、showMangaBookmarks 备注/时间 Color 0xFFBDBDBD）：这两处在 AlertDialog 面（主题 surface）上，浅色模式浅灰可读、深色模式浅灰对深面对比骤降且与主题次要色不一致。修法：改 MaterialTheme.colorScheme.onSurfaceVariant（深浅模式自动适配）；注意工具栏/设置面板上的同色 BDBDBD 在黑栏（0.6 叠加）上对比约 3.06 属禁用态弱化既有口径，不在此列、不改。
+3. 【核查合格，不改】阅读器/播放器工具栏黑栏白字（漫画顶底栏黑 0.6、PDF 播放器黑 0.55/0.45、选中蓝 8AB4F8）：手工复算白字对黑 0.6 叠白底有效灰对比约 5.74、对黑 0.55 叠白约 4.74 均达正文 4.5，选中蓝对深灰面板约 7.55；白底漫画的错误/加载/空页已按 MangaBackground.isLight 切黑字（既有口径锁定），小说五档 ReaderPalette 正文/标题两色均成对适配不随系统主题变属既有设计。
+4. 【核查合格，不改】徽章与封面硬编码（媒体库本地/保险箱徽章深彩底白字：橙 C2520A 对白约 4.66、绿 1F7A38 约 5.39 均达 4.5；小说封面深彩渐变白字最浅 6D5BD0 达标、次要小字白 0.75 叠最浅底约 3.7 为装饰性小字既有口径）：底色恒定不随模式变、白字已够用不硬改。分割线全用 HorizontalDivider 主题色、弹窗按钮全走 AlertDialog 主题色（删除红字 Color.Red 为危险动作语义色，深浅两模式对主题面均可辨不改）、次要文字全走 onSurfaceVariant 主题色属既有合格口径。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch121ContrastTest（4 test）：WCAG 亮度/对比度基础（黑 0/白 1/同色 1/白对黑 21）、黑半透明叠白有效灰与白字对比（0.6→5.74、0.55→4.74 达 4.5；禁用浅灰 3.06 未达正文仅锁定）、浅色面深字口径（isLightSurface/recommendedOnColor 与漫画白底 onBackground 一致）、徽章/封面白字对比（4.66/5.39/选中蓝 7.55 达标保持白字；假想浅黄底白字不达改深字走 BadgeTextColor）。断言数值均以同公式手工复算（round2 后精确比对）。新纯逻辑 ContrastGuard/BadgeTextColor 与 AppTheme 同主题口径注释、置于 ui/player 包无跨包 import 新增（调用点均在 reader/media 包既有文件内，未新增引用）；PDF/Manga 改主题色无需新 import（MaterialTheme 文件内已导入）；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（测试内 eff/eff55 先声明）。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：主题色引用可编译、弹窗浅色模式下缩略图标签可读、深色模式视觉与改造前等价）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.8/163、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（仅改文字颜色）、向后兼容（深色模式视觉不变，浅色模式仅次要/标签文字由近白改主题色）。

@@ -691,7 +691,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             items(items = windowPages, key = { pg: Int -> pg }) { pg: Int ->
                                 val bmp = thumbBitmaps[pg]
                                 val isCurrent = pg == currentPage
-                                Column(modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = if (isCurrent) 0.18f else 0.06f)).clickable {
+                                Column(modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isCurrent) 0.35f else 0.18f)).clickable {
                                     val target = pg.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
                                     currentPage = target
                                     pdfView?.jumpTo(target, false)
@@ -700,9 +700,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     if (bmp != null) {
                                         Image(bitmap = bmp.asImageBitmap(), contentDescription = PdfThumbnails.pageLabel(pg), modifier = Modifier.fillMaxWidth().height(140.dp))
                                     } else {
-                                        Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp)) }
+                                        Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
                                     }
-                                    Text(PdfThumbnails.pageLabel(pg) + if (isCurrent) " ✓" else "", color = if (isCurrent) Color(0xFF8AB4F8) else Color.White, fontSize = 12.sp)
+                                    // 第121批：弹窗面（主题 surface）上页码标签改主题文字色（当前页保留选中蓝并加 ✓），原白色在浅色模式下与弹窗面融为一体
+                                    Text(PdfThumbnails.pageLabel(pg) + if (isCurrent) " ✓" else "", color = if (isCurrent) Color(0xFF8AB4F8) else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                                 }
                             }
                         }
