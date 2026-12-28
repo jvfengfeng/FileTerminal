@@ -3415,3 +3415,22 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：过期回收站节点在解锁自动清理后保险箱媒体库不再残留对应条目、清理失效条目后阅读日历不再含已删源文件时长、分组连播跳过已删源文件并给出提示）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.55/210、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（纯逻辑与既有调用）、保险箱不落明文（过期清理名单仅节点 id、媒体库清理走既有 purgeVaultKeys 密文口径）、向后兼容（旧 purgeExpiredTrash 签名保留、条目移除返回值口径不变仅多清日历、分组连播全存活时行为不变）。
 - CI #290 修复：BmeBatch168GhostCleanupTest.dailySpentHitCountManual 首断言期望 2 写错——按 EntryRemovalCleanup.dailySpentHitCount 的 key 计数口径手工复算，入参 f:/a.txt 在表内命中计 1、v:missing 不在表内计 0，合计应为 1（与 CI 实测 was 1 一致，跨天多条日计数同归一个 key 仍只计 1），实现无漏计；仅改该断言为 1 并在测试内注释复算过程，版本保持 1.10.55/210、BME 未 commit/未 push。
+
+### 第169批：设置备份与恢复边界排查修复（1.10.56/211）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实备份导入边界问题（导入前无确认、损坏进度静默归零后半导入、本机备份丢自定义封面名与大小）。暗码下限6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（备份版本仍为 1、旧备份缺新三字段按默认读、新字段旧版本忽略）。本批先用 graphify query 定位 LibraryBackup/MediaLibrary.importBackupData/Settings 链路再回源码确认；设置项本身只有 SharedPreferences 无设置文件备份导入入口（grep 无导入设置实现），本批的「设置备份」实际对应媒体库备份文件。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-导入覆盖前无二次确认】ui/media/MediaLibraryActivity.importLauncher 原解析成功即直接 MediaLibrary.importBackupData 合并（同 key 进度取较新、条目以备份为准），选错文件即刻改库无撤销，用户无从预览将新增/更新多少就落盘。修法：新增纯逻辑 BackupImportPreview（summarize 以合并口径预演不改数据、confirmText 组装确认文案、vaultItemCount 仅按 key 前缀计保险箱条目数不读标题）；导入改为解析后进二次确认 AlertDialog（展示新增/更新/进度更新/新增分组与保险箱条目数），确认才合并，取消丢弃待导入数据并提示现有数据未改动。
+2. 【真实，已修-损坏备份进度字段静默归零后半导入】library/LibraryBackupJson.parse 进度与分组 createdAt 原用 optLong 静默读（字符串冒充数字变 0 继续导入），且进度行非对象时 continue 跳过——损坏文件不是被整包拒绝，而是以归零进度半量导入、与现有数据合并后无从察觉。修法：进度 value/updatedAt/total/spentMs 与分组 createdAt 一律走既有 numField 严格校验（非 Number 整包拒绝、带 key/组号报错），进度行非对象改为整包拒绝；条目侧第137批已有的 rating/favorite/read/spentMs/addedAt 严格校验与本批新增三字段（见第3项）同口径。
+3. 【真实，已修-本机备份往返丢字段】LibraryBackupJson.toJson 原只导出 key/type/title/favorite/read/tags/rating/spentMs 与分组/进度，MediaItem 的 customCover（自定义封面文件名）、sizeBytes（文件大小）、lastOpenedAt（最近打开）三字段不进备份，本机导出再导入即丢自定义封面引用与排序依据。修法：导出补三字段（仅裸文件名与数字，不含图像内容；保险箱条目标题/备注仍绝不导出、自定义封面文件名与数字同本地口径），导入严格校验类型并经 EntryNotes.normalizeCoverName 归一（裸文件名、无路径分隔、非空、去首尾空白），sizeBytes 负数按未知 -1 读。
+4. 【核查合格不改-旧备份字段缺失与多余字段】parse 对缺失可选字段一律 opt 默认（favorite/read/rating/spentMs/groups/progress/titles），未知根字段与条目未来字段忽略（第137批 BmeBatch137BackupCompatTest 已锁：旧文件最小字段可读、未来字段不崩、空备份可读），备份版本非 1 整包拒绝、超大备份整包拒绝。合格不动，仅第2项补齐进度侧严格口径。
+5. 【核查合格不改-备份是否含暗码或明文敏感信息】导出层 LibraryBackupJson.toJson 对 v: 条目跳过 title 与 note、titles 表只写本地 key、进度表跳过保险箱 title；MediaItem 无暗码字段，备份不含 passcode/主密钥/ wrappedKey（VaultManager 备份导出为加密 zip 走另一路径，本批未触）；保险箱标签原对所有条目无差别导出明文（第131批 library.json 落盘已改密文但备份导出漏收口），与标题/备注脱敏口径不一致——【真实，已修】本批同步收口：导出对 v: 条目跳过 tags，导入对 v: 条目丢弃备份中的 tags（防旧备份/手改备份把保险箱标签明文带回内存）；本地标签原样往返。
+6. 【核查合格不改-恢复后需重启的设置提示】备份范围为媒体库数据（内存单例 + 后台 writer 落盘），导入合并后经既有 bump() 触发界面刷新、无需重启进程；应用设置（SharedPreferences）无导入入口故无「需重启才生效」项。合并后 scheduleSaveLocked 后台原子写 library.json（tmp+rename+.bak 轮换既有机制），写失败保留 dirty 重试并 Toast 提示。合格不动。
+7. 【核查合格不改-导入失败回滚/半应用】parse 在任何合并前整包校验（第137批条目严格字段 + 本批进度/分组严格字段），抛错时 importBackupData 未被调用、现有数据一字未动；importBackupData 本身为纯内存合并（merge 先算完整新表再整体替换 libraryItems/groups/progress 三表），失败路径无半表替换。书签（四类）本就不在备份范围（LibraryBackupData 无书签字段），导入不覆盖书签。合格不动，仅第1项补确认层。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch169BackupImportTest（4 test，Robolectric+org.json）：预演汇总手工复算（现库 2 条含同 key、备份 4 条含 2 保险箱：新增 3、更新 1、进度更新 1、新增分组 0、保险箱条目数 2、确认文案含新增 3 项；孤儿进度不计更新）、严格拒绝手工复算（进度 value 字符串冒充数字拒、分组 createdAt 字符串冒充数字拒、sizeBytes 字符串拒，错误信息含字段名）、往返手工复算（customCover 与 sizeBytes 2048 与 lastOpenedAt 777 原样往返、路径穿越封面名导入归一为 null）、封面名归一手工复算（去空白保留、斜杠名拒、双点拒、空拒、null 拒）。
+- 未新增 produceState/java.time/图标/权限/网络；跨包补 import（MediaLibraryActivity 新增 LibraryBackupData 与 BackupImportPreview 两导入，同 library 包的 EntryNotes 无新增）；局部变量先声明后用（summary/importPending/importSummary/toImport 先声明后分支、createdVal 先算再建组、valueVal 等四值先算再建进度）；Int/Long 对齐（汇总计数全 Int、sizeBytes/lastOpenedAt/createdAt/value 全 Long 与 MediaItem/MediaProgress 字段同域、numField 返回 Long? 比较）；构造数据类先核参数表（MediaItem 全参数构造逐字核对 customCover/sizeBytes/lastOpenedAt 命名参数、MediaProgress 位置参数序未动、BackupImportPreview.Summary 七字段与测试断言逐项对齐、LibraryBackupData 四参序 items/groups/progresses/titles 未动）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：选备份文件后先弹确认汇总再导入、损坏进度备份整包拒绝且现有数据未动、本机备份往返保留自定义封面名与大小、保险箱条目标题/备注仍不进导出文件）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.56/211、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（纯逻辑与既有 JSON）、保险箱不落明文（备份导出对 v: 条目跳过 title/note/titles、本批新增三字段仅文件名与数字）、向后兼容（备份版本仍 1、旧备份缺三字段按默认读、新三字段旧版忽略、导入由直合并改二次确认属先收紧）。

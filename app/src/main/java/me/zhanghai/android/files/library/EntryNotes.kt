@@ -12,6 +12,17 @@ object EntryNotes {
         if (n.length <= limit.coerceAtLeast(0)) return n
         return n.take(limit.coerceAtLeast(0)).trimEnd() + "…"
     }
+
+    // 第169批：备份导入的自定义封面文件名归一——只接受裸文件名（无路径分隔、非空、长度有限），
+    // 防止备份携带路径穿越值污染 coversDir 引用；不符合一律视为无自定义封面。
+    fun normalizeCoverName(raw: String?): String? {
+        val n = (raw ?: "").trim()
+        if (n.isEmpty() || n.length > 80) return null
+        if (n.contains('/') || n.contains('\\')) return null
+        if (n == "." || n == "..") return null
+        if (n.any { it.code < 32 }) return null
+        return n
+    }
 }
 
 /** 单个漫画条目的阅读偏好（模式/方向/适应方式）；null 表示未为该条目单独设置，应回退全局默认。 */

@@ -89,8 +89,13 @@ object LibraryBackupJson {
                 if (item.note.isNotEmpty()) o.put("note", item.note)
             }
             if (item.favorite) o.put("favorite", true)
+            // 第169批：自定义封面文件名/大小/最近打开随本机备份导出（仅文件名与数字，无图像内容）；旧版本忽略此三字段，新版本缺字段按默认读。
+            item.customCover?.let { if (it.isNotEmpty()) o.put("customCover", it) }
+            if (item.sizeBytes >= 0L) o.put("sizeBytes", item.sizeBytes)
+            if (item.lastOpenedAt > 0L) o.put("lastOpenedAt", item.lastOpenedAt)
             item.readOverride?.let { o.put("read", it) }
-            if (item.tags.isNotEmpty()) o.put("tags", JSONArray(item.tags))
+            // 第169批：保险箱条目的标签绝不导出明文（与标题/备注同口径，导出文件可被带离设备）；本地标签原样。
+            if (!item.key.startsWith("v:") && item.tags.isNotEmpty()) o.put("tags", JSONArray(item.tags))
             if (item.rating in 1..5) o.put("rating", item.rating)
             if (item.spentMs > 0) o.put("spentMs", item.spentMs)
             items.put(o)
@@ -147,23 +152,38 @@ object LibraryBackupJson {
             if (o.has("spentMs") && !o.isNull("spentMs") && spentVal != numField(o, "spentMs")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 spentMs）")
             val addedVal = o.optLong("addedAt", 0L)
             if (o.has("addedAt") && !o.isNull("addedAt") && addedVal != numField(o, "addedAt")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 addedAt）")
-            items.add(MediaItem(key = key, type = type, title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), addedAt = addedVal, favorite = o.optBoolean("favorite", false), readOverride = if (o.isNull("read")) null else o.optBoolean("read"), tags = tags, spentMs = spentVal, rating = ratingVal.coerceIn(0, 5), note = if (key.startsWith("v:")) "" else EntryNotes.normalize(o.optString("note"))))
+            if (o.has("customCover") && !o.isNull("customCover") && o.opt("customCover") !is String) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 customCover）")
+            val customCoverVal = if (o.isNull("customCover")) null else EntryNotes.normalizeCoverName(o.optString("customCover"))
+            val sizeVal = o.optLong("sizeBytes", -1L)
+            if (o.has("sizeBytes") && !o.isNull("sizeBytes") && sizeVal != numField(o, "sizeBytes")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 sizeBytes）")
+            val openedVal = o.optLong("lastOpenedAt", 0L)
+            if (o.has("lastOpenedAt") && !o.isNull("lastOpenedAt") && openedVal != numField(o, "lastOpenedAt")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 lastOpenedAt）")
+            items.add(MediaItem(key = key, type = type, title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), addedAt = addedVal, favorite = o.optBoolean("favorite", false), readOverride = if (o.isNull("read")) null else o.optBoolean("read"), tags = if (key.startsWith("v:")) emptyList() else tags, customCover = customCoverVal, spentMs = spentVal, rating = ratingVal.coerceIn(0, 5), note = if (key.startsWith("v:")) "" else EntryNotes.normalize(o.optString("note")), sizeBytes = if (sizeVal < 0L) -1L else sizeVal, lastOpenedAt = openedVal))
         }
         val groups = ArrayList<LibraryBackupGroup>()
         val gArr = root.optJSONArray("groups") ?: JSONArray()
         for (i in 0 until gArr.length()) {
             val o = gArr.optJSONObject(i) ?: throw IllegalArgumentException("备份分组损坏（第 ${i + 1} 组）")
             val ia = o.optJSONArray("items") ?: JSONArray(); val keys = ArrayList<String>(); val added = HashMap<String, Long>()
+            // 第169批：分组 createdAt 与条目 addedAt 同包严格校验（字符串冒充数字整包拒绝，与条目字段同口径）
+            val createdVal = o.optLong("createdAt", 0L)
+            if (o.has("createdAt") && !o.isNull("createdAt") && createdVal != numField(o, "createdAt")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 组 createdAt）")
             for (j in 0 until ia.length()) { val io = ia.optJSONObject(j) ?: continue; val k = io.optString("key"); if (k.isNotEmpty()) { keys.add(k); added[k] = io.optLong("addedAt") } }
             val gid = o.optString("id"); val gtype = o.optString("type")
             if (!LibraryBackupMerge.isValidGroupFields(gid, gtype)) throw IllegalArgumentException("备份分组缺少 id/type（第 ${i + 1} 组）")
-            groups.add(LibraryBackupGroup(MediaGroup(gid, gtype, o.optString("name"), o.optLong("createdAt"), LibraryBackupMerge.normalizeScope(o.optString("scope"))), keys, added))
+            groups.add(LibraryBackupGroup(MediaGroup(gid, gtype, o.optString("name"), createdVal, LibraryBackupMerge.normalizeScope(o.optString("scope"))), keys, added))
         }
         val progs = ArrayList<MediaProgress>()
         val pObj = root.optJSONObject("progress") ?: JSONObject()
         for (key in pObj.keys()) {
-            val o = pObj.optJSONObject(key) ?: continue
-            progs.add(MediaProgress(key = key, type = o.optString("type"), title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), value = o.optLong("value"), extra = if (o.isNull("extra")) null else o.optString("extra"), updatedAt = o.optLong("updatedAt"), total = o.optLong("total", 0L), spentMs = o.optLong("spentMs", 0L)))
+            val o = pObj.optJSONObject(key) ?: throw IllegalArgumentException("备份进度损坏（" + key + "）")
+            // 第169批：进度数值字段同包严格校验；损坏进度行整包拒绝（旧口径 optLong 静默归零会把损坏文件误判为可导入）
+            val valueVal = o.optLong("value", 0L); val updatedVal = o.optLong("updatedAt", 0L); val totalVal = o.optLong("total", 0L); val progSpentVal = o.optLong("spentMs", 0L)
+            if (o.has("value") && !o.isNull("value") && valueVal != numField(o, "value")) throw IllegalArgumentException("备份字段类型错误（进度 " + key + " value）")
+            if (o.has("updatedAt") && !o.isNull("updatedAt") && updatedVal != numField(o, "updatedAt")) throw IllegalArgumentException("备份字段类型错误（进度 " + key + " updatedAt）")
+            if (o.has("total") && !o.isNull("total") && totalVal != numField(o, "total")) throw IllegalArgumentException("备份字段类型错误（进度 " + key + " total）")
+            if (o.has("spentMs") && !o.isNull("spentMs") && progSpentVal != numField(o, "spentMs")) throw IllegalArgumentException("备份字段类型错误（进度 " + key + " spentMs）")
+            progs.add(MediaProgress(key = key, type = o.optString("type"), title = if (key.startsWith("v:")) "保险箱文件" else o.optString("title"), value = valueVal, extra = if (o.isNull("extra")) null else o.optString("extra"), updatedAt = updatedVal, total = totalVal, spentMs = progSpentVal))
         }
         val titles = HashMap<String, String>(); val tObj = root.optJSONObject("titles") ?: JSONObject()
         for (k in tObj.keys()) if (!k.startsWith("v:")) titles[k] = tObj.optString(k)

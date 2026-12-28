@@ -71,6 +71,8 @@ import me.zhanghai.android.files.library.ReadingWeekGoal
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.LibraryBackupJson
+import me.zhanghai.android.files.library.LibraryBackupData
+import me.zhanghai.android.files.library.BackupImportPreview
 import me.zhanghai.android.files.library.GroupExportList
 import me.zhanghai.android.files.library.LibraryExportList
 import me.zhanghai.android.files.library.MediaItem
@@ -311,6 +313,9 @@ private fun MediaLibraryRoot(
     var staleScopeResult by remember { mutableStateOf<StaleLibraryItems.ScopeResult?>(null) }
     var showStaleConfirm by remember { mutableStateOf(false) }
     var staleScanning by remember { mutableStateOf(false) }
+    // 第169批：备份导入二次确认（解析成功先预演汇总，确认后才合并；取消不改现有数据）
+    var pendingImport by remember { mutableStateOf<LibraryBackupData?>(null) }
+    var pendingImportSummary by remember { mutableStateOf<BackupImportPreview.Summary?>(null) }
     var showCacheDialog by remember { mutableStateOf(false) }
     var showDuplicateDialog by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
@@ -427,8 +432,8 @@ private fun MediaLibraryRoot(
                 val parsed = LibraryBackupJson.parse(text)
                 // 第137批：空备份（合法 JSON 但无条目）给明确提示，不与「导入完成 0 项」混淆
                 if (parsed.items.isEmpty() && parsed.groups.isEmpty() && parsed.progresses.isEmpty()) throw IllegalArgumentException("备份内容为空（没有可导入的条目）")
-                val r = MediaLibrary.importBackupData(parsed)
-                withContext(Dispatchers.Main) { notify("导入完成：新增 ${r.itemsAdded} 项，更新 ${r.itemsUpdated} 项") }
+                val summary = BackupImportPreview.summarize(MediaLibrary.backupSnapshot(), parsed)
+                withContext(Dispatchers.Main) { pendingImport = parsed; pendingImportSummary = summary }
             } catch (e: IllegalArgumentException) { withContext(Dispatchers.Main) { notify("导入失败：${e.message}") } }
             catch (e: Exception) { withContext(Dispatchers.Main) { notify("导入失败：${e.message ?: "文件损坏"}，现有数据未改动") } }
         }
@@ -1036,6 +1041,29 @@ private fun MediaLibraryRoot(
         )
     }
 
+    // 第169批：备份导入二次确认（解析与预演均不动现有数据；确认后才合并，取消直接丢弃待导入数据）
+    val importPending = pendingImport
+    val importSummary = pendingImportSummary
+    if (importPending != null && importSummary != null) {
+        AlertDialog(
+            onDismissRequest = { pendingImport = null; pendingImportSummary = null },
+            title = { Text("导入备份") },
+            text = { Text(BackupImportPreview.confirmText(importSummary, BackupImportPreview.vaultItemCount(importPending.items))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val toImport = importPending
+                    pendingImport = null; pendingImportSummary = null
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            val r = MediaLibrary.importBackupData(toImport)
+                            withContext(Dispatchers.Main) { notify("导入完成：新增 " + r.itemsAdded + " 项，更新 " + r.itemsUpdated + " 项") }
+                        } catch (e: Exception) { withContext(Dispatchers.Main) { notify("导入失败：${e.message ?: "文件损坏"}，现有数据未改动") } }
+                    }
+                }) { Text("导入") }
+            },
+            dismissButton = { TextButton(onClick = { pendingImport = null; pendingImportSummary = null; notify("已取消导入，现有数据未改动") }) { Text("取消") } }
+        )
+    }
     if (showStaleConfirm && staleScopeResult != null) {
         val detection = staleScopeResult!!
         AlertDialog(
