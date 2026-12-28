@@ -25,6 +25,14 @@ object ReaderBounds {
     /** 漫画零页判定：归档内无图片页时显示明确空状态。 */
     fun mangaEmpty(totalPages: Int): Boolean = totalPages <= 0
 
+    /** 第 115 批：PDF 翻页进度保存节流（各阅读器统一迟滞口径）。同页去重（跳过）；距上次保存不足 700ms 跳过（快速滚动/滑条拖动不逐页写盘）；到达末页必存（已读完不被节流窗口吞）。
+     *  lastSaveAtMs 为 0（尚未存过）时 nowMs 远大于之，首次翻页必存。totalPages<=0 不触发末页必存。 */
+    fun pdfPageDueForSave(previousSavedPage: Int, newPage: Int, lastSaveAtMs: Long, nowMs: Long, totalPages: Int): Boolean {
+        if (newPage == previousSavedPage) return false
+        if (totalPages > 0 && newPage >= totalPages - 1) return true
+        return nowMs - lastSaveAtMs >= 700L
+    }
+
     /** 视频零时长判定（已就绪但 duration<=0/UNSET）：不写「已播完」进度、不弹续播结束判定。 */
     fun videoZeroDuration(durationMs: Long): Boolean = durationMs <= 0L
 

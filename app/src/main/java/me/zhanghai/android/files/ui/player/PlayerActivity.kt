@@ -395,6 +395,16 @@ private fun PlayerRoot(
         }
     }
 
+    // 第 115 批：切后台/按 Home 进入 ON_STOP 立即存进度（轮询 1 秒空窗内被杀进程会丢最后位置；PiP 模式不走 ON_STOP，播放不受影响）
+    val playerLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(playerLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveProgress()
+        }
+        playerLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { playerLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     var isPlaying by remember { mutableStateOf(false) }
     var playbackState by remember { mutableStateOf(Player.STATE_IDLE) }
     var currentIndex by remember { mutableStateOf(startIndex) }
@@ -840,6 +850,8 @@ private fun PlayerRoot(
     }
 
     fun switchItem(delta: Int) {
+        // 第 115 批：切集前先存当前集进度（此前只靠 1 秒轮询，空窗内切集会丢当前集最后位置）；OuttroSkip 自动切集时当前集已近片尾，saveProgress 的尾 1 秒门槛会跳过写盘不误标已播完
+        saveProgress()
         clearSegmentLoop()
         if (pendingQueueSync) {
             val target = (currentIndex + delta).coerceIn(0, queueIds.size - 1)
@@ -1191,8 +1203,10 @@ private fun PlayerRoot(
                         touch()
                     },
                     onValueChangeFinished = {
+                        // 第 115 批：拖动松手 seek 落定后立即存（此前等轮询 1 秒，按 Home/杀进程在空窗内会回退到拖动前位置）
                         player.seekTo(sliderValue.toLong())
                         userSeeking = false
+                        saveProgress()
                         touch()
                     },
                     valueRange = 0f..(duration.coerceAtLeast(1L)).toFloat(),

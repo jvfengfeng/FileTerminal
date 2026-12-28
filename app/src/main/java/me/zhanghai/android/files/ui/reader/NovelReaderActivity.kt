@@ -541,6 +541,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         onDispose { saveProgress() }
     }
 
+    // 第 115 批：切后台/按 Home 立即存进度（此前 900ms 迟滞内被杀进程会丢滚动位置；进程被杀前 onStop 必达，旋转屏幕因 configChanges 不重建故无副作用）
+    val novelLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(novelLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveProgress()
+        }
+        novelLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { novelLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     BackHandler {
         when {
             showFullTextSearch -> showFullTextSearch = false
@@ -722,6 +732,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 enabled = chapterIndex > 0,
                                 onClick = {
                                     stopSpeaking()
+                                    saveProgress()
                                     chapterIndex = (chapterIndex - 1).coerceAtLeast(0)
                                     barsVisible = true
                                 }
@@ -735,6 +746,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 enabled = chapterIndex < current.chapterCount - 1,
                                 onClick = {
                                     stopSpeaking()
+                                    saveProgress()
                                     chapterIndex = (chapterIndex + 1).coerceAtMost(current.chapterCount - 1)
                                     barsVisible = true
                                 }
@@ -1131,6 +1143,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 Column(
                                     modifier = Modifier.heightIn(min = SearchResultRowHeight.dpOf(searchResultRowHeightIndex).dp).fillMaxWidth().clickable {
                                         stopSpeaking()
+                                        saveProgress()
                                         pendingFraction = hit.fraction
                                         chapterIndex = ReaderBounds.chapterIndexClamped(hit.chapterIndex, current.chapterCount)
                                         showFullTextSearch = false
@@ -1200,6 +1213,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).clickable {
                                             stopSpeaking()
+                                            saveProgress()
                                             chapterIndex = index
                                             showCatalog = false
                                         }.padding(vertical = 12.dp, horizontal = 4.dp)) {

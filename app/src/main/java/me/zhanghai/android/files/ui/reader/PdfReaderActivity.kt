@@ -99,6 +99,7 @@ import com.github.barteksc.pdfviewer.listener.OnLoadCompleteListener
 import com.github.barteksc.pdfviewer.listener.OnPageChangeListener
 import com.github.barteksc.pdfviewer.util.FitPolicy
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
@@ -224,6 +225,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
     ) }
     var lastSavedPage by remember { mutableStateOf(currentPage) }
+    var lastPdfSaveAtMs by remember { mutableStateOf(0L) }
     // 实测阅读统计（第 77 批）：spentMs 由 MediaLibrary.viewerForegroundTime 经既有 ViewerForegroundTime 累计，只读不新计时
     var measuredStatsSeq by remember { mutableStateOf(0) }
 
@@ -306,6 +308,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         if (currentPage !in 0 until nbPages) {
                             currentPage = ReaderBounds.pageIndexClamped(currentPage, nbPages)
                             lastSavedPage = currentPage
+                            lastPdfSaveAtMs = System.currentTimeMillis()
                         }
                         loaded = true
                         fun toNode(b: PdfDocument.Bookmark): OutlineNode =
@@ -321,10 +324,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 .onPageChange(object : OnPageChangeListener {
                     override fun onPageChanged(page: Int, pageCount: Int) {
                         currentPage = page
-                        // 与小说/漫画一致：翻页写媒体库进度（带在页码之后的总页数，便于继续阅读与百分比）
-                        val total = pageCount.toLong()
-                        MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, page.toLong(), null, total)
-                        lastSavedPage = page
+                        // 第 115 批节流：底层库每次 fling/滑条跳页都会逐页回调，逐回调 setProgress 会高频 bump+合并写盘，快速翻页时多数回调被丢弃且白耗序列化；改 700ms 节流（末页必存），迟滞纯逻辑在 ReaderBounds.pdfPageDueForSave，退出/切后台由 ON_STOP 补存兜底
+                        val nowMs = System.currentTimeMillis()
+                        if (ReaderBounds.pdfPageDueForSave(lastSavedPage, page, lastPdfSaveAtMs, nowMs, pageCount)) {
+                            val total = pageCount.toLong()
+                            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, page.toLong(), null, total)
+                            lastSavedPage = page
+                            lastPdfSaveAtMs = nowMs
+                        }
                     }
                 })
                 .onError(object : OnErrorListener {
@@ -345,6 +352,33 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
             }
             pdfView?.recycle()
+        }
+    }
+
+    // 第 115 批：切后台/按 Home 时立即补存当前页（此前仅靠 700ms 节流窗口兜底，窗口内翻页后立刻被杀进程会丢最后几页；进程被杀前 onStop 必达）
+    val pdfLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(pdfLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && pageCount > 0 && currentPage != lastSavedPage) {
+                val nowMs = System.currentTimeMillis()
+                MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
+                lastSavedPage = currentPage
+                lastPdfSaveAtMs = nowMs
+            }
+        }
+        pdfLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { pdfLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 节流窗口尾随保存：快速滚动停下未满 700ms 的页在窗口到期后补存（与漫画 700ms 迟滞同口径），避免停留阅读却停留在旧页
+    LaunchedEffect(currentPage) {
+        if (pageCount <= 0 || currentPage == lastSavedPage) return@LaunchedEffect
+        delay(700)
+        if (pageCount > 0 && currentPage != lastSavedPage) {
+            val nowMs = System.currentTimeMillis()
+            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
+            lastSavedPage = currentPage
+            lastPdfSaveAtMs = nowMs
         }
     }
 

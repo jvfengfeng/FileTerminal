@@ -422,6 +422,15 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     DisposableEffect(book) {
         onDispose { saveProgress() }
     }
+    // 第 115 批：切后台/按 Home 立即存页码（700ms 迟滞窗口内被杀进程会丢最后几页；旋转屏幕因 configChanges 不重建）
+    val mangaLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(mangaLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveProgress()
+        }
+        mangaLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { mangaLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(currentPage, ready) {
         if (!ready) return@LaunchedEffect
         delay(700)
