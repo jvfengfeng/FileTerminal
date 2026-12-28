@@ -52,4 +52,25 @@ object A11yLabels {
         val pin = if (pinned) "，已置顶" else ""
         return kind + t + pin
     }
+
+    /** 第154批：小说阅读底色圆点朗读——档位名加当前底色后缀（选中由语义 selected 另报，此处文案点明底色名）。 */
+    fun readerThemeLabel(themeName: String, selected: Boolean): String =
+        if (selected) themeName + "（当前底色）" else themeName
+
+    /** 第154批：播放进度朗读——已播与总时长格式化为分秒，时长未知读「时长未知」。入参为毫秒（调用方已钳非负）。 */
+    fun playbackProgressLabel(positionMs: Long, durationMs: Long): String {
+        val pos = formatClock(positionMs.coerceAtLeast(0L))
+        return if (durationMs > 0L) "已播 " + pos + "，共 " + formatClock(durationMs)
+        else "已播 " + pos + "，时长未知"
+    }
+
+    private fun formatClock(ms: Long): String {
+        val totalSeconds = ms / 1000L
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        return minutes.toString() + "分" + seconds.toString() + "秒"
+    }
+
+    /** 第154批：触控目标是否达标（纯判定）——边长小于 48dp 且间距小于 8dp 时需放大或加间距。 */
+    fun touchTargetOk(sizeDp: Int, spacingDp: Int): Boolean = sizeDp >= 48 || spacingDp >= 8
 }

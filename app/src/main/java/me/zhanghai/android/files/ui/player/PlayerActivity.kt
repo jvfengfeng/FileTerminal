@@ -83,6 +83,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import me.zhanghai.android.files.library.A11yLabels
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1289,7 +1292,12 @@ private fun PlayerRoot(
                     },
                     valueRange = 0f..(duration.coerceAtLeast(1L)).toFloat(),
                     enabled = AudioPlaybackGuard.isSeekEnabled(duration),
-                    modifier = Modifier.fillMaxWidth()
+                    // 第154批：滑杆状态描述报已播/总长（标准 Slider 只报百分比，读屏需时长数值）
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        stateDescription = A11yLabels.playbackProgressLabel(
+                            if (userSeeking) sliderValue.toLong() else position, duration
+                        )
+                    }
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

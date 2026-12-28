@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.ui.reader
 
+import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.reader.ChapterFilter
 import me.zhanghai.android.files.reader.ChapterProgress
@@ -36,6 +37,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -731,7 +735,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { novelTopMoreMenu = false; showGroups = true })
                                 }
                             }
-                            IconButton(onClick = { showSettings = !showSettings }) {
+                            IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.semantics { selected = showSettings }) {
                                 Icon(Icons.Filled.Settings, contentDescription = "阅读设置", tint = palette.text)
                             }
                         }
@@ -1010,22 +1014,33 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
                                 Text("背景", color = palette.text, modifier = Modifier.width(52.dp))
                                 READER_THEMES.forEachIndexed { index, (themeName, themePalette) ->
+                                    // 第154批：底色圆点触控扩到 48dp（视觉圈 30dp 内衬）、语义报档位名与当前态（原无描述仅靠边框色区分选中）
                                     Box(
                                         modifier = Modifier
-                                            .padding(end = 10.dp)
-                                            .size(30.dp)
-                                            .background(themePalette.background, CircleShape)
-                                            .border(
-                                                width = if (themeIndex == index) 2.dp else 1.dp,
-                                                color = if (themeIndex == index) MaterialTheme.colorScheme.primary
-                                                else palette.text.copy(alpha = 0.55f),
-                                                shape = CircleShape
-                                            )
+                                            .padding(end = 8.dp)
+                                            .size(48.dp)
                                             .clickable {
                                                 themeIndex = index
                                                 persistSettings()
                                             }
-                                    )
+                                            .semantics {
+                                                contentDescription = A11yLabels.readerThemeLabel(themeName, themeIndex == index)
+                                                selected = themeIndex == index
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .background(themePalette.background, CircleShape)
+                                                .border(
+                                                    width = if (themeIndex == index) 2.dp else 1.dp,
+                                                    color = if (themeIndex == index) MaterialTheme.colorScheme.primary
+                                                    else palette.text.copy(alpha = 0.55f),
+                                                    shape = CircleShape
+                                                )
+                                        )
+                                    }
                                 }
                             }
                         }
