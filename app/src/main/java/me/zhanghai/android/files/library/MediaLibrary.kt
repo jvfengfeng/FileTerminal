@@ -756,7 +756,9 @@ object MediaLibrary {
 
     fun groupItems(groupId: String): List<MediaItem> = synchronized(lock) {
         val record = groups[groupId] ?: return emptyList()
-        record.itemKeys.map { key ->
+        // 第 108 批：按 key 去重（保持首次出现顺序），损坏/重复导入使 itemKeys 含重复 key 时
+        // 分组页 Lazy items(key="i:"+key) 不因重复 key 闪退、统计不双计。源头写入路径本就防重，此为读侧兜底。
+        GroupItemKeys.deduped(record.itemKeys).map { key ->
             MediaItem(
                 key = key,
                 type = record.group.type,
@@ -1366,17 +1368,24 @@ object MediaLibrary {
             val newVaultNoteCipher = HashMap<String, String>()
             val groupsArray = root.optJSONArray("groups") ?: JSONArray()
             for (i in 0 until groupsArray.length()) {
-                val obj = groupsArray.getJSONObject(i)
+                // 第 108 批：单个坏分组元素（缺 id/type/name 或非对象）跳过而非整库解析失败回滚到备份/空库；
+                // 分组内坏条目行同样跳过。整文件结构损坏仍由外层 catch + .bak 恢复链路处理。
+                val obj = runCatching { groupsArray.getJSONObject(i) }.getOrNull() ?: continue
+                val gid = obj.optString("id")
+                val gType = obj.optString("type")
+                val gName = obj.optString("name")
+                if (gid.isEmpty() || gType.isEmpty() || gName.isEmpty()) continue
                 val group = MediaGroup(
-                    obj.getString("id"), obj.getString("type"),
-                    obj.getString("name"), obj.optLong("createdAt"),
+                    gid, gType,
+                    gName, obj.optLong("createdAt"),
                     obj.optString("scope", SCOPE_LOCAL).ifEmpty { SCOPE_LOCAL }
                 )
                 val record = GroupRecord(group)
                 val items = obj.optJSONArray("items") ?: JSONArray()
                 for (j in 0 until items.length()) {
-                    val item = items.getJSONObject(j)
-                    val key = item.getString("key")
+                    val item = runCatching { items.getJSONObject(j) }.getOrNull() ?: continue
+                    val key = item.optString("key")
+                    if (key.isEmpty() || key in record.itemKeys) continue
                     record.itemKeys.add(key)
                     record.itemAddedAt[key] = item.optLong("addedAt")
                 }

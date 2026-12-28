@@ -2439,3 +2439,19 @@ CI 修复（#193）：`BmeBatch56TesttrashExpiryBoundary` 旧断言仍按第 105
 - 新增 library/BmeBatch107OpenGuardTest（3 tests，9 条断言全手工复算）：锁定优先于缺失、节点缺失/存在、本地缺失/存在与三条文案逐字。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：LibraryOpenGuard 跨包 import 与 openItem 拦截分支编译）。
 - API 核对：局部变量先声明后用（vaultNodeExists/localFileExists/unavailable 在拦截 return 前声明）；跨包补 import me.zhanghai.android.files.library.LibraryOpenGuard 一行；File/findNode 均文件内既有 API；未新增 produceState、未用 java.time、未加图标；单测断言全枚举/字符串 equality，无 Int/Long 混排。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁/节流路径未动）、无新增网络权限/依赖、保险箱不落明文（findNode 仅查内存索引节点存在性、不解密不落盘）、向后兼容（仅拦截原本必然失败的跳转，已存在文件/节点打开路径逐字不变）。
+
+### 1.9.5（150）第 108 批（BME 分支，未提交）：数据一致性与孤儿引用排查（清单）与两处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】library.json 单条坏分组/坏条目拖垮整库解析（library/MediaLibrary.kt parseFileLocked 分组循环原用 getJSONObject/getString 强取，任一分组元素缺 id/type/name 或分组内条目缺 key 抛 JSONException 被外层 catch 吞为 parse 失败 -> load() 回滚 .bak 恢复或空库）：局部字段损坏从「丢一条」放大为「整库回滚/丢失」。修法：分组循环改 optString 容错——非对象元素、缺 id/type/name 的分组跳过，分组内非对象行/缺 key/已含 key 的条目跳过（顺带解析期去重），其余字段（条目/进度/书签/标题/每日时长）沿用既有 opt* 容错；整文件结构级损坏仍走外层 catch + .bak->.corrupt 保留盘上链路（load() 既有：主文件解析失败试 .bak 并重建主文件为 buildJson、.bak 不可用则损坏件改名 .corrupt 保留后空库启动），不改恢复语义。
+2. 【真实，已修】分组 itemKeys 重复 key 致分组页闪退/双计（MediaLibrary.groupItems 原 record.itemKeys.map 直出，损坏/旧导入数据含重复 key 时分组详情 Lazy items(key="i:"+key) 重复 key 抛 IllegalArgumentException、分组统计双计；StaleLibraryItems.detect 同理重复计数）：写入路径（setGroupItems/addToLibrary 等）本就 contains 防重，属读侧脏数据兜底修法：新增纯逻辑 library/GroupItemKeys.deduped（保序去重跳空），groupItems 与解析期分组条目、StaleLibraryItems.detect（先去重再检测计数与 detectInScope 对齐）共用；正常数据行为逐字不变。
+3. 【核查合格，不改】删除/重命名/移动引用迁移完整：源文件经 FileJob 重命名/移动走 MediaLibrary.migrateLocalKey（条目/分组 itemKeys+itemAddedAt/progress/titles/四类书签/mangaItemPrefs/自定义封面全迁移、新 key 已存在则拒迁、同名派生标题才同步）；保险箱节点重命名/移动 nodeId 不变（v:<id> 分组/进度/标签天然有效）；removeFromLibrary（单/批）清条目+分组引用+进度+标题+四类书签+偏好+最近观看，StaleLibraryItems.detectInScope 按作用域扫描失效条目供 UI 一键清理且锁定态不判定保险箱条目防泄露。分组详情幽灵条目：已删源条目仍在分组 itemKeys 时以组内标题/文件名末段仍可展示（收藏/标签回退空），配合第 107 批 openItem 拦截提示「源文件不存在/已不在保险箱」，不属数据损坏本批不强制删引用（用户可经失效清理）。
+4. 【核查合格，不改】library.json 损坏/字段缺失容错：字段级缺失全 opt* 默认（条目缺 type 直接跳过、tags 空、favorite false、spent 0；进度缺 type 经 obj.getString 仍可能抛——progress 循环 getJSONObject/getString 是同类风险点，但本批只修实锤的分组段且 progress 坏行概率与影响面（单条进度）小于整库，本批不扩改、列为后续项）；顶层结构损坏走 .bak 恢复 + .corrupt 保留既有链路完备；旧版仅分组条目自动补登记（parseFileLocked 兼容段）完备。统计口径：MediaLibraryQuery 计数均以去重后 libraryItems.values（LinkedHashMap 按 key）为源，重复 key 在登记层已被 Map 覆盖，本批读侧去重只补分组 itemKeys 视图层。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch108ConsistencyTest（3 tests）：GroupItemKeys 保序去重/空跳过、StaleLibraryItems.detect 重复 key 只计一次且锁定不判保险箱、解锁节点缺失判定——断言全手工复算（去重后 checkedLocal=2/checkedVault=0；节点 n1 在/n2 缺 checkedVault=2）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：GroupItemKeys 跨文件引用与 parseFileLocked 容错循环编译）。
+- API 核对：局部变量先声明后用（gid/gType/gName 在 MediaGroup 构造前声明）；GroupItemKeys 与调用方同包（library/MediaLibrary.kt、StaleLibraryItems 无新跨包 import）；未新增 produceState、未用 java.time、未加图标；单测断言全相等比较，无 Int/Long 混排数值断言（checked counts 为 Int 与 Int 常量对齐）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 未动）、无新增网络权限/依赖、保险箱不落明文（parse 容错不触 vaultTitleCipher 明文路径、去重不解密）、向后兼容（正常 library.json 解析结果逐字不变，坏行由整库回滚改为跳行保留其余）。

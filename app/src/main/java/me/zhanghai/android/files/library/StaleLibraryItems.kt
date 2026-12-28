@@ -33,7 +33,8 @@ object StaleLibraryItems {
         val stale = LinkedHashSet<String>()
         var checkedLocal = 0
         var checkedVault = 0
-        for (key in keys) {
+        // 第 108 批：先按 key 去重再检测，重复 key 不重复计数（计数口径与 detectInScope 一致）
+        for (key in GroupItemKeys.deduped(keys.toList())) {
             if (key.isEmpty()) continue
             if (isVaultKey(key)) {
                 if (!vaultUnlocked) continue
