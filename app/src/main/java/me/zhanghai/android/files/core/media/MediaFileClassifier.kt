@@ -21,11 +21,8 @@ object MediaFileClassifier {
         "mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "m4v", "3gp", "rmvb", "mpg", "mpeg", "ogv"
     )
 
-    fun extensionOf(name: String): String {
-        val dot = name.lastIndexOf('.')
-        if (dot < 0) return ""
-        return name.substring(dot + 1).lowercase(Locale.ROOT)
-    }
+    // 第166批：统一走 FileExtensionRules（隐藏文件无扩展名、末尾点号空扩展名）避免口径漂移。
+    fun extensionOf(name: String): String = FileExtensionRules.extensionOf(name)
 
     fun isNovelFile(name: String): Boolean = extensionOf(name) in NOVEL_EXTS
 

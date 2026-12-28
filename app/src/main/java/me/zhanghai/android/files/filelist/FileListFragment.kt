@@ -1515,7 +1515,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return false
         }
         when {
-            mimeType.isPdf || file.name.substringAfterLast('.', "").equals("pdf", ignoreCase = true) -> {
+            mimeType.isPdf || me.zhanghai.android.files.core.media.FileExtensionRules.extensionOf(file.name) == "pdf" -> {
                 startActivity(
                     PdfReaderActivity.createLocalIntent(
                         context, path.toFile().absolutePath, file.name
@@ -1564,7 +1564,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (mime in TEXT_APPLICATION_MIME_TYPES) {
             return true
         }
-        val extension = file.name.substringAfterLast('.', "").lowercase()
+        val extension = me.zhanghai.android.files.core.media.FileExtensionRules.extensionOf(file.name)
         return extension in TEXT_FILE_EXTENSIONS
     }
 

@@ -99,7 +99,10 @@ object BookLoader {
         val name = realFileName?.takeIf { it.isNotBlank() }
             ?: nameHint.ifBlank { key.substringAfterLast('/') }
         val title = titleFromFileName(name)
-        return if (extensionOf(name) == "epub") EpubBook(title, bytes) else TxtBook(title, bytes)
+        // 第166批：无扩展名（或扩展名缺失）文件按内容嗅探——EPUB 本质是 ZIP，头两字节为 PK 时按 EPUB 解析，
+        // 避免改名去扩展名的 epub 被当 TXT 显示二进制乱码；嗅探仅在无 epub 扩展名时启用，不影响既有路径。
+        val looksEpub = extensionOf(name) == "epub" || (extensionOf(name).isEmpty() && bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte())
+        return if (looksEpub) EpubBook(title, bytes) else TxtBook(title, bytes)
     }
 }
 

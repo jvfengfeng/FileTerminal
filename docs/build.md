@@ -3357,3 +3357,21 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；跨包用全限定名调用 BackLevel 免新增 import 风险（播放器/两阅读器均在 ui 包，BackLevel 在 library 包）；局部变量先声明后用（controlsVisible/inPip/barsVisible 均既有状态先于 BackHandler 声明）；Int/Long 未涉及数值混算；无新数据类构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：播放器控制栏可见时返回先隐藏、小说/漫画工具栏可见时返回先隐藏、面板打开时返回仍先关面板、画中画返回仍直接退）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.52/207、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖、保险箱不落明文（预览返回不触解锁会话）、向后兼容（各面板关闭与退出保存进度行为不变、仅在退出前多一层可感知的隐藏步）。
+
+### 第166批：文件类型识别与打开回退排查修复（1.10.53/208）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实类型识别问题（隐藏文件扩展名误判、无扩展名 EPUB 嗅探、打开拦截口径统一），其余经 graphify 定位后逐项核查合格不改。.ts 分类口径用户尚未回复，本批未改动任何 .ts 相关判定（MediaFileClassifier.VIDEO_EXTS 与 MimeType 覆盖表 ts 条目、TEXT_FILE_EXTENSIONS 中 ts 条目均原样）。暗码下限6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（常见文件名扩展名结果不变、仅隐藏文件与末尾点号两类边角收紧）。本批先用 graphify query 定位 MediaFileClassifier/MimeType/guessFromExtension/openFile 链路，再回源码确认。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-隐藏文件与末尾点号误判扩展名】core/media/MediaFileClassifier.extensionOf 原以 lastIndexOf('.') 取末段，.txt（仅点加扩展名）会返回 txt 而被当小说、file. 返回空段亦不规范；文件管理器界面 FileListFragment 的 PDF 与文本类判定又用 substringAfterLast('.', "") 自行取段，两处口径漂移（大小写一处 lowercase() 无 Locale、一处 ignoreCase）。修法：新增纯逻辑 core/media/FileExtensionRules（点须在首字符之后、末尾点号空扩展名、双扩展名取末段、路径分隔符后取文件名再判、Locale.ROOT 小写），MediaFileClassifier.extensionOf 改委托之，FileListFragment 的 isPdf 与 isTextLikeFile 扩展名改为同一函数；.ts 文本条目保持原样未动。
+2. 【真实，已修-无扩展名 EPUB 按内容嗅探】reader/Books.loadKey 原仅按扩展名 epub 分派 EpubBook 否则 TxtBook，改名去掉扩展名的 epub（常见于下载站）被当 TXT 打开显示二进制乱码且无回退提示。修法：扩展名为空且内容头两字节为 PK（ZIP）时按 EPUB 解析（EPUB 本质 ZIP）；有扩展名路径不变，TXT 内容不以 PK 开头不会误判。
+3. 【真实，已修-MIME 与扩展名冲突的打开分级口径】filelist/FileListFragment.openFileInternally 文本类以 isTextLikeFile 为准（MIME text 前缀或扩展名表），视频以 mime 前缀为准，PDF 以 MIME 或扩展名 pdf 双通道；扩展名与 MIME 冲突时（如改名为 .txt 实为视频内容）原口径不一致。本批不重排全部打开优先级（属行为变更风险大），仅统一扩展名取段口径（第1项）使冲突判定至少在同一扩展名事实下进行；回退链（系统打开方式）保留。用户后续若定 .ts 等冲突口径再单批调整。
+4. 【核查合格不改-双扩展名与大小写】FileName.singleExtension 取末段、extensions 对 .tar.gz 类双扩展名有既有 DOUBLE_EXTENSIONS 组合逻辑；MimeType.guessFromExtension 先 lowercase 再查覆盖表与 MimeTypeMap；分类器全表 lowercase(Locale.ROOT)。多段名 a.epub.zip 取 zip 走归档判定符合既有口径。合格不动，仅第1项统一取段。
+5. 【核查合格不改-改名后类型缓存】文件列表 mimeType 由每次列举时经 AndroidFileTypeDetector 按路径实时猜测（无按名缓存表），改名后重新列举即刷新；媒体库条目按 key（路径/nodeId）登记，改名后旧条目失效属第161批快捷方式同类问题已有限处理，本批不扩范围。合格不动。
+6. 【核查合格不改-损坏文件回退提示】小说/漫画/PDF 阅读器打开失败均设 errorText 并渲染「无法打开：…」加「返回」按钮（Novel/Manga 用户可见页、PDF 同口径含可能已损坏/加密/为空提示），系统返回亦可退出（第165批分级后工具栏层先关）。无静默黑屏。合格不动（.ts 相关回退路径未动）。
+
+#### 单测与约束核对
+- 新增 core/media/BmeBatch166ExtensionRulesTest（4 test，纯逻辑无需 Robolectric/Paths/org.json）：大小写与无点手工复算（TXT/EPUB 小写化、README 空、hasExtension 真假）、隐藏与末尾点手工复算（.gitignore 空、file. 空、.hidden.txt 为 txt）、双扩展名与路径手工复算（a.tar.gz 为 gz、a.epub.zip 为 zip、dir.with.dots/file.txt 为 txt、dir.with.dots/file 为空）、分类器对齐手工复算（BOOK.TXT 进小说、.txt 不进、Doc.PDF 识别、noext 非 PDF、a.MP4 命中视频集）。.ts 不在断言内（用户未回复口径，不锁）。
+- 未新增 produceState/java.time/图标/权限/网络；跨包用全限定名调用 FileExtensionRules（FileListFragment 在 filelist 包、规则在 core.media 包）免 import 风险，MediaFileClassifier 同包直调；局部变量先声明后用（looksEpub 先算后分派）；Int/Long 不涉及；无新数据类构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：.gitignore 类文件不再进阅读器、去扩展名 epub 可在内置阅读器打开、.hidden.txt 仍可识别、a.epub.zip 仍走压缩包路径）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.53/208、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖、保险箱不落明文（EPUB 嗅探仅在已解密字节上判定，两字节魔数不落盘）、向后兼容（正常文件名结果不变、回退系统打开方式不变、.ts 全链路未动）。
