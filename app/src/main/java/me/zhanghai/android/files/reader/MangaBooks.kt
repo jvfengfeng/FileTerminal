@@ -96,12 +96,12 @@ object MangaBooks {
                     "cbr", "rar" -> {
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "rar")
                         val plain = encryptedVaultArchive(appContext, archive)
-                        try { extractRarBook(appContext, title, cacheKey, plain) } finally { deletePlainTemp(plain) }
+                        try { extractRarBook(appContext, title, cacheKey, plain, extractFingerprint(node.size, node.lastModified)) } finally { deletePlainTemp(plain) }
                     }
                     "7z" -> {
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "7z")
                         val plain = encryptedVaultArchive(appContext, archive)
-                        try { extract7zBook(appContext, title, cacheKey, plain) } finally { deletePlainTemp(plain) }
+                        try { extract7zBook(appContext, title, cacheKey, plain, extractFingerprint(node.size, node.lastModified)) } finally { deletePlainTemp(plain) }
                     }
                     else -> throw IOException("不支持的漫画格式")
                 }
@@ -213,6 +213,45 @@ object MangaBooks {
         return sb.toString()
     }
 
+    /** Batch112: source fingerprint for extraction reuse (size+mtime). */
+    fun extractFingerprint(size: Long, mtimeMillis: Long): String = size.toString() + ":" + mtimeMillis.toString()
+
+    private fun writeExtractMeta(dir: File, fingerprint: String, sourceKey: String, ordered: List<File>) {
+        runCatching {
+            val lines = mutableListOf(fingerprint, sourceKey)
+            ordered.forEach { lines.add(it.name) }
+            File(dir, ".fp").writeText(lines.joinToString("\n"))
+        }
+    }
+
+    private fun readExtractMeta(dir: File): Triple<String, String, List<String>>? {
+        val meta = File(dir, ".fp")
+        if (!meta.isFile) return null
+        val lines = runCatching { meta.readLines() }.getOrNull() ?: return null
+        if (lines.size < 2) return null
+        return Triple(lines[0], lines[1], lines.drop(2).filter { it.isNotBlank() })
+    }
+
+    private fun reusableExtractFiles(dir: File, fingerprint: String): List<File>? {
+        val meta = readExtractMeta(dir) ?: return null
+        if (meta.first != fingerprint) return null
+        if (meta.third.isEmpty()) return null
+        val files = meta.third.map { File(dir, it) }
+        if (files.any { !it.isFile || it.length() <= 0L }) return null
+        return files
+    }
+
+    /** Batch112: true when a local extraction dir's source file (from .fp meta line 2) no longer exists. */
+    fun localSourceMissing(metaSourceKey: String?, exists: (String) -> Boolean): Boolean {
+        if (metaSourceKey == null || !metaSourceKey.startsWith("f:")) return false
+        return !exists(metaSourceKey.removePrefix("f:"))
+    }
+
+    private fun isOrphanLocalExtract(dir: File): Boolean {
+        val meta = readExtractMeta(dir) ?: return false
+        return localSourceMissing(meta.second) { path -> File(path).exists() }
+    }
+
     /**
      * 保险箱缓存代次：每次上锁清理时递增。缓存目录名带代次（varc_<gen>_<hash> / x_v_<gen>_<hash>），
      * 清理线程只删除旧代次目录，不会误删重新解锁后新生成的缓存。
@@ -242,7 +281,9 @@ object MangaBooks {
      */
     private fun encryptedVaultArchive(context: Context, encFile: File): File {
         if (!encFile.isEncryptedCacheFile()) return encFile
-        val plain = File(encFile.parentFile, "decrypted.tmp")
+        val parentDir = encFile.parentFile ?: encFile.absoluteFile.parentFile
+        parentDir.mkdirs()
+        val plain = File.createTempFile("decrypted_", ".tmp", parentDir)
         FileOutputStream(plain).use { out ->
             FileInputStream(encFile).use { input ->
                 VaultMetadataCiphers.openStream(input) { bytes, off, len ->
@@ -414,6 +455,11 @@ object MangaBooks {
             dir.listFiles()?.forEach { f ->
                 if (f.isFile && f.name.endsWith(".tmp")) runCatching { f.delete() }
             }
+            // Batch112: local source deleted -> drop its orphan extraction cache instead of leaving it until TTL.
+            if (dir.name.startsWith("x_l_") && isOrphanLocalExtract(dir)) {
+                runCatching { dir.deleteRecursively() }
+                continue
+            }
             var size = 0L
             var newest = dir.lastModified()
             dir.walkBottomUp().forEach { f ->
@@ -565,9 +611,16 @@ object MangaBooks {
         context: Context,
         title: String,
         key: String,
-        file: File
+        file: File,
+        fingerprint: String? = null
     ): MangaBook {
         val dir = extractDir(context, key)
+        val fp = fingerprint ?: extractFingerprint(file.length(), file.lastModified())
+        val reused = reusableExtractFiles(dir, fp)
+        if (reused != null) {
+            dir.setLastModified(System.currentTimeMillis())
+            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, reused) else FileListMangaBook(title, reused)
+        }
         dir.deleteRecursively()
         if (!dir.mkdirs()) throw IOException("无法创建缓存目录")
         try {
@@ -594,9 +647,12 @@ object MangaBooks {
             }
             if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
             extracted.sortWith(compareBy(NaturalOrder) { it.first })
-            dir.setLastModified(System.currentTimeMillis())
             val files = extracted.map { it.second }
-            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, encryptPageFiles(files)) else FileListMangaBook(title, files)
+            // Batch112: meta lists final on-disk files (.enc for vault after page encryption, .img for local)
+            val finalFiles = if (key.startsWith("v:")) encryptPageFiles(files) else files
+            writeExtractMeta(dir, fp, key, finalFiles)
+            dir.setLastModified(System.currentTimeMillis())
+            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, finalFiles) else FileListMangaBook(title, finalFiles)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw if (e is IOException) e else IOException(e.message ?: "解压失败", e)
@@ -607,9 +663,16 @@ object MangaBooks {
         context: Context,
         title: String,
         key: String,
-        file: File
+        file: File,
+        fingerprint: String? = null
     ): MangaBook {
         val dir = extractDir(context, key)
+        val fp = fingerprint ?: extractFingerprint(file.length(), file.lastModified())
+        val reused = reusableExtractFiles(dir, fp)
+        if (reused != null) {
+            dir.setLastModified(System.currentTimeMillis())
+            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, reused) else FileListMangaBook(title, reused)
+        }
         dir.deleteRecursively()
         if (!dir.mkdirs()) throw IOException("无法创建缓存目录")
         try {
@@ -642,9 +705,12 @@ object MangaBooks {
             }
             if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
             extracted.sortWith(compareBy(NaturalOrder) { it.first })
-            dir.setLastModified(System.currentTimeMillis())
             val files = extracted.map { it.second }
-            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, encryptPageFiles(files)) else FileListMangaBook(title, files)
+            // Batch112: meta lists final on-disk files (.enc for vault after page encryption, .img for local)
+            val finalFiles = if (key.startsWith("v:")) encryptPageFiles(files) else files
+            writeExtractMeta(dir, fp, key, finalFiles)
+            dir.setLastModified(System.currentTimeMillis())
+            return if (key.startsWith("v:")) EncryptedPagesMangaBook(title, finalFiles) else FileListMangaBook(title, finalFiles)
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw if (e is IOException) e else IOException(e.message ?: "解压失败", e)

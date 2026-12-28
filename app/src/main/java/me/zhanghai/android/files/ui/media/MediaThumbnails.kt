@@ -74,13 +74,34 @@ object MediaThumbnails {
 
     private fun cacheKey(key: String, type: String) = CoverCacheKeys.autoKey(key, type)
 
+    /** Batch112: current source fingerprint (local size+mtime / vault node size+lastModified); missing source -> base key. */
+    internal fun currentFingerprint(key: String): String {
+        return try {
+            if (key.startsWith("v:")) {
+                val node = ContentStores.vault?.findNode(key.substringAfter("v:")) ?: return ""
+                CoverCacheKeys.fingerprint(node.size, node.lastModified)
+            } else {
+                val f = File(key.removePrefix("f:"))
+                if (!f.exists()) "" else CoverCacheKeys.fingerprint(f.length(), f.lastModified())
+            }
+        } catch (e: Exception) { "" }
+    }
+
+    private fun fingerprintedKey(key: String, type: String): String =
+        CoverCacheKeys.autoKey(key, type, currentFingerprint(key))
+
     fun cached(key: String, type: String): Bitmap? =
-        cache.get(CoverCacheKeys.customKey(key, type)) ?: cache.get(cacheKey(key, type))
+        cache.get(CoverCacheKeys.customKey(key, type))
+            ?: cache.get(fingerprintedKey(key, type))
+            ?: cache.get(cacheKey(key, type))
 
     fun invalidate(key: String, type: String) {
-        cache.remove(cacheKey(key, type))
+        val base = cacheKey(key, type)
+        cache.remove(base)
         cache.remove(CoverCacheKeys.customKey(key, type))
-        failedAt.remove(cacheKey(key, type))
+        val fpKey = fingerprintedKey(key, type)
+        cache.snapshot().keys.filter { it == fpKey || (it.startsWith(base + "|") && it != CoverCacheKeys.customKey(key, type)) }.forEach { cache.remove(it) }
+        synchronized(failedAt) { failedAt.keys.filter { it.startsWith(base) }.toList().forEach { failedAt.remove(it) } }
         coverVersion++
     }
 
@@ -90,6 +111,9 @@ object MediaThumbnails {
         for (ck in CoverCacheKeys.keysToInvalidateOnRefresh(key, type)) {
             cache.remove(ck)
             failedAt.remove(ck)
+            val customCk = CoverCacheKeys.customKey(key, type)
+            cache.snapshot().keys.filter { it.startsWith(ck + "|") && it != customCk }.forEach { cache.remove(it) }
+            synchronized(failedAt) { failedAt.keys.filter { it.startsWith(ck) }.toList().forEach { failedAt.remove(it) } }
         }
         coverVersion++
     }
@@ -122,7 +146,8 @@ object MediaThumbnails {
             cache.put(customCacheKey, bmp); return bmp
         }
         if (type != MediaLibrary.TYPE_MANGA && type != MediaLibrary.TYPE_VIDEO) return null
-        val ck = cacheKey(key, type)
+        // Batch112: auto-cover key carries source fingerprint; changed source (even same size) misses old bitmap and regenerates.
+        val ck = fingerprintedKey(key, type)
         cache.get(ck)?.let { return it }
         val failedTime = failedAt[ck]
         if (failedTime != null) {
@@ -258,8 +283,9 @@ fun MediaThumbnail(
 ) {
     val context = LocalContext.current
     val coverVersion = MediaThumbnails.coverVersion
-    var bitmap by remember(key, type, coverVersion) { mutableStateOf(MediaThumbnails.cached(key, type)) }
-    LaunchedEffect(key, type, coverVersion) {
+    val fingerprint = MediaThumbnails.currentFingerprint(key)
+    var bitmap by remember(key, type, coverVersion, fingerprint) { mutableStateOf(MediaThumbnails.cached(key, type)) }
+    LaunchedEffect(key, type, coverVersion, fingerprint) {
         // 先取当前缓存（含自定义封面）展示；无缓存则后台重新生成（刷新封面后强制重新生成）
         bitmap = MediaThumbnails.cached(key, type)
         if (bitmap == null) {
