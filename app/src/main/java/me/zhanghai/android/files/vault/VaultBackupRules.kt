@@ -20,6 +20,22 @@ object VaultBackupRules {
     const val SUPPORTED_HEADER_VERSION: Int = 1
     const val MAX_MANIFEST_BYTES: Long = 64L * 1024L * 1024L
 
+    /** 第164批：备份文件名同秒防覆盖——目标名已存在时依次试「原名 (1).zip」…首个空位。
+     *  时间戳精度到秒，同一秒内连点两次导出原口径直接覆盖上一份；exists 由调用方按磁盘供给。 */
+    fun uniqueBackupFileName(desired: String, exists: (String) -> Boolean): String {
+        if (!exists(desired)) return desired
+        val dot = desired.lastIndexOf('.')
+        val base = if (dot > 0) desired.substring(0, dot) else desired
+        val ext = if (dot > 0) desired.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val candidate = base + " (" + i + ")" + ext
+            if (!exists(candidate)) return candidate
+            i++
+            if (i > 999) return desired
+        }
+    }
+
     data class EntryInfo(val path: String, val size: Long, val sha256: String)
 
     data class Manifest(

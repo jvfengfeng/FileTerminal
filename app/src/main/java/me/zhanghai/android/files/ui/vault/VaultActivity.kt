@@ -570,7 +570,9 @@ private fun VaultBrowserScreen(
         scope.launch {
             val destDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
-            val fileName = "FileTerminal-vault-backup-$stamp.zip"
+            // 第164批：同秒连点两次导出的文件名时间戳相同会直接覆盖上一份备份，先解析空位名再导出。
+            val desiredName = "FileTerminal-vault-backup-$stamp.zip"
+            val fileName = VaultBackupRules.uniqueBackupFileName(desiredName) { candidate -> java.io.File(destDir, candidate).exists() }
             val result = withContext(Dispatchers.IO) {
                 VaultManager.exportEncryptedBackup(destDir, fileName, onProgress = { prog ->
                     scope.launch(Dispatchers.Main) {

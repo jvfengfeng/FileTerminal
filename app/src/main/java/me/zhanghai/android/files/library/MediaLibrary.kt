@@ -269,11 +269,15 @@ object MediaLibrary {
         if (clamped <= 0L) return (libraryItems[key]?.spentMs ?: 0L)
         val old = libraryItems[key]
         val newTotal = ((old?.spentMs ?: 0L) + clamped).coerceAtMost(MAX_SPENT_MS)
-        // 阅读日历按日累计：同一已钳制增量按今天日期累加（不新启计时、不重复计），即使条目未登记也记按日总账
-        val dayKey = ReadingCalendar.dayKeyToday()
+        // 阅读日历按日累计（第164批）：增量视为紧接记账时刻之前发生，按本地自然日拆分跨天部分，
+        // 避免10秒批记账在午夜后把前一天最后时段的时长全记次日；总量口径与整批记今天时一致。
         val perKey = dailySpent.getOrPut(key) { LinkedHashMap() }
-        val newDay = ReadingCalendar.accumulate(perKey, dayKey, clamped)
-        if (newDay !== perKey) { perKey.clear(); perKey.putAll(newDay) }
+        var dayMap = perKey
+        for ((epochDay, partMs) in SpentDaySplit.splitByDay(System.currentTimeMillis(), clamped)) {
+            val nextDay = ReadingCalendar.accumulate(dayMap, ReadingCalendar.dayKeyOf(epochDay), partMs)
+            if (nextDay !== dayMap) { dayMap = nextDay }
+        }
+        if (dayMap !== perKey) { perKey.clear(); perKey.putAll(dayMap) }
         if (old != null) libraryItems[key] = old.copy(spentMs = newTotal)
         progress[key]?.let { progress[key] = it.copy(spentMs = newTotal) }
         scheduleSaveLocked(); bump()

@@ -3321,3 +3321,22 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 脚本复核：补键后三文件 XML 可解析；繁中61键占位符位置类型与底本一致（删除%1$s、编辑标题%1$s、粘贴失效%1$s均保留）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：繁中标准目录编辑与粘贴提示不再回落英文、图片删除三语一致、aapt2 打包无格式校验错误）。
 - 硬约束：master未动、未commit/未push、版本1.10.50/205、暗码6位与节流保留（未动解锁链）、无新增网络权限/依赖（纯字符串与纯逻辑）、保险箱不落明文、向后兼容（仅加键与单处改走资源）。
+
+### 第164批：日期时间与时区边界排查修复（1.10.51/206）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实日期时间问题（记账跨天归属、相对时间自然日差、备份同秒覆盖），其余有既有兜底者核查合格不改。暗码下限6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（拆分总量与原整批不变、自然日差口径与既有文案档位不变、备份名仅在冲突时加序号）。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-阅读记账跨午夜全归次日】library/ViewerTimeTracker 每10秒批记账、播放器每秒增量，MediaLibrary.addSpentMs 原口径按记账时刻 dayKeyToday() 整批累加；深夜长读在00:00记账时，把午夜前最后一段时长全记到次日，前一天少记、次日虚增（日历热图与本周目标跨天错位）。修法：新增纯逻辑 SpentDaySplit.splitByDay（增量视为紧接记账时刻之前发生，按本地自然日边界回溯切分，恰在0点时整批归昨天，delta<=0/nowMs<=0 返回空），addSpentMs 改为按拆分逐日 accumulate，钳制与总量不变。
+2. 【真实，已修-相对时间夏令时差一天】library/RecentOpenedFormat.dayDiff 以本地零点毫秒差除86400000算自然日差；夏令时切换日长23/25小时，跨切换日的差会被整除误判少1或多1天（昨天显今天或两天前）。修法：改用 ReadingCalendar.todayEpochDay 两端相减（epochDay 整数差天然与 DST 无关），未来钳0口径保留。
+3. 【真实，已修-备份同秒覆盖】ui/vault/VaultActivity 备份文件名时间戳精度到秒（yyyyMMdd-HHmmss），VaultManager.exportEncryptedBackup 以同目录 renameTo 覆盖目标；同一秒内连续两次导出（或时钟短暂回拨到已用秒）直接覆盖上一份加密备份、无提示。修法：VaultBackupRules.uniqueBackupFileName 纯逻辑（已存在依次试「原名 (1).zip」空位，超999回退原名由调用方失败提示），VaultActivity 导出前以磁盘 exists 解析终名。
+4. 【核查合格不改-文件修改时间显示与排序】InstantExtensions.formatShort 经 android.text.format.Time 按系统时区渲染并按年/年内日期/当天分档，formatLong 用 ZoneId.systemDefault；文件列表按 lastModifiedTime 毫秒值排序不经本地日历换算，跨时区/夏令时仅改变显示不改变相对序；未来时间（时钟偏差）不单独加标记，按既有日期档显示且排最前，与系统文件管理器口径一致。合格不动。
+5. 【核查合格不改-睡眠定时跨午夜】ui/player/SleepTimer 用墙钟截止时刻加是否播放判定（暂停冻结剩余、恢复重建截止，第127批已修暂停误触发），截止跨午夜只是毫秒值大小比较、与自然日无关，不会因跨天误触发或漏触发；ui/reader/TtsSleepTimer 同为毫秒截止口径；播完本集档独立于墙钟。合格不动。
+6. 【核查合格不改-时长格式化超24小时与负数】MediaLibraryQuery.formatSpent 负数钳0、超24小时以小时继续累计（第105批单测已锁口径 25小时0分）；Duration.format 用 formatElapsedTime 天然支持大时长；预计阅读文案按小时进位且钳非负。合格不动。
+7. 【核查合格不改-回收站剩余天数与过期】vault/VaultTrash 以毫秒差与保留期比较、剩余天数向上取整并钳[0,30]，时钟回拨按未到期；此处是时长口径非自然日口径，跨夏令时按真实流逝毫秒计正确，不改自然日。合格不动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch164TimeBoundaryTest（6 test）：跨天拆分手工复算（同日全保留10秒；00:00:05记账10秒增量昨天5秒今天5秒总量10秒；00:00:00.001记账今天1毫秒昨天9999毫秒两日分配；delta<=0/now<=0/nowMs<=0 空表）、相对自然日手工复算（23:59到次日00:01两分钟差算1天、同日0、未来钳0）、备份名手工复算（已存原名与(1)取(2)、未存原名直用、无扩展名加(1)）。时间构造用 Calendar 本地时区与被测同口径，断言不依赖具体时区数值。
+- 未新增 produceState/java.time/图标/权限/网络；跨包补 import（VaultActivity 同 vault 包用 VaultBackupRules 既有导入、MediaLibrary 同 library 包用 SpentDaySplit 无新导入、单测跨 vault 包以全限定名调用）；局部变量先声明后用（split 内 out/cursorMs/remainingMs 先声明、VaultActivity 先算 desiredName 再 fileName）；Int/Long 对齐（拆分全 Long 毫秒与 Long epochDay、备份序号 Int 仅拼名）；构造数据类先核参数表（prepare 无新数据类、DayCell/Accumulate 沿既有签名）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：深夜跨午夜阅读日历归属两日按实际时段、同秒连点两次备份生成可用第二份不覆盖、夏令时环境相对文案天差正确）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.51/206、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（Calendar 既有）、保险箱不落明文（备份名解析仅磁盘元数据）、向后兼容（记账拆分总量不变、旧 dailySpent 数据仍按日键读取、备份首份命名不变）。

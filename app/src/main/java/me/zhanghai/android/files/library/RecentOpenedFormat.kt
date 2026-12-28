@@ -21,14 +21,12 @@ object RecentOpenedFormat {
         }
     }
 
-    /** 本地自然日差（now 所在日 - 时间所在日）；时间在未来回退 0（按今天）。 */
+    /** 本地自然日差（now 所在日 - 时间所在日）；时间在未来回退 0（按今天）。
+     *  第164批：改用 epochDay 差而非毫秒差除86400000——夏令时切换日长23/25小时，
+     *  毫秒整除会把跨切换日差一天误判为0或2天。 */
     fun dayDiff(lastOpenedAtMs: Long, nowMs: Long): Long {
         if (lastOpenedAtMs <= 0L) return 0L
-        fun startOfDay(ms: Long): Long = Calendar.getInstance().apply {
-            timeInMillis = ms
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val diff = (startOfDay(nowMs) - startOfDay(lastOpenedAtMs)) / 86_400_000L
+        val diff = ReadingCalendar.todayEpochDay(nowMs) - ReadingCalendar.todayEpochDay(lastOpenedAtMs)
         return if (diff < 0L) 0L else diff
     }
 }
