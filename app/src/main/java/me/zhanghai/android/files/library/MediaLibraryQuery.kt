@@ -36,7 +36,8 @@ data class MediaEntry(
     val percent: Int? get() {
         val p = progress ?: return null
         if (p.total <= 0) return null
-        val pct = (p.value * 100L / p.total).toInt()
+        // 第120批：统一四舍五入口径（(value*100 + total/2)/total，钳 0..100），与顶部平均百分比、RecentWatched、本地卡片同口径；旧向下截断会把 99.6% 显示为 99% 且 avgPercent 系统性偏低 0~1 个百分点
+        val pct = ((p.value * 100L + p.total / 2L) / p.total).toInt()
         return pct.coerceIn(0, 100)
     }
 
@@ -218,7 +219,8 @@ object MediaLibraryQuery {
             if (e.item.favorite) favorites++
             e.percent?.let { percentKnown++; percentSum += it }
         }
-        val avg = if (percentKnown > 0) percentSum / percentKnown else 0
+        // 第120批：与 MediaEntry.percent 同口径四舍五入，避免整数截断系统性偏低（手工例：[99,100] 旧口径 99、新口径 100）
+        val avg = if (percentKnown > 0) (percentSum + percentKnown / 2) / percentKnown else 0
         val totalSpent = entries.sumOf { it.item.spentMs.coerceAtLeast(0L) }
         return MediaLibraryStats(entries.size, unread, reading, finished, favorites, percentKnown, avg, totalSpent)
     }

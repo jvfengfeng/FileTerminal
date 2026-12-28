@@ -2640,3 +2640,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：切集 runCatching 内 setTrackTypeDisabled(false) 两轨恢复、sanitizeRange 长整型数组下标、严格解码失败回退原 Uri 的 Media3 播放）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.6/161、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（shifted 副本仅本地、保险箱字幕恒空）、向后兼容（延迟偏好键/值域、cue 解析对合法文件结果不变）。
 - CI #214（shiftedCue 两处断言）：主代码口径正确不改，断言跟新口径。统一公式 s=max(0,start+offset)、e=max(s,end+offset)、e<=s 兜 e=s+1000（含负起点钳 0、逆序/零长兜底 1 秒）。复算：119 例 (1000,1000,-500)→[500,1500]（原错写 [0,1000]，起点未钳 0）；63 例 (1000,3000,-5000)→[0,1000]（原旧零长断言 [0,0] 废止）。其余 5 例复算不变。版本保持 1.10.6/161，未 commit/push，需 CI 复核。
+
+### 第120批：统计口径一致性修复（1.10.7/162）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、媒体库统计只读数字、向后兼容（完成率口径与存储格式不变）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】进度百分比三处截断不一致且与平均值口径不一（library/MediaLibraryQuery.kt MediaEntry.percent、stats avgPercent、library/RecentWatched.kt percentOf、ui/media/MediaLibraryActivity.kt 私有 percentOf）：四处均向下取整，99.6% 显示 99%、平均百分比系统性偏低，且本地卡片（私有截断）与随机一本/已读判定（MediaEntry.percent）可能差 1 个百分点。修法：统一四舍五入公式 (value*100 + total/2)/total 钳 0..100（MediaEntry.percent、avgPercent、RecentWatched.percentOf、Activity 私有 percentOf 四处同步，公式与钳制一致）。边界变化：949/1000 由 94→95，在 RecentWatched 阈值下由未看完变已看完；996/1000 由 99→100 计 FINISHED；其余未达边界条目不变。
+2. 【真实，已修但仅文案口径统一】RecentWatched 95% 阈值与 MediaEntry.readState 100% 阈值不同源（library/RecentWatched.kt isWatched >=95 与 MediaLibraryQuery.kt FINISHED >=100）：视频 96% 时最近观看显示已看完、统计已读完不计，同一条目两页结论相反。修法：不改判定阈值（最近观看 95% 为既有宽口径设计、改 100% 会改变已看完列表行为超出本批），仅统一百分比数值口径（见上条四舍五入四处同步），使两页百分比数字一致；阈值差异在注释与本节明示，避免误以为同一已读判定。
+3. 【核查合格，不改】分组卡片/详情/顶部统计条/总览计数同源一致（ui/media/MediaLibraryActivity.kt：卡片 itemCount=groupItems.groupItems 按 keyScope 过滤 与详情 items.size 同源、detailFinished 经 GroupStats.scopedCounts 同 entries 口径；顶部 stats.total 与 scopeOverview.total 均由 libraryItems(type,scope) 四类 LIB_TYPES 组装，byType 四类求和与 total 一致杜绝未知类型条目——MediaTypes 仅四类、LIB_TYPES 恒四类全显 0 也显示属既有口径）。
+4. 【核查合格，不改】完成率与文件夹占比的取整差异属既有设计（GroupStats.percentOf/TypeCompletion.percentOf 向下取整、FolderUsage.percentText 一位小数四舍五入）：完成率 2/3=66% 为整数完成率既有口径、文件夹占比为字节比一位小数属不同量纲，本批不强行统一三者，仅在单测中锁定声明；除零兜底均合格（GroupStats total<=0 返回 0 且 summaryLine 只显示共 0 项、TypeCompletion lineOf 空串、FolderUsage ratio total<=0 返回 0f、RatingStats 无评分回退暂无已评分条目、stats 无已知百分比 avg=0）。
+5. 【核查合格，不改】作用域与每日时长（library/MediaLibrary.kt dailySpentForScope 按 keyScope 过滤汇总、调用方均传 dataScope 且保险箱锁定时顶栏统计门控退出）：dailySpentSnapshot 无 key 全作用域合并当前无调用方（仅定义保留），本地日历/月报走 dailySpentForScope 不误计保险箱；addSpentMs 以落账时刻 dayKeyToday 归日，播放器 1 秒增量（delta in 1..2000）与查看器 10 秒批尾差跨午夜整批归次日属既有批处理口径（手工复算： accumulate 跨天各自归日、同日重复打开只累加增量、回拖负增量钳 0，均不双计原件），不硬改实时归日；已删本地文件条目仍由 StaleLibraryItems 检测清理、统计按登记条目计属既有口径，本批不新增文件存在性过滤。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch120StatsConsistencyTest（5 test）：进度百分比四舍五入边界（996→100、949→95、944→94、505→51、495→50、越界钳 100、无总量/无进度 null）、RecentWatched 同口径（949 已看完、944 未看完、total=0 返回 0）、avgPercent 四舍五入（[99,100]→100、[95,94]→95、无已知为 0）、readState 随新口径（996 FINISHED、949 READING）、作用域隔离锁定（GroupStats/RatingStats scoped 只计目标作用域、总览 total 按 entries.size、未知类型 byType 不计）、ReadingCalendar.normalize/accumulate 跨天与钳制锁定、clampSpentDelta 负增量归 0 与 60 秒上限、除零兜底（完成率 0、徽标空串、文件夹 0.0%、完成率 2/3=66 旧口径锁定）。断言均手工复算（含 (value*100+total/2)/total 与平均四舍五入公式）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；MediaProgress 构造补 extra=null 且 total/spentMs 用既有默认参数核对参数表；RecentWatched 与 MediaEntry/MediaLibraryQuery 同 library 包无跨包 import 新增；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（测试内 e() 辅助先声明）。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：四处四舍五入公式与钳制、RecentWatched 949 边界由未看完变已看完、MediaEntry 与 Activity 私有 percentOf 同口径）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.7/162、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（统计只读数字、作用域隔离不变）、向后兼容（完成率口径、存储与回填不变，仅百分比显示/平均值边界统一）。

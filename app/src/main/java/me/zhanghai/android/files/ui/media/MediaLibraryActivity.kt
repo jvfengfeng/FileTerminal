@@ -2515,7 +2515,8 @@ private fun GroupNameDialog(
 /** 进度百分比文本（总量未知时返回 null，卡片不显示条）。 */
 private fun percentOf(p: MediaProgress?): Int? {
     if (p == null || p.total <= 0) return null
-    return (p.value * 100L / p.total).toInt().coerceIn(0, 100)
+    // 第120批：与 MediaEntry.percent 同口径四舍五入，避免本地卡片（向下截断）与随机一本/平均百分比显示不一致
+    return ((p.value * 100L + p.total / 2L) / p.total).toInt().coerceIn(0, 100)
 }
 
 /** 卡片底部进度条（总量已知时）：显示百分比与“已读完”状态。 */

@@ -17,7 +17,8 @@ object RecentWatched {
 
     fun percentOf(valueMs: Long, totalMs: Long): Int {
         if (totalMs <= 0L) return 0
-        val pct = (valueMs.coerceAtLeast(0L) * 100L / totalMs).toInt()
+        // 第120批：与 MediaEntry.percent 同口径四舍五入（(value*100 + total/2)/total）；旧截断例：949/1000=94.9% 旧 94 未看完、新 95 已看完（边界统一）
+        val pct = ((valueMs.coerceAtLeast(0L) * 100L + totalMs / 2L) / totalMs).toInt()
         return pct.coerceIn(0, 100)
     }
 
