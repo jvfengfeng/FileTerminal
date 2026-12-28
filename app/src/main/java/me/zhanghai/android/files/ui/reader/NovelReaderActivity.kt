@@ -686,11 +686,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     // 正文
                     // 第186批：大屏正文行宽上限（720dp）并居中，横屏/平板行长不至于过长难读；窄屏原样（纯逻辑 ResponsiveLayout.readingTextWidthDp）
                     val readingWidthDp = ResponsiveLayout.readingTextWidthDp(LocalConfiguration.current.screenWidthDp, 720)
+                    // CI #314 修复：本处为 Box 子项 Modifier.align，须用 Alignment（Center），CenterHorizontally 是 Column 的 horizontalAlignment 类型不可混用；用 TopCenter 顶对齐横向居中（短章不纵向漂移、长章可滚口径不变）。
                     Column(
                         modifier = Modifier
                             .widthIn(max = readingWidthDp.dp)
                             .fillMaxWidth()
-                            .align(Alignment.CenterHorizontally)
+                            .align(Alignment.TopCenter)
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onTap = {

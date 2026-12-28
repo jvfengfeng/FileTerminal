@@ -3743,4 +3743,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch186WindowSizeTest（3 test，纯逻辑无需 Robolectric）：有效宽钳 840 五组与居中判定四组合手工复算、大屏四列与两列有效宽下保持偏好列数加窄窗降列三断言、弹窗列表高三断言（矮高 360 钳 240、高屏取 460、未测量回退期望）与阅读行宽五断言。
 - 未新增 produceState 或 java.time 或图标或权限或网络；ResponsiveLayout 在 library 同包纯逻辑新增三函数无 Android 依赖；MediaLibraryActivity 与 NovelReaderActivity 用全限定或既有 ResponsiveLayout 导入加 widthIn 一行标准导入，播放器与保险箱文件新增 ResponsiveLayout 与 LocalConfiguration 两行标准导入；局部变量先声明后用（overviewScreenWidthDp 与 overviewWidthDp 与 readingWidthDp 先算后判）；自定义属性未新增（无 getter/setter 带初始值写法）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：大屏三网格卡片不再拉长且居中、横屏矮高弹窗列表不溢出、平板小说正文窄行居中、窄屏行为与既有降列不变、旋转后滚动位置保持）。
-- 硬约束：master 未动、未 commit 与未 push、版本 1.10.73/228、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅保险箱回收站弹窗列表高度钳制未触文件链）、向后兼容（窄屏与常规屏布局不变、高屏弹窗取期望高不变，仅大屏收窄居中与矮屏钳高收敛）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.73/228、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅保险箱回收站弹窗列表高度钳制未触文件链）、向后兼容（窄屏与常规屏布局不变、高屏弹窗取期望高不变，仅大屏收窄居中与矮屏钳高收敛）。 CI #314 修复：小说正文为 Box 子项，居中改用 Alignment.TopCenter（原误用 Column 横向对齐类型，短章不纵向漂移），不升版本。
