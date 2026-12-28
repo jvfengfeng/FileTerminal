@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.core.ui.AppTheme
 import me.zhanghai.android.files.filejob.FileJobService
@@ -297,11 +298,23 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                         .filter { it.path in selected && it.path != groups.firstOrNull { g -> g.files.any { f -> f.path == it.path } }?.keepPath }
                         .map { Paths.get(it.path) }
                     if (paths.isNotEmpty()) {
-                        val released = DuplicateFiles.reclaimableOf(groups, selected)
-                        FileJobService.trash(paths, appContext)
-                        notify("已移入回收站 " + paths.size + " 项，可释放 " + MediaSize.format(released))
-                        groups = groups.mapNotNull { group ->
-                            val remainingFiles = group.files.filter { it.path !in selected }
+                        val requestedPaths = paths.toList()
+                        val requestedSet = requestedPaths.map { it.toString() }.toSet()
+                        FileJobService.trash(requestedPaths, appContext)
+                        // 第138批：Job 为异步 fire-and-forget（另起服务进程逐个移走），点击瞬间结果未知；
+                        // 延时后按磁盘存在性复核：已不在原位=已移走（清出组并计入释放量），仍在原位=未移走
+                        // （保留组内并保留勾选），文案明确已移/未移数，不再无条件报满额并整表清组。
+                        // 延时只是等 Job 跑完的窗口而非同步保证——真未移走的项用户可见且可再点，宁可少报不可谎报。
+                        val groupsSnapshot = groups
+                        scope.launch(Dispatchers.IO) {
+                            delay(1200)
+                            val movedPaths: Set<String> = requestedSet.filter { p -> !File(p).exists() }.toSet()
+                            val stayedPaths: Set<String> = requestedSet.filter { p -> File(p).exists() }.toSet()
+                            val released = DuplicateFiles.reclaimableOf(groupsSnapshot, movedPaths)
+                            withContext(Dispatchers.Main) {
+                                notify(DuplicateFiles.trashResultText(movedPaths.size, requestedPaths.size) + "，可释放 " + MediaSize.format(released))
+                                groups = groupsSnapshot.mapNotNull { group ->
+                                    val remainingFiles = group.files.filter { it.path !in movedPaths }
                             if (remainingFiles.size < 2) null else {
                                 val newKeep = DuplicateFiles.keepPathOf(remainingFiles) ?: remainingFiles.first().path
                                 val redundant = remainingFiles.map { it.path }.filter { it != newKeep }
@@ -313,7 +326,9 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                                 )
                             }
                         }
-                        selected = emptySet()
+                                selected = stayedPaths
+                            }
+                        }
                     }
                 }) { Text("移入回收站") }
             },
@@ -323,36 +338,31 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
 }
 
 private fun sampleHash(file: File, size: Long): String? {
+    // 第138批：枚举时长度与样本时长度不一致（扫描中被改/截断/删除）整项跳过，
+    // 避免拿旧大小做尾块 seek、与当前内容错位比对而误判重复。两路读取均在单次打开内完成，
+    // 长度在打开前与读完后各测一次，任一不一致即放弃该项（返回 null 不入组）。
+    if (size <= 0L) return null
+    val openedLength = try { file.length() } catch (e: Exception) { -1L }
+    if (!DuplicateFiles.sizeUnchanged(size, openedLength)) return null
     return try {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(size.toString().toByteArray(Charsets.UTF_8))
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(DuplicateFiles.SAMPLE_BLOCK_BYTES)
-            var remaining = DuplicateFiles.SAMPLE_BLOCK_BYTES
-            while (remaining > 0) {
-                val read = input.read(buffer, 0, remaining)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-                remaining -= read
-            }
-            if (size > DuplicateFiles.SAMPLE_BLOCK_BYTES.toLong()) {
-                val tailStart = size - DuplicateFiles.SAMPLE_BLOCK_BYTES.toLong()
-                val channel = java.io.RandomAccessFile(file, "r")
-                try {
-                    channel.seek(tailStart)
-                    var tailRemaining = DuplicateFiles.SAMPLE_BLOCK_BYTES
-                    while (tailRemaining > 0) {
-                        val read = channel.read(buffer, 0, tailRemaining)
-                        if (read < 0) break
-                        digest.update(buffer, 0, read)
-                        tailRemaining -= read
-                    }
-                } finally {
-                    channel.close()
+        val buffer = ByteArray(DuplicateFiles.SAMPLE_BLOCK_BYTES)
+        java.io.RandomAccessFile(file, "r").use { channel ->
+            for (range in DuplicateFiles.sampleRanges(size)) {
+                channel.seek(range.first)
+                var remaining = (range.last - range.first + 1L).toInt()
+                while (remaining > 0) {
+                    val read = channel.read(buffer, 0, remaining)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                    remaining -= read
                 }
             }
         }
-        digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+        val closedLength = try { file.length() } catch (e: Exception) { -1L }
+        if (!DuplicateFiles.sizeUnchanged(size, closedLength)) null
+        else digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     } catch (e: Exception) {
         null
     }

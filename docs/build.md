@@ -2915,3 +2915,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：org.json optInt 对字符串数字的容忍差异——严格门用 Number 判定不依赖 opt 容忍，复核 JSONObject.put(name,"") 落盘类型；parse 对 progress 数值字段未加严格门（本批仅条目字段），若后续要收紧需同步 Batch 既有进度用例；空备份判空在调用方而非 parse，单测层 parse 空结构成功、提示由 MediaLibraryActivity 抛）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.24/179、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（备份导出仍跳过保险箱标题/备注/titles、导入占位与清空口径不变）、向后兼容（备份字段与版本门不变，仅类型错误整包拒绝、重复 key 先去重、超大/空备份明确提示）。
 - CI #245 修复：LibraryBackup.kt rating 严格门左操作数补 toLong() 与 numField 的 Long? 对齐（Int/Long 比较原因为 optInt 返回 Int 而三处 spentMs/addedAt 为 Long 无此问题），语义不变；版本保持 1.10.24/179。
+
+### 第138批：哈希校验与重复检测边界排查修复（1.10.25/180）
+
+> 暂停新大功能，不加字号间距类设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（重复组判定口径不变，仅空文件排除、扫描中途变化跳过与批量移走部分失败提示收紧；上一批 137 同批未提交改动一并保留在工作区）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-空文件全同哈希误成一组且枚举阶段本就跳过】ui/media/DuplicateFilesActivity.kt 扫描枚举只收 size>0（空文件从不进 allFiles），但纯逻辑 DuplicateFiles.groups 对 size<=0 无过滤：同哈希空文件（真实摘要 e3b0c442…，size=0）会成一组、可释放按 size=0 计——枚举侧口径与分组侧口径不一致，未来枚举侧放开空文件即误报，且注释口径不一。修法：groups 入口加 size<=0 排除（与扫描枚举 size>0 收敛），既有 Batch69 用例（全为正 size）不变。
+2. 【真实，已修-扫描中文件被改/截断/删除时样本哈希错位误判】DuplicateFilesActivity.sampleHash 用枚举时 size 做尾块 RandomAccessFile.seek(size-64K) 与首块流读；两路是两次打开、中间可被他应用改写：尾块起点按旧长度、内容按新内容，样本哈希是新旧混杂值，与未改文件比对可能误判同组（进而全哈希确认时按新内容哈希又不一致，组被拆或保留项错位）。修法：样本读取收敛为单次 RandomAccessFile 打开内按 DuplicateFiles.sampleRanges 区间读取（首块+尾块纯逻辑，短文件只读首块），打开前与读完后各测一次长度（sizeUnchanged），任一不一致整项跳过返回 null 不入组。fullHash 全量比对仍为最终裁决（sample 只是预筛），语义不变。
+3. 【真实，已修-批量移入回收站部分失败仍全清组并报满额】FileJobService.trash 是异步 fire-and-forget（TrashFileJob 在服务内逐个移走，取消/冲突/跨卷失败均不回传），原确认后无条件 notify 已移 N 项可释放满额并按 selected 整表清组重算——未真移走的副本从列表消失、用户以为已释放（源文件还在原地）。修法：确认后在 IO 协程延时 1200ms 等 Job 窗口，再按磁盘存在性复核：已不在原位=已移走（清出组、计入释放量），仍在原位=未移走（保留组内并保留勾选），文案经 DuplicateFiles.trashResultText 明确「另有 K 项未移入，可能已被删除或移动，可重新扫描」。延时仅为等待窗口而非同步保证——真未移走的项用户可见可再点，宁可少报不可谎报（原满额口径才是错误保证）。
+4. 【核查合格不改-保险箱不参与/哈希不落明文/同大小不同内容/超大分块】保险箱：DuplicateFilesActivity 文案明示「保险箱文件不参与」、扫描根仅 Environment.getExternalStorageDirectory 本地文件，FileHashDialog 保险箱路径走 VaultReader 解密流 computeSha256 且 stillValid=VaultManager.unlocked 中途上锁抛 LockedException 中止，不落明文、不外泄哈希明文（结果仅对话框内存展示），合格不改。同大小不同内容：sameSizeCandidates 按大小预筛后样本+全哈希三段裁决，Batch69 sameSizeDifferentHashNotDuplicate 已锁（ha/hb/hc 三条同大小不同哈希→无组），合格不改。超大文件：FileHash.computeSha256 与 fullHash 均 64KiB 分块流式、无整读；DuplicateDetection（媒体库标题重复）与 DuplicateFiles（物理文件重复）两套口径互不干扰。媒体库重复组保留策略（进度>收藏>评分>标签数>最近打开>key 字典序）与物理组保留策略（最早修改>路径短>路径字典序）Batch53/69 已锁，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch138DuplicateBoundaryTest（4 test，纯逻辑无需 Robolectric）：空文件不入组（两条空文件同 e3b0 哈希 + 两条正 size 同 h1 → 仅 h1 组、可释放 100；负 size 同哈希排除）、sampleRanges 手工复算（100→[0,100)、65536→[0,65536)、70000→[0,65536)+[4464,70000)、200000→首[0,65536) 尾[134464,200000)，空/负大小为空区间）、sizeUnchanged（相等 true、50/200 变 false、未知 <=0 按一致）、trashResultText（3/3 满额、0/2 与 1/2 部分失败文案逐字）。构造 DuplicateFiles.Entry 参数表核对（path/name/size/modifiedAt/fullHash），Int 页码无关、Long size/modifiedAt 对齐；未新增 produceState/java.time/图标/权限，局部变量先声明后用，跨包 import：DuplicateFilesActivity 新增 kotlinx.coroutines.delay（同文件既有 Dispatchers/launch/withContext 引用）、File 同文件既有 java.io.File 引用；样本哈希改单次 RandomAccessFile 后 FileInputStream 仍供 fullHash 使用未删。既有 Batch69 用例（全为正 size、sampleRanges 未改既有函数）与 Batch54 FileHash 用例手工复算不变应仍绿。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：延时 1200ms 复核窗口在慢设备/大文件复制跨卷场景下可能把「还在移」误报为未移走——文案为「可能已被删除或移动，可重新扫描」且项保留可见可再点，不谎报释放量；sampleHash 单次打开后 openedLength 与枚举 size 的竞态窗口已由 closedLength 二次判定兜底）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.25/180、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（重复扫描仅本地路径、保险箱哈希走内存解密流且上锁中止口径不变）、向后兼容（重复组哈希口径与保留策略不变，仅空文件排除/中途变化跳过/部分失败提示收紧）。
