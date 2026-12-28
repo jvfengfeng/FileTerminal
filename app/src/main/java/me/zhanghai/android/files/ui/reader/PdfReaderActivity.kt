@@ -676,7 +676,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 AlertDialog(onDismissRequest = { showPdfOutline = false }, title = { Text("大纲/目录" + if (pdfOutline.isNotEmpty()) "（" + pdfOutline.size + "）" else "") }, text = {
                     if (pdfOutline.isEmpty()) {
                         Text("这份 PDF 没有大纲/书签目录。可使用下方滑条或点「添加书签」记录页码。", color = MaterialTheme.colorScheme.onSurface)
-                    } else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    } else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(pdfOutline, key = { entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { entry ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
                                 val target = PdfOutline.clampPage(entry.pageIndex, pageCount)
@@ -734,7 +734,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (showPdfBookmarks) {
                 val list = remember(bookmarkSeq, showPdfBookmarks) { MediaLibrary.pdfBookmarksOf(key) }
                 AlertDialog(onDismissRequest = { showPdfBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
-                    if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(list, key = { it.pageIndex }) { b ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                                 // 第136批：点击落点走恢复页钳制（当前总页优先、自有总页回退），与行显示 restorePage/displayTotal 同口径

@@ -83,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import me.zhanghai.android.files.library.A11yLabels
@@ -123,6 +124,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.library.VideoBookmark
@@ -1617,7 +1619,7 @@ private fun PlayerRoot(
                     Text(EpisodeFontSize.label(episodeFontSizeIndex))
                     TextButton(onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, 1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("＋") }
                 }
-                LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(queueIds.indices.toList(), key = { it }) { idx ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
                             if (idx != currentIndex) switchItem(idx - currentIndex)
@@ -1675,7 +1677,7 @@ private fun PlayerRoot(
                     Text(VideoBookmarkRowHeight.label(videoBookmarkRowHeightIndex))
                     TextButton(onClick = { videoBookmarkRowHeightIndex = VideoBookmarkRowHeight.step(videoBookmarkRowHeightIndex, 1); progressStore.prefs.edit().putInt(VideoBookmarkRowHeight.PREF_KEY, videoBookmarkRowHeightIndex).apply() }) { Text("＋") }
                 }
-                if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                if (list.isEmpty()) Text("暂无书签。点下方或顶栏书签按钮在当前位置添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(list, key = { it.positionMs }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = VideoBookmarkRowHeight.dpOf(videoBookmarkRowHeightIndex).dp).fillMaxWidth().padding(vertical = 8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {

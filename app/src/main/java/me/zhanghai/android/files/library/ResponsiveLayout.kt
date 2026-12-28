@@ -55,6 +55,27 @@ object ResponsiveLayout {
         return maxOf(capped, floor)
     }
 
+    /** 第186批：大屏网格有效宽上限（dp）：窄于此宽原样、宽于此宽钳到上限并居中，避免卡片被拉成超长条或列数暴增。 */
+    const val MAX_GRID_CONTENT_WIDTH_DP: Int = 840
+
+    /** 大屏内容有效宽：屏幕宽钳到上限（未测量<=0 回退上限本身，调用方按上限决策）；窄屏原样。 */
+    fun effectiveWidthDp(screenWidthDp: Int): Int =
+        if (screenWidthDp <= 0) MAX_GRID_CONTENT_WIDTH_DP else minOf(screenWidthDp, MAX_GRID_CONTENT_WIDTH_DP)
+
+    /** 有效宽相对屏幕宽是否需居中收窄：有效宽小于屏幕宽时需居中（调用方以 align CenterHorizontally 收窄到有效宽）。 */
+    fun needsCentering(screenWidthDp: Int): Boolean =
+        screenWidthDp > MAX_GRID_CONTENT_WIDTH_DP
+
+    /** 弹窗内列表最大高（dp）：取期望与屏高 56%（经 dialogMaxHeightDp 钳 30..90 下限 240）更小者，避免小窗矮高溢出。 */
+    fun dialogListMaxHeightDp(desiredMaxDp: Int, screenHeightDp: Int): Int =
+        dialogMaxHeightDp(desiredMaxDp, screenHeightDp, 56)
+
+    /** 阅读正文行宽上限（dp）：窄屏原样、大屏钳到上限；未测量<=0 回退上限本身（调用方按上限收窄）。 */
+    fun readingTextWidthDp(screenWidthDp: Int, maxTextWidthDp: Int): Int {
+        val cap = if (maxTextWidthDp <= 0) 720 else maxTextWidthDp
+        return if (screenWidthDp <= 0) cap else minOf(screenWidthDp, cap)
+    }
+
     /** 工具栏行是否需要横滑（窄屏）：控件需求宽 > 可用宽时需要横滑。需求<=0 或可用<=0 按可用测量回退不需要。 */
     fun needsHorizontalScroll(requiredWidthDp: Int, availableWidthDp: Int): Boolean {
         if (requiredWidthDp <= 0 || availableWidthDp <= 0) return false

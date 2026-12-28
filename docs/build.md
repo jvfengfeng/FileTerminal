@@ -3727,3 +3727,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；BackgroundPowerRules 在 filejob 同包，FileJobService 同包引用无新增导入，WakeWifiLock 用全限定名引用 filejob 纯逻辑（util 包不新增跨包导入区），FileJobs 新增 SystemClock 一行标准库导入；局部变量先声明后用（nowElapsedMs 与 shouldPost 与 removedEntry 与 mode 先算后判）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长复制点取消后任务真停且唤醒锁释放、最后任务结束服务自停不空转、锁十分钟安全超时到时系统自动释放不残留、省电冻结后进度通知不狂发不永卡、自动上锁冻结顺延晚锁不早锁、睡眠定时暂停恢复不漂移）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.72/227、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库单调钟与既有唤醒锁超时）、保险箱不落明文（本批未触保险箱文件链）、向后兼容（正常获取释放与粘性续跑与节流发通知行为不变，仅超时兜底、取消真停、空服务自停与单调钟纠偏收敛）。 CI #312 修复：WakeWifiLock 自定义取值与赋值属性无后备字段不可带初始值，改声明不带初始值，初值由取值器按锁实际持有态返回，不升版本。
+
+### 第186批：大屏与窗口尺寸边界排查修复（1.10.73/228）
+
+> 暂停新大功能，不加字号间距类设置；只查大屏与窗口尺寸链路的真实边界：大屏与折叠屏展开时列数与卡片宽度、极窄窗口控件重叠与截断、旋转后滚动位置与选中态保留、弹窗在小窗口超出屏幕、阅读器在大屏下行宽过长。暗码下限 6 位与节流保留（本批未触解锁链）、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 与 explain 定位 ResponsiveLayout 与 MediaLibraryActivity 三处网格与 NovelReaderActivity 正文及各弹窗列表链，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-大屏网格卡片拉长且列数口径缺失】ui/media/MediaLibraryActivity 三处网格（总览 cover 式、智能分组详情、普通分组详情）原以 LocalConfiguration.screenWidthDp（整屏宽）直算 columnsForWidth 且网格以 fillMaxSize 占满：窄宽降列（第155批）只处理分屏半宽一侧，大屏与折叠展开（如 1280dp）仍按用户期望列数（2 至 4 列）撑满整屏，卡片被拉成超长条、信息密度骤降且行内标题截断加剧，智能与详情网格更恒期望 3 列无上限收窄。修法：判定收敛纯逻辑 ResponsiveLayout.effectiveWidthDp（上限 840dp 窄屏原样）与 needsCentering（超上限需居中），三处改以有效宽算列数、超上限时 widthIn(max = 有效宽.dp) 收窄居中，用户列偏好不变（不自动增列），窄宽降列口径不变。
+2. 【真实，已修-弹窗列表小窗溢出】各 AlertDialog 内列表原恒 heightIn(max = 460.dp)（媒体库全局搜索、小说笔记/书签/全文搜索/目录、播放器选集与书签、漫画书签、PDF 批注与书签、保险箱回收站共 11 处）：横屏矮高（360dp）、分屏小窗或折叠小窗下 460dp 超过可用高度与其他对话框元素叠加溢出屏幕、列表压住行动按钮区难以点按。修法：判定收敛纯逻辑 ResponsiveLayout.dialogListMaxHeightDp（经 dialogMaxHeightDp 取期望与屏高 56% 更小者、下限 240），11 处改按 LocalConfiguration.screenHeightDp 现算上限；高屏取期望 460 不变，矮屏钳到屏高比例防溢出。各文件按已导入情况补 ResponsiveLayout 与 LocalConfiguration 导入（播放器与保险箱文件新增两行标准导入，其余复用既有）。
+3. 【真实，已修-小说阅读器大屏行宽过长】ui/reader/NovelReaderActivity 正文 Column 原以 fillMaxSize 占满整屏宽（仅两侧 NovelSideMargin 边距），横屏与平板（1280dp）下单行近千 dp、每行字数过多来回扫视疲劳难读（漫画与 PDF 阅读器整页图缩放另有 fit 口径合格不收窄）。修法：判定收敛纯逻辑 ResponsiveLayout.readingTextWidthDp（上限 720dp 窄屏原样未测量回退上限），正文 Column 改 fillMaxWidth 加 widthIn(max = 行宽上限.dp) 并 align CenterHorizontally 居中；边距与字号层不动（不新增字号间距设置），窄屏行为不变。
+4. 【核查合格不改-旋转滚动与选中保留】清单面 Manifest 中 NovelReaderActivity 等已声明 configChanges orientation 与 screenSize 等（旋转不重建 Activity、rememberScrollState 与 rememberLazyListState 与 rememberLazyGridState 不丢滚动位置继续有效）；媒体库三网格的 GridState 本地 remember 在旋转不重建下保留，多选与筛选状态走既有 remember 加偏好持久化不丢。MediaLibraryActivity 本身 portrait 锁定，折叠展开仍触发配置变化但列数经本批有效宽现算适配。合格不动。
+5. 【核查合格不改-极窄控件与弹窗横溢】工具栏与弹窗行控件走 weight 与 Ellipsis 截断（书签行操作钮在窄宽下纵向挤压既有、分组勾选行 DialogText 截断既有），ResponsiveLayout.needsHorizontalScroll 与 isNarrowWidth 既有判定锚点（第155批）合格；本批网格降列与弹窗高度钳制覆盖小窗主溢出面，其余 AlertDialog 文本走系统对话框内滚不横溢。合格不动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch186WindowSizeTest（3 test，纯逻辑无需 Robolectric）：有效宽钳 840 五组与居中判定四组合手工复算、大屏四列与两列有效宽下保持偏好列数加窄窗降列三断言、弹窗列表高三断言（矮高 360 钳 240、高屏取 460、未测量回退期望）与阅读行宽五断言。
+- 未新增 produceState 或 java.time 或图标或权限或网络；ResponsiveLayout 在 library 同包纯逻辑新增三函数无 Android 依赖；MediaLibraryActivity 与 NovelReaderActivity 用全限定或既有 ResponsiveLayout 导入加 widthIn 一行标准导入，播放器与保险箱文件新增 ResponsiveLayout 与 LocalConfiguration 两行标准导入；局部变量先声明后用（overviewScreenWidthDp 与 overviewWidthDp 与 readingWidthDp 先算后判）；自定义属性未新增（无 getter/setter 带初始值写法）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：大屏三网格卡片不再拉长且居中、横屏矮高弹窗列表不溢出、平板小说正文窄行居中、窄屏行为与既有降列不变、旋转后滚动位置保持）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.73/228、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅保险箱回收站弹窗列表高度钳制未触文件链）、向后兼容（窄屏与常规屏布局不变、高屏弹窗取期望高不变，仅大屏收窄居中与矮屏钳高收敛）。

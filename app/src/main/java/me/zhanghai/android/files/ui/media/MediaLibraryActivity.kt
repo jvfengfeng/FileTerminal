@@ -105,6 +105,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -757,7 +758,7 @@ private fun MediaLibraryRoot(
                     } else if (sections.isEmpty()) {
                         Text(DialogText.searchEmptyLine(false, true), modifier = Modifier.padding(vertical = 8.dp))
                     } else {
-                        LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                        LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             for (sec in sections) {
                                 item(key = "sec-" + sec.type) {
                                     Text(sec.label + "（" + sec.hits.size + "）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
@@ -1278,12 +1279,17 @@ private fun GroupsOverview(
     }
     val overviewGridState = rememberLazyGridState()
     // 第155批：主网格窄宽降列——用户列偏好不变，按屏宽与间距现算有效列数，分屏半宽下不把卡片挤到最小卡宽以下
-    val overviewWidthDp = LocalConfiguration.current.screenWidthDp
+    val overviewScreenWidthDp = LocalConfiguration.current.screenWidthDp
+    // 第186批：大屏有效宽钳上限并居中收窄，卡片不拉长、列数不暴增（纯逻辑 ResponsiveLayout.effectiveWidthDp/needsCentering）
+    val overviewWidthDp = ResponsiveLayout.effectiveWidthDp(overviewScreenWidthDp)
+    val overviewNeedsCentering = ResponsiveLayout.needsCentering(overviewScreenWidthDp)
     val effectiveGridColumns = ResponsiveLayout.columnsForWidth(overviewWidthDp, gridColumns, GridSpacing.horizontalDpOf(gridSpacingIndex), 24)
     LazyVerticalGrid(
         state = overviewGridState,
         columns = GridCells.Fixed(effectiveGridColumns),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.then(
+            if (overviewNeedsCentering) Modifier.widthIn(max = overviewWidthDp.dp) else Modifier
+        ).fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing.horizontalDpOf(gridSpacingIndex).dp),
         verticalArrangement = Arrangement.spacedBy(GridSpacing.verticalDpOf(gridSpacingIndex).dp)
@@ -1645,13 +1651,18 @@ private fun SmartGroupDetail(
     subtitleFontSizeIndex: Int,
     onOpenItem: (MediaItem) -> Unit
 ) {
-    val smartWidthDp = LocalConfiguration.current.screenWidthDp
+    val smartScreenWidthDp = LocalConfiguration.current.screenWidthDp
+    // 第186批：智能分组网格同主网格大屏收窄口径
+    val smartWidthDp = ResponsiveLayout.effectiveWidthDp(smartScreenWidthDp)
+    val smartNeedsCentering = ResponsiveLayout.needsCentering(smartScreenWidthDp)
     val smartColumns = ResponsiveLayout.columnsForWidth(smartWidthDp, 3, 8, 24)
     val smartGridState = rememberLazyGridState()
     LazyVerticalGrid(
         state = smartGridState,
         columns = GridCells.Fixed(smartColumns),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.then(
+            if (smartNeedsCentering) Modifier.widthIn(max = smartWidthDp.dp) else Modifier
+        ).fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1720,14 +1731,19 @@ private fun GroupDetail(
             }
         }
     }
-    val detailWidthDp = LocalConfiguration.current.screenWidthDp
+    val detailScreenWidthDp = LocalConfiguration.current.screenWidthDp
+    // 第186批：分组详情网格同主网格大屏收窄口径
+    val detailWidthDp = ResponsiveLayout.effectiveWidthDp(detailScreenWidthDp)
+    val detailNeedsCentering = ResponsiveLayout.needsCentering(detailScreenWidthDp)
     val detailSpacingDp = GridSpacing.horizontalDpOf(gridSpacingIndexDetail)
     val detailColumns = ResponsiveLayout.columnsForWidth(detailWidthDp, 3, detailSpacingDp, 24)
     val detailGridState = rememberLazyGridState()
     LazyVerticalGrid(
         state = detailGridState,
         columns = GridCells.Fixed(detailColumns),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.then(
+            if (detailNeedsCentering) Modifier.widthIn(max = detailWidthDp.dp) else Modifier
+        ).fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing.horizontalDpOf(gridSpacingIndexDetail).dp),
         verticalArrangement = Arrangement.spacedBy(GridSpacing.verticalDpOf(gridSpacingIndexDetail).dp)

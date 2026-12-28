@@ -139,6 +139,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -167,6 +168,7 @@ import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.TransientSelection
 import me.zhanghai.android.files.library.DialogText
+import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
 import me.zhanghai.android.files.library.MediaScanner
@@ -1316,7 +1318,7 @@ private fun VaultBrowserScreen(
                     if (items.isNotEmpty()) TextButton(onClick = { confirmEmptyTrash = true }) { Text("清空回收站", color = MaterialTheme.colorScheme.error) }
                     Text(VaultTrashReminder.reminderLine(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
                     if (trashReminder.hasExpired) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
-                    if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(items, key = { it.id }) { node ->
                         val delText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt))
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

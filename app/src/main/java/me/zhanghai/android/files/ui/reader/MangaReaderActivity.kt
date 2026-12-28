@@ -965,7 +965,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     if (showMangaBookmarks && book != null) {
         val list = remember(bookmarkSeq, showMangaBookmarks) { MediaLibrary.mangaBookmarksOf(key) }
         AlertDialog(onDismissRequest = { showMangaBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
-            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(list, key = { it.pageIndex }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                         currentPage = MangaHighlightPages.restorePage(b, pageCount); showMangaBookmarks = false

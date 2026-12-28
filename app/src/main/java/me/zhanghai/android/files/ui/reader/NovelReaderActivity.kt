@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -683,9 +684,13 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 else -> {
                     val current = book!!
                     // 正文
+                    // 第186批：大屏正文行宽上限（720dp）并居中，横屏/平板行长不至于过长难读；窄屏原样（纯逻辑 ResponsiveLayout.readingTextWidthDp）
+                    val readingWidthDp = ResponsiveLayout.readingTextWidthDp(LocalConfiguration.current.screenWidthDp, 720)
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .widthIn(max = readingWidthDp.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onTap = {
@@ -1166,7 +1171,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 val summary = NovelHighlightNotes.filterSummary(notes.size, visibleNotes.size, notesFilter)
                 if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
-                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(visibleNotes, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = rt.second; chapterIndex = rt.first; showNotes = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -1193,7 +1198,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 OutlinedTextField(value = bookmarkQuery, onValueChange = { bookmarkQuery = it }, label = { Text("按摘录搜索书签") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (list.isNotEmpty()) TextButton(onClick = { bookmarkExportLauncher.launch("书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出书签（仅位置）" else "导出书签文本") }
                 Spacer(Modifier.height(8.dp))
-                if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = rt.second; chapterIndex = rt.first; showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -1251,7 +1256,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             "找到 ${result.hits.size} 项" + if (result.truncated) "（已达上限 ${FullTextSearch.MAX_RESULTS} 条，仅显示前 ${FullTextSearch.MAX_RESULTS} 条）" else "",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface
                         )
-                        LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                        LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             items(result.hits, key = { hit -> "${hit.chapterIndex}:${hit.charOffset}" }) { hit ->
                                 Column(
                                     modifier = Modifier.heightIn(min = SearchResultRowHeight.dpOf(searchResultRowHeightIndex).dp).fillMaxWidth().clickable {
@@ -1321,7 +1326,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     } else {
-                        LazyColumn(state = listState, modifier = Modifier.heightIn(max = 460.dp)) {
+                        LazyColumn(state = listState, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             items(visibleIndices, key = { it }) { index ->
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).clickable {
