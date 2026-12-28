@@ -31,4 +31,28 @@ object BackLevel {
         hasGroup -> LibraryAction.EXIT_GROUP
         else -> LibraryAction.EXIT
     }
+    enum class DrawerAction { CLOSE_DRAWER, FALLTHROUGH }
+
+    /** 文件列表抽屉：抽屉打开时返回先关抽屉，其余交后续回调（多选/导航）。抽屉优先级须高于多选与导航回退。 */
+    fun drawerAction(drawerOpen: Boolean): DrawerAction =
+        if (drawerOpen) DrawerAction.CLOSE_DRAWER else DrawerAction.FALLTHROUGH
+
+    enum class PlayerAction { HIDE_CONTROLS, EXIT }
+
+    /** 播放器沉浸态：控制栏可见时返回先隐藏控制栏（与阅读器点按切换工具栏同口径），再退画中画/页面。
+     *  画中画中控制栏本不显示，直接退出。 */
+    fun playerAction(controlsVisible: Boolean, inPip: Boolean): PlayerAction = when {
+        controlsVisible && !inPip -> PlayerAction.HIDE_CONTROLS
+        else -> PlayerAction.EXIT
+    }
+
+    enum class ReaderAction { HIDE_BARS, EXIT }
+
+    /** 阅读器沉浸态（小说/漫画 barsVisible）：面板全关且工具栏可见时返回先隐藏工具栏进入沉浸，
+     *  再按一次退出页面；工具栏已隐时直接退出。PDF 无工具栏显隐态，调用方传 false 等价直接退出。 */
+    fun readerAction(anyPanelOpen: Boolean, barsVisible: Boolean): ReaderAction = when {
+        !anyPanelOpen && barsVisible -> ReaderAction.HIDE_BARS
+        else -> ReaderAction.EXIT
+    }
+
 }

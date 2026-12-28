@@ -1005,7 +1005,13 @@ private fun PlayerRoot(
         }
     }
 
-    BackHandler { onExit() }
+    // 第165批：沉浸态分级——控制栏可见时返回先隐藏控制栏，与阅读器工具栏同口径；画中画直接退出。
+    BackHandler {
+        when (me.zhanghai.android.files.library.BackLevel.playerAction(controlsVisible, inPip)) {
+            me.zhanghai.android.files.library.BackLevel.PlayerAction.HIDE_CONTROLS -> controlsVisible = false
+            me.zhanghai.android.files.library.BackLevel.PlayerAction.EXIT -> onExit()
+        }
+    }
 
     if (resumePromptPosition != null) {
         val pos = resumePromptPosition!!

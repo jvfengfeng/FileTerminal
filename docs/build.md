@@ -3340,3 +3340,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；跨包补 import（VaultActivity 同 vault 包用 VaultBackupRules 既有导入、MediaLibrary 同 library 包用 SpentDaySplit 无新导入、单测跨 vault 包以全限定名调用）；局部变量先声明后用（split 内 out/cursorMs/remainingMs 先声明、VaultActivity 先算 desiredName 再 fileName）；Int/Long 对齐（拆分全 Long 毫秒与 Long epochDay、备份序号 Int 仅拼名）；构造数据类先核参数表（prepare 无新数据类、DayCell/Accumulate 沿既有签名）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：深夜跨午夜阅读日历归属两日按实际时段、同秒连点两次备份生成可用第二份不覆盖、夏令时环境相对文案天差正确）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.51/206、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（Calendar 既有）、保险箱不落明文（备份名解析仅磁盘元数据）、向后兼容（记账拆分总量不变、旧 dailySpent 数据仍按日键读取、备份首份命名不变）。 CI #283 修复：addSpentMs 逐日累加的 dayMap 原以只读 Map 视图接收 accumulate 返回值致类型不匹配，改为可变副本 LinkedHashMap 逐日累加再写回 perKey，跨午夜拆分口径与版本（1.10.51/206）不变。
+
+### 第165批：手势与返回导航一致性排查修复（1.10.52/207）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实返回分级缺口（播放器沉浸态、小说/漫画工具栏显隐），其余界面返回顺序经图谱定位后逐页核查合格不改。本批先用 graphify query/explain 定位 BackLevel 与各 BackHandler 文件，再回源码确认接线。暗码下限6位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（面板关闭行为不变、仅增加一层先隐藏工具栏/控制栏）。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-播放器沉浸态返回直接退出】ui/player/PlayerActivity 的 BackHandler 原为直接 onExit()，控制栏可见（4秒自动隐藏前）时按返回直接退页，与阅读器点按切工具栏、再返回退出的沉浸分级不一致；续播提示弹窗打开时按返回同样直接退页（弹窗 onDismissRequest 本意为继续播放，退页会丢续播确认路径）。修法：BackLevel.playerAction 纯逻辑（控制栏可见且非画中画先 HIDE_CONTROLS，画中画/已隐直接 EXIT），播放器 BackHandler 改为按分级执行；弹窗本身由 Compose Dialog 消费返回行业务，续播路径不变。
+2. 【真实，已修-小说/漫画工具栏显隐无返回分级】ui/reader/NovelReaderActivity 与 MangaReaderActivity 均有 barsVisible 沉浸态（点按正文切换工具栏），但 BackHandler 面板全关后直接保存退出，工具栏可见时按返回跳过隐藏直达退出，与播放器控制栏同属沉浸分级缺口。修法：BackLevel.readerAction（面板全关且 barsVisible 时先 HIDE_BARS，已隐直接 EXIT），两阅读器 BackHandler 面板分支后、退出分支前插入该分级；PDF 阅读器无 barsVisible 显隐态，传 false 等价直接退出，不改。
+3. 【核查合格不改-保险箱与媒体库多选/搜索分级】图谱定位 library/BackLevel 后回源码核：VaultActivity 按搜索>多选>上级目录>退出逐级处理（与 vaultAction 同口径、且搜索词锁定时已清），预览页独立 BackHandler 返回浏览不连带退出保险箱；MediaLibraryActivity 顶层按全局搜索>智能列表>分组详情>退出，内层多选>搜索文本（LIFO 后注册先消费，与 overviewAction 同口径）；顶栏箭头与系统返回同走智能/分组回退。保险箱解锁态无静默恢复解锁（第162批已锁结论）。合格不动，仅补单测复算全表。
+4. 【核查合格不改-文件列表抽屉/多选/导航回调序】filelist/FileListFragment 注册序为导航上退>多选>快速拨号>抽屉，AndroidX BackDispatcher 后注册者优先消费，故抽屉打开时返回先关抽屉，抽屉关后依次多选、快速拨号、导航上退，与 BackLevel.drawerAction 口径一致；文字编辑器改动时返回先弹确认关闭。逐级顺序合格，本批只补 drawerAction 纯逻辑单测，不改注册序（避免动 LIFO 结论）。
+5. 【核查合格不改-双击长按与滑动及边缘手势冲突】漫画单页双击缩放由 detectTapGestures onDoubleTap 独立竞争、放大时 tap 区翻页被 MangaZoomLock 门控且横滑翻页由 GestureSwipeGate 关闭，避免翻页/缩放/系统边缘返回三方争夺；小说正文 tap 与长按同属 detectTapGestures（长按复制优先于单击切栏）、verticalScroll 独立消费拖动；播放器双击播停、横拖进度与竖拖亮度音量由 GestureLevels 分区且 detectHorizontalDragGestures 独立通道。系统边缘返回手势由 Android 手势导航在窗口外层仲裁，应用内横滑区未做 excludeFromSystemGestures 豁免，左侧边缘横滑可能触发系统返回而非翻页/进度——此为系统手势导航固有仲裁且各阅读器翻页主区不在边缘窄条内，属可接受口径，不硬改。弹窗打开时返回由 DialogFragment/Compose Dialog 自身消费（Material AlertDialog 阻塞式、续播提示点外部为继续播放），未见误退页面路径。合格不动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch165BackGestureTest（5 test，纯逻辑）：保险箱四级全表手工复算（搜索开时无论多选与上级均先清搜索、多选次之、上级再次、余退出）、媒体库总览三级与顶层四级全表手工复算、抽屉开先关/关放行、播放器四象限手工复算（可见非画中画隐藏、可见画中画退出、已隐两态退出）、阅读器四象限手工复算（面板关且栏可见隐藏、面板开交前分支、已沉浸退出、两者皆无退出）并断言隐藏判定与沉浸判定互斥。
+- 未新增 produceState/java.time/图标/权限/网络；跨包用全限定名调用 BackLevel 免新增 import 风险（播放器/两阅读器均在 ui 包，BackLevel 在 library 包）；局部变量先声明后用（controlsVisible/inPip/barsVisible 均既有状态先于 BackHandler 声明）；Int/Long 未涉及数值混算；无新数据类构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：播放器控制栏可见时返回先隐藏、小说/漫画工具栏可见时返回先隐藏、面板打开时返回仍先关面板、画中画返回仍直接退）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.52/207、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖、保险箱不落明文（预览返回不触解锁会话）、向后兼容（各面板关闭与退出保存进度行为不变、仅在退出前多一层可感知的隐藏步）。

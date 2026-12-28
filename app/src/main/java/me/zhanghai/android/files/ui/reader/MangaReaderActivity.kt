@@ -449,6 +449,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             showMangaBookmarks -> showMangaBookmarks = false
             showGroups -> showGroups = false
             showSettings -> showSettings = false
+            // 第165批：沉浸分级——工具栏可见时返回先隐藏工具栏（面板已全关），再按一次退出。
+            me.zhanghai.android.files.library.BackLevel.readerAction(false, barsVisible) == me.zhanghai.android.files.library.BackLevel.ReaderAction.HIDE_BARS -> barsVisible = false
             else -> {
                 saveProgress()
                 onExit()
