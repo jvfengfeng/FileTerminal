@@ -15,11 +15,14 @@ class BmeBatch110ImeTest {
     }
 
     @Test fun resizeActivities() {
+        // 第188批新增 Vault 与 Novel 两项后与 Manifest adjustResize 六项对齐（旧期望 4 已过期，见 CI 317 修复）
         assertTrue(ImeConfirmPolicy.needsResize("MediaLibraryActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("PlayerActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("MangaReaderActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("PdfReaderActivity"))
+        assertTrue(ImeConfirmPolicy.needsResize("VaultActivity"))
+        assertTrue(ImeConfirmPolicy.needsResize("NovelReaderActivity"))
         assertFalse(ImeConfirmPolicy.needsResize("TrashActivity"))
-        assertEquals(4, ImeConfirmPolicy.RESIZE_ACTIVITIES.size)
+        assertEquals(6, ImeConfirmPolicy.RESIZE_ACTIVITIES.size)
     }
 }
