@@ -4,6 +4,7 @@
 
 package me.zhanghai.android.files.ui.media
 
+import me.zhanghai.android.files.ui.player.ContrastFix153
 import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
@@ -159,6 +160,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -823,8 +825,9 @@ private fun MediaLibraryRoot(
                             calendarSummary.weeks.forEach { week ->
                                 Column {
                                     week.forEach { cell ->
+                                        // 第153批：深色面下空格改深灰变体（纯判定见 ContrastFix153），浅色面沿用既有浅灰空块
                                         val cellColor = when (cell.level) {
-                                            0 -> Color(0xFFE8E8E8)
+                                            0 -> Color(ContrastFix153.heatmapEmptyCellArgb(isSystemInDarkTheme()))
                                             1 -> Color(0xFFC6E48B)
                                             2 -> Color(0xFF7BC96F)
                                             3 -> Color(0xFF239A3B)

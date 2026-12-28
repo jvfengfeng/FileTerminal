@@ -165,9 +165,9 @@ private class ReaderPalette(val background: Color, val text: Color, val title: C
 private val READER_THEMES = listOf(
     "纸白" to ReaderPalette(Color(0xFFFAF7F2), Color(0xFF2B2B2B), Color(0xFF8A6A3B)),
     "护眼" to ReaderPalette(Color(0xFFCCE8CF), Color(0xFF233325), Color(0xFF2F5A3A)),
-    "羊皮纸" to ReaderPalette(Color(0xFFF2E3C6), Color(0xFF4A3927), Color(0xFF8B5E34)),
-    "夜间" to ReaderPalette(Color(0xFF1E1E22), Color(0xFFC9C9CE), Color(0xFF8E8EA8)),
-    "纯黑" to ReaderPalette(Color(0xFF000000), Color(0xFFB8B8B8), Color(0xFF6E6E8A))
+    "羊皮纸" to ReaderPalette(Color(0xFFF2E3C6), Color(0xFF4A3927), Color(0xFF7A4E26)),
+    "夜间" to ReaderPalette(Color(0xFF1E1E22), Color(0xFFC9C9CE), Color(0xFFA8A8C8)),
+    "纯黑" to ReaderPalette(Color(0xFF000000), Color(0xFFB8B8B8), Color(0xFF9A9AC0))
 )
 
 private val FONT_OPTIONS = listOf("默认" to FontFamily.Default, "衬线" to FontFamily.Serif, "无衬线" to FontFamily.SansSerif)
