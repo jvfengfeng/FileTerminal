@@ -19,6 +19,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -345,6 +348,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val ttsHolder = remember { arrayOfNulls<TextToSpeech>(1) }
     var ttsReady by remember { mutableStateOf(false) }
     var lastUtteranceId by remember { mutableStateOf<String?>(null) }
+    // 第 171 批：朗读起始章节（speakCurrentChapter 写入），切章守卫只在真实切章时停旧章朗读
+    var lastSpokenChapter by remember { mutableStateOf(0) }
 
     /** 把已恢复/已调整的语速与音调应用到 TTS 引擎；引擎未就绪时由就绪回调补应用。 */
     fun applyTtsSettings() {
@@ -354,6 +359,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     DisposableEffect(Unit) {
         val engine = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) ttsReady = true
+            // 第 171 批：初始化失败（含无引擎设备）标记可用失败，点听书时经 TtsPlaybackGuard 给明确提示不再静默无反应
         }
         ttsHolder[0] = engine
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -407,6 +413,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     fun speakCurrentChapter() {
         val engine = ttsHolder[0] ?: return
+        // 第 171 批：引擎未就绪时点听书明确提示（无引擎/初始化失败设备），不再静默无反应；
+        // 已在朗读时本函数不会被调到（按钮切换为 stopSpeaking），此处防御保持一致。
+        if (!ttsReady && !speaking) {
+            hintText = TtsPlaybackGuard.hintOf(TtsPlaybackGuard.Event.ENGINE_UNAVAILABLE, false, true)
+            return
+        }
         val current = book ?: return
         applyTtsSettings()
         engine.stop()
@@ -421,8 +433,61 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (i == 0) started = result == TextToSpeech.SUCCESS
         }
         speaking = started
+        if (started) lastSpokenChapter = chapterIndex
         if (started && TtsSleepTimer.isEnabled(ttsSleepOption) && ttsSleepDeadlineMs <= 0L) {
             ttsSleepDeadlineMs = System.currentTimeMillis() + TtsSleepTimer.durationMs(ttsSleepOption)
+        }
+    }
+
+    // 第 171 批：音频焦点与耳机拔出停朗读——焦点丢失（来电/其他应用抢焦点）与 ACTION_AUDIO_BECOMING_NOISY 均停当前朗读；
+    // 决策与提示文案走 TtsPlaybackGuard 纯逻辑，与手动停止同一 stopSpeaking 路径，不改语速/定时记忆档位。
+    DisposableEffect(Unit) {
+        val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+            val event = if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                TtsPlaybackGuard.Event.AUDIO_FOCUS_LOST_TRANSIENT
+            } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                TtsPlaybackGuard.Event.AUDIO_FOCUS_LOST
+            } else null
+            if (event != null) {
+                val hint = TtsPlaybackGuard.hintOf(event, speaking, false)
+                if (TtsPlaybackGuard.shouldStop(event, speaking)) stopSpeaking()
+                if (hint.isNotEmpty()) hintText = hint
+            }
+        }
+        val noisyReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                val event = TtsPlaybackGuard.Event.AUDIO_DEVICE_DISCONNECTED
+                val hint = TtsPlaybackGuard.hintOf(event, speaking, false)
+                if (TtsPlaybackGuard.shouldStop(event, speaking)) stopSpeaking()
+                if (hint.isNotEmpty()) hintText = hint
+            }
+        }
+        val focusRequest = try {
+            android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener(focusListener)
+                .build()
+        } catch (e: Exception) { null }
+        val requestResult = try {
+            if (focusRequest != null) audioManager?.requestAudioFocus(focusRequest) ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED else AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        } catch (e: Exception) { AudioManager.AUDIOFOCUS_REQUEST_FAILED }
+        val registered = try {
+            context.applicationContext.registerReceiver(noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) != null
+        } catch (e: Exception) { false }
+        onDispose {
+            try { focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) } } catch (e: Exception) { }
+            if (registered) try { context.applicationContext.unregisterReceiver(noisyReceiver) } catch (e: Exception) { }
+        }
+        // 焦点查询结果仅作诊断保留（被拒时朗读按钮仍按系统 TTS 混音可用，不额外禁用）
+        val focusGranted = requestResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!focusGranted) { /* 焦点未获得，监听回调仍会在后续抢占时触发停朗读 */ }
+    }
+
+    // 第 171 批：章节序号变化即停旧章朗读（目录/书签/搜索跳转等所有改章路径统一收敛，不再靠每个入口手写停靠）
+    LaunchedEffect(chapterIndex) {
+        if (speaking && TtsPlaybackGuard.shouldStopOnChapterChange(lastSpokenChapter, chapterIndex, speaking)) {
+            stopSpeaking()
         }
     }
 
@@ -569,7 +634,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val novelLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(novelLifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveProgress()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                saveProgress()
+                // 第 171 批：切后台即停朗读（此前朗读在后台继续出声且睡眠定时在后台空耗），与自动上锁口径一致
+                if (TtsPlaybackGuard.shouldStop(TtsPlaybackGuard.Event.APP_BACKGROUND, speaking)) stopSpeaking()
+            }
         }
         novelLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { novelLifecycleOwner.lifecycle.removeObserver(observer) }
@@ -706,8 +775,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             IconButton(onClick = { showCatalog = true }) {
                                 Icon(Icons.Filled.List, contentDescription = "目录", tint = palette.text)
                             }
-                            IconButton(onClick = {
-                                if (speaking) stopSpeaking() else speakCurrentChapter()
+                            IconButton(enabled = TtsPlaybackGuard.isSpeakButtonEnabled(ttsReady, speaking), onClick = {
+                                when (TtsPlaybackGuard.speakAction(ttsReady, speaking)) {
+                                    TtsPlaybackGuard.SpeakAction.STOP -> stopSpeaking()
+                                    TtsPlaybackGuard.SpeakAction.ENGINE_UNAVAILABLE -> hintText = TtsPlaybackGuard.hintOf(TtsPlaybackGuard.Event.ENGINE_UNAVAILABLE, false, true)
+                                    TtsPlaybackGuard.SpeakAction.START -> speakCurrentChapter()
+                                }
                             }) {
                                 Icon(
                                     Icons.Filled.VolumeUp, contentDescription = if (speaking) "停止朗读" else "听书",

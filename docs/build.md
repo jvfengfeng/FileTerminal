@@ -3455,3 +3455,24 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；跨包无新增导入（PlayerActivity 同包用 SubtitleTextCodec/MediaTracks、MediaTracks 同包纯逻辑）；局部变量先声明后用（probe/cacheFile0 先声明再分支、Decoded data class 字段与测试断言逐项对齐）；Int/Long 对齐（延迟全 Int 与 SubtitleDelay 同域、解码计数全 Int、TrackInfo kind 常量与 C.TRACK_TYPE_AUDIO(1)/TEXT(3) 对齐）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：GBK 外挂字幕延迟为 0 时画面不乱码、搜索可命中 GBK 台词、单音轨视频轨道按钮可点开看当前轨、无轨视频轨道按钮置灰且提示行明确）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.57/212、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（纯逻辑与既有 charset）、保险箱不落明文（解码器只处理本地外挂字节、shifted 副本仍只由本地路径生成）、向后兼容（延迟范围/步进/存储键不变、同名匹配口径不变、备份版本仍 1）。
+
+### 第171批：小说朗读边界排查修复（1.10.58/213）
+
+> 暂停新大功能，不加字号间距类设置；小说阅读器有系统 TTS 朗读功能，本批只查朗读与自动滚动边界真实问题（无引擎静默、焦点/拔出不停、切章附件朗读串章、后台继续出声）。暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（语速/音调/定时档位与持久化键不变）。本批先用 graphify query 定位 NovelReaderActivity/TtsSpeed/AutoScrollSettings 链路再回源码确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-无 TTS 引擎时静默无反应】ui/reader/NovelReaderActivity TTS 初始化回调只在 SUCCESS 置 ttsReady，失败（无引擎设备）无任何提示；听书按钮原无 enabled 门控，点按时 speakCurrentChapter 因未就绪直接 return，用户无从知晓原因只觉按钮坏了。修法：新增纯逻辑 TtsPlaybackGuard（引擎不可用/焦点丢失/暂时丢失/设备断开/切后台五事件的停读与提示决策分离）；speakCurrentChapter 与听书按钮统一走 speakAction 口径，未就绪点听书弹明确提示文案；按钮 enabled 绑 isSpeakButtonEnabled（未就绪且未朗读置灰）。
+2. 【真实，已修-音频焦点丢失与耳机拔出不停】朗读全程无 requestAudioFocus 与 ACTION_AUDIO_BECOMING_NOISY 监听：来电/其他应用抢焦点后 TTS 继续与对方混音，耳机拔出后朗读改走扬声继续出声。修法：DisposableEffect 内申请 AUDIOFOCUS_GAIN_TRANSIENT 焦点并注册焦点监听与 BECOMING_NOISY 广播，事件到来经 TtsPlaybackGuard 决策后走既有 stopSpeaking 路径停读并给提示；组合销毁时归还焦点并注销广播。
+3. 【真实，已修-切目录/书签后旧章继续朗读】上一章/下一章按钮与搜索命中已手写 stopSpeaking，但目录条目、两处书签恢复行直接改 chapterIndex 不停朗读，旧章语音在新章页面继续出声（串章）。修法：新增章节变化守卫 LaunchedEffect(chapterIndex) 以 TtsPlaybackGuard.shouldStopOnChapterChange（朗读起始章与当前章不等才停）统一收敛所有改章路径，同章滚动与设置调整不误停；各入口既有手写停靠保留无害。
+4. 【真实，已修-切后台继续朗读】ON_STOP 观察者原只存进度，TTS 在后台继续朗读且睡眠定时协程在后台空耗计时。修法：ON_STOP 同一分支经 TtsPlaybackGuard.shouldStop(APP_BACKGROUND) 停朗读（与既有进度保存同路径）。
+5. 【核查合格不改-语速音调范围与持久化】TtsSettings 语速 0.5..2.0 七档、音调 0.5..1.5 五档，存量经 restoreSpeechRate/restorePitch 钳到最近档，非有限数回退默认，持久化 reader_prefs 两键；BmeBatch3Test 已锁钳制口径。本批未触数值与键。
+6. 【核查合格不改-章末续读】单章朗读播完即停是既有设计（点听书只读当前章，上一/下一章按钮已停读后由用户在新章决定是否再点听书）；自动滚动到章末进下一章是阅读翻章路径与朗读独立，自动滚动进章时原已 stopSpeaking。续读需新增自动衔接属新功能，本批不新增。
+7. 【核查合格不改-自动滚动边界】AutoScrollSettings 速度 20..300px/s 八档、stepPxPerFrame 下限 1px，BmeBatch6Test 已锁 restore 与步进口径；拖动开始暂停、点按正文恢复、章末暂停、最后一章到底暂停均在既有 LaunchedEffect 内，触摸打断后恢复路径完整。合格不动。
+8. 【核查合格不改-保险箱小说朗读不落明文】speakCurrentChapter 直接以内存章节文本喂系统 TTS（engine.speak 文字参数），不写任何缓存文件；保险箱页 FLAG_SECURE 与会话计数既有，locked 时根组合直接退出。本批焦点/拔出监听不读正文、不落盘。合格不动。
+9. 【核查合格不改-朗读睡眠定时】TtsSleepTimer 关/15/30/60 分钟档位与 isExpired/durationMs 纯逻辑经 BmeBatch53Test 已锁；停读路径 stopSpeaking 清 deadline，本批三处新停读入口复用同路径。合格不动。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch171TtsGuardTest（5 test，纯逻辑无需 Robolectric）：无引擎未尝试不提示/尝试后提示且不停、焦点永久与暂时丢失朗读中停并提示且未朗读不打扰、拔出与切后台同口径、切章前进后退停且同章不误停未朗读不触发、按钮与三动作口径复算（未就绪禁用且不可用提示、就绪开始、朗读中停止）。
+- 未新增 produceState/java.time/图标/权限/网络；LocalLifecycleOwner 与 BroadcastReceiver 均为既有文件内已导入类型（LifecycleEventObserver 已在用、新增 BroadcastReceiver/IntentFilter/AudioManager 三导入同文件补齐）；局部变量先声明后用（focusRequest/requestResult/registered/focusGranted 先声明再分支、lastSpokenChapter 在 speakCurrentChapter 前声明）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无引擎设备点听书有明确提示、来电时朗读停下且不与对方混音、拔耳机朗读停、目录切章后旧章语音停、切后台朗读停）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.58/213、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（系统 TTS 与音频焦点均为既有系统能力）、保险箱不落明文（新监听不读正文不写文件）、向后兼容（语速/音调/定时档位与键不变、单章朗读语义不变）。
