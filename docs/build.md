@@ -2792,3 +2792,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch129TrashBoundaryTest（2 test）：summarizeWithSubtrees（6 文件/3900 字节/过期 1900 手工对、缺失映射 0 计、负值钳 0、reminderLine 全文对齐）与 purgeOutcome（全成功/部分成功 1 成功 2 失败/全失败/空/超界钳制文案逐字对）。无 org.json/Android 依赖，无需 Robolectric；VaultManager 新方法声明于 trashCount/lock 区段先于使用、trashSubtreeById 命名不与既有冲突，未新增 produceState、未用 java.time、未加图标；Int/Long 按既有类型（字节 Long、计数 Int）对齐。既有 Batch62/Batch79/Batch93 断言口径不变（新函数为追加，旧 summarize/isExpired 未改语义）。
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：VaultManager.trashSubtreeById 在 idx.allNodes() 全量上的 subtreeStats 重复汇总大回收站的耗时、emptyTrashOutcome 的父子遍历在深子树下 stack 顺序无关性、PurgeOutcome.line(kind) 默认参数在两处接线文案）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.16/171、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（统计只读索引元数据、恢复仍为索引内节点改挂、blob 路径不变）、向后兼容（30 天保留/恢复编号/孤儿清理口径不变，仅占用数字与批量清理名单/提示收紧）。
+
+### 第130批：导入导出中断与空间不足边界排查修复（1.10.17/172）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（导入导出链路结构、分块格式与进度口径不变，仅空间预检与失败原因文案收紧）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-导出预检对文件夹过度乐观】vault/VaultExportCheck.kt 注释明示「目录不扣空间、目录恒 OK」，且 ui/vault/VaultActivity.kt 导出条目对目录传入节点自身 size（恒 0）——大文件夹预检全绿、执行到中途才因空间不足失败并删整棵半成品。修法：VaultExportCheck.issueOf 对目录用 sizeBytes（调用方传入子树总大小）同样判 NO_SPACE，checkAll 成功预检后目录也扣空间；VaultManager 新增 exportSubtreeBytes()（持锁以 VaultTrash.subtreeStats 汇总子树字节，只读元数据），界面导出条目对目录传子树总大小；lineOf 目录文案改为「文件夹 N 字节」与预检口径一致。空目录 size=0 仍 OK（Batch77 口径不变）。手工复算：可用 6000，文件 2000 OK 扣后 4000、目录 5000>4000 NO_SPACE、小目录 4000==4000 OK。
+2. 【真实，已修-导入无空间预检】vault/VaultManager.kt ingest 仅在 scanTotalBytes 后直接逐项加密写 blob，磁盘满时靠运行时 IOException 逐项兜底（每项已写密文才删除、最终文案仅「加密失败」不说明空间原因）。修法：VaultImportCheck 新增 encryptedSizeBytes 纯逻辑（每 1MiB 分块 +28B nonce/tag、空文件 0、向上取整）与 isSpaceInsufficient（available<0 未知不判、恰等不判）；ingest 在总字节统计后按整批密文估算与 blobsDir.freeSpace 比较，明确不足时写入前整批拒绝，失败名单逐项注明「磁盘空间不足：需要约 N 字节，可用 M 字节」，源文件不动、未产生任何 blob。手工复算：0->0、1->29、1048576->1048604、1048577->1048633。
+3. 【真实，已修-失败提示不说明原因/截断冒充成功】vault/VaultManager.kt exportFileLocked 的 catch 只删目标并回 null，exportMany 统一报「导出失败」；且写出后不校验长度，截断文件可能被当成功导出。修法：exportFileLocked 写完 flush 后校验 target.length()==node.size 不符按失败删半成品；异常信息经 lastExportFailure 透传，VaultExportCheck.failureReason 纯逻辑把 ENOSPC/No space 类明确写「磁盘空间不足」、其余带异常摘要（截 60 字）、空回泛化，exportMany 的 FAILED 原因改用之。拷/移链路核查合格不改：FileJobs.copyOrMove 失败经 showErrorDialog 展示 e.toString() 并可重试/跳过/取消，MOVE 仅在 copy/move 成功后删源（moveAtomically/moveTo 成功才删、复制校验在 TrashFileJob 与 restore 路径已有长度校验），取消走 InterruptedIOException 不删源；进程被杀边界：保险箱 blob 以最终名直写（非 .tmp），进程死后半成品 blob 在下次解锁时 cleanupOrphanBlobsLocked 按索引引用清理（已验），导入未提交索引故不冒充成功、源文件完好；本地 TrashFileJob 写 meta 后移动、失败删半成品条目（已有）。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch130SpaceBoundaryTest（3 test）：导出目录空间预检（单条 NO_SPACE/恰等 OK、整批扣减序列、空目录/未知可用回归、lineOf 含子树字节）、导入密文估算（4 组手工算、恰等不判不足、未知不判）、失败原因文案（ENOSPC 两式、空回泛化、摘要透传）。无 org.json/Android 依赖，无需 Robolectric；lastExportFailure 声明于 findNode/exportSubtreeBytes 旁先于使用、跨包未新增 import（VaultExportCheck.failureReason 同 vault 包由 VaultManager 既有引用），未新增 produceState、未用 java.time、未加图标；Int/Long 按既有类型（字节 Long、chunkSize Int）对齐。既有 Batch77/Batch75 断言需复核一处口径：lineOf 目录文案由「文件夹」改为「文件夹 N 字节」——Batch77 仅断言目标同名/编号为两处 contains，不含目录文案全等，应仍绿；issueOf 目录由恒 OK 改为按 sizeBytes 判，新单测已锁定新口径，Batch77 目录条目 size=0 结果不变。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：blobsDir.freeSpace 在应用私有目录的可用语义与 getUsableSpace 差异、exportSubtreeBytes 对未解锁态回 0 的预检影响（locked 优先判 Issue.LOCKED 不受影响）、lastExportFailure 的 @Volatile 可见性在 exportMany 单线程调用序下无竞态）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.17/172、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（预检只读元数据与 freeSpace、导出解密直写目标目录与既有口径一致）、向后兼容（分块格式/索引/预检策略枚举不变，仅空间判定收紧与失败文案细化）。

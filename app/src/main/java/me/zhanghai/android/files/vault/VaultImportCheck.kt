@@ -12,6 +12,25 @@ object VaultImportCheck {
     /** 单文件超大阈值：2 GiB（2*1024^3）；大于此判超大、建议先压缩或单独处理。 */
     const val MAX_FILE_BYTES: Long = 2L * 1024L * 1024L * 1024L
 
+    // 第130批：导入空间预检——密文每分块额外 nonce 12B + GCM tag 16B = 28B；总密文估算与可用空间比较，明确不足时在写入前整批拒绝（旧口径无预检，写到一半才爆仓且逐项失败要靠运行时 IOException 兜底）。
+    const val CHUNK_OVERHEAD_BYTES: Long = 28L
+
+    /** 单文件加密后密文字节估算：明文按 chunkSize 分块，块数向上取整，每块 +28B；空文件 0 块回 0。 */
+    fun encryptedSizeBytes(plainBytes: Long, chunkSize: Int): Long {
+        val plain = plainBytes.coerceAtLeast(0L)
+        if (plain <= 0L) return 0L
+        val chunk = chunkSize.coerceAtLeast(1).toLong()
+        val chunks = (plain + chunk - 1L) / chunk
+        return plain + chunks * CHUNK_OVERHEAD_BYTES
+    }
+
+    /** 整批导入密文估算：逐文件/目录内文件求明文（调用方已展开文件列表时直接传入明文总和）后按单块口径估算。 */
+    fun encryptedTotalBytes(totalPlainBytes: Long, chunkSize: Int): Long = encryptedSizeBytes(totalPlainBytes, chunkSize)
+
+    /** 空间是否明确不足：availableBytes<0 表示未知（不判不足）；恰等于所需不算不足。 */
+    fun isSpaceInsufficient(neededBytes: Long, availableBytes: Long): Boolean =
+        availableBytes >= 0L && neededBytes.coerceAtLeast(0L) > availableBytes
+
     enum class Issue(val label: String) {
         OK("正常"),
         SAME_NAME("同名冲突"),

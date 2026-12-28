@@ -1749,7 +1749,8 @@ private fun VaultBrowserScreen(
     }
     val exportSelectedNodes = selectedNodes
     val exportEntries = remember(exportSelectedNodes) {
-        exportSelectedNodes.map { VaultExportCheck.Entry(it.id, it.name, it.size, it.isDirectory, VaultManager.findNode(it.id) != null) }
+        // 第130批：目录条目传子树总大小参与空间预检（旧传节点自身 size=0，文件夹恒不判不足）
+        exportSelectedNodes.map { VaultExportCheck.Entry(it.id, it.name, if (it.isDirectory) VaultManager.exportSubtreeBytes(it.id) else it.size, it.isDirectory, VaultManager.findNode(it.id) != null) }
     }
     val checkedExportEntries = remember(exportEntries, exportExistingNames, exportStrategy, unlocked) {
         VaultExportCheck.checkAll(exportEntries, exportExistingNames, unlocked, exportAvailableBytes, exportStrategy)

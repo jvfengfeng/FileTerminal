@@ -662,6 +662,16 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         if (idx.inTrash(n)) null else n
     }
 
+    // 第130批：导出预检用子树总字节（文件为自身 size，文件夹为其子树文件总和；只读元数据）。
+    fun exportSubtreeBytes(nodeId: String): Long = synchronized(lock) {
+        val idx = index ?: return 0L
+        val node = idx.get(nodeId) ?: return 0L
+        if (!node.isDirectory) return node.size.coerceAtLeast(0L)
+        VaultTrash.subtreeStats(idx.allNodes(), nodeId).bytes
+    }
+
+    @Volatile private var lastExportFailure: String? = null
+
     /** 当前索引内全部节点快照（供媒体库扫描媒体文件用）。 */
     override fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.activeNodes() ?: emptyList() }
 
@@ -1236,6 +1246,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             if (totalBytes == null) {
                 return IngestResult(0, emptyList(), cancelled = true)
             }
+            // 第130批：空间预检——按密文估算（明文+每块 28B）与 blobsDir 所在卷可用空间比较，明确不足时写入前整批拒绝并说明原因（源文件不动）
+            run {
+                val needed = VaultImportCheck.encryptedSizeBytes(totalBytes, chunkSize)
+                val avail = try { blobsDir.freeSpace } catch (e: Exception) { -1L }
+                if (VaultImportCheck.isSpaceInsufficient(needed, avail)) {
+                    return IngestResult(0, files.map { "${it.name}（磁盘空间不足：需要约 $needed 字节，可用 $avail 字节）" })
+                }
+            }
             val tracker = IngestTracker(total, totalBytes) { p -> _progress.value = p }
             for ((i, file) in files.withIndex()) {
                 if (ingestCancelRequested) {
@@ -1600,11 +1618,11 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 onProgress(i + 1, total, id)
                 return@forEachIndexed
             }
-            val out = try { export(id, destDir) } catch (e: Throwable) { null }
+            val out = try { export(id, destDir) } catch (e: Throwable) { lastExportFailure = e.message; null }
             if (out != null) {
                 results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.SUCCESS)
             } else {
-                results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.FAILED, "导出失败")
+                results += VaultBatchOps.ItemResult(node.name, VaultBatchOps.Outcome.FAILED, VaultExportCheck.failureReason(lastExportFailure))
             }
             onProgress(i + 1, total, node.name)
         }
@@ -1654,15 +1672,24 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     }
 
     private fun exportFileLocked(node: VaultNode, target: File): File? {
-        val reader = openReader(node.id) ?: return null
+        val reader = openReader(node.id) ?: run { lastExportFailure = "节点不可读"; return null }
         return try {
             reader.use { r ->
                 FileOutputStream(target).use { out ->
                     r.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
+                    out.flush()
                 }
             }
+            // 第130批：写完校验长度与节点记录不一致按失败处理并删半成品（防截断文件冒充成功）
+            if (target.length() != node.size.coerceAtLeast(0L)) {
+                lastExportFailure = "写出长度与预期不符"
+                target.delete()
+                return null
+            }
+            lastExportFailure = null
             target
         } catch (e: Exception) {
+            lastExportFailure = e.message
             target.delete()
             null
         }
