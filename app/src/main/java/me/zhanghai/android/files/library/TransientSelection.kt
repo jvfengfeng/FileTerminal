@@ -29,4 +29,18 @@ object TransientSelection {
 
     /** 保存格式：集合 -> 列表（顺序与集合迭代序一致，供 rememberSaveable 落盘）。 */
     fun toSavedList(selected: Set<String>): List<String> = selected.toList()
+
+    /** 第122批：全选范围计算（纯逻辑，与保险箱全选「当前目录 children」口径一致）。
+     *  [visibleKeys] 为当前可见条目（已过滤隐藏/搜索/筛选后由调用方传入）；[selected] 已含全部可见时全选即取消语义由调用方按返回空集处理——
+     *  本函数只做「并集」：返回 selected ∪ visible（去重保序），调用方若已全选应先判 allSelected 再清空（既有 UI 已做该判定）。
+     *  手工口径：筛选外条目不在 visibleKeys 中，不会被并入；已选的筛选外历史项保留（不误清），与既有 pruned 在条目变化时统一清理的口径分工明确。 */
+    fun selectAll(selected: Set<String>, visibleKeys: List<String>): Set<String> {
+        val out = LinkedHashSet<String>(selected)
+        for (k in visibleKeys) out.add(k)
+        return out
+    }
+
+    /** 是否已全选当前可见集（可见非空且每个可见 key 都已在 selected 中）。 */
+    fun isAllSelected(selected: Set<String>, visibleKeys: List<String>): Boolean =
+        visibleKeys.isNotEmpty() && visibleKeys.all { it in selected }
 }

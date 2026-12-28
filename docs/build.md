@@ -2672,3 +2672,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch121ContrastTest（4 test）：WCAG 亮度/对比度基础（黑 0/白 1/同色 1/白对黑 21）、黑半透明叠白有效灰与白字对比（0.6→5.74、0.55→4.74 达 4.5；禁用浅灰 3.06 未达正文仅锁定）、浅色面深字口径（isLightSurface/recommendedOnColor 与漫画白底 onBackground 一致）、徽章/封面白字对比（4.66/5.39/选中蓝 7.55 达标保持白字；假想浅黄底白字不达改深字走 BadgeTextColor）。断言数值均以同公式手工复算（round2 后精确比对）。新纯逻辑 ContrastGuard/BadgeTextColor 与 AppTheme 同主题口径注释、置于 ui/player 包无跨包 import 新增（调用点均在 reader/media 包既有文件内，未新增引用）；PDF/Manga 改主题色无需新 import（MaterialTheme 文件内已导入）；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（测试内 eff/eff55 先声明）。
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：主题色引用可编译、弹窗浅色模式下缩略图标签可读、深色模式视觉与改造前等价）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.8/163、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（仅改文字颜色）、向后兼容（深色模式视觉不变，浅色模式仅次要/标签文字由近白改主题色）。
+
+### 第122批：多选与批量操作一致性修复（1.10.9/164）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（选择保存格式与全选范围不变，仅部分失败保留选中与全选判定纯函数化）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】保险箱批量删除/导出部分失败仍清选中态（ui/vault/VaultActivity.kt 批量删除/导出确认回调原无条件 selectionMode=false+selectedIds=emptySet()）：成功项已删/已导出、失败/跳过项无从重试，用户须在列表里逐个重新长按找回失败项；Snackbar 明细里虽列失败名但选中已清空。修法：删除当 failedCount>0 或 skippedCount>0、导出当 failedCount>0 时保留选中态（已成功项经 version 变化后由既有 pruned 按当前 children 自动剪掉，失败项继续选中便于重试）；全成功才退出多选，与标题计数 selectedNodes.size、列表勾选态同源同步。
+2. 【真实，已修】保险箱媒体库作用域锁定时选择与批量弹窗态残留（ui/media/MediaLibraryActivity.kt selectedKeysSaved 经 rememberSaveable + showBatch* 为 remember）：锁定后 vaultScope&&!unlocked 顶层已 LaunchedEffect onExit 退出界面（既有门控），但进程内保存清单保留、切页回来首帧按全量条目恢复，未解锁瞬间若界面重组会短暂显示计数>0 的批量条；保险箱 VaultActivity 锁定时走 UnlockScreen 门控无此问题、两处口径不一致。修法：在媒体库 GroupsOverview 内加 LaunchedEffect(scope,unlocked)——保险箱作用域且未解锁时立即清 selectedKeys 与 selectedKeysSaved，与保险箱锁定清态口径对齐；解锁后从未选中态进入。
+3. 【真实，已修-口径收敛】保险箱全选判定与并入口径散落 UI（ui/vault/VaultActivity.kt allSelected 以 selectedNodes.size==children.size 判定）：selectedIds 含失效 id（pruned 未跑前）时计数与勾选不一致（selectedNodes 已按 children.filter 剪过属实，但判定式与全选赋值各写一遍、改一侧即静默串）。修法：抽纯函数 TransientSelection.selectAll/isAllSelected（可见=当前 children；并集去重保序；全选判定按可见集逐个含），全选按钮的判定与赋值统一走该口径；筛选外条目不在 visible 中不会被并入全选，已选历史项由 pruned 按存活集统一清理（分工不变）。
+4. 【核查合格，不改】文件列表多选与媒体库其余批量（filelist/FileListAdapter.selectAllFiles 仅遍历 adapter 当前 itemCount 且经 isFileSelectable 过滤隐藏/不可选、媒体库无全选入口仅长按逐个选）：全选范围不含筛选外/隐藏属实，搜索结果是 adapter 的当前数据源、全选即当前可见集语义与保险箱 children 一致；长按进入（保险箱 onLongClick 置 selectionMode=true 且切换该项、媒体库 toggleSelection 非空即多选）、返回退出（保险箱 BackHandler/顶栏 Close 先退多选再退目录、媒体库 BackHandler 多选优先于搜索文本清）三处层级一致；批量移动 VaultMoveDialog 的 failed/movedCount==0 以 errorText 保留弹窗不误报成功、全成功才 onMoved 退多选，批量重命名 hasBlock 禁用执行、changed==0 明确提示未改，加入媒体库 added+alreadyPresent>0 才退、零新增保留选中均属既有合格口径。
+5. 【核查合格，不改】批量中途锁定/切页残留（保险箱批量进行中 batchBusyText 为 remember 且锁定时 UnlockScreen 门控整屏、切目录 LaunchedEffect(currentDirId) 清选中、媒体库切类型/作用域 remember(type,scope) 重置选择并按存活集 restored）：三处均无跨页残留选中；保险箱搜索结果为新列表不走多选栏（搜索界面无多选入口，长按在搜索行属既有预览口径不扩）。计数同步：保险箱标题「已选择 N 项」=selectedNodes.size（按 children 过滤的真值）、媒体库 BatchActionBar count=selectedKeys.size（AllEntries 存活剪枝后真值），操作后 version 变化触发重组同步。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch122SelectionTest（4 test）：selectAll 只并入可见集（去重保序、历史已选保留再由 pruned 清理）、isAllSelected 五例（含失效 id 仍判全选、空可见非全选）、锁定空存活集 pruned 清空且 isActive=false、切页 restored 按存活剪枝与保存往返可逆、批量保留判定口径复刻（删除失败/跳过保留、导出仅失败保留）。断言均手工复算（集合/列表逐项比对）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；TransientSelection 与 VaultActivity 同 files/ui 层调用无跨包 import 新增（VaultActivity 文件内已导入 TransientSelection、MediaLibraryActivity 同样已有）；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（回调内 flags 先求值再写选中态不变）。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：LauncherEffect(scope,unlocked) 双键形式与 unlocked 在 GroupsOverview 作用域可达、批量回调内 res.first.failedCount/skippedCount 引用、selectAll 返回 LinkedHashSet 顺序）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.9/164、暗码 6 位与节流保留（vault 解锁/锁定路径未动）、无新增网络权限/依赖、保险箱不落明文（选择仅存 id/key、批量仍走既有密文路径）、向后兼容（保存清单格式、全选范围、批量成功提示不变；仅部分失败保留选中、全选判定纯函数化）。

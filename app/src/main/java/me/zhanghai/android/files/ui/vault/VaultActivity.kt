@@ -678,9 +678,10 @@ private fun VaultBrowserScreen(
                 },
                 actions = {
                     if (selectionMode) {
-                        val allSelected = children.isNotEmpty() && selectedNodes.size == children.size
+                        // 第122批：全选判定走纯函数（可见=当前 children 且无筛选叠加；搜索结果列表不走本栏全选），与 selectAll 并集口径同源，避免计数与实际选中大小在 selectedIds 含失效 id 时不一致（pruned 后 selectedNodes.size==children.size 才算全选）
+                        val allSelected = TransientSelection.isAllSelected(selectedIds, children.map { it.id })
                         TextButton(onClick = {
-                            selectedIds = if (allSelected) emptySet() else children.map { it.id }.toSet()
+                            selectedIds = if (allSelected) emptySet() else TransientSelection.selectAll(selectedIds, children.map { it.id })
                         }) {
                             Text(if (allSelected) "取消全选" else "全选")
                         }
@@ -1694,8 +1695,11 @@ private fun VaultBrowserScreen(
                             }
                         }
                         batchBusyText = null
-                        selectionMode = false
-                        selectedIds = emptySet()
+                        // 第122批：批量删除部分失败时保留选中态便于重试（已删成功项经 version 变化后由 pruned 自动剪掉，失败项继续选中）；全成功才退出
+                        if (res.first.failedCount == 0 && res.first.skippedCount == 0) {
+                            selectionMode = false
+                            selectedIds = emptySet()
+                        }
                         val lines = res.first.headline("删除") + res.first.detailLines().joinToString("\n") .let { if (it.isEmpty()) "" else "\n" + it }
                         snackbarHostState.showSnackbar(lines)
                     }
@@ -1770,8 +1774,11 @@ private fun VaultBrowserScreen(
                                 }
                             }
                             batchBusyText = null
-                            selectionMode = false
-                            selectedIds = emptySet()
+                            // 第122批：批量导出失败>0 时保留选中便于重试（成功项仍在列表，selectedIds 不变）；预检跳过项本就不导出、失败明细由下方 Snackbar 逐项列示
+                            if (summary.failedCount == 0) {
+                                selectionMode = false
+                                selectedIds = emptySet()
+                            }
                             val preSummary = VaultExportCheck.summarize(checkedExportEntries, summary.success, summary.failedCount)
                             val detail = summary.detailLines().joinToString("\n")
                             snackbarHostState.showSnackbar(preSummary.line() + if (detail.isEmpty()) "" else "\n" + detail)

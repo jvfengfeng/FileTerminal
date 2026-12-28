@@ -1170,6 +1170,13 @@ private fun GroupsOverview(
         val pruned = TransientSelection.pruned(selectedKeys, alive)
         if (pruned.size != selectedKeys.size) selectedKeys = pruned
     }
+    // 第122批：保险箱作用域锁定时清空选择（此前 selectedKeysSaved 经 rememberSaveable 保留，切页回来虽按当前存活条目剪枝，但锁定期间批量条悬挂在计数>0 的空列表上、且 showBatch* 的 remember 态会残留到解锁后首帧）：锁定即退出多选并清保存清单，解锁后从未选中态进入，与保险箱 VaultActivity 锁定时径（UnlockScreen 门控）一致
+    LaunchedEffect(scope, unlocked) {
+        if (scope == MediaLibrary.SCOPE_VAULT && !unlocked && selectedKeys.isNotEmpty()) {
+            selectedKeys = emptySet()
+            selectedKeysSaved = emptyList()
+        }
+    }
     var showBatchRemoveConfirm by remember { mutableStateOf(false) }
     var showBatchGroupPicker by remember { mutableStateOf(false) }
     var showBatchTags by remember { mutableStateOf(false) }
