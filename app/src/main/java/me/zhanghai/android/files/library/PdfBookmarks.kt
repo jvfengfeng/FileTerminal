@@ -30,15 +30,45 @@ object PdfBookmarks {
         return list.map { if (it.pageIndex == page) it.copy(note = note) else it }
     }
 
+    fun containsPage(list: List<PdfBookmark>, pageIndex: Int, totalPages: Int): Boolean {
+        val target = clampPage(pageIndex, totalPages)
+        // 第136批：与 MangaHighlightPages.containsPage 对称——文件替换后当前总页已知时，
+        // 书签原始页须 < 当前总页才可按钳制相等命中，避免旧页码误亮当前末页。
+        return list.any { clampPage(it.pageIndex, it.totalPages) == target && (totalPages <= 0 || it.pageIndex < totalPages) }
+    }
+
     fun contains(list: List<PdfBookmark>, b: PdfBookmark): Boolean =
-        list.any { it.pageIndex == b.pageIndex }
+        containsPage(list, b.pageIndex, b.totalPages)
+
+    /** 第136批：书签点击恢复目标页（纯逻辑，与 MangaHighlightPages.restorePage 同口径）——
+     *  当前总页已知则按当前总页钳制，未知（<=0）回退按书签自带总页钳制。 */
+    fun restorePage(b: PdfBookmark, currentTotalPages: Int): Int =
+        clampPage(b.pageIndex, if (currentTotalPages > 0) currentTotalPages else b.totalPages)
+
+    /** 第136批：书签列表「共 M 页」展示口径（与 MangaHighlightPages.displayTotal 同口径）——
+     *  当前总页已知则显示当前总页，不显示文件替换前的旧总数误导跳转预期。 */
+    fun displayTotal(b: PdfBookmark, currentTotalPages: Int): Int =
+        if (currentTotalPages > 0) currentTotalPages else b.totalPages.coerceAtLeast(0)
+
+    fun clampPage(pageIndex: Int, totalPages: Int): Int {
+        if (totalPages <= 0) return 0
+        return pageIndex.coerceIn(0, totalPages - 1)
+    }
 
     fun add(list: List<PdfBookmark>, b: PdfBookmark): List<PdfBookmark> {
         val nb = normalize(b)
-        if (contains(list, nb)) return list
+        // 第136批：新增判重与 containsPage 共用同一钳制口径（原 MediaLibrary 另行 contains 已改走 containsPage 等价判定），
+        // 文件替换后页99/共10 与页9 共10 钳制相等时保留首条、不双存。
+        if (list.any { clampPage(it.pageIndex, it.totalPages) == nb.pageIndex }) return list
         return (list.map { normalize(it) } + nb)
             .sortedWith(compareBy({ it.pageIndex }, { it.createdAt }))
             .takeLast(MAX_BOOKMARKS)
+    }
+
+    fun removePage(list: List<PdfBookmark>, pageIndex: Int, totalPages: Int): List<PdfBookmark> {
+        val target = clampPage(pageIndex, totalPages)
+        // 第136批：与 containsPage 对称——已超出当前总页的旧书签不因钳制相等被误删他页书签。
+        return list.filterNot { clampPage(it.pageIndex, it.totalPages) == target && (totalPages <= 0 || it.pageIndex < totalPages) }
     }
 
     fun remove(list: List<PdfBookmark>, b: PdfBookmark): List<PdfBookmark> =

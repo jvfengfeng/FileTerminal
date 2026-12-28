@@ -1139,13 +1139,15 @@ object MediaLibrary {
     fun pdfBookmarksOf(key: String): List<PdfBookmark> = synchronized(lock) { pdfBookmarks[key] ?: emptyList() }
     fun addPdfBookmark(key: String, bookmark: PdfBookmark): Boolean = synchronized(lock) {
         val list = pdfBookmarks[key] ?: emptyList()
-        if (PdfBookmarks.contains(list, bookmark)) return false
+        // 第136批：判重与列表高亮共用 PdfBookmarks.containsPage（当前总页按新书签 totalPages、再钳自有区间）
+        if (PdfBookmarks.containsPage(list, bookmark.pageIndex, bookmark.totalPages)) return false
         pdfBookmarks[key] = PdfBookmarks.add(list, bookmark)
         scheduleSaveLocked(); bump(); true
     }
     fun removePdfBookmark(key: String, bookmark: PdfBookmark): Boolean = synchronized(lock) {
         val list = pdfBookmarks[key] ?: return false
-        val next = PdfBookmarks.remove(list, bookmark)
+        // 第136批：删除走 PdfBookmarks.removePage 对称口径（已超出目标总页的旧书签不因钳制相等被误删）
+        val next = PdfBookmarks.removePage(list, bookmark.pageIndex, bookmark.totalPages)
         if (next.size == list.size) return false
         if (next.isEmpty()) pdfBookmarks.remove(key) else pdfBookmarks[key] = next
         scheduleSaveLocked(); bump(); true
@@ -1277,6 +1279,23 @@ object MediaLibrary {
                             list = VideoBookmarks.add(list, VideoBookmark(positionMs = o.optLong("pos"), createdAt = o.optLong("createdAt"), note = ""))
                         }
                         if (list.isNotEmpty()) videoBookmarks[key] = list
+                    }
+                }
+            }
+            // 第136批：上锁时清空的保险箱 PDF 书签内存从磁盘重解析恢复（与漫画/视频书签同口径，只含页码数字，备注恒空）
+            runCatching {
+                if (::file.isInitialized && file.exists()) {
+                    val root = org.json.JSONObject(file.readText(Charsets.UTF_8))
+                    val pbObj = root.optJSONObject("pdfBookmarks") ?: org.json.JSONObject()
+                    for (key in pbObj.keys()) {
+                        if (!isVaultKey(key) || pdfBookmarks.containsKey(key)) continue
+                        val arr = pbObj.optJSONArray(key) ?: continue
+                        var list: List<PdfBookmark> = emptyList()
+                        for (j in 0 until arr.length()) {
+                            val o = arr.optJSONObject(j) ?: continue
+                            list = PdfBookmarks.add(list, PdfBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = ""))
+                        }
+                        if (list.isNotEmpty()) pdfBookmarks[key] = list
                     }
                 }
             }

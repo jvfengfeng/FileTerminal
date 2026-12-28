@@ -12,6 +12,7 @@ import me.zhanghai.android.files.library.PdfBookmark
 import me.zhanghai.android.files.library.PdfBookmarkExport
 import me.zhanghai.android.files.library.PdfReadingStats
 import me.zhanghai.android.files.library.PdfBookmarkNote
+import me.zhanghai.android.files.library.PdfBookmarks
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding as layoutPadding
@@ -673,7 +674,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     } else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                         items(pdfOutline, key = { entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { entry ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
-                                val target = entry.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                                val target = PdfOutline.clampPage(entry.pageIndex, pageCount)
                                 currentPage = target
                                 pdfView?.jumpTo(target, false)
                                 showPdfOutline = false
@@ -731,13 +732,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                         items(list, key = { it.pageIndex }) { b ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
-                                val target = b.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                                // 第136批：点击落点走恢复页钳制（当前总页优先、自有总页回退），与行显示 restorePage/displayTotal 同口径
+                                val target = PdfBookmarks.restorePage(b, pageCount)
                                 currentPage = target
                                 pdfView?.jumpTo(target, false)
                                 showPdfBookmarks = false
                             }.layoutPadding(vertical = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
+                                    Text("第 " + (PdfBookmarks.restorePage(b, pageCount) + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                                     if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
                                     Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
