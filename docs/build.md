@@ -2367,3 +2367,20 @@ CI 修复（第 100 批后）：逐个核对新图标先例——LibraryBooks/La
 CI 修复（#187）：`MangaBooks.resetVaultCacheOnProcessStartLight` 中 `listFiles()` 返回 `Array<out File!>` 与 `staleVaultDirs(List<File>)` 入参不匹配（`orEmpty()` 保留数组类型），改 `listFiles()?.toList().orEmpty()` 先转 List 再传；同批复查 AppInitializers 的 `List<File>` 状态与 FileListFragment 的协程/路径类型均一致无同类问题。版本保持 1.9.0（145）不变。
 
 CI 修复（第 103 批推送后仍红自查）：逐文件复核四个改动——MangaBooks 的 `object` 初始化仅含常量/分类器引用无 Android 副作用、AppInitializers 的 `List<java.io.File>` 状态与后台线程删除、FileListFragment 的 `viewLifecycleOwner.lifecycleScope + withContext(Dispatchers.IO)` 均与文件既有用法一致（import 已存在）、匿名 `object : File(name)` 子类在 JVM 单测合法；定位到真实风险为单测断言依赖全局代次：`staleVaultDirs` 原以 `currentVaultGen()` 为下限，`maxGen==99` 等断言在共享 JVM/其他测试抬升代次后可能失败，且第三个用例断言 `2 == size+size-1` 系手工复算错误（应为 1）。修法：`staleVaultDirs` 改纯函数（从 0 起算只由条目决定，Light 包装器仍在锁内以全局代次为下限抬升，行为等价）、第三用例改确定性复算（varc_1→maxGen 1、无保险箱条目→0）。版本保持 1.9.0（145）不变。
+
+### 1.9.1（146）第 104 批（BME 分支，未提交）：导航与返回行为排查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距类设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】媒体库总览多选/搜索无返回拦截（ui/media/MediaLibraryActivity.kt GroupsOverview：selectedKeys/queryText 仅内层状态，顶层 BackHandler 只处理全局搜索弹窗/智能列表/分组详情/退出）：多选时按系统返回直接退回上层（退出分组页或关 Activity），搜索文本非空时返回不先清搜索，与保险箱「先清搜索/先退多选」不一致。修法：GroupsOverview 内在 exitMultiSelect 声明后注册内层 BackHandler(enabled=多选||搜索非空)，多选优先 exitMultiSelect、否则清 queryText（只清文本不动工具栏筛选）；Compose BackHandler 按注册逆序消费，内层先于顶层生效。
+2. 【真实，已修-次扎实】保险箱顶栏返回与系统返回不一致（ui/vault/VaultActivity.kt navigationIcon when 缺 showSearch 分支，系统 BackHandler 有搜索>多选>上级目录>退出）：搜索态点顶栏返回箭头会跳过清搜索直接退多选/目录/退出，与系统返回不同。修法：顶栏 when 首分支补 showSearch（关搜索并清 searchQuery），与 BackHandler 同序；图标维持 ArrowBack（搜索与浏览共用回箭头）。
+3. 【真实，已修】阅读器/播放器返回列表位置丢失（MediaLibraryActivity 三个 LazyVerticalGrid——GroupsOverview 总览、SmartGroupDetail、GroupDetail——均未传 state，默认 rememberSaveable 仅在配置变更/进程重建且组合保留时恢复；打开条目启动独立 Activity 后返回，网格状态随首次离开组合而重置，跳回顶部）：修法：三处各声明 rememberLazyGridState() 并传 state=，使从阅读器/播放器返回时恢复 firstVisibleItemIndex/offset；总览状态沿用既有 rememberSaveable 模式，GroupDetail/SmartGroupDetail 按 group/id 键随组合存活。无新增图标/import（rememberLazyGridState 已补 import）。
+4. 【核查合格，不改】保险箱子目录返回层级正确（VaultActivity BackHandler/VaultManager.path：path(currentDirId).dropLast(1).lastOrNull()?.id 经 while 链回溯，根目录返回 null 走 onExit，无深层直接退应用问题；深层目录逐级父目录返回正确）。
+5. 【核查合格，不改】文件列表深层目录返回不直接退出（filelist/FileListFragment.kt：navigateUp 裁剪 trail 面包屑、overlay action mode/速拨/抽屉各层返回拦截，返父目录路径正确）。弹窗/菜单类返回：Compose Dialog（全局搜索/批量操作）、DropdownMenu 自身拦截返回先关弹窗，与各 Handler 顺序一致，无需额外处理；阅读器（Manga/Novel/Pdf）与播放器 BackHandler 已覆盖面板/对话框层级（先关面板后退出），无多选/搜索态遗漏。媒体库顶栏返回漏全局搜索分支但该弹窗为模态 AlertDialog、顶栏在其下不可达，非真实问题。
+
+#### 单测与约束核对
+- 新增 library/BackLevel.kt（纯判定 vaultAction/overviewAction/libraryAction）与 BmeBatch104BackLevelTest（5 tests，16 条断言全手工复算：保险箱搜索>多选>父目录>退出全部组合、总览多选>搜索文本>无、顶层全局搜索>智能>分组>退出）。BackLevel 三个函数与 VaultActivity/MediaLibraryActivity 现行分支顺序同口径（保险箱顶栏已补齐后一致；媒体库顶栏全局搜索分支因模态不可达未在顶栏复现，属有意差异、单测与 BackHandler 对齐）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：内层 BackHandler 注册顺序与 rememberLazyGridState 编译）。
+- API 核对：局部变量先声明后用（exitMultiSelect 后注册、三个 GridState 各在使用处之前声明）；BackHandler/rememberLazyGridState 已补 import（前者在文件已导入、后者新增一行）；未新增 produceState、未用 java.time、未加图标；单测断言全布尔/枚举 equality，无 Int/Long 混排。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 节流路径未动）、无新增网络权限/依赖、保险箱不落明文（仅内存状态/索引路径）、向后兼容（返回层级只增不减、滚动恢复仅改善体验）。

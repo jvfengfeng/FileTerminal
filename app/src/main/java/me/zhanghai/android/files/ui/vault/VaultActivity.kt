@@ -635,6 +635,10 @@ private fun VaultBrowserScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         when {
+                            showSearch -> {
+                                showSearch = false
+                                searchQuery = ""
+                            }
                             selectionMode -> {
                                 selectionMode = false
                                 selectedIds = emptySet()

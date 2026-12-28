@@ -107,6 +107,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1183,12 +1184,23 @@ private fun GroupsOverview(
     val hasActiveFilter = queryText.isNotBlank() || stateFilter != MediaStateFilter.ALL || selectedTags.isNotEmpty() || onlyHighRating || groupFilterIdEffective != null
     val multiSelectMode = selectedKeys.isNotEmpty()
     fun exitMultiSelect() { selectedKeys = emptySet() }
+    // 第 104 批：多选/搜索态系统返回先退本层（与顶层 BackHandler 的 LIFO 顺序一致：内层后注册先消费）。
+    // 多选优先于搜索框文本，与保险箱「搜索->多选->上级目录」中多选层级统一；搜索只清文本不关工具栏。
+    BackHandler(enabled = multiSelectMode || queryText.isNotEmpty()) {
+        if (multiSelectMode) {
+            exitMultiSelect()
+        } else {
+            queryText = ""
+        }
+    }
     // 顶部统计条按类型计数：作用域内四类全量条目+进度，与统计总览同源计算；锁定时本地作用域不含保险箱条目（keyScope 隔离）
     val scopeOverview = remember(version, scope) {
         val ovEntries = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, scope), MediaLibrary.progresses(tp, scope)) }
         MediaLibraryOverviewCalc.compute(ovEntries)
     }
+    val overviewGridState = rememberLazyGridState()
     LazyVerticalGrid(
+        state = overviewGridState,
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
@@ -1554,7 +1566,9 @@ private fun SmartGroupDetail(
 ) {
     val smartWidthDp = LocalConfiguration.current.screenWidthDp
     val smartColumns = ResponsiveLayout.columnsForWidth(smartWidthDp, 3, 8, 24)
+    val smartGridState = rememberLazyGridState()
     LazyVerticalGrid(
+        state = smartGridState,
         columns = GridCells.Fixed(smartColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
@@ -1628,7 +1642,9 @@ private fun GroupDetail(
     val detailWidthDp = LocalConfiguration.current.screenWidthDp
     val detailSpacingDp = GridSpacing.horizontalDpOf(gridSpacingIndexDetail)
     val detailColumns = ResponsiveLayout.columnsForWidth(detailWidthDp, 3, detailSpacingDp, 24)
+    val detailGridState = rememberLazyGridState()
     LazyVerticalGrid(
+        state = detailGridState,
         columns = GridCells.Fixed(detailColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
