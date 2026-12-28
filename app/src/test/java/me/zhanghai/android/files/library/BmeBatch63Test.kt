@@ -138,7 +138,9 @@ class BmeBatch63Test {
         assertEquals("", MediaTracks.menuHint(tracks))
         val single = listOf(audio("zh", "", 2, true, 0, 0))
         assertFalse(MediaTracks.hasMultipleTracks(single))
-        assertEquals("无可切换音轨/内嵌字幕轨", MediaTracks.menuHint(single))
+        // 第 170 批：单音轨菜单可用口径为 true，menuHint 对单音轨返回空串（提示行只在无任何轨时出现）
+        assertTrue(MediaTracks.isTrackMenuEnabled(single))
+        assertEquals("", MediaTracks.menuHint(single))
         assertNull(MediaTracks.selectedTextTrack(single))
     }
 

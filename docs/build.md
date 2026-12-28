@@ -3434,3 +3434,24 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；跨包补 import（MediaLibraryActivity 新增 LibraryBackupData 与 BackupImportPreview 两导入，同 library 包的 EntryNotes 无新增）；局部变量先声明后用（summary/importPending/importSummary/toImport 先声明后分支、createdVal 先算再建组、valueVal 等四值先算再建进度）；Int/Long 对齐（汇总计数全 Int、sizeBytes/lastOpenedAt/createdAt/value 全 Long 与 MediaItem/MediaProgress 字段同域、numField 返回 Long? 比较）；构造数据类先核参数表（MediaItem 全参数构造逐字核对 customCover/sizeBytes/lastOpenedAt 命名参数、MediaProgress 位置参数序未动、BackupImportPreview.Summary 七字段与测试断言逐项对齐、LibraryBackupData 四参序 items/groups/progresses/titles 未动）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：选备份文件后先弹确认汇总再导入、损坏进度备份整包拒绝且现有数据未动、本机备份往返保留自定义封面名与大小、保险箱条目标题/备注仍不进导出文件）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.56/211、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（纯逻辑与既有 JSON）、保险箱不落明文（备份导出对 v: 条目跳过 title/note/titles、本批新增三字段仅文件名与数字）、向后兼容（备份版本仍 1、旧备份缺三字段按默认读、新三字段旧版忽略、导入由直合并改二次确认属先收紧）。
+
+### 第170批：视频字幕与音轨边界排查修复（1.10.57/212）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实存在的字幕/音轨边界问题（GBK 外挂字幕在延迟为 0 与搜索路径下乱码/误报空、单音轨视频轨道按钮被置灰、字幕损坏提示笼统）。暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（延迟 -5s~+5s 与 0.5s 步进、按条目持久化口径不变；备份版本仍为 1）。本批先用 graphify query 定位 PlayerActivity/MediaTracks/SubtitleDelay/VideoSubtitles/SubtitleTimeShift 链路再回源码确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-外挂字幕编码 GBK 直读乱码】ui/player/PlayerActivity.shiftedSubtitleUri 第 119 批口径只做严格 UTF-8：GBK/Latin-1 外挂字幕严格解码失败后回退原文件 Uri，Media3 按 UTF-8 解码成替换符乱码；loadExternalSubtitleCues 同口径 readText(UTF_8) 对 GBK 抛错变空列表，搜索弹窗误报解析不到台词。国内 GBK 字幕是常见形态，此路径真实存在。修法：新增纯逻辑 SubtitleTextCodec（BOM→严格 UTF-8→UTF-16LE/BE BOM 恢复→GBK→Latin-1，与阅读器 decodeText 同口径），shiftedSubtitleUri 与 loadExternalSubtitleCues 统一走它；延迟为 0 的非 UTF-8 字幕也写 UTF-8 副本（subshift0_ 前缀）再交给 Media3，避免原文件直读乱码。
+2. 【真实，已修-单音轨视频轨道按钮置灰】ui/player/MediaTracks.hasMultipleTracks 原口径为「多音轨或有内嵌字幕」，PlayerActivity 轨道按钮 enabled 直接绑它：单音轨无字幕视频按钮置灰，用户无法点开确认当前音轨语言/声道，且菜单内已有的提示行永远走不到。修法：新增 MediaTracks.isTrackMenuEnabled（有任一音轨或内嵌字幕轨即可点开查看），轨道按钮与菜单分支改绑它；hasMultipleTracks 保留为可切换口径；menuHint 改为「当前视频没有音轨/字幕轨可显示」（只在无任何轨时出现）。
+3. 【真实，已修-字幕损坏提示笼统】SubtitleSearch 弹窗原对已加载但解析为空统一一句字幕已加载但解析不到台词，不区分文件不可读/已损坏与格式不识别。新增 SubtitleTextCodec.unreadableHint/noCuesHint 两口径（不可读或为空 vs 已加载但解析不到任何条目），搜索弹窗已加载但无 cue 分支改用 noCuesHint；不可读口径供 loadExternalSubtitleCues 失败路径后续引用（当前搜索路径非法字节经解码器恢复后不再误报空）。
+4. 【核查合格不改-同名匹配规则】VideoSubtitles.candidatesFor：同 stem 同名、stem.语言.ext 单段语言后缀（长度 2..8、无二段点）、大小写不敏感、保险箱恒空，BmeBatch9Test 已锁（movie.srt/movie.zh.vtt/MOVIE.EN.SRT 命中、other.srt/movie2.srt 不误配、.ass/.txt 不认）；同目录同名多语言按文件名排序确定性。合格不动。
+5. 【核查合格不改-字幕延迟范围与持久化】SubtitleDelay -5000..+5000ms、500ms 步进、snap/clamp/restore 同口径，按 keyOf（f:绝对路径 / v:nodeId）以 __subtitle_delay__ 加 scopeKey 键存 player_progress，本地与保险箱天然隔离；BmeBatch63Test 与 BmeBatch119SubtitleBoundsTest 已锁极值钳制与步进。合格不动（本批未触延迟数值与存储键）。
+6. 【核查合格不改-切换音轨后进度与倍速保持】applyAudioTrackSelection 只改 TrackSelectionParameters override，不 setMediaItems、不 seek，进度自然保持；倍速由 ExoPlayer 原生处理不受选轨影响，菜单改倍速经 LongPressSpeed.Controller 同步原倍速；切集时第 119 批已清上一集音轨/字幕 override 防串集。合格不动。
+7. 【核查合格不改-无音轨/无字幕菜单表现】无字幕轨时 SubtitleToggle 按键禁用置灰、SubtitleView 不可见；字幕延迟按钮按 hasExternalSubtitle 禁用；字幕搜索按钮无外挂时置灰且弹窗内分别提示保险箱不加载/当前集未加载/已加载但无条目（本批第 3 项细化最后一支）。无任何轨时轨道按钮禁用+提示行（本批第 2 项修正单音轨误禁用）。合格不动除第 2、3 项。
+8. 【核查合格不改-保险箱内视频外挂字幕不落明文】isVault 时 subtitleByVideo 恒空、不扫描、buildMediaItems 不挂外挂配置、loadExternalSubtitleCues 直接空列表；shifted 副本只由本地文件路径生成写 cacheDir/subshift_，保险箱无此路径。合格不动（本批解码器只处理本地外挂字节）。
+9. 【核查合格不改-字幕文件损坏不崩】损坏 cue 的 end 小于 start 在 parseTimeLine 丢整块、end 等于 start 经 sanitizeRange 钳 1 秒，无法识别行原样保留在 shifted 副本中；解码失败走 GBK/Latin-1 恢复不抛错。合格不动，仅第 1、3 项修编码与提示。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch170SubtitleCodecTest（6 test，纯 JVM java.nio.charset 无需 Robolectric）：UTF-8 原样 OK 且不需要副本、GBK 中文恢复且标记需副本并断言无替换符、UTF-16LE/BE BOM 双端序恢复、非法字节 Latin-1 兜底不抛错、两条提示文案区分复算、轨道菜单可用口径复算（单音轨 hasMultiple=false 但菜单可用、空列表禁用且提示文案、仅内嵌字幕可用）；修正 BmeBatch63Test 既有 menuHint 断言与新口径对齐（单音轨 menuHint 空串）。
+- 未新增 produceState/java.time/图标/权限/网络；跨包无新增导入（PlayerActivity 同包用 SubtitleTextCodec/MediaTracks、MediaTracks 同包纯逻辑）；局部变量先声明后用（probe/cacheFile0 先声明再分支、Decoded data class 字段与测试断言逐项对齐）；Int/Long 对齐（延迟全 Int 与 SubtitleDelay 同域、解码计数全 Int、TrackInfo kind 常量与 C.TRACK_TYPE_AUDIO(1)/TEXT(3) 对齐）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：GBK 外挂字幕延迟为 0 时画面不乱码、搜索可命中 GBK 台词、单音轨视频轨道按钮可点开看当前轨、无轨视频轨道按钮置灰且提示行明确）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.57/212、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（纯逻辑与既有 charset）、保险箱不落明文（解码器只处理本地外挂字节、shifted 副本仍只由本地路径生成）、向后兼容（延迟范围/步进/存储键不变、同名匹配口径不变、备份版本仍 1）。

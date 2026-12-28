@@ -304,19 +304,23 @@ private fun PlayerRoot(
     // 本地外挂字幕 shifted 副本缓存（第 63 批）：按「原字幕路径|延迟ms」键缓存文件内容，供延迟调整后免重复生成；仅本地文件，不触保险箱明文
     val shiftedSubtitleCache = remember { mutableMapOf<String, String>() }
     fun shiftedSubtitleUri(subPath: String, offsetMs: Int): Uri? {
-        if (offsetMs == 0) return Uri.fromFile(File(subPath))
+        // 第 170 批：延迟为 0 时也先判编码——非 UTF-8（GBK）字幕写 UTF-8 副本再交给 Media3，避免原文件直读乱码；UTF-8 原件直用原文件。
+        if (offsetMs == 0) {
+            val probe = try { SubtitleTextCodec.decode(File(subPath).readBytes()) } catch (e: Exception) { null }
+            if (probe == null || !SubtitleTextCodec.needsUtf8Copy(probe)) return Uri.fromFile(File(subPath))
+            val cacheFile0 = File(activity.cacheDir, "subshift0_" + (subPath.hashCode().toString(16)) + if (subPath.endsWith(".vtt", ignoreCase = true)) ".vtt" else ".srt")
+            return try { cacheFile0.writeText(probe.text, Charsets.UTF_8); Uri.fromFile(cacheFile0) } catch (e: Exception) { Uri.fromFile(File(subPath)) }
+        }
         val isVtt = subPath.endsWith(".vtt", ignoreCase = true)
         val ext = if (isVtt) ".vtt" else ".srt"
         val cacheFile = File(activity.cacheDir, "subshift_" + (subPath.hashCode().toString(16)) + ext)
         val cacheKey = subPath + "|" + offsetMs
         try {
             val shifted = shiftedSubtitleCache.getOrPut(cacheKey) {
-                // 第 119 批：外挂字幕统一严格 UTF-8 解码（与 loadExternalSubtitleCues 同口径）——GBK/Latin-1 在 UTF-8 读取下变替换符且写回副本会固化乱码；严格失败回退原文件 Uri 走 Media3 自身解码，不崩、不固化乱码副本
+                // 第 170 批：外挂字幕经统一解码器（BOM→严格 UTF-8→GBK→Latin-1）再偏移写 UTF-8 副本；
+                // 第 119 批严格 UTF-8 口径对 GBK 字幕失败回退原文件后 Media3 按 UTF-8 解码乱码，现统一恢复口径修复。
                 val originalBytes = File(subPath).readBytes()
-                val strictUtf8 = Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                val original = strictUtf8.decode(java.nio.ByteBuffer.wrap(originalBytes)).toString()
+                val original = SubtitleTextCodec.decode(originalBytes).text
                 SubtitleTimeShift.shift(original, isVtt, offsetMs)
             }
             cacheFile.writeText(shifted, Charsets.UTF_8)
@@ -461,7 +465,7 @@ private fun PlayerRoot(
         val path = currentExternalSubtitlePath() ?: return emptyList()
         return try {
             val isVtt = path.endsWith(".vtt", ignoreCase = true)
-            val text = File(path).readText(Charsets.UTF_8)
+            val text = SubtitleTextCodec.decode(File(path).readBytes()).text
             SubtitleSearch.parseCues(text, isVtt)
         } catch (e: Exception) { emptyList() }
     }
@@ -1436,11 +1440,11 @@ private fun PlayerRoot(
                             }
                         }
                         Box {
-                            TextButton(enabled = MediaTracks.hasMultipleTracks(currentTrackInfos), onClick = { trackMenu = true; touch() }) {
-                                Text("轨道", color = if (MediaTracks.hasMultipleTracks(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0))
+                            TextButton(enabled = MediaTracks.isTrackMenuEnabled(currentTrackInfos), onClick = { trackMenu = true; touch() }) {
+                                Text("轨道", color = if (MediaTracks.isTrackMenuEnabled(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0))
                             }
                             DropdownMenu(expanded = trackMenu, onDismissRequest = { trackMenu = false }) {
-                                if (!MediaTracks.hasMultipleTracks(currentTrackInfos)) {
+                                if (!MediaTracks.isTrackMenuEnabled(currentTrackInfos)) {
                                     DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { trackMenu = false })
                                 } else {
                                     MediaTracks.audioTracks(currentTrackInfos).forEachIndexed { idx, tr ->
@@ -1517,7 +1521,7 @@ private fun PlayerRoot(
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (!hasExternal || cues.isEmpty()) {
-                        Text(if (isVault) "保险箱视频不加载外挂字幕，无法搜索。" else if (!hasExternal) "当前集未加载外挂字幕，无法搜索台词。" else "字幕已加载但解析不到台词。")
+                        Text(if (isVault) "保险箱视频不加载外挂字幕，无法搜索。" else if (!hasExternal) "当前集未加载外挂字幕，无法搜索台词。" else SubtitleTextCodec.noCuesHint())
                     } else {
                         OutlinedTextField(value = subtitleSearchQuery, onValueChange = { subtitleSearchQuery = it }, label = { Text("台词关键词") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         val summary = SubtitleSearch.resultSummary(subtitleSearchQuery, hits.size, cues.size)

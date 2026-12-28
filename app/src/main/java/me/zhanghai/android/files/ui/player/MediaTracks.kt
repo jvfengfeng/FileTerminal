@@ -66,8 +66,14 @@ object MediaTracks {
     fun hasMultipleTracks(tracks: List<TrackInfo>): Boolean =
         audioTracks(tracks).size > 1 || embeddedTextTracks(tracks).isNotEmpty()
 
+    /** 第 170 批：轨道按钮可用口径——只要当前条目存在任一音轨或内嵌字幕轨就可点开菜单查看当前轨与关闭字幕入口；
+     *  无任何轨（含单音轨无字幕）时菜单只显示提示行。旧口径 hasMultipleTracks 把单音轨视频的轨道按钮一并置灰，
+     *  用户无法确认当前音轨语言/声道，且与菜单内已有的提示行重复。hasMultipleTracks 保留为可切换口径供提示行使用。 */
+    fun isTrackMenuEnabled(tracks: List<TrackInfo>): Boolean =
+        audioTracks(tracks).isNotEmpty() || embeddedTextTracks(tracks).isNotEmpty()
+
     fun menuHint(tracks: List<TrackInfo>): String =
-        if (hasMultipleTracks(tracks)) "" else "无可切换音轨/内嵌字幕轨"
+        if (isTrackMenuEnabled(tracks)) "" else "当前视频没有音轨/字幕轨可显示"
 
     fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
         textTracks(tracks).firstOrNull { it.isSelected }
