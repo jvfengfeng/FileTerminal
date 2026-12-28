@@ -27,6 +27,8 @@ object VaultPin {
         if (aPin != bPin) return if (aPin) -1 else 1
         if (aPin && bPin) {
             if (aP != bP) return bP.compareTo(aP)
+            // 第142批：同置顶时间先文件夹优先（与非置顶一致），再名称升序，防同长两项靠插入序跳动
+            if (aIsDirectory != bIsDirectory) return if (aIsDirectory) -1 else 1
             return aName.lowercase(Locale.ROOT).compareTo(bName.lowercase(Locale.ROOT))
         }
         if (aIsDirectory != bIsDirectory) return if (aIsDirectory) -1 else 1

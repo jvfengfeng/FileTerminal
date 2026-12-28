@@ -932,7 +932,9 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
-            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+            if (progress.remove(key) != null) changed = true
+            if (titles.remove(key) != null) changed = true
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {

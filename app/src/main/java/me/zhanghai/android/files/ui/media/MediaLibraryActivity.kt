@@ -1509,7 +1509,7 @@ private fun GroupsOverview(
         AlertDialog(
             onDismissRequest = { showBatchRemoveConfirm = false },
             title = { Text("移出媒体库") },
-            text = { Text("确定把已选的 " + selectedKeys.size + " 项移出媒体库吗？将同时从所有分组中移除，进度记录会保留。") },
+            text = { Text("确定把已选的 " + selectedKeys.size + " 项移出媒体库吗？将同时从所有分组中移除，进度、标题与书签一并清理（与单条移出口径一致）。") },
             confirmButton = {
                 TextButton(onClick = {
                     showBatchRemoveConfirm = false
