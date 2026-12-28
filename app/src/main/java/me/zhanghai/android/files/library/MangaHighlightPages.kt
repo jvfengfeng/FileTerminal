@@ -13,8 +13,18 @@ object MangaHighlightPages {
 
     fun containsPage(list: List<MangaBookmark>, pageIndex: Int, totalPages: Int): Boolean {
         val page = clampPage(pageIndex, totalPages)
-        return list.any { clampPage(it.pageIndex, it.totalPages) == page }
+        // 第135批：文件替换后总页数以当前文件为准——书签页码先按其记录总页钳自有区间，再按当前总页钳，
+        // 避免旧书签(页9/共20)在新文件(共10)中误亮第10页；当前 total<=0 表示未知则仅按书签自有口径
+        return list.any { clampPage(it.pageIndex, it.totalPages) == page && (totalPages <= 0 || it.pageIndex < totalPages) }
     }
+
+    /** 第135批：书签点击恢复目标页（纯逻辑）——按当前文件总页钳制；当前总页未知(<=0)时按书签自有总页钳制。 */
+    fun restorePage(b: MangaBookmark, currentTotalPages: Int): Int =
+        clampPage(b.pageIndex, if (currentTotalPages > 0) currentTotalPages else b.totalPages)
+
+    /** 第135批：书签列表「共 M 页」展示口径——当前总页优先，文件替换后不显示旧总数误导跳转预期。 */
+    fun displayTotal(b: MangaBookmark, currentTotalPages: Int): Int =
+        if (currentTotalPages > 0) currentTotalPages else b.totalPages.coerceAtLeast(0)
 
     fun add(list: List<MangaBookmark>, b: MangaBookmark): List<MangaBookmark> {
         val nb = normalize(b)
@@ -28,7 +38,8 @@ object MangaHighlightPages {
 
     fun removePage(list: List<MangaBookmark>, pageIndex: Int, totalPages: Int): List<MangaBookmark> {
         val page = clampPage(pageIndex, totalPages)
-        return list.filterNot { clampPage(it.pageIndex, it.totalPages) == page }
+        // 第135批：与 containsPage 对称——已超出当前总页的旧书签不因钳制相等被误删他页书签
+        return list.filterNot { clampPage(it.pageIndex, it.totalPages) == page && (totalPages <= 0 || it.pageIndex < totalPages) }
     }
 
     fun sorted(list: List<MangaBookmark>): List<MangaBookmark> =

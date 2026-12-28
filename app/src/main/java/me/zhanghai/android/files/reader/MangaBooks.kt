@@ -736,6 +736,8 @@ object NaturalOrder : Comparator<String> {
                 if (na.length != nb.length) return na.length - nb.length
                 val cmp = na.compareTo(nb)
                 if (cmp != 0) return cmp
+                // 第135批：数值相等但前导零位数不同（第2话 vs 第02话）不立即返回，继续比较余段；
+                // 全部段相等后由尾部决胜（原始长度短者先），保证不同名恒可判序、下一话判定不靠输入顺序
                 i = si
                 j = sj
             } else {
@@ -745,6 +747,11 @@ object NaturalOrder : Comparator<String> {
                 j++
             }
         }
-        return (a.length - i) - (b.length - j)
+        val lenCmp = (a.length - i) - (b.length - j)
+        if (lenCmp != 0) return lenCmp
+        // 第135批：全段自然相等（仅前导零或大小写不同，如「第02话」vs「第2话」）以原始串决胜：
+        // 短串先（第2话 在 第02话 前），同长按原始字典序（大写先），杜绝比较返回 0 导致 sortedWith 顺序漂移
+        if (a.length != b.length) return a.length - b.length
+        return a.compareTo(b)
     }
 }

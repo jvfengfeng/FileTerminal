@@ -1107,8 +1107,10 @@ object MediaLibrary {
     fun mangaBookmarksOf(key: String): List<MangaBookmark> = synchronized(lock) { mangaBookmarks[key] ?: emptyList() }
     fun addMangaBookmark(key: String, bookmark: MangaBookmark): Boolean = synchronized(lock) {
         val list = mangaBookmarks[key] ?: emptyList()
-        if (MangaBookmarks.contains(list, bookmark)) return false
-        mangaBookmarks[key] = MangaBookmarks.add(list, bookmark)
+        // 第135批：与高亮判定共用 MangaHighlightPages 口径（按各自总页钳制后判重），杜绝页99/共10 与页9 同页双书签
+        val nextList = MangaHighlightPages.add(list, bookmark)
+        if (nextList.size == list.size && nextList == list) return false
+        mangaBookmarks[key] = nextList
         scheduleSaveLocked(); bump(); true
     }
     fun removeMangaBookmark(key: String, bookmark: MangaBookmark): Boolean = synchronized(lock) {

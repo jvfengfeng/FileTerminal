@@ -966,10 +966,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
                 items(list, key = { it.pageIndex }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
-                        currentPage = MangaHighlightPages.clampPage(b.pageIndex, pageCount); showMangaBookmarks = false
+                        currentPage = MangaHighlightPages.restorePage(b, pageCount); showMangaBookmarks = false
                     }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("第 ${b.pageIndex + 1} 页" + if (b.totalPages > 0) " / 共 ${b.totalPages} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
+                            Text("第 ${MangaHighlightPages.restorePage(b, pageCount) + 1} 页" + if (MangaHighlightPages.displayTotal(b, pageCount) > 0) " / 共 ${MangaHighlightPages.displayTotal(b, pageCount)} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                             // 第121批：AlertDialog 面（主题 surface）上次要文字改主题次要色，深色模式下原浅灰 BDBDBD 与浅色面融为一体（浅色模式不变浅灰、不改）
                             if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -14,7 +14,9 @@ class NaturalOrderTest {
     }
 
     @Test fun leadingZerosCompareEqual() {
-        assertEquals(0, NaturalOrder.compare("a02", "a2"))
+        // 第135批：前导零数值相等不再返回 0（同全段相等以原始串决胜，短串先）-> a02(3) 在 a2(2) 后
+        assertTrue(NaturalOrder.compare("a02", "a2") > 0)
+        assertTrue(NaturalOrder.compare("a2", "a02") < 0)
         assertTrue(NaturalOrder.compare("a02", "a10") < 0)
     }
 
