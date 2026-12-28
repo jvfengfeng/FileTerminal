@@ -2898,3 +2898,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：containsPage 在 total>0 且新书签 totalPages=0 的查询口径——addPdfBookmark 以新书签 totalPages 为当前总页，阅读器恒传 pageCount>0 故实际路径为当前总页已知；onVaultUnlocked 恢复段与 buildJsonLocked 落盘时序——恢复只填内存不 scheduleSave，回写由既有 changed 路径触发与漫画/视频同口径）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.23/178、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（PDF 书签仍仅数字、备注保险箱恒空不落盘、锁定清内存与解锁恢复 note 恒空口径不变）、向后兼容（书签 JSON 字段与按 key 存取不变，仅书签恢复/展示钳制与增删对称收紧、解锁内存恢复补齐）。
 - CI #242 修复：PdfBookmarks.contains 恢复 Batch2 原始页码判重（走 containsPage 时 total<=0 钳 0 误判），containsPage/removePage 当前总页钳制口径不变；同步修正 Batch136 两处未知总页断言与 Batch135 MangaHighlightPages 同口径（查询页钳 0、仅页 0 命中），版本保持 1.10.23/178。
+- CI #243 修复：PdfBookmarks.normalize 补页码自有总页钳制（与 MangaHighlightPages.normalize 同口径），add 钳制判重恢复生效（页99/共10 钳 9 命中首条不双存），Batch2/Batch28 既有 normalize 用例手工复算不变；版本保持 1.10.23/178。

@@ -16,7 +16,9 @@ object PdfBookmarks {
     const val MAX_BOOKMARKS = 200
 
     fun normalize(b: PdfBookmark): PdfBookmark = b.copy(
-        pageIndex = b.pageIndex.coerceAtLeast(0),
+        // CI #243：页码按自有总页钳制（与 MangaHighlightPages.normalize 同口径），
+        // 使 add 判重 clampPage(it)==normalize(新).pageIndex 在页99/共10 时比较 9==9 命中保留首条。
+        pageIndex = clampPage(b.pageIndex, b.totalPages),
         totalPages = b.totalPages.coerceAtLeast(0),
         note = EntryNotes.normalize(b.note)
     )
