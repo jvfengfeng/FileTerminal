@@ -50,14 +50,15 @@ class BmeBatch10Test {
         val unlocked = StaleLibraryItems.detect(keys, vaultUnlocked = true,
             localExists = { it in existingLocal }, vaultNodeExists = { it in existingVault })
         assertEquals(listOf("f:/old/gone.mp4", "v:nodeGone"), unlocked.staleKeys)
-        assertEquals(4, unlocked.checkedLocalCount)
+        // 第 108 批去重后计数口径：本地唯一 key 共 3（movie/novel 计入、gone 计入一次，重复的 gone 第二次不重复计）；空 key 不计。保险箱唯一 3（node1/nodeGone/node2）
+        assertEquals(3, unlocked.checkedLocalCount)
         assertEquals(3, unlocked.checkedVaultCount)
         assertTrue(unlocked.hasStale)
         // 上锁：保险箱条目不检测、不判失效（仅本地）
         val locked = StaleLibraryItems.detect(keys, vaultUnlocked = false,
             localExists = { it in existingLocal }, vaultNodeExists = { it in existingVault })
         assertEquals(listOf("f:/old/gone.mp4"), locked.staleKeys)
-        assertEquals(4, locked.checkedLocalCount)
+        assertEquals(3, locked.checkedLocalCount)
         assertEquals(0, locked.checkedVaultCount)
         // 全部存在时无失效
         val ok = StaleLibraryItems.detect(listOf("f:/a/movie.mp4", "v:node1"), vaultUnlocked = true,
