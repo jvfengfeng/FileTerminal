@@ -265,6 +265,9 @@
     <string name="file_create_archive_type_7z">.7z</string>
     <string name="file_create_archive_password">Password (optional)</string>
     <string name="file_add_bookmark_success">Bookmark added</string>
+    <string name="file_add_bookmark_already_exists">This bookmark already exists</string>
+    <string name="file_add_bookmark_unsupported">Archive contents cannot be bookmarked</string>
+    <string name="file_create_shortcut_unsupported">Archive contents cannot be pinned as shortcuts</string>
     <string name="file_create_file_title">New file</string>
     <string name="file_create_directory_title">New folder</string>
 

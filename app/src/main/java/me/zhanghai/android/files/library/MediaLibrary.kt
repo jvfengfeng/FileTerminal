@@ -725,7 +725,13 @@ object MediaLibrary {
     /** 当前内存中的标题（保险箱上锁时返回占位标题，不泄露真实文件名）。 */
     fun displayTitle(key: String, fallback: String): String = synchronized(lock) {
         val t = titles[key]
-        if (t != null && titleVisibleLocked(key)) t else libraryItems[key]?.title ?: fallback
+        // 第 161 批：上锁（有密文）时一律占位，不回退到 libraryItems 明文标题；
+        // 无密文的保险箱条目内存标题本就是占位或存量明文经本守卫收口后的结果。
+        when {
+            t != null && titleVisibleLocked(key) -> t
+            isVaultKey(key) && vaultTitleCipher.containsKey(key) -> VAULT_LOCKED_TITLE
+            else -> libraryItems[key]?.title ?: fallback
+        }
     }
 
     /**
@@ -1003,7 +1009,12 @@ object MediaLibrary {
 
     fun titleOf(key: String): String = synchronized(lock) {
         val t = titles[key]
-        if (t != null && titleVisibleLocked(key)) t else libraryItems[key]?.title ?: key.substringAfterLast('/')
+        when {
+            t != null && titleVisibleLocked(key) -> t
+            isVaultKey(key) && vaultTitleCipher.containsKey(key) -> VAULT_LOCKED_TITLE
+            // 第 161 批：保险箱 key 的兜底也不回退节点 id 之外的明文（substring 对 v: key 即节点 id，无文件名信息）
+            else -> libraryItems[key]?.title ?: key.substringAfterLast('/')
+        }
     }
 
     /** 清除指定分类与作用域下的全部最近浏览记录（阅读/播放进度随之清空），返回清除条数。 */
@@ -1349,11 +1360,13 @@ object MediaLibrary {
                 }
             }
             // 清除孤儿密文：key 已不在条目/标题/进度中的密文（跨用例残留）一并清掉
-            val liveKeys = HashSet<String>().apply { addAll(libraryItems.keys); addAll(titles.keys); addAll(progress.keys) }
+            // 第 161 批：recentWatched 的 key 也算存活（此前仅删密文留明文，标题回退仍可读到）
+            val liveKeys = HashSet<String>().apply { addAll(libraryItems.keys); addAll(titles.keys); addAll(progress.keys); addAll(recentWatched.keys) }
             vaultTitleCipher.keys.retainAll(liveKeys + vaultNoteCipher.keys + vaultTagCipher.keys)
             vaultNoteCipher.keys.retainAll(liveKeys)
             vaultTagCipher.keys.retainAll(liveKeys)
             legacyVaultPlainTags.retainAll(liveKeys)
+            // 第 161 批：孤儿密文已被 retainAll 清理，剩余密文对应的条目一律占位（含仅在 recentWatched 的条目）
             for (key in vaultTitleCipher.keys.toList()) {
                 titles.remove(key)
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }

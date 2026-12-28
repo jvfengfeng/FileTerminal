@@ -37,6 +37,12 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.file.loadFileItem
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import me.zhanghai.android.files.filelist.OpenFileActivity
+import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.navigation.BookmarkEntryRules
 import me.zhanghai.android.files.filelist.OpenFileAsDialogActivity
 import me.zhanghai.android.files.filelist.OpenFileAsDialogFragment
 import me.zhanghai.android.files.provider.archive.archiveFile
@@ -1631,6 +1637,11 @@ class RenameFileJob(private val path: Path, private val newName: String) : FileJ
         if (path.isLinuxPath && newPath.isLinuxPath) {
             runCatching { MediaLibrary.migrateLocalKey(path.toFile().absolutePath, newPath.toFile().absolutePath) }
         }
+        // 第 161 批：桌面快捷方式改名后以新路径文本为新 id 更新标签（updateShortcuts 仅对已固定
+        // 且 id 仍在已固定集合中的快捷生效；不存在时系统调用为无操作，不新增快捷）。
+        if (BookmarkEntryRules.shouldUpdateShortcutOnRename(path.toString(), newPath.toString(), newPath.isLinuxPath)) {
+            runCatching { updatePinnedShortcutAfterRename(path, newPath) }
+        }
     }
 }
 
@@ -1675,6 +1686,37 @@ private fun FileJob.rename(path: Path, newPath: Path) {
             }
         }
     } while (retry)
+}
+
+// 第 161 批：以新路径为 id 重建 ShortcutInfo 并 updateShortcuts；原 id 的固定快捷不会被自动改名，
+// 故同时把旧 id 的快捷禁用（启动器显示失效提示而非打开旧路径）。全部 best-effort，失败静默。
+private fun FileJob.updatePinnedShortcutAfterRename(oldPath: Path, newPath: Path) {
+    val context = service
+    val isDirectory = try { newPath.isDirectory() } catch (e: Exception) { false }
+    // 改名不改变扩展名，故沿用通用类型兜底；点击时 OpenFileActivity 按路径重新判定打开方式
+    val newMimeType: MimeType = MimeType.GENERIC
+    val shortcutInfo = ShortcutInfoCompat.Builder(context, newPath.toString())
+        .setShortLabel(newPath.fileName?.toString() ?: newPath.toString())
+        .setIntent(
+            if (isDirectory) {
+                FileListActivity.createViewIntent(newPath)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            } else {
+                OpenFileActivity.createIntent(newPath, newMimeType)
+            }
+        )
+        .setIcon(
+            IconCompat.createWithResource(
+                context, if (isDirectory) {
+                    R.mipmap.directory_shortcut_icon
+                } else {
+                    R.mipmap.file_shortcut_icon
+                }
+            )
+        )
+        .build()
+    ShortcutManagerCompat.updateShortcuts(context, listOf(shortcutInfo))
+    ShortcutManagerCompat.disableShortcuts(context, listOf(oldPath.toString()), null)
 }
 
 class RestoreFileSeLinuxContextJob(

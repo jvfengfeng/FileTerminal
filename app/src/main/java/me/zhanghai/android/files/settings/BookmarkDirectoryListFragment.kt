@@ -103,6 +103,7 @@ class BookmarkDirectoryListFragment : Fragment(), BookmarkDirectoryListAdapter.L
 
     private fun onPickPathResult(result: Path?) {
         result ?: return
+        // 第 161 批：重复添加由 BookmarkDirectories.add 去重返回 false，此处不弹成功提示避免误导
         BookmarkDirectories.add(BookmarkDirectory(null, result))
     }
 

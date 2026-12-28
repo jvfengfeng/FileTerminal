@@ -84,6 +84,7 @@ import me.zhanghai.android.files.filelist.FileSortOptions.Order
 import me.zhanghai.android.files.fileproperties.FilePropertiesDialogFragment
 import me.zhanghai.android.files.navigation.BookmarkDirectories
 import me.zhanghai.android.files.navigation.BookmarkDirectory
+import me.zhanghai.android.files.navigation.BookmarkEntryRules
 import me.zhanghai.android.files.navigation.NavigationFragment
 import me.zhanghai.android.files.navigation.NavigationRootMapLiveData
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
@@ -1749,8 +1750,20 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun addBookmark(path: Path) {
-        BookmarkDirectories.add(BookmarkDirectory(null, path))
-        showToast(R.string.file_add_bookmark_success)
+        // 第 161 批：归档内部路径不能持久书签（点击时归档未打开会失效且显示已失效误导），
+        // 与本文件其余归档守卫同口径直接拒绝并提示；本地路径仍按路径去重。
+        val isArchive = path.isArchivePath
+        val isLinux = path.isLinuxPath
+        if (!BookmarkEntryRules.isPersistableBookmarkPath(isLinux, isArchive)) {
+            showToast(getString(R.string.file_add_bookmark_unsupported), android.widget.Toast.LENGTH_LONG)
+            return
+        }
+        val added = BookmarkDirectories.add(BookmarkDirectory(null, path))
+        if (added) {
+            showToast(R.string.file_add_bookmark_success)
+        } else {
+            showToast(getString(R.string.file_add_bookmark_already_exists), android.widget.Toast.LENGTH_LONG)
+        }
     }
 
     override fun createShortcut(file: FileItem) {
@@ -1762,6 +1775,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun createShortcut(path: Path, mimeType: MimeType) {
+        // 第 161 批：仅本地路径可建桌面快捷方式（归档内部路径在外部启动器回调时归档文件系统
+        // 状态未必可用，点击会打开不存在的位置）；拒绝时给出明确提示而非静默建失效快捷。
+        val isArchive = path.isArchivePath
+        val isLinux = path.isLinuxPath
+        if (!BookmarkEntryRules.isCreatableShortcutPath(isLinux, isArchive)) {
+            showToast(getString(R.string.file_create_shortcut_unsupported), android.widget.Toast.LENGTH_LONG)
+            return
+        }
         val context = requireContext()
         val isDirectory = mimeType == MimeType.DIRECTORY
         val shortcutInfo = ShortcutInfoCompat.Builder(context, path.toString())
