@@ -165,13 +165,18 @@ object MediaLibraryQuery {
 
     /** 全部标签（去重、按条目出现计数倒序、同频按名称）；供筛选条展示。 */
     fun allTags(entries: List<MediaEntry>): List<Pair<String, Int>> {
+        // 第131批：与 TagFilter/TagStats 同口径规范化计数（旧库 "SciFi"/"scifi" 合并为一档）
         val counts = HashMap<String, Int>()
-        for (e in entries) for (t in e.item.tags) counts[t] = (counts[t] ?: 0) + 1
+        for (e in entries) for (t in e.item.tags) {
+            val n = TagFilter.normalize(t)
+            if (n.isNotEmpty()) counts[n] = (counts[n] ?: 0) + 1
+        }
         return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key to it.value }
     }
 
     fun filterByMinRating(entries: List<MediaEntry>, minRating: Int): List<MediaEntry> =
-        if (minRating <= 0) entries else entries.filter { it.item.rating >= minRating.coerceIn(1, 5) }
+        // 第131批：条目评分先钳制 0..5 再比较——与 RatingStats 分布口径一致（脏值 9 按 5 计，不会以 9 分通过 5 星筛选）
+        if (minRating <= 0) entries else entries.filter { it.item.rating.coerceIn(0, 5) >= minRating.coerceIn(1, 5) }
 
     /** 按多个标签筛选（AND 语义）：同时包含全部所选标签才显示；空所选不过滤。 */
     fun filterByTags(entries: List<MediaEntry>, tags: Collection<String>?): List<MediaEntry> {

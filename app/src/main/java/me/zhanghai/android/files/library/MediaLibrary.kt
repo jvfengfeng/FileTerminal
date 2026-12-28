@@ -103,6 +103,7 @@ object MediaLibrary {
     const val FORMAT_VERSION = 2
     private const val TITLE_ENC_FIELD = "titleEnc"
     private const val NOTE_ENC_FIELD = "noteEnc"
+    private const val TAGS_ENC_FIELD = "tagsEnc"
 
     /** 保险箱条目在内存中保留「标题密文」（上锁时用，避免明文残留内存）。key -> Base64 密文。 */
     private val vaultTitleCipher = HashMap<String, String>()
@@ -143,6 +144,10 @@ object MediaLibrary {
     private val videoBookmarks = LinkedHashMap<String, List<VideoBookmark>>()
     // 条目备注的保险箱密文缓存（参照标题密文）：仅内存保留密文，上锁时条目明文清零、密文保留供落盘/解锁恢复
     private val vaultNoteCipher = HashMap<String, String>()
+    // 第131批：保险箱条目标签密文缓存（旧口径 tags 明文落盘与标题/备注不一致，锁定态 library.json 可读出保险箱标签）。内存保留标签清单密文（逗号拼接整体密封），上锁清内存明文、解锁解密恢复；本地条目标签仍明文。
+    private val vaultTagCipher = HashMap<String, String>()
+    // 旧库保险箱条目明文标签迁移标记：仅记录「tags 明文待回写密文」的 key，解锁密封成功后清除（见 buildJsonLocked 的迁移分支）
+    private val legacyVaultPlainTags = HashSet<String>()
     // 单漫画条目阅读偏好：key -> 偏好（模式/方向/适应方式）；未登记时阅读器回退全局 manga_prefs 默认
     private val mangaItemPrefs = HashMap<String, MangaItemPrefs>()
     // 视频最近观看（第71批）：key -> 最近观看记录；从 progress 派生展示，上限 30 条按更新时间裁剪
@@ -481,7 +486,7 @@ object MediaLibrary {
 
     /** 把条目移出媒体库：同时从所有分组中移除，并清理该 key 的进度/标题/视频书签（与批量版 removeFromLibrary(keys) 同口径，避免单条移出后继续观看专区残留孤儿进度）。 */
     fun removeFromLibrary(key: String): Boolean = synchronized(lock) {
-        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+        vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
         val progressRemoved = progress.remove(key) != null
         val titleRemoved = titles.remove(key) != null
         runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
@@ -509,6 +514,12 @@ object MediaLibrary {
             if (out.size >= 8) break
         }
         return out
+    }
+
+    // 第131批：保险箱条目标签变更后刷新密文缓存（空=删密文；主密钥不可用时 seal 为空则保留旧密文、落盘沿用，解锁后回写刷新）
+    private fun refreshVaultTagCipherLocked(key: String, tags: List<String>) {
+        if (tags.isEmpty()) { vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key); return }
+        VaultMetadataCiphers.seal(tags.joinToString(","))?.let { vaultTagCipher[key] = it; legacyVaultPlainTags.remove(key) }
     }
 
     /** 批量收藏/取消收藏（只作用于已登记条目），返回实际变更数。 */
@@ -547,37 +558,37 @@ object MediaLibrary {
         changed
     }
 
-    /** 批量添加标签（并集；规范化/上限见 BatchTags）。返回实际变更条目数。 */
+    /** 批量添加标签（并集；规范化/上限见 BatchTags）。返回实际变更条目数。第131批：保险箱条目同步刷新标签密文缓存（落盘不写明文）。 */
     fun addTagsToItems(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         var changed = 0
         for (key in keys) {
             val old = libraryItems[key] ?: continue
             val next = BatchTags.added(old.tags, tags)
-            if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++ }
+            if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++; if (isVaultKey(key)) refreshVaultTagCipherLocked(key, next) }
         }
         if (changed > 0) { scheduleSaveLocked(); bump() }
         changed
     }
 
-    /** 批量移除标签（差集）。返回实际变更条目数。 */
+    /** 批量移除标签（差集）。返回实际变更条目数。第131批：保险箱条目同步刷新/清除标签密文缓存。 */
     fun removeTagsFromItems(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         var changed = 0
         for (key in keys) {
             val old = libraryItems[key] ?: continue
             val next = BatchTags.removed(old.tags, tags)
-            if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++ }
+            if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++; if (isVaultKey(key)) refreshVaultTagCipherLocked(key, next) }
         }
         if (changed > 0) { scheduleSaveLocked(); bump() }
         changed
     }
 
-    /** 批量设置标签（覆盖式）。 */
+    /** 批量设置标签（覆盖式）。第131批：保险箱条目同步刷新/清除标签密文缓存。 */
     fun setTags(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         val normalized = normalizeTags(tags)
         var changed = 0
         for (key in keys) {
             val old = libraryItems[key] ?: continue
-            if (old.tags != normalized) { libraryItems[key] = old.copy(tags = normalized); changed++ }
+            if (old.tags != normalized) { libraryItems[key] = old.copy(tags = normalized); changed++; if (isVaultKey(key)) refreshVaultTagCipherLocked(key, normalized) }
         }
         if (changed > 0) { scheduleSaveLocked(); bump() }
         changed
@@ -893,7 +904,7 @@ object MediaLibrary {
             }
             if (progress.remove(key) != null) { hit = true; changed = true }
             if (titles.remove(key) != null) changed = true
-            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key)
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key)
             bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (hit) purged++
@@ -907,7 +918,7 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
-            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key); bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
@@ -923,7 +934,7 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
-            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key)
+            vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key)
             bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
             if (progress.remove(key) != null) changed = true
@@ -1259,6 +1270,19 @@ object MediaLibrary {
                 libraryItems[key]?.let { libraryItems[key] = it.copy(note = plain) }
                 changed = true
             }
+            // 第131批：解密保险箱条目标签到内存（密文见 vaultTagCipher）；旧库明文标签补密封后在回写时清除明文（见 buildJsonLocked）
+            for ((key, enc) in vaultTagCipher) {
+                val plain = VaultMetadataCiphers.open(enc) ?: continue
+                val tags = BatchTags.normalizeAll(plain.split(','))
+                libraryItems[key]?.let { if (it.tags != tags) libraryItems[key] = it.copy(tags = tags) }
+                if (key in legacyVaultPlainTags) legacyVaultPlainTags.remove(key)
+                changed = true
+            }
+            for (key in legacyVaultPlainTags.toList()) {
+                val item = libraryItems[key] ?: continue
+                if (item.tags.isEmpty()) { legacyVaultPlainTags.remove(key); continue }
+                VaultMetadataCiphers.seal(item.tags.joinToString(","))?.let { vaultTagCipher[key] = it; legacyVaultPlainTags.remove(key) }
+            }
             if (changed || vaultTitleCipher.isNotEmpty()) { scheduleSaveLocked() }
             bump()
         }
@@ -1289,8 +1313,10 @@ object MediaLibrary {
             }
             // 清除孤儿密文：key 已不在条目/标题/进度中的密文（跨用例残留）一并清掉
             val liveKeys = HashSet<String>().apply { addAll(libraryItems.keys); addAll(titles.keys); addAll(progress.keys) }
-            vaultTitleCipher.keys.retainAll(liveKeys + vaultNoteCipher.keys)
+            vaultTitleCipher.keys.retainAll(liveKeys + vaultNoteCipher.keys + vaultTagCipher.keys)
             vaultNoteCipher.keys.retainAll(liveKeys)
+            vaultTagCipher.keys.retainAll(liveKeys)
+            legacyVaultPlainTags.retainAll(liveKeys)
             for (key in vaultTitleCipher.keys.toList()) {
                 titles.remove(key)
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }
@@ -1304,6 +1330,16 @@ object MediaLibrary {
             mangaBookmarks.keys.retainAll { !isVaultKey(it) }
             pdfBookmarks.keys.retainAll { !isVaultKey(it) }
             videoBookmarks.keys.retainAll { !isVaultKey(it) }
+            // 第131批：保险箱条目标签上锁前补密封，再清条目内存明文（密文保留供落盘与解锁恢复）
+            for ((key, item) in libraryItems) {
+                if (isVaultKey(key) && item.tags.isNotEmpty() && !vaultTagCipher.containsKey(key)) {
+                    VaultMetadataCiphers.seal(item.tags.joinToString(","))?.let { vaultTagCipher[key] = it }
+                }
+            }
+            for (key in vaultTagCipher.keys.toList()) {
+                if (!libraryItems.containsKey(key)) continue
+                libraryItems[key]?.let { if (it.tags.isNotEmpty()) libraryItems[key] = it.copy(tags = emptyList()) }
+            }
             // 保险箱备注上锁前补加密缓存，再清条目内存明文（密文保留供落盘与解锁恢复）
             for ((key, item) in libraryItems) {
                 if (isVaultKey(key) && item.note.isNotEmpty() && !vaultNoteCipher.containsKey(key)) {
@@ -1337,6 +1373,8 @@ object MediaLibrary {
             pdfBookmarks.clear()
             mangaItemPrefs.clear()
             vaultNoteCipher.clear()
+            vaultTagCipher.clear()
+            legacyVaultPlainTags.clear()
             // 解析失败/备份/空库路径都不能残留上一例的保险箱标题密文
             vaultTitleCipher.clear()
             mainFileValid = false
@@ -1376,6 +1414,8 @@ object MediaLibrary {
             val newGroups = LinkedHashMap<String, GroupRecord>()
             val newVaultCipher = HashMap<String, String>()
             val newVaultNoteCipher = HashMap<String, String>()
+            val newVaultTagCipher = HashMap<String, String>()
+            val newLegacyPlainTags = HashSet<String>()
             val groupsArray = root.optJSONArray("groups") ?: JSONArray()
             for (i in 0 until groupsArray.length()) {
                 // 第 108 批：单个坏分组元素（缺 id/type/name 或非对象）跳过而非整库解析失败回滚到备份/空库；
@@ -1414,10 +1454,22 @@ object MediaLibrary {
                 if (encTitle.isNotEmpty()) newVaultCipher[key] = encTitle
                 val encNote = item.optString(NOTE_ENC_FIELD)
                 if (isVaultKey(key) && encNote.isNotEmpty()) newVaultNoteCipher[key] = encNote
+                // 第131批：保险箱条目标签读密文（tagsEnc）；旧文件明文 tags 仅作迁移（解锁后回写密文清明文）。进程启动必上锁，密文解不开则内存标签留空
+                val encTags = item.optString(TAGS_ENC_FIELD)
+                if (isVaultKey(key) && encTags.isNotEmpty()) newVaultTagCipher[key] = encTags
+                // 旧文件明文标签（无 tagsEnc）：标记待迁移，内存保留明文至解锁回写密文
+                val legacyPlainTags = isVaultKey(key) && encTags.isEmpty() && tags.isNotEmpty()
+                val plainTags = if (isVaultKey(key) && encTags.isNotEmpty()) VaultMetadataCiphers.open(encTags) else null
+                val resolvedTags: List<String> = when {
+                    plainTags != null -> BatchTags.normalizeAll(plainTags.split(','))
+                    isVaultKey(key) && encTags.isNotEmpty() -> emptyList()
+                    else -> tags
+                }
                 val plainNote = VaultMetadataCiphers.open(encNote)
                 val resolvedNote = plainNote ?: if (isVaultKey(key) && encNote.isNotEmpty()) "" else EntryNotes.normalize(item.optString("note"))
                 val plainTitle = VaultMetadataCiphers.open(encTitle)
                 val resolvedTitle = plainTitle ?: if (isVaultKey(key) && encTitle.isNotEmpty()) VAULT_LOCKED_TITLE else item.optString("title").ifEmpty { key.substringAfterLast('/') }
+                if (legacyPlainTags) newLegacyPlainTags.add(key)
                 newLibraryItems[key] = MediaItem(
                     key = key,
                     type = itemType,
@@ -1425,7 +1477,7 @@ object MediaLibrary {
                     addedAt = item.optLong("addedAt"),
                     favorite = item.optBoolean("favorite", false),
                     readOverride = if (item.isNull("read")) null else item.optBoolean("read"),
-                    tags = tags,
+                    tags = resolvedTags,
                     customCover = item.optString("customCover").ifEmpty { null },
                     spentMs = item.optLong("spentMs", 0L),
                     rating = item.optInt("rating", 0).coerceIn(0, 5),
@@ -1517,6 +1569,8 @@ object MediaLibrary {
             titles.clear(); titles.putAll(newTitles)
             vaultTitleCipher.clear(); vaultTitleCipher.putAll(newVaultCipher)
             vaultNoteCipher.clear(); vaultNoteCipher.putAll(newVaultNoteCipher)
+            vaultTagCipher.clear(); vaultTagCipher.putAll(newVaultTagCipher)
+            legacyVaultPlainTags.clear(); legacyVaultPlainTags.addAll(newLegacyPlainTags)
             progress.clear(); progress.putAll(newProgress)
             bookmarks.clear(); bookmarks.putAll(newBookmarks)
             mangaBookmarks.clear(); mangaBookmarks.putAll(newMangaBookmarks)
@@ -1613,7 +1667,21 @@ object MediaLibrary {
             // 仅在非默认值时写入：旧版本不识这些字段会自动忽略，新版本缺字段时按默认值读
             if (item.favorite) obj.put("favorite", true)
             item.readOverride?.let { obj.put("read", it) }
-            if (item.tags.isNotEmpty()) obj.put("tags", JSONArray(item.tags))
+            // 第131批：保险箱条目标签只写密文（明文时主密钥不可用直接沿用旧密文，两者皆无不落盘），与标题/备注同口径；本地条目明文原样
+            if (isVaultKey(item.key)) {
+                if (item.tags.isNotEmpty()) VaultMetadataCiphers.seal(item.tags.joinToString(","))?.let { vaultTagCipher[item.key] = it }
+                if (item.tags.isEmpty()) vaultTagCipher.remove(item.key)
+                val encTagsOut = vaultTagCipher[item.key]
+                if (encTagsOut != null) {
+                    obj.put(TAGS_ENC_FIELD, encTagsOut)
+                    legacyVaultPlainTags.remove(item.key)
+                } else if (item.key in legacyVaultPlainTags && item.tags.isNotEmpty()) {
+                    // 旧文件明文标签迁移中且尚未解锁：原样保留明文至首次解锁回写密文（文件本就是明文，不新增泄露面）
+                    obj.put("tags", JSONArray(item.tags))
+                }
+            } else if (item.tags.isNotEmpty()) {
+                obj.put("tags", JSONArray(item.tags))
+            }
             item.customCover?.let { if (it.isNotEmpty()) obj.put("customCover", it) }
             if (item.spentMs > 0) obj.put("spentMs", item.spentMs)
             if (item.lastOpenedAt > 0) obj.put("lastOpenedAt", item.lastOpenedAt)

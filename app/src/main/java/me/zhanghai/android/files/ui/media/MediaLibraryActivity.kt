@@ -43,6 +43,7 @@ import me.zhanghai.android.files.library.RecentOpenedFormat
 import me.zhanghai.android.files.library.BatchTags
 import me.zhanghai.android.files.library.BatchRating
 import me.zhanghai.android.files.library.BatchNote
+import me.zhanghai.android.files.library.BatchEditReport
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.CardInfoDedup
 import me.zhanghai.android.files.library.LibraryOpenGuard
@@ -2778,6 +2779,7 @@ private fun TagEditDialog(item: MediaItem, onDismiss: () -> Unit) {
 /** 批量标签对话框：输入标签后对已选条目批量添加（并集）或移除（差集）；规范化复用 BatchTags。 */
 @Composable
 private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
     var text by remember(keys) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2791,14 +2793,18 @@ private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: (
         },
         confirmButton = {
             TextButton(onClick = {
-                MediaLibrary.addTagsToItems(keys, BatchTags.parseInput(text))
+                val changed = MediaLibrary.addTagsToItems(keys, BatchTags.parseInput(text))
+                val ctx = context
+                android.widget.Toast.makeText(ctx, BatchEditReport.line("标签", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show()
                 onSaved()
             }) { Text("添加标签") }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = {
-                    MediaLibrary.removeTagsFromItems(keys, BatchTags.parseInput(text))
+                    val changed = MediaLibrary.removeTagsFromItems(keys, BatchTags.parseInput(text))
+                    val ctx = context
+                    android.widget.Toast.makeText(ctx, BatchEditReport.line("标签", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show()
                     onSaved()
                 }) { Text("移除标签") }
                 TextButton(onClick = onDismiss) { Text("取消") }
@@ -2810,6 +2816,7 @@ private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: (
 /** 批量评分对话框：选 0~5 星（0=清除评分），对已选条目统一设置，单批一次落盘（MediaLibrary.setRatingForKeys）。 */
 @Composable
 private fun BatchRatingDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
     var current by remember(keys) { mutableStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2824,8 +2831,8 @@ private fun BatchRatingDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved:
                 Text(BatchRating.label(current), style = MaterialTheme.typography.labelMedium)
             }
         },
-        confirmButton = { TextButton(onClick = { MediaLibrary.setRatingForKeys(keys, current); onSaved() }) { Text("保存") } }, dismissButton = {
-            Row { TextButton(onClick = { MediaLibrary.setRatingForKeys(keys, 0); onSaved() }) { Text("清除评分") }; TextButton(onClick = onDismiss) { Text("取消") } }
+        confirmButton = { TextButton(onClick = { val changed = MediaLibrary.setRatingForKeys(keys, current); val ctx = context; android.widget.Toast.makeText(ctx, BatchEditReport.line("评分", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show(); onSaved() }) { Text("保存") } }, dismissButton = {
+            Row { TextButton(onClick = { val changed = MediaLibrary.setRatingForKeys(keys, 0); val ctx = context; android.widget.Toast.makeText(ctx, BatchEditReport.line("评分", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show(); onSaved() }) { Text("清除评分") }; TextButton(onClick = onDismiss) { Text("取消") } }
         }
     )
 }
@@ -2833,6 +2840,7 @@ private fun BatchRatingDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved:
 /** 批量备注对话框：输入统一备注（留空=清除），仅作用于本地条目，保险箱条目跳过（备注密文口径见 BatchNote）。 */
 @Composable
 private fun BatchNoteDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
     var text by remember(keys) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2846,14 +2854,18 @@ private fun BatchNoteDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: (
         },
         confirmButton = {
             TextButton(onClick = {
-                MediaLibrary.setNoteForKeys(keys, text)
+                val changed = MediaLibrary.setNoteForKeys(keys, text)
+                val ctx = context
+                android.widget.Toast.makeText(ctx, BatchEditReport.line("备注", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show()
                 onSaved()
             }) { Text("保存") }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = {
-                    MediaLibrary.setNoteForKeys(keys, "")
+                    val changed = MediaLibrary.setNoteForKeys(keys, "")
+                    val ctx = context
+                    android.widget.Toast.makeText(ctx, BatchEditReport.line("备注", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show()
                     onSaved()
                 }) { Text("清除备注") }
                 TextButton(onClick = onDismiss) { Text("取消") }
