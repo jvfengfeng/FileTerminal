@@ -1538,9 +1538,9 @@ private fun VaultBrowserScreen(
                         Checkbox(checked = batchRenameSeqEnabled, onCheckedChange = { batchRenameSeqEnabled = it })
                         Text("序号")
                         Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(value = batchRenameSeqStart, onValueChange = { batchRenameSeqStart = it.filter { ch -> ch.isDigit() }.take(6) }, label = { Text("起始") }, singleLine = true, modifier = Modifier.width(110.dp))
+                        OutlinedTextField(value = batchRenameSeqStart, onValueChange = { batchRenameSeqStart = it.filter { ch -> ch.isDigit() }.take(6) }, label = { Text("起始") }, singleLine = true, modifier = Modifier.weight(1f))
                         Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedTextField(value = batchRenameSeqWidth, onValueChange = { batchRenameSeqWidth = it.filter { ch -> ch.isDigit() }.take(1) }, label = { Text("位数") }, singleLine = true, modifier = Modifier.width(100.dp))
+                        OutlinedTextField(value = batchRenameSeqWidth, onValueChange = { batchRenameSeqWidth = it.filter { ch -> ch.isDigit() }.take(1) }, label = { Text("位数") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     if (preview == null) {

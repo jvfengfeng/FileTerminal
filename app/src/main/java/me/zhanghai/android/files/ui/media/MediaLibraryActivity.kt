@@ -1243,9 +1243,12 @@ private fun GroupsOverview(
         MediaLibraryOverviewCalc.compute(ovEntries)
     }
     val overviewGridState = rememberLazyGridState()
+    // 第155批：主网格窄宽降列——用户列偏好不变，按屏宽与间距现算有效列数，分屏半宽下不把卡片挤到最小卡宽以下
+    val overviewWidthDp = LocalConfiguration.current.screenWidthDp
+    val effectiveGridColumns = ResponsiveLayout.columnsForWidth(overviewWidthDp, gridColumns, GridSpacing.horizontalDpOf(gridSpacingIndex), 24)
     LazyVerticalGrid(
         state = overviewGridState,
-        columns = GridCells.Fixed(gridColumns),
+        columns = GridCells.Fixed(effectiveGridColumns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing.horizontalDpOf(gridSpacingIndex).dp),

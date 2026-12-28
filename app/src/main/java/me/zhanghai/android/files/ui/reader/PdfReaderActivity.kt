@@ -6,6 +6,10 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.ResponsiveLayout
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import me.zhanghai.android.files.library.ErrorMessageRules
 import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
@@ -542,7 +546,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
             if (showPdfSettings) {
                 AlertDialog(onDismissRequest = { showPdfSettings = false }, title = { Text("PDF 显示设置") }, text = {
-                    Column {
+                    // 第155批：设置行多且矮屏横屏时原 Column 不可滚动会截断底部行，按小说设置面板同口径限高加纵滚
+                    Column(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogMaxHeightDp(520, LocalConfiguration.current.screenHeightDp, 56).dp).verticalScroll(rememberScrollState())) {
                         Text("页面适应", style = MaterialTheme.typography.labelLarge)
                         Row {
                             listOf("适应宽度", "适应高度", "适应页面").forEachIndexed { idx, label ->
