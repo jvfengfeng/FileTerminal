@@ -1518,10 +1518,11 @@ object MediaLibrary {
             val newLibraryItems = LinkedHashMap<String, MediaItem>()
             val itemsArray = root.optJSONArray("items") ?: JSONArray()
             for (i in 0 until itemsArray.length()) {
-                val item = itemsArray.getJSONObject(i)
+                // 第184批：条目行非对象同样跳行（与分组行同口径），单行坏数据不整库回滚备份。
+                val item = runCatching { itemsArray.getJSONObject(i) }.getOrNull() ?: continue
                 val key = item.optString("key")
                 val itemType = item.optString("type")
-                if (key.isEmpty() || itemType.isEmpty()) continue
+                if (!LibraryMigrationRules.isUsableItemRow(key, itemType)) continue
                 val tagsArray = item.optJSONArray("tags")
                 val tags = if (tagsArray == null) emptyList() else (0 until tagsArray.length()).map { tagsArray.optString(it) }.filter { it.isNotEmpty() }
                 val encTitle = item.optString(TITLE_ENC_FIELD)
@@ -1588,20 +1589,24 @@ object MediaLibrary {
                         if (plain != null) newTitles[key] = plain
                     }
                 } else {
-                    newTitles[key] = titlesObj.getString(key)
+                    // 第184批：标题值类型异常跳行保留其余标题，不整库回滚。
+                    val plainTitleValue = titlesObj.optString(key)
+                    if (plainTitleValue.isNotEmpty()) newTitles[key] = plainTitleValue
                 }
             }
             val newProgress = LinkedHashMap<String, MediaProgress>()
             val progressObj = root.optJSONObject("progress") ?: JSONObject()
             for (key in progressObj.keys()) {
-                val obj = progressObj.getJSONObject(key)
+                // 第184批：进度行非对象或缺 type 跳行，不整库回滚。
+                val obj = runCatching { progressObj.getJSONObject(key) }.getOrNull() ?: continue
+                if (!LibraryMigrationRules.isUsableProgressRow(key, obj.optString("type"))) continue
                 val pTitle = obj.optString("title")
                 val pEnc = obj.optString(TITLE_ENC_FIELD)
                 if (isVaultKey(key) && pEnc.isNotEmpty()) newVaultCipher[key] = pEnc
                 val pResolved = VaultMetadataCiphers.open(pEnc) ?: if (isVaultKey(key) && pEnc.isNotEmpty()) VAULT_LOCKED_TITLE else pTitle
                 newProgress[key] = MediaProgress(
                     key = key,
-                    type = obj.getString("type"),
+                    type = obj.optString("type"),
                     title = pResolved,
                     value = obj.optLong("value"),
                     extra = if (obj.isNull("extra")) null else obj.optString("extra"),

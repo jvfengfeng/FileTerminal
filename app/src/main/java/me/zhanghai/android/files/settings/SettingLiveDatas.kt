@@ -232,7 +232,9 @@ class EnumSettingLiveData<E : Enum<*>?>(
         key: String,
         defaultValue: E
     ): E {
-        val valueOrdinal = sharedPreferences.getString(key, null)?.toInt() ?: return defaultValue
+        // 第184批：已存序号串非数字（降级读新枚举值或旧损坏值）回退默认值，不抛 NumberFormatException 中断设置加载。
+        val storedOrdinalText = sharedPreferences.getString(key, null) ?: return defaultValue
+        val valueOrdinal = storedOrdinalText.toIntOrNull() ?: return defaultValue
         return if (valueOrdinal in enumValues.indices) enumValues[valueOrdinal] else defaultValue
     }
 

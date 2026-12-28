@@ -29,13 +29,18 @@ private var lastVersionCode: Int
         return defaultSharedPreferences.getInt(KEY_VERSION_CODE, VERSION_CODE_BELOW_1_1_0)
     }
     set(value) {
-        defaultSharedPreferences.edit { putInt(KEY_VERSION_CODE, value) }
+        // 第184批：版本码用同步提交落盘，进程中途被杀重启后不重跑已完成迁移（apply 异步未落盘会重跑）。
+        defaultSharedPreferences.edit(commit = true) { putInt(KEY_VERSION_CODE, value) }
     }
 
 fun upgradeApp() {
-    upgradeAppFrom(lastVersionCode)
-    removeUnsupportedRemoteStorages()
-    lastVersionCode = VERSION_CODE_LATEST
+    val storedVersionCode = lastVersionCode
+    // 第184批：降级安装（已存码高于当前最新）不重跑升档迁移、不回写更低码，读新数据按缺省容错不崩。
+    if (me.zhanghai.android.files.library.LibraryMigrationRules.shouldAdvanceVersionCode(storedVersionCode, VERSION_CODE_LATEST)) {
+        upgradeAppFrom(storedVersionCode)
+        removeUnsupportedRemoteStorages()
+    }
+    lastVersionCode = me.zhanghai.android.files.library.LibraryMigrationRules.resolvedVersionCode(storedVersionCode, VERSION_CODE_LATEST)
 }
 
 private fun upgradeAppFrom(lastVersionCode: Int) {

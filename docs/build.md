@@ -3693,3 +3693,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；DocumentRowRules 在 resolver 同包，DocumentResolver 同包引用无新增跨包导入，属性视图用全限定名引用同包纯逻辑（文件未加导入区改动）；局部变量先声明后用（usableDocumentId 与 usableDisplayName 与 total 与 normalizedPathText 同类先算后用）；未新增自定义 InputStream；测试字符串反斜杠无非法转义（本文件无反斜杠字面量，中文百分号序列为纯 ASCII 串）；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：提供方缺列坏行时目录仍列出其余项、大小未知文档拷贝进度不触发满额回调、坏百分号 URI 打开被明确拒绝而非崩溃或误读、授权失效书签仍标注已失效、跨提供方取消删目标半成品）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.70/225、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅 SAF 既有提供方与标准 URI 解码容错）、保险箱不落明文（本批未触保险箱链）、向后兼容（合法子项、已知大小、合法 URI 行为不变，仅坏行跳过、未知大小归一与坏编码明确拒绝）。
+
+### 第184批：版本升级与数据迁移边界排查修复（1.10.71/226）
+
+> 暂停新大功能，不加字号间距类设置；只查版本升级与数据迁移链路的真实边界：旧版 library.json 与设置缺字段和多字段容错、损坏备份与恢复、迁移中途进程被杀的原子性、降级安装读新数据不崩、默认值与已存值冲突口径、保险箱元数据版本未知时拒绝而非误读。暗码下限 6 位与节流保留（本批未触解锁链）、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 MediaLibrary 解析与备份恢复、AppUpgraders 升档链、SettingLiveDatas 读取层与 VaultHeader 版本校验，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-媒体库单行坏数据整库回滚】library/MediaLibrary.parseFileLocked 第108批已对分组行与分组内条目行非对象/缺字段跳行，但顶层 items 行（getJSONObject 直读）、titles 非保险箱值（getString 直读）、progress 行（getJSONObject 与 getString(type) 直读）仍为直读：单行非对象或类型异常即抛错走外层 catch 整库失败，回退 .bak 甚至空库，单行坏拖垮全库。修法：判定收敛到纯逻辑 LibraryMigrationRules.isUsableItemRow 与 isUsableProgressRow（key 与 type 都非空才入册），三处改可空容错读取加跳行口径，与分组行同源；缺字段旧版行与多字段新版行由 opt 系列读取天然容错不变。
+2. 【真实，已修-枚举设置存档非数字序号中断加载】settings/SettingLiveDatas.EnumSettingLiveData.getValue 原以 getString(...).toInt() 直读已存序号串：降级安装读到新版写入的非数字值（或损坏存档）即抛 NumberFormatException，中断该设置加载进而可能中断设置界面初始化。修法：改为 toIntOrNull，空回退默认、非数字回退默认、越界序号回退默认三者收敛，合法序号行为不变；其余设置层 ParcelValue 读失败回默认、缺字段走默认既有合格。
+3. 【真实，已修-降级回写低版本码且版本码异步未落盘】app/AppUpgrader.upgradeApp 原无条件跑升档链并以 edit.apply 异步写 KEY_VERSION_CODE 到最新：降级安装（已存码高于当前版）会回写更低码、再升级时重复跑迁移；且 apply 未落盘进程被杀后重启从旧码重跑全部迁移，迁移非幂等步可能重复扭曲存档。修法：判定收敛纯逻辑 LibraryMigrationRules.shouldAdvanceVersionCode 与 resolvedVersionCode（旧码小于最新才升档、降级保留更高已存码不回写），版本码改同步 commit 落盘，降级时不跑迁移只保留已存码，读新数据走各读取层缺省容错（本批问题 1 与 2 同链）。
+4. 【核查合格不改-损坏 JSON 备份与恢复】MediaLibrary.load 主文件解析失败从 .bak 恢复并立即重建主文件（坏主文件改名 .corrupt 保留排查）、无备份从空库开始既有；writeJsonFile 的 tmp 加 sync 加 rename 原子替换、仅主文件有效才轮换 .bak、退化路径保留旧备份既有，迁移中途杀进程最坏留 tmp 由 init 清理不损主文件。保险箱节流文件损坏保留内存计数既有（第180批已锁）。合格不动。
+5. 【核查合格不改-保险箱元数据未知版本拒绝】vault/VaultHeader.fromJson 版本不等于当前即抛 VaultUnsupportedException、KDF 参数越界同样抛不支持，VaultManager.unlock 将其归 UNSUPPORTED 明确拒绝不计暗码错不误读，备份导入校验同样要求头部版本与清单一致既有。降级读新头部同理被明确拒绝而非按旧结构误解。合格不动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch184MigrationRulesTest（3 test，纯逻辑无需 Robolectric）：可用行六组合加进度三组合手工复算、版本码推进与落码六断言（旧码推进、等码不动、降级保留 300 不回写、升档落 226）、序号串解析四锚点（合法 2、非数字与空为 null、负数 -1 由越界分支回默认）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；LibraryMigrationRules 在 library 同包，MediaLibrary 同包引用无新增导入；AppUpgrader 用全限定名引用 library 纯逻辑（app 包引用 library 纯函数无新增导入区改动，库模块纯逻辑无 Android 依赖）；局部变量先声明后用（storedVersionCode 与 storedOrdinalText 与 valueOrdinal 先算后判）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单行坏媒体库条目跳行其余入册不整库回滚、枚举设置旧坏序号回默认不崩、降级安装不重跑迁移不回写低码且再升级只跑真正升档、损坏主库仍走 .bak 恢复、未知保险箱头版本明确拒绝）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.71/226、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库 JSON 容错与既有偏好同步提交）、保险箱不落明文（保险箱元数据版本口径未改）、向后兼容（合法行与合法序号与正常升档行为不变，仅坏行坏序号与降级回写收敛）。
