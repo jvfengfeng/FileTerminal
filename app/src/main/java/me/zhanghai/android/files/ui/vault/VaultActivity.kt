@@ -43,6 +43,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayInputStream
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -2188,8 +2191,28 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
                         } else {
                             val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_PREVIEW_EDGE_PX)
                             val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                            bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                            if (bitmap == null) failed = true
+                            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                            if (decoded == null) {
+                                failed = true
+                            } else {
+                                // 第 150 批：按 EXIF 朝向校正（本地查看器大图视图既有 ORIENTATION_USE_EXIF 口径）；
+                                // 读不到朝向或旋转 0 度时原样返回，不落明文文件（仅内存矩阵变换）。
+                                val orientation = try {
+                                    ExifInterface(ByteArrayInputStream(bytes))
+                                        .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                                } catch (e: Exception) {
+                                    ExifInterface.ORIENTATION_NORMAL
+                                }
+                                val rotation = ImageDecodeRules.exifRotationDegrees(orientation)
+                                bitmap = if (rotation == 0) {
+                                    decoded
+                                } else {
+                                    val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+                                    val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                                    if (rotated !== decoded) decoded.recycle()
+                                    rotated
+                                }
+                            }
                         }
                     } else {
                         val limit = TEXT_PREVIEW_MAX_BYTES

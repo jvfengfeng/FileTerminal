@@ -137,26 +137,7 @@ class ImageViewerAdapter(
     }
 
     private val ImageInfo.shouldUseLargeImageView: Boolean
-        get() {
-            // See BitmapFactory.cpp encodedFormatToString()
-            if (mimeType == MimeType.IMAGE_GIF) {
-                return false
-            }
-            if (width <= 0 || height <= 0) {
-                return false
-            }
-            // 4 bytes per pixel for ARGB_8888.
-            if (width * height * 4 > MAX_BITMAP_SIZE) {
-                return true
-            }
-            if (width > 2048 || height > 2048) {
-                val ratio = width.toFloat() / height
-                if (ratio < 0.5 || ratio > 2) {
-                    return true
-                }
-            }
-            return false
-        }
+        get() = ImageViewerRules.shouldUseLargeImageView(width, height, mimeType == MimeType.IMAGE_GIF)
 
     private val SubsamplingScaleImageView.cropScale: Float
         get() {
@@ -179,8 +160,7 @@ class ImageViewerAdapter(
     }
 
     companion object {
-        // @see android.graphics.RecordingCanvas#MAX_BITMAP_SIZE
-        private const val MAX_BITMAP_SIZE = 100 * 1024 * 1024
+        // 大图上限口径见 ImageViewerRules.MAX_BITMAP_SIZE_BYTES（Long 乘法防溢出）
     }
 
     class ViewHolder(val binding: ImageViewerItemBinding) : RecyclerView.ViewHolder(binding.root)

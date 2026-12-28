@@ -69,6 +69,21 @@ object ImageDecodeRules {
         return w.toLong() * h.toLong() * 4L
     }
 
+    /**
+     * EXIF 朝向到顺时针旋转角度（纯映射）：朝向值由调用方读出后传入，流转与镜像类归并为旋转。
+     * 映射：6 与 5 转 90 度，3 转 180 度，8 与 7 转 270 度，其余（含 1 正常、2 镜像、0 未定义）0 度。
+     * 镜像类（5 转置、7 横转置）的镜像分量在此不还原，仅方向正确，供保险箱预览旋转校正使用。
+     */
+    fun exifRotationDegrees(orientation: Int): Int = when (orientation) {
+        6, 5 -> 90
+        3 -> 180
+        8, 7 -> 270
+        else -> 0
+    }
+
+    /** 旋转后宽高是否互换（90 与 270 度）。 */
+    fun exifSwapsDimensions(rotationDegrees: Int): Int = if (rotationDegrees == 90 || rotationDegrees == 270) 1 else 0
+
     /** 采样后最长边是否在上限内（纯判定）。尺寸 <=0 视为不在上限内（损坏，回退失败处理）。 */
     fun withinEdge(widthPx: Int, heightPx: Int, maxEdgePx: Int): Boolean {
         if (widthPx <= 0 || heightPx <= 0) return false

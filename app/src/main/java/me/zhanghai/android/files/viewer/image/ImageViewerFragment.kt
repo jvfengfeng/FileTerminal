@@ -177,8 +177,10 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         adapter.replace(paths)
         // ViewPager only asynchronously sets current item to 0, which isn't a desirable behavior
         // for us and will make updateTitle() crash for index out of bounds.
-        if (binding.viewPager.currentItem > paths.lastIndex) {
-            binding.viewPager.currentItem = paths.lastIndex
+        // 第 150 批：经 ImageViewerRules 钳制，下标在新范围外（删末页）回退到新末页。
+        val clamped = ImageViewerRules.clampIndexAfterDelete(binding.viewPager.currentItem, paths.size)
+        if (clamped >= 0 && binding.viewPager.currentItem != clamped) {
+            binding.viewPager.currentItem = clamped
         }
         updateTitle()
         // Work around blank screen due to ViewPager2.PageTransformer not being called (and thus the
@@ -208,7 +210,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     }
 
     private val currentPath: Path
-        get() = paths[binding.viewPager.currentItem]
+        get() = paths[ImageViewerRules.clampIndexAfterDelete(binding.viewPager.currentItem, paths.size)]
 
     @Parcelize
     class Args(val intent: Intent, val position: Int) : ParcelableArgs
