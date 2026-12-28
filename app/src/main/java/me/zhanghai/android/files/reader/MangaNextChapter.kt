@@ -32,7 +32,7 @@ object MangaNextChapter {
     /** 自然排序后的漫画候选列表（剔除回收站与非漫画）。 */
     fun sortedManga(entries: List<Entry>): List<Entry> =
         entries.filter { isMangaEntry(it) }
-            .sortedWith(compareBy<Entry>(NaturalOrder) { it.name }.thenBy { it.key })
+            .sortedWith(compareBy<Entry, String>(NaturalOrder) { it.name }.thenBy { it.key })
 
     /** 判定当前项的下一本：currentKey 不在漫画候选内时按 UNKNOWN_CURRENT（调用方提示已是最后一话或无续读）。
      *  currentKey 匹配忽略大小写与前后空白，兼容本地路径/保险箱 nodeId 口径差异。 */

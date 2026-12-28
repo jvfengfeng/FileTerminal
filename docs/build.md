@@ -2882,3 +2882,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：NaturalOrder 大小写决胜对既有排序用例的影响面、addMangaBookmark 改走 Highlight 口径后重复加同页的 false 短路、书签列表行 restorePage 显示页码与点击落点一致性）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.22/177、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（漫画书签仍仅数字、备注保险箱恒空不落盘、锁定清内存口径不变）、向后兼容（书签/进度 JSON 字段与按 key 存取不变，仅排序决胜与当前总页钳制/共用判重入口收紧）。
 - CI #239 修复：MangaNextChapter.sortedManga 的 compareBy(NaturalOrder) 补显式泛型 <Entry>（原写法在 .thenBy 链上无法推断 T、无解析 it），语义不变；全仓同类 thenBy 链已先以显式类型或单 comparator 多 selector 收敛，本轮无其他同类未标注点。版本保持 1.10.22/177。
+- CI #240 修复：MangaNextChapter.sortedManga 的 compareBy<Entry>(NaturalOrder){it.name} 改为 compareBy<Entry, String>(NaturalOrder){it.name}（NaturalOrder 为 Comparator<String>，补全第二个类型参数使 selector 的 it 可推断），语义不变；版本保持 1.10.22/177。
