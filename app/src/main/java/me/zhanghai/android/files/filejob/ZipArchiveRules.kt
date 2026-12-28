@@ -43,6 +43,28 @@ object ZipArchiveRules {
 
     fun isDirectoryEntry(raw: String): Boolean = normalizeSeparators(raw).endsWith('/')
 
+    // ---- 第139批：解压炸弹上限 + 空/全跳过包判定（纯逻辑）----
+    // 本地解压原无任何条目数/总量上限：单个条目声明为数 GB 的全零数据（或层层嵌套的
+    // 高压缩比包）可把目标盘写满才靠用户取消；与保险箱备份导入的 unpackCap、漫画
+    // MAX_ENTRY_COUNT 同口径补上限，并按实际写入字节流式计数（不信条目头声明值）。
+    const val MAX_EXTRACT_ENTRIES: Int = 50000
+    const val MAX_EXTRACT_TOTAL_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+    fun entryCountExceeded(count: Int): Boolean = count > MAX_EXTRACT_ENTRIES
+
+    /** 流式累计写入字节是否已超总上限（totalAfter 为本次写入后的累计实际字节）。 */
+    fun totalExceedsLimit(totalAfter: Long): Boolean = totalAfter > MAX_EXTRACT_TOTAL_BYTES
+
+    /** 空包/全被跳过包的失败文案：有任一条目实际解出返回 null（成功）；
+     *  totalEntries==0 为空包；全部条目因路径不安全被跳过为穿越包；其余零解出为无可解压条目。 */
+    fun extractEmptyMessage(totalEntries: Int, extracted: Int, skippedUnsafe: Int): String? {
+        if (extracted > 0) return null
+        if (totalEntries <= 0) return "压缩包为空，没有可解压的条目"
+        if (skippedUnsafe >= totalEntries) return "压缩包内的条目路径不安全，已全部跳过"
+        // 其余零解出只剩用户在冲突对话框主动选择的跳过/取消，按成功静默处理，不视为失败
+        return null
+    }
+
     fun uniqueEntryName(desired: String, taken: Set<String>): String {
         val lowerTaken = taken.map { it.lowercase(Locale.ROOT) }.toSet()
         if (desired.lowercase(Locale.ROOT) !in lowerTaken) return desired

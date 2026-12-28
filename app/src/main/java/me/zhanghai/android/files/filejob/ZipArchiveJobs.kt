@@ -160,18 +160,26 @@ class ZipExtractFileJob(
                 var totalEntries = 0
                 val entryList = mutableListOf<ZipEntry>()
                 while (entries.hasMoreElements()) { entryList.add(entries.nextElement()); totalEntries++ }
+                // 第139批：解压炸弹条目数上限（枚举阶段即拦截，不进逐条解压/冲突对话框）
+                if (ZipArchiveRules.entryCountExceeded(totalEntries)) {
+                    throw IOException("压缩包条目过多（超过 " + ZipArchiveRules.MAX_EXTRACT_ENTRIES + " 项），已中止解压")
+                }
+                var extracted = 0
+                var skippedUnsafe = 0
+                var writtenTotal = 0L
                 for (entry in entryList) {
                     throwIfInterrupted67()
                     idx++
                     val raw = entry.name
-                    val safe = ZipArchiveRules.safeExtractPath(raw) ?: continue
+                    val safe = ZipArchiveRules.safeExtractPath(raw)
+                    if (safe == null) { skippedUnsafe++; continue }
                     val isDir = ZipArchiveRules.isDirectoryEntry(safe) || entry.isDirectory
                     val rel = safe.trim('/')
                     val targetFile = File(targetDirectory.toFile(), rel)
                     // zip slip 二次校验：规范路径必须在目标目录内
                     val canonTarget = targetFile.canonicalPath
                     val canonBase = targetDirectory.toFile().canonicalPath
-                    if (!canonTarget.startsWith(canonBase + File.separator) && canonTarget != canonBase) continue
+                    if (!canonTarget.startsWith(canonBase + File.separator) && canonTarget != canonBase) { skippedUnsafe++; continue }
                     postNotification(
                         getString(R.string.file_job_extract_notification_title_one_format, archiveFile.fileName.toString(), targetDirectory.fileName.toString()),
                         idx.toString() + "/" + totalEntries.toString() + " " + rel,
@@ -254,13 +262,26 @@ class ZipExtractFileJob(
                                 throwIfInterrupted67()
                                 val n = input.read(buffer)
                                 if (n < 0) break
+                                // 第139批：按实际写入字节累计总量，超上限整包中止并回滚已解出内容（不信条目头声明）
+                                writtenTotal += n.toLong()
+                                if (ZipArchiveRules.totalExceedsLimit(writtenTotal)) {
+                                    throw IOException("解压总大小超过上限，已中止解压")
+                                }
                                 fos.write(buffer, 0, n)
                             }
                         } finally { fos.close() }
                     }
+                    extracted++
                     if (isNew) createdFiles.add(dest)
                     // 覆盖时已备份；成功后在整体成功时丢弃备份
                     @Suppress("UNUSED_VARIABLE") val x = idx
+                }
+                // 第139批：空包/全部路径不安全时整包失败并回滚（可能解出的中间目录一并清掉），
+                // 避免原实现「0 项解出仍报成功」的静默假成功；用户主动跳过冲突不算失败
+                // （须在 use 闭包内判定：entryList/计数器作用域为闭包内）
+                val emptyMessage = ZipArchiveRules.extractEmptyMessage(totalEntries, extracted, skippedUnsafe)
+                if (emptyMessage != null) {
+                    throw IOException(emptyMessage)
                 }
             }
             successful = true
