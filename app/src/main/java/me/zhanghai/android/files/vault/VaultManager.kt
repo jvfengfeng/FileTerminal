@@ -264,25 +264,44 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     var unlockNextAllowedAtMs: Long = 0L
         private set
 
+    /** 第 116 批墙钟高水位（epoch ms）：历史最高墙钟，落盘 throttle.json；系统时间回拨时以其代替当前值防提前到期。旧文件缺字段按 0 兼容。 */
+    @Volatile
+    var unlockHighWaterMs: Long = 0L
+        private set
+
+    /** 节流检查的当前时刻（高水位与当前墙钟取大），供解锁与文案共用同一口径。 */
+    private fun throttleNowMs(): Long = UnlockThrottle.effectiveNowMs(unlockHighWaterMs, System.currentTimeMillis())
+
+    /** 节流剩余毫秒（高水位口径）：界面文案秒数据此向上取整，与实际等待一致。 */
+    fun unlockRemainingMs(): Long = UnlockThrottle.remainingMs(unlockNextAllowedAtMs, throttleNowMs(), 0L)
+
+    /** 节流剩余秒数（向上取整）：UnlockThrottle 为 internal，界面经此公开口径取文案秒数，避免跨包可见性编译失败。 */
+    fun unlockRemainingSeconds(): Long = UnlockThrottle.remainingSecondsCeil(unlockRemainingMs())
+
     private fun loadThrottleLocked() {
         unlockFailureCount = 0
         unlockNextAllowedAtMs = 0L
+        unlockHighWaterMs = 0L
         val f = throttleFile
         if (!f.exists()) return
         try {
             val obj = org.json.JSONObject(f.readText(Charsets.UTF_8))
             unlockFailureCount = obj.optInt("failures", 0).coerceAtLeast(0)
             unlockNextAllowedAtMs = obj.optLong("nextAllowedAtMs", 0L).coerceAtLeast(0L)
+            unlockHighWaterMs = UnlockThrottle.highWaterMs(obj.optLong("highWaterAtMs", 0L).coerceAtLeast(0L), System.currentTimeMillis())
         } catch (e: Exception) {
             unlockFailureCount = 0
             unlockNextAllowedAtMs = 0L
+            unlockHighWaterMs = 0L
         }
     }
 
     private fun persistThrottleLocked() {
+        unlockHighWaterMs = UnlockThrottle.highWaterMs(unlockHighWaterMs, System.currentTimeMillis())
         val json = org.json.JSONObject()
             .put("failures", unlockFailureCount)
             .put("nextAllowedAtMs", unlockNextAllowedAtMs)
+            .put("highWaterAtMs", unlockHighWaterMs)
             .toString()
         runCatching { writeAtomically(throttleFile, json.toByteArray(Charsets.UTF_8)) }
     }
@@ -291,13 +310,16 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     private fun recordUnlockFailureLocked() {
         unlockFailureCount += 1
         val delay = UnlockThrottle.delayAfterFailure(unlockFailureCount)
-        unlockNextAllowedAtMs = if (delay > 0) System.currentTimeMillis() + delay else 0L
+        // 基线用高水位时刻：墙钟被回拨后新失败的到期时间仍不早于历史最高时刻+退避
+        unlockHighWaterMs = UnlockThrottle.highWaterMs(unlockHighWaterMs, System.currentTimeMillis())
+        unlockNextAllowedAtMs = if (delay > 0) unlockHighWaterMs + delay else 0L
         persistThrottleLocked()
     }
 
     private fun clearThrottleLocked() {
         unlockFailureCount = 0
         unlockNextAllowedAtMs = 0L
+        unlockHighWaterMs = 0L
         runCatching { throttleFile.delete() }
     }
 
@@ -461,7 +483,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val currentHeader = header ?: return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
         val mk = masterKey ?: return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
         if (!_unlocked.value) return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
-        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis()) > 0) {
+        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis(), unlockHighWaterMs) > 0) {
             return VaultChangePasscodeResult.TOO_MANY_ATTEMPTS
         }
         if (!PasscodeChange.isValidNew(newPasscode)) return VaultChangePasscodeResult.NEW_TOO_SHORT
@@ -512,7 +534,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     /** 尝试用暗码解锁；暗码错误返回 false（不改变状态）。节流期内直接拒绝并设置 TOO_MANY_ATTEMPTS。 */
     fun unlock(passcode: String): Boolean = synchronized(lock) {
         lastUnlockError = VaultUnlockError.NONE
-        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis()) > 0) {
+        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis(), unlockHighWaterMs) > 0) {
             lastUnlockError = VaultUnlockError.TOO_MANY_ATTEMPTS
             recordUnlockAttemptLocked(UnlockAuditLog.RESULT_TOO_MANY_ATTEMPTS, unlockFailureCount)
             return false

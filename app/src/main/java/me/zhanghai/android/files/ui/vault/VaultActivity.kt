@@ -284,7 +284,8 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
                                     VaultUnlockError.OUT_OF_MEMORY -> "设备可用内存不足，无法解锁保险箱"
                                     VaultUnlockError.CORRUPTED -> "保险箱数据损坏或版本不支持"
                                     VaultUnlockError.TOO_MANY_ATTEMPTS ->
-                                        "尝试次数过多，请稍后再试（连续失败 ${VaultManager.unlockFailureCount} 次）"
+                                        // 第 116 批：文案秒数与实际等待一致（高水位剩余向上取整到整秒），此前只显示失败次数、无秒数，快速连点每次都重新走一遍且看不到到期时间
+                                        "尝试次数过多，请 ${VaultManager.unlockRemainingSeconds()} 秒后再试（连续失败 ${VaultManager.unlockFailureCount} 次）"
                                     else -> "暗码不正确"
                                 }
                             }

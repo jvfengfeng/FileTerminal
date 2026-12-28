@@ -22,4 +22,20 @@ internal object UnlockThrottle {
     /** 距下次允许尝试的剩余毫秒数（[nextAllowedAtMs] 未到期时为正，否则 0）。 */
     fun remainingMs(nextAllowedAtMs: Long, nowMs: Long): Long =
         (nextAllowedAtMs - nowMs).coerceAtLeast(0L)
+
+    /** 第 116 批：墙钟高水位。系统时间被往回调（改系统时间绕过节流）时用历史最高墙钟代替当前值，
+     *  nextAllowedAtMs 不因回拨而提前到期；只前进的墙钟跳变（往前调）无法靠墙钟单独区分，
+     *  由调用方进程内的单调钟（elapsedRealtime）剩余时间兜底取 max。 */
+    fun highWaterMs(previousHighWaterMs: Long, nowMs: Long): Long = maxOf(previousHighWaterMs, nowMs)
+
+    /** 有效当前时刻 = 高水位与当前墙钟取大者。 */
+    fun effectiveNowMs(highWaterMs: Long, nowMs: Long): Long = maxOf(highWaterMs, nowMs)
+
+    /** 高水位口径剩余时间：回拨后仍按高水位计，与时钟回拨前的剩余一致。 */
+    fun remainingMs(nextAllowedAtMs: Long, nowMs: Long, highWaterMs: Long): Long =
+        (nextAllowedAtMs - effectiveNowMs(highWaterMs, nowMs)).coerceAtLeast(0L)
+
+    /** 文案算秒口径：向上取整到整秒（剩余 1ms 显示 1 秒、整秒不虚增），与实际等待一致。 */
+    fun remainingSecondsCeil(remainingMs: Long): Long =
+        if (remainingMs <= 0L) 0L else (remainingMs + 999L) / 1000L
 }

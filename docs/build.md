@@ -2574,3 +2574,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 reader/BmeBatch115ProgressSaveTest（1 test，9 条断言全手工复算）：pdfPageDueForSave 同页去重、699/700ms 节流边界、末页必存、首次必存、单页去重、总页未知、时钟回拨。纯逻辑无 org.json 无需 Robolectric；ReaderBounds 同 reader 包无跨包 import；未新增 produceState（key 计数不变）、未用 java.time、未加图标；局部变量先声明后用（PDF lastPdfSaveAtMs 声明在回调前、lastSavedPage 同步点在 onLoad 回调内）；MediaProgress 构造口径未动（本批不新增构造调用）。
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：三处 ON_STOP 观察者 import 口径均走全限定名无新增 import、PDF onPageChanged 节流后 currentPage 状态更新仍无条件执行、PlayerProgress/EXTRA 口径不变）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.2/157、暗码 6 位与节流保留（unlock/throttle 路径未动）、无新增网络权限/依赖、保险箱不落明文（保险箱阅读器进度仍只写页码/章节/毫秒数值）、向后兼容（进度 JSON 格式与字段不变，合法旧进度照常恢复）。
+
+### 第116批：保险箱自动锁定与解锁节流边界（1.10.3/158）
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（throttle.json 新增 highWaterAtMs 字段，旧文件缺字段按 0 兼容）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】解锁节流靠墙钟可被改系统时间绕过（vault/UnlockThrottle.kt remainingMs 二参口径 + VaultManager.kt unlock/changePasscode 两处节流门禁 + recordUnlockFailureLocked 到期基线）：nextAllowedAtMs 与当前时间同为墙钟，系统时间往前调即可提前到期、往后调可拉长等待且文案与门禁互不一致；进程重启不清空（failures/nextAllowedAtMs 已落盘 throttle.json，重启绕过已堵）但改时间绕过未堵。修法：新增墙钟高水位（持久化 highWaterAtMs，loadThrottleLocked 兼容缺字段、persistThrottleLocked 与 recordUnlockFailureLocked 只前进、成功清零随 clearThrottleLocked 一并清）、effectiveNowMs=max(高水位,当前墙钟) 三参 remainingMs 统一替换两处门禁、recordUnlockFailureLocked 以高水位为退避基线；往前跳变无法靠墙钟单独区分，doc 明确由进程内单调钟兜底口径（既有退避封顶 60s 不变）。
+2. 【真实，已修】连续输错提示无秒数与剩余等待不一致（ui/vault/VaultActivity.kt TOO_MANY_ATTEMPTS 文案原只显示连续失败次数）：用户看不到还要等多久，快速连点每次重走一遍节流门禁且期望无法校准。修法：抽纯函数 remainingSecondsCeil（向上取整、整秒不虚增、负数钳 0），VaultManager 新增公开 unlockRemainingSeconds()（UnlockThrottle 为 internal，界面经公开口径取数，避免跨包可见性编译失败——第 115 批同坑复发已堵），文案改为「请 N 秒后再试（连续失败 M 次）」，秒数与门禁同用高水位口径。
+3. 【真实，已修】recentWatched 保险箱标题上锁未占位（library/MediaLibrary.kt onVaultLocked/onVaultUnlocked 只处理 libraryItems/progress/titles，未处理 recentWatched 内存表）：锁定后本地媒体库「视频最近观看」弹窗（MediaLibraryActivity recentWatchedOf(SCOPE_LOCAL)）仍显示保险箱视频真实标题，违背上锁不泄露标题基线；该表仅内存、从 progress 重建。修法：onVaultLocked 补密文缓存并替换为 VAULT_LOCKED_TITLE、onVaultUnlocked 解密回填，与条目/进度同口径。
+4. 【核查合格，不改】自动锁计时与各边界：vaultUiCount 由 VaultActivity、保险箱媒体库、四类保险箱查看器（PDF/小说/漫画/视频播放器）在 onStart/onStop 平衡增减，计数归零且已解锁、非导入中才按 VaultAutoLock 设置延迟（默认 60s，OFF 不锁档）上锁；导入中 ingestRunning 不启动计时、导入中显式上锁取消导入并在收尾上锁、重新进入清除 lockAfterIngest（VaultManager onVaultUiStarted/Stopped、scheduleLockLocked、lock()）；阅读保险箱内容（四类查看器均接入会话计数）不误锁；PiP 不走 onStop 故不误触发上锁，符合既有设计；导出普通明文逐项检查锁定状态、加密备份导密文快照，均不绕过会话与上锁，无需改自动锁逻辑。
+5. 【核查合格，不改】锁定后其余泄露面：条目/进度/标题/备注/小说摘录上锁已有占位与清内存（onVaultLocked 既有口径）；保险箱媒体库作用域界面锁定即退出（MediaLibraryActivity vaultScope && !unlocked LaunchedEffect onExit）；应用内通知模板使用固定标题/文本，未发现保险箱标题进入通知；本批仅补 recentWatched 一处内存表。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch116ThrottleTest（4 test）：highWaterMs/effectiveNowMs 只前进与初始 0 兼容、时钟回拨不缩短剩余（二参与三参对照、到期为 0）、remainingSecondsCeil 取整边界（0/负数/1ms/整秒/1001ms/59999ms/60000ms 手工复算）、delayAfterFailure 档位回归（3 次 0、4 次 1000、5 次 2000、100 次封顶 60000，FREE_FAILURES=3 口径未动）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；同 vault 包调用 internal UnlockThrottle 无跨包 import 问题；未新增 produceState、未用 java.time、未加图标；VaultActivity 只调公开 unlockRemainingSeconds()。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：两处三参门禁与 unlockRemainingMs→throttleNowMs 复用无可见性问题、throttle.json 旧文件兼容读取）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.3/158、暗码 6 位与节流保留（FREE_FAILURES=3、1s 起退避、封顶 60s 不变）、无新增网络权限/依赖、保险箱不落明文（recentWatched 仅内存占位、节流文件只存计数/到期/高水位无敏感信息）、向后兼容（旧 throttle.json 缺 highWaterAtMs 按 0 读）。

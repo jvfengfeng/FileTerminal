@@ -1206,6 +1206,8 @@ object MediaLibrary {
                 titles[key] = plain
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = plain) }
                 progress[key]?.let { progress[key] = it.copy(title = plain) }
+                // 第 116 批：recentWatched 解锁回填真实标题（与条目/进度同口径，本表仅内存）
+                recentWatched[key]?.let { recentWatched[key] = it.copy(title = plain) }
                 changed = true
             }
             // v1 老文件：标题在明文字段里，内存已有明文则补加密缓存并立即迁移落盘
@@ -1279,6 +1281,12 @@ object MediaLibrary {
                     VaultMetadataCiphers.seal(p.title)?.let { vaultTitleCipher[key] = it }
                 }
             }
+            // 第 116 批：最近观看保险箱条目标题上锁占位（此前 recentWatched 内存保留明文标题，锁定后本地媒体库「视频最近观看」仍可读到保险箱真实标题；本表仅内存、从 progress 重建回填）
+            for ((key, w) in recentWatched) {
+                if (isVaultKey(key) && w.title != VAULT_LOCKED_TITLE && !vaultTitleCipher.containsKey(key)) {
+                    VaultMetadataCiphers.seal(w.title)?.let { vaultTitleCipher[key] = it }
+                }
+            }
             // 清除孤儿密文：key 已不在条目/标题/进度中的密文（跨用例残留）一并清掉
             val liveKeys = HashSet<String>().apply { addAll(libraryItems.keys); addAll(titles.keys); addAll(progress.keys) }
             vaultTitleCipher.keys.retainAll(liveKeys + vaultNoteCipher.keys)
@@ -1287,6 +1295,8 @@ object MediaLibrary {
                 titles.remove(key)
                 libraryItems[key]?.let { libraryItems[key] = it.copy(title = VAULT_LOCKED_TITLE) }
                 progress[key]?.let { progress[key] = it.copy(title = VAULT_LOCKED_TITLE) }
+                // 第 116 批：recentWatched 同步占位（保险箱条目上锁后本地作用域界面看不到真实标题）
+                recentWatched[key]?.let { recentWatched[key] = it.copy(title = VAULT_LOCKED_TITLE) }
             }
             // 保险箱小说书签摘录与备注同口径：上锁时内存明文清空（落盘只密文，解锁经既有 open 恢复）
             for ((k, list) in bookmarks) if (isVaultKey(k)) bookmarks[k] = list.map { it.copy(excerpt = "", note = "") }
