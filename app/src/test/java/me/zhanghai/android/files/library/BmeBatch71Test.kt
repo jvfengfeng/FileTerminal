@@ -55,13 +55,13 @@ class BmeBatch71Test {
     }
 
     @Test fun watchedPercentClampAndWatchedMark() {
-        // 手工核算（percent = value*100/total 向下取整，钳 0..100；已看完阈值 >=95）：
-        // 950/1000 -> 95 已看完；949/1000 -> 94 未完；1000/1000 -> 100 已看完；0/1000 -> 0
+        // 手工核算（#216 与第120批统一四舍五入：percent=(value*100+total/2)/total，钳 0..100；已看完阈值 >=95）：
+        // 950/1000 -> 95 已看完；949/1000 -> (94900+500)/1000=95 已看完（旧截断 94 未完口径已废止）；1000/1000 -> 100 已看完；0/1000 -> 0
         // total<=0 -> percent 0 且未看完；负 value -> 0；超额 value 1500/1000 -> 100 已看完
         assertEquals(95, RecentWatched.percentOf(950L, 1000L))
         assertTrue(RecentWatched.isWatched(950L, 1000L))
-        assertEquals(94, RecentWatched.percentOf(949L, 1000L))
-        assertFalse(RecentWatched.isWatched(949L, 1000L))
+        assertEquals(95, RecentWatched.percentOf(949L, 1000L))
+        assertTrue(RecentWatched.isWatched(949L, 1000L))
         assertEquals(100, RecentWatched.percentOf(1000L, 1000L))
         assertTrue(RecentWatched.isWatched(1000L, 1000L))
         assertEquals(0, RecentWatched.percentOf(0L, 1000L))

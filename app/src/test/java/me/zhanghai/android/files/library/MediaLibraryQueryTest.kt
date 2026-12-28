@@ -85,7 +85,8 @@ class MediaLibraryQueryTest {
         assertEquals(1, s.finished)
         assertEquals(1, s.favorites)
         assertEquals(2, s.percentKnown)
-        assertEquals(62, s.avgPercent)
+        // #216 复算新四舍五入口径：条目百分比 r 1/4=25、f 4/4=100（n 总量为 0 不计、u 无进度不计），percentKnown=2；avg=(25+100+1)/2=63（旧向下截断平均 (25+100)/2=62 已废止）
+        assertEquals(63, s.avgPercent)
     }
 
     @Test fun filterFavoritesAndStates() {
