@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 第148批：分享/外部打开授权面纯逻辑单测（断言手工推导）。
- *  shouldGrantWrite：仅编辑意图 true、查看 false；isWildcardMimeType：精确 */*（大小写/首尾空白归一）true，
+ *  shouldGrantWrite：仅编辑意图 true、查看 false；isWildcardMimeType：精确星号/星号（大小写/首尾空白归一）true，
  *  强类型 image/png、通配 image/* 均 false。纯逻辑无需 Robolectric/Paths。 */
 class BmeBatch148ShareAccessTest {
 
@@ -18,7 +18,7 @@ class BmeBatch148ShareAccessTest {
     }
 
     @Test fun wildcardMimeTypeDetected() {
-        // 手工复算：*/* 精确（含大小写/空白归一）→ true；image/png、image/*、空串 → false
+        // 手工复算：星号/星号精确（含大小写/空白归一）→ true；image/png、星号尾通配、空串 → false
         assertTrue(ShareAccessRules.isWildcardMimeType("*/*"))
         assertTrue(ShareAccessRules.isWildcardMimeType(" */* "))
         assertFalse(ShareAccessRules.isWildcardMimeType("image/png"))
