@@ -1,5 +1,6 @@
 package me.zhanghai.android.files.library
 
+import me.zhanghai.android.files.core.media.MediaTypes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,6 +13,11 @@ data class MergedBackup(val items: List<MediaItem>, val groups: List<LibraryBack
 object LibraryBackupMerge {
     const val BACKUP_VERSION = 1
     const val APP = "FileTerminal"
+
+    /** Batch114: strict group-field gate for backup parse (id/type required; scope normalized to local/vault). Pure. */
+    fun isValidGroupFields(id: String, type: String): Boolean = id.isNotBlank() && type.isNotBlank()
+
+    fun normalizeScope(raw: String?): String = if (raw == MediaTypes.SCOPE_VAULT) MediaTypes.SCOPE_VAULT else MediaTypes.SCOPE_LOCAL
 
     fun merge(current: LibraryBackupData, incoming: LibraryBackupData): MergedBackup {
         var itemsAdded = 0; var itemsUpdated = 0; var progUpdated = 0; var groupsAdded = 0
@@ -43,7 +49,9 @@ object LibraryBackupMerge {
                 groups[inc.group.id] = old.copy(itemKeys = keys.toList(), itemAddedAt = old.itemAddedAt + inc.itemAddedAt)
             }
         }
-        return MergedBackup(items.values.toList(), groups.values.toList(), progs.values.toList(), LibraryBackupMergeResult(itemsAdded, itemsUpdated, progUpdated, groupsAdded))
+        // Batch114: drop progress rows whose key has no item in merged set (orphan progress for deleted/restored-away entries must not resurrect)
+        val keptProgs = progs.values.filter { items.containsKey(it.key) }
+        return MergedBackup(items.values.toList(), groups.values.toList(), keptProgs, LibraryBackupMergeResult(itemsAdded, itemsUpdated, progUpdated, groupsAdded))
     }
 }
 
@@ -105,10 +113,12 @@ object LibraryBackupJson {
         val groups = ArrayList<LibraryBackupGroup>()
         val gArr = root.optJSONArray("groups") ?: JSONArray()
         for (i in 0 until gArr.length()) {
-            val o = gArr.optJSONObject(i) ?: continue
+            val o = gArr.optJSONObject(i) ?: throw IllegalArgumentException("备份分组损坏（第 ${i + 1} 组）")
             val ia = o.optJSONArray("items") ?: JSONArray(); val keys = ArrayList<String>(); val added = HashMap<String, Long>()
             for (j in 0 until ia.length()) { val io = ia.optJSONObject(j) ?: continue; val k = io.optString("key"); if (k.isNotEmpty()) { keys.add(k); added[k] = io.optLong("addedAt") } }
-            groups.add(LibraryBackupGroup(MediaGroup(o.optString("id"), o.optString("type"), o.optString("name"), o.optLong("createdAt"), o.optString("scope", MediaLibrary.SCOPE_LOCAL).ifEmpty { MediaLibrary.SCOPE_LOCAL }), keys, added))
+            val gid = o.optString("id"); val gtype = o.optString("type")
+            if (!isValidGroupFields(gid, gtype)) throw IllegalArgumentException("备份分组缺少 id/type（第 ${i + 1} 组）")
+            groups.add(LibraryBackupGroup(MediaGroup(gid, gtype, o.optString("name"), o.optLong("createdAt"), normalizeScope(o.optString("scope"))), keys, added))
         }
         val progs = ArrayList<MediaProgress>()
         val pObj = root.optJSONObject("progress") ?: JSONObject()

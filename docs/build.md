@@ -2541,3 +2541,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch113PerfTest（1 test，6 条断言全手工复算）：空映射、负数钳 0、空 id 跳过与后写覆盖、needsChildCount 两口径。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：childCounts 预计算的 remember 作用域、两处单例 import 无新增、CustomCoverDialog 采样分支与变量声明顺序）。
 - API 核对：局部变量先声明后用（childCounts 在 LazyColumn 前、baseText/normalized* 在使用前声明）；跨包补 import（MediaLibraryActivity 补 reader.ImageDecodeRules 同文件 BitmapFactory 已有；VaultActivity 的 VaultRowInfo 已导入）；未新增 produceState；未用 java.time；未加图标；单测断言 Map 相等/布尔，无 Int/Long 数值断言差异（mapOf 期望值 Int 与 childCountsOf 的 Int 对齐）。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 只读查询不变）、无新增网络权限/依赖、保险箱不落明文（子项数仍为解锁后内存索引计数、时间格式化只读 mtime）、向后兼容（行文案、封面输出尺寸口径与原路径一致，仅少算/少解码）。
+
+### 1.10.1（156）第 114 批（BME 分支，未提交）：备份恢复完整性边界排查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容（无字号/间距设置项）。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】媒体库备份半截断静默丢组+孤儿进度复活（library/LibraryBackup.kt LibraryBackupJson.parse：groups 中 optJSONObject 为 null 时 continue 静默跳过、id/type 缺失时以空串建组（merge 后空 id 组互相覆盖、条目成孤儿），且 LibraryBackupMerge.merge 对 incoming 进度不校验 item 存在性、当前孤儿进度也原样保留 → 截断/损坏备份可「部分导入成功」并让已删条目的进度在「继续观看」里复活）：修法为 parse 对分组对象损坏/缺 id|type 整文件抛 IllegalArgumentException（与 items 损坏同口径、界面提示「现有数据未改动」）+ 抽纯函数 LibraryBackupMerge.isValidGroupFields/normalizeScope（scope 非 vault 一律 local）；merge 返回前过滤 key 不在合并后 items 集内的进度行（纯逻辑，现有 mergeKeepsNewerProgressAndMaxSpent 用例进度均有 item 不受影响）。
+2. 【真实，已修】校验解压上限可被虚高声明放松（vault/VaultManager.validateBackupStream 第二阶段：cap=minOf(totalSizeBytes, names.values.sum())-written，清单被改大且阶段一实测（zip 条目声明 size 之和）也可被伪造声明放大，两者同源虚高时解包可写爆 cache）：抽纯函数 VaultBackupRules.unpackCap(declared, streamed, written)=min(declared,streamed)-written（负值钳输入后相减、调用方 cap<0 即失败），校验阶段 streamedTotal hoist 一次复用、apply 阶段以 totalSize(manifest.files) 收紧同一口径；真正的总量证明仍靠 compareManifest 的逐文件 size+sha 与 TOTAL 一致（扩容声明最终必在比对阶段被拒，cap 只是提前止损）。
+3. 【真实，已修-小】校验阶段重复全量枚举求和（validateBackupStream 每条目都对 names.values 求和 O(n²)）：随上条 hoist streamedTotal 一次计算消除。
+4. 【核查合格，不改】加密备份半恢复/取消/磁盘满：导出为全局锁内快照复制→锁外哈希→同目录 .tmp 写 zip→fd.sync→rename 原子替换，取消/异常删 tmp 与快照、不留半成品冒充（目标已存在同名时 rename 覆盖为完整新备份、失败旧文件不动）；导入先锁外完整复验（格式/头部版本/穿越/逐文件 size+sha256/总量/头部严格解析）才动现有 vault，执行时整体改名回滚副本→vault.new 解包复核→拷 throttle→头部+index 实证→rename 替换，取消（InterruptedIOException)/失败删新目录并改回原名、成功保留 vault.rollback.* 待用户确认删除（deleteRollbackCopy 限 filesDir 前缀），节流不随备份重置；密码错误在导入后首次解锁由既有 unlock 校验（Argon2+索引解密）给出失败、导入过程不解密不落明文。版本过新：formatVersion!=1 或 headerVersion!=1 在校验阶段即 UNSUPPORTED_* 拒绝不触数据；旧版本兼容：format/header 皆 1 的既有备份照常导入，LibraryBackup 版本严格 ==1、缺失字段按既有默认（scope 缺省 local），本批仅收紧分组必填。恢复后引用对齐：保险箱 nodeId 不变（备份整目录含 b/<id>.bin 与索引）、媒体库 v: 条目沿用同一 nodeId，group itemKeys 在 merge 时按 items 集过滤（既有）、progress extra/type 原样保留。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch114BackupTest（4 tests，16 条断言全手工复算）：孤儿进度剔除、分组字段门槛与 scope 归一、坏分组整文件拒绝（精确文案）、unpackCap 三口径（含负已写）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：LibraryBackup 跨包 MediaTypes import、parse 两处抛错位置、VaultManager 两处 cap 调用）。
+- API 核对：局部变量先声明后用（streamedTotal 在阶段二前、gid/gtype 在建组前）；跨包补 import（LibraryBackup 补 core.media.MediaTypes，VaultManager 的 VaultBackupRules 同 vault 包）；未新增 produceState、未用 java.time、未加图标；单测断言 Int/String/Long 与被测同型对齐（size/m.progresses.size 为 Int、unpackCap 期望 Long、spentMs 既有用例不变）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（unlock/throttle 路径未动、导入仍保留旧 throttle）、无新增网络权限/依赖、保险箱不落明文（备份仍整库密文、媒体备份仍不导出 v: 标题）、向后兼容（合法旧备份逐字可导入；仅损坏备份从「部分导入」改为整文件拒绝以防污染）。

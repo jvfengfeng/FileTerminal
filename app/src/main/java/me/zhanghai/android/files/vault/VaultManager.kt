@@ -1843,6 +1843,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             unpackDir.mkdirs()
             val actual = ArrayList<VaultBackupRules.ActualFile>()
             var writtenBytes = 0L
+            val streamedTotal = names.values.sum()
             ZipInputStream(source.inputStream()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
@@ -1850,7 +1851,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                     val norm = VaultBackupRules.normalizeEntryPath(entry.name) ?: return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.TRAVERSAL, entry.name))
                     if (norm != VaultBackupRules.MANIFEST_NAME) {
                         // 总量上限＝清单声明总量：声明虚高也不能借校验在 cache 写爆盘（清单本身也可能被改大，故再以阶段一实测总量收紧）
-                        val cap = minOf(manifest.totalSizeBytes, names.values.sum()) - writtenBytes
+                        val cap = VaultBackupRules.unpackCap(manifest.totalSizeBytes, streamedTotal, writtenBytes)
                         if (cap < 0L) return BackupImportResult.Failed(VaultBackupRules.problemText(VaultBackupRules.Problem.SIZE_MISMATCH, norm))
                         val dest = File(unpackDir, norm)
                         dest.parentFile?.mkdirs()
@@ -1942,7 +1943,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                     if (norm != VaultBackupRules.MANIFEST_NAME) {
                         val dest = File(newDir, norm)
                         dest.parentFile?.mkdirs()
-                        val cap = manifest.totalSizeBytes - writtenTotal
+                        val cap = VaultBackupRules.unpackCap(manifest.totalSizeBytes, VaultBackupRules.totalSize(manifest.files), writtenTotal)
                         if (cap < 0L) throw IOException("备份文件超过清单声明的总大小")
                         writtenTotal += dest.outputStream().use { out -> zip.copyCountingCapped(out, cap) }
                     } else {

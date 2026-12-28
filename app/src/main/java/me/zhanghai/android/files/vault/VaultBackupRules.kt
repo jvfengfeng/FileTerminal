@@ -66,6 +66,10 @@ object VaultBackupRules {
 
     fun totalSize(files: List<EntryInfo>): Long = files.sumOf { it.size.coerceAtLeast(0L) }
 
+    /** Batch114: unpack cap tightened to actually-streamed total vs declared total min; never negative-loose. Pure. */
+    fun unpackCap(declaredTotal: Long, streamedTotal: Long, writtenTotal: Long): Long =
+        minOf(declaredTotal.coerceAtLeast(0L), streamedTotal.coerceAtLeast(0L)) - writtenTotal.coerceAtLeast(0L)
+
     fun manifestToJson(m: Manifest): String {
         val sb = StringBuilder()
         sb.append("{\"formatVersion\":").append(m.formatVersion)
