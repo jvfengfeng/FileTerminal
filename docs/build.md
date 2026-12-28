@@ -3515,3 +3515,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；FileJobSpaceRules 在 filejob 同包无新增跨包导入，FileJobs 既有 getFileStore/isLinuxPath/readAttributes 导入已复用；局部变量先声明后用（isFat32FileTooLarge 顶层函数先声明后在 copyOrMove 内调用、avail173 先取后判），Int/Long 对齐（字节量全 Long、FAT32 常量 Long）；注释无斜杠星号/星号斜杠字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：小可用空间复制大文件在写入前被拒且无半成品、解压写满时半成品被回滚且覆盖文件恢复原样、超 4GiB 文件拷往 FAT32 卷明确提示并跳过）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.60/215、暗码 6 位与节流保留（未动解锁链）、不新增网络权限/依赖、保险箱不落明文（预检只比对字节数与文件系统类型）、向后兼容（未知空间不拦截、旧行为在空间充足时不变）。
+- CI #297 修复：compileDebugKotlin 报 FileJobs 两处 Unresolved reference result（copy/move into/over itself 分支对话框返回值未声明，与 FileJobErrorAction 比较连带报错），系第173批清理未用返回值时误去掉该两处原有声明；已恢复两个分支的 val result 声明，其余三处173批新增对话框调用本就不使用返回值未动，仅修此两处，版本保持 1.10.60/215。

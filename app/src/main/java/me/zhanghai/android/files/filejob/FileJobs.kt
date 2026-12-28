@@ -1347,7 +1347,7 @@ private fun FileJob.copyOrMove(
             postCopyMoveNotification(transferInfo, source, type)
             return false
         }
-        showErrorDialog(
+        val result = showErrorDialog(
             getString(
                 type.getResourceId(
                     R.string.file_job_cannot_copy_into_itself_title,
@@ -1387,7 +1387,7 @@ private fun FileJob.copyOrMove(
             postCopyMoveNotification(transferInfo, source, type)
             return false
         }
-        showErrorDialog(
+        val result = showErrorDialog(
             getString(
                 type.getResourceId(
                     R.string.file_job_cannot_copy_over_itself_title,
