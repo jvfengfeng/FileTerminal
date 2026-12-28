@@ -61,7 +61,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.HoverInteraction
-import androidx.compose.foundation.interaction.hoverable
+import androidx.compose.foundation.hoverable
+import me.zhanghai.android.files.ui.PointerInputPolicy
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.isSecondaryPressed

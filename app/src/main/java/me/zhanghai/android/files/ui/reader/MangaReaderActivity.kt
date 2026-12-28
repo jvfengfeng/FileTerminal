@@ -626,11 +626,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(Unit) {
-                                    var pinchStartScale = 1.0f
                                     detectTransformGestures(
-                                        onGestureStart = { pinchStartScale = zoomScale },
-                                        onGesture = { _, zoomChange, _, _ ->
-                                            zoomScale = PointerInputPolicy.pinchScale(pinchStartScale, zoomChange)
+                                        onGesture = { _, _, zoomChange, _ ->
+                                            zoomScale = PointerInputPolicy.pinchScale(zoomScale, zoomChange)
                                         }
                                     )
                                 }
