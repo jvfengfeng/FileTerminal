@@ -20,13 +20,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.FileItem
-import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileSize
 import me.zhanghai.android.files.file.formatLong
 import me.zhanghai.android.files.filelist.getMimeTypeName
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.filelist.toUserFriendlyString
 import me.zhanghai.android.files.fileproperties.FilePropertiesFileViewModel
+import me.zhanghai.android.files.fileproperties.FilePropertiesText
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
 import me.zhanghai.android.files.provider.archive.ArchiveFileAttributes
 import me.zhanghai.android.files.provider.archive.archiveFile
@@ -175,16 +175,14 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     }
 
     private fun getDirectoryContentsText(count: Int, size: Long): String =
-        if (count == 0) {
+        if (FilePropertiesText.isEmptyContents(count)) {
             getString(R.string.empty)
         } else {
-            val fileSize = size.asFileSize()
-            val context = requireContext()
-            val sizeText = if (fileSize.isHumanReadableInBytes) {
-                fileSize.formatInBytes(context)
-            } else {
-                fileSize.formatHumanReadable(context)
-            }
+            // 第145批：文件夹总量大小走与占用分析同源的 FilePropertiesText 口径（原走 FileSize.formatHumanReadable
+            // 与列表页单个文件大小同源、与占用分析总量异源，同一文件夹两处显示不一致）；计数本体（walkFileTree
+            // 含子目录与文件、符号链接目标跟随走 BasicFileAttributes.size）与占用分析的链接不跟随快照口径不同，
+            // 属性页为「当前树实时汇总」语义，不在此统一遍历策略，仅收紧大小格式化与空夹文案范围。
+            val sizeText = FilePropertiesText.folderSizeText(size)
             getQuantityString(
                 R.plurals.file_properties_basic_contents_format, count, count, sizeText
             )

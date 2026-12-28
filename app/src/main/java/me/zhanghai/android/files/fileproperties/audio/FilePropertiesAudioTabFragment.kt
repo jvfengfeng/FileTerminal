@@ -14,6 +14,7 @@ import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.format
 import me.zhanghai.android.files.file.isAudio
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
+import me.zhanghai.android.files.fileproperties.FilePropertiesText
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
 import me.zhanghai.android.files.util.Stateful
@@ -65,7 +66,8 @@ class FilePropertiesAudioTabFragment : FilePropertiesTabFragment() {
             if (audioInfo.genre != null) {
                 addItemView(R.string.file_properties_audio_genre, audioInfo.genre)
             }
-            if (audioInfo.duration != null) {
+            // 第145批：时长 0ms 视为未知整行省略（与视频页同口径）
+            if (audioInfo.duration != null && !FilePropertiesText.isZeroDurationMillis(audioInfo.duration.toMillis())) {
                 addItemView(R.string.file_properties_media_duration, audioInfo.duration.format())
             }
             if (audioInfo.bitRate != null) {

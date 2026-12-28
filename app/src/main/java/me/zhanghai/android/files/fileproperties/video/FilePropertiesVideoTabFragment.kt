@@ -22,6 +22,7 @@ import me.zhanghai.android.files.file.formatLong
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
+import me.zhanghai.android.files.fileproperties.FilePropertiesText
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
 import me.zhanghai.android.files.util.Stateful
@@ -58,7 +59,11 @@ class FilePropertiesVideoTabFragment : FilePropertiesTabFragment() {
             if (videoInfo.title != null) {
                 addItemView(R.string.file_properties_media_title, videoInfo.title)
             }
-            if (videoInfo.dimensions != null) {
+            // 第145批：分辨率任一维为 0 视为未知整行省略（缺失键常返回 "0"，直显「0 × 1080」误导为已知值）
+            if (videoInfo.dimensions != null && !FilePropertiesText.isZeroDimension(
+                    videoInfo.dimensions.width, videoInfo.dimensions.height
+                )
+            ) {
                 addItemView(
                     R.string.file_properties_media_dimensions, getString(
                         R.string.file_properties_media_dimensions_format,
@@ -66,7 +71,8 @@ class FilePropertiesVideoTabFragment : FilePropertiesTabFragment() {
                     )
                 )
             }
-            if (videoInfo.duration != null) {
+            // 第145批：时长 0ms 视为未知整行省略（与音频页空值整行省略口径一致，原直显「0:00」）
+            if (videoInfo.duration != null && !FilePropertiesText.isZeroDurationMillis(videoInfo.duration.toMillis())) {
                 addItemView(R.string.file_properties_media_duration, videoInfo.duration.format())
             }
             if (videoInfo.date != null) {
