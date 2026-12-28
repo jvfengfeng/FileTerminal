@@ -18,10 +18,12 @@ object TrashRules {
         val dirName: String get() = deletedAt.toString() + "-" + id
     }
 
+    /** 过期判定（恰满 30 天算过期，与保险箱 VaultTrash.isExpired 同口径）：deletedAt<=0（孤儿元数据）算过期可清理；
+     *  时钟回拨（now<deletedAt）不算过期，避免误清未来条目。 */
     fun isExpired(deletedAt: Long, nowMs: Long): Boolean {
         if (deletedAt <= 0L) return true
         if (nowMs < deletedAt) return false
-        return nowMs - deletedAt > RETENTION_MS
+        return nowMs - deletedAt >= RETENTION_MS
     }
 
     fun partitionExpired(entries: List<Entry>, nowMs: Long): Pair<List<Entry>, List<Entry>> {

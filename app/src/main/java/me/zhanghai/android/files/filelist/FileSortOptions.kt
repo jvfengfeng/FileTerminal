@@ -29,8 +29,11 @@ data class FileSortOptions(
                 }.then(comparator)
             By.SIZE -> comparator = compareBy<FileItem> { it.attributes.size() }.then(comparator)
             By.LAST_MODIFIED ->
+                // 第 105 批：修改时间主键 + 名称链次序 + 路径兜底，同秒/同名不再依赖输入顺序；
+                // 降序时整链反转（含兜底）与既有「降序整链反转」口径一致，不做不对称特例。
                 comparator = compareBy<FileItem> { it.attributes.lastModifiedTime() }
                     .then(comparator)
+                    .thenBy { it.path.toString() }
         }
         when (order) {
             Order.ASCENDING -> {}

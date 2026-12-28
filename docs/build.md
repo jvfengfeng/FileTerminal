@@ -2384,3 +2384,21 @@ CI 修复（第 103 批推送后仍红自查）：逐文件复核四个改动—
 - 新增 library/BackLevel.kt（纯判定 vaultAction/overviewAction/libraryAction）与 BmeBatch104BackLevelTest（5 tests，16 条断言全手工复算：保险箱搜索>多选>父目录>退出全部组合、总览多选>搜索文本>无、顶层全局搜索>智能>分组>退出）。BackLevel 三个函数与 VaultActivity/MediaLibraryActivity 现行分支顺序同口径（保险箱顶栏已补齐后一致；媒体库顶栏全局搜索分支因模态不可达未在顶栏复现，属有意差异、单测与 BackHandler 对齐）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：内层 BackHandler 注册顺序与 rememberLazyGridState 编译）。
 - API 核对：局部变量先声明后用（exitMultiSelect 后注册、三个 GridState 各在使用处之前声明）；BackHandler/rememberLazyGridState 已补 import（前者在文件已导入、后者新增一行）；未新增 produceState、未用 java.time、未加图标；单测断言全布尔/枚举 equality，无 Int/Long 混排。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 节流路径未动）、无新增网络权限/依赖、保险箱不落明文（仅内存状态/索引路径）、向后兼容（返回层级只增不减、滚动恢复仅改善体验）。
+
+### 1.9.2（147）第 105 批（BME 分支，未提交）：时间与日期处理排查（清单）与两处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容；minSdk 21 不用 java.time。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】本地回收站过期口径与保险箱不一致（library/TrashRules.kt isExpired 原用 `> RETENTION_MS`，恰满 30 天整不算过期；vault/VaultTrash.kt isExpired 用 `>=` 同刻算过期）：同一保留期两处不同，本地恰 30 天条目要等下一毫秒才被清，且 VaultTrashReminder.ageDays（向下取整）与 VaultTrash.remainingDays（向上取整）文案在临界点可能同显「30 天前/剩余 0 天」类边界不一致。修法：TrashRules.isExpired 改 `>=` 与保险箱同口径（恰 30 天过期）；保留 <=0 孤儿元数据算过期可清理、时钟回拨 not-expired 的既有语义（保险箱 <=0 不过期为索引内节点口径差异，本批不强改，仅文档注明）。
+2. 【真实，已修-次扎实】文件排序按修改时间同秒不稳定（filelist/FileSortOptions.kt By.LAST_MODIFIED：主键 lastModifiedTime + 名称链 comparator，无路径兜底）：同秒/同毫秒且名称 collation key 相同（如仅大小写不同）时顺序依赖输入/目录枚举顺序，刷新后可能翻转；且 DESCENDING 整链反转使次序 key 方向与 NAME 降序一致属既有口径。修法：主键后追加 `.thenBy { it.path.toString() }` 全键兜底，同秒同名确定性排序，降序整链反转不变；不改 ASC/DESC 语义与 directories-first。
+3. 【核查合格，不改】阅读日历/月度报告跨月边界正确（library/ReadingCalendar.kt civil/epochDay 纯整数核心 + library/MonthlyReadingReport.kt monthRange/previousMonthRange 经 civilOf(epochDayOf(y,m,1)) 互转）：12 月->次年 1 月、闰年 2 月 29 天、monthRange 半开区间 [当月1, 次月1) 与 previousMonthRange 以 start 前一天定月均正确；parseDay 回转校验拒绝 02-30；todayEpochDay 用 Calendar 本地时区取当天（切时区后按新本地日记账，属既有口径）。
+4. 【核查合格，不改】文件修改时间显示无实锤 bug：library/LargeFileCleaner.kt 与 DuplicateFiles.kt formatModified 对 <=0（1970 前/未知）返回「未知时间」、未来时间按 SimpleDateFormat 原样显示本地日期（不钳制属文件系统事实展示）；RecentOpenedFormat 对 <=0 返回空串、未来时间 dayDiff 钳 0 显示「今天打开」（已由本次单测固定）。
+5. 【核查合格，不改】进度时长格式化与排序同秒稳定性合格：MediaLibraryQuery.formatSpent 负数钳 0、满 24 小时显示「N小时M分」不进位天（既有统一口径，单测固定）；MonthlyReadingReport.deltaLine 负差用绝对值拼符号正确；MediaLibraryQuery.sort 各分支已带 addedAt/title/key 确定性次序键（第 101 批），VaultManager.trashItems 同 trashedAt 仅依赖稳定排序（同刻多条概率低，本批不硬加）。
+6. 【核查合格，不改】自动锁定计时：VaultManager scheduleLockLocked/rescheduleAutoLock 用 Handler.postDelayed(delayMs) 由 VaultAutoLock 纯逻辑钳制（0=不自动锁），界面计数归零才启动、导入进行中不启动，墙钟回拨不影响 Handler 单调计时，无 bug。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch105TimeRulesTest（4 tests）：TrashRules 恰 30 天临界（+30d-1ms 不过期/+30d 过期）与孤儿/回拨/刚删边界、formatSpent 负数钳 0 与 25 小时/90 分钟、RecentOpenedFormat 未来时间按今天与 0 不显示——断言全手工复算（30d=2592000000ms、90min=5400000ms->1小时30分、25h->25小时0分）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：FileSortOptions 路径兜底编译与 TrashRules 边界断言）。
+- API 核对：局部变量先声明后用（路径兜底在 comparator 链内无新变量）；跨包无新增 import（FileSortOptions 同文件既有 API、TrashRules 同包）；未新增 produceState、未用 java.time、未加图标；单测 Long 字面量（1_700_000_000_000L/dayMs Long）与被测 Long 返回对齐，无 Int/Long 混排断言。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 节流/自动锁路径未动）、无新增网络权限/依赖、保险箱不落明文（仅内存判定/排序键）、向后兼容（恰 30 天提前至多 1ms 清理、排序次序键只增不减）。
