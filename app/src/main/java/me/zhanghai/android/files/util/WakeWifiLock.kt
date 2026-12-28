@@ -17,18 +17,24 @@ class WakeWifiLock(tag: String) {
         wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, tag)
             .apply { setReferenceCounted(false) }
 
+    // 第185批：获取带安全超时（十分钟）防异常未释放持续耗电；释放前查 isHeld 防重复释放抛异常；任务计数归零才释放的收敛口径在服务层把关。
     var isAcquired: Boolean = false
+        get() = wakeLock.isHeld
         set(value) {
-            if (field == value) {
-                return
-            }
             if (value) {
-                wakeLock.acquire()
-                wifiLock.acquire()
+                if (!wakeLock.isHeld) {
+                    wakeLock.acquire(me.zhanghai.android.files.filejob.BackgroundPowerRules.wakeLockTimeoutMs(0L))
+                }
+                if (!wifiLock.isHeld) {
+                    wifiLock.acquire()
+                }
             } else {
-                wifiLock.release()
-                wakeLock.release()
+                if (wifiLock.isHeld) {
+                    wifiLock.release()
+                }
+                if (wakeLock.isHeld) {
+                    wakeLock.release()
+                }
             }
-            field = value
         }
 }

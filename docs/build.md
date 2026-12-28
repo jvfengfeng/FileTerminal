@@ -3710,3 +3710,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；LibraryMigrationRules 在 library 同包，MediaLibrary 同包引用无新增导入；AppUpgrader 用全限定名引用 library 纯逻辑（app 包引用 library 纯函数无新增导入区改动，库模块纯逻辑无 Android 依赖）；局部变量先声明后用（storedVersionCode 与 storedOrdinalText 与 valueOrdinal 先算后判）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单行坏媒体库条目跳行其余入册不整库回滚、枚举设置旧坏序号回默认不崩、降级安装不重跑迁移不回写低码且再升级只跑真正升档、损坏主库仍走 .bak 恢复、未知保险箱头版本明确拒绝）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.71/226、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库 JSON 容错与既有偏好同步提交）、保险箱不落明文（保险箱元数据版本口径未改）、向后兼容（合法行与合法序号与正常升档行为不变，仅坏行坏序号与降级回写收敛）。
+
+### 第185批：低电量与后台限制边界排查修复（1.10.72/227）
+
+> 暂停新大功能，不加字号间距类设置；只查低电量与后台限制链路的真实边界：长任务（复制与压缩与扫描与哈希）后台被杀后状态与残留、唤醒锁获取释放配对与超时、省电模式下定时任务（自动上锁与睡眠定时）漂移、任务通知在后台限制下更新频率、进程被杀后任务恢复提示。暗码下限 6 位与节流保留（本批未触解锁链）、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 与 explain 定位 FileJobService 与 WakeWifiLock 与 VaultManager 自动上锁与 SleepTimer 及 FileJobs 通知节流链，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-唤醒锁无超时且释放无守卫】util/WakeWifiLock 原以无超时 acquire 获取 PARTIAL_WAKE_LOCK 与 WifiLock 且不查 isHeld 直接 release：任务异常路径未走到释放时锁被无限期持有持续耗电耗尽电量；重复释放对 WifiLock 抛 IllegalArgumentException 会中断服务更新路径。修法：获取改带安全超时（十分钟经纯逻辑 BackgroundPowerRules.wakeLockTimeoutMs 收敛，零负归一上界正值钳上界）系统到时自动释放；释放前查 isHeld 幂等静默；持有与否只看运行任务计数收敛（shouldHoldWakeLock），与既有服务计数把关同源。
+2. 【真实，已修-取消任务只摘登记未取消底层且空服务粘性耗电】filejob/FileJobService.cancelJob 原先 runningJobs.removeFirst 只摘运行登记表却未对对应 Future 调 cancel：用户点取消后任务实际继续后台跑，却再无登记可取消，且唤醒锁在无登记后已释放造成任务无锁续跑与通知已死状态不一致（哈希与扫描等无输出任务尤其静默）。另 onStartCommand 原恒 START_STICKY 且最后一个任务结束后服务不自停：进程被后台杀后空服务反复拉起空转耗电且无任务可恢复提示（半成品文件由既有任务失败清理与启动清理覆盖，本处不新增恢复功能）。修法：取消先摘登记再对底层 Future 调 cancel 并收敛锁态与空自停；提交完成路径与取消路径在清空运行表时统一 stopSelf（新增任务重新拉起服务）；重启模式收敛纯逻辑 restartedServiceMode（有明确启动意图或有在跑任务粘性、空意图零任务不粘性回不粘防空转拉起）。
+3. 【真实，已修-通知节流墙钟跳变误发】filejob/FileJobs 的 ScanInfo 与 TransferInfo.shouldPostNotification 原以 System.currentTimeMillis 墙钟做 500ms 节流：系统时间被改或省电久冻结后恢复时墙钟突跳会集中狂发通知（后台限制下更耗电且刷屏），或回拨后久不发进度看似卡死。修法：判定收敛纯逻辑 BackgroundPowerRules.shouldPostNotification（单调钟 elapsedRealtime 口径、500ms 下限锚点、从未发必发、时钟回绕必发纠偏），两处改单调钟入参；扫描每百文件强制一发口径不变，进度回调 200ms 既有不变。
+4. 【核查合格不改-省电定时漂移】vault/VaultManager 自动上锁为界面在屏计数归零后主线程 Handler.postDelayed 墙钟延时：省电冻结期延时顺延是系统预期行为且上锁只会晚不会早（不扩大解锁窗口的反面：冻结期界面已不在屏、进程被冻期间无外部进入面），解锁节流既有走单调钟剩余取 max 口径（第28行注释锚点）合格；视频 SleepTimer 第127批已用冻结剩余加恢复播放重建截止防暂停漂移、到时判定墙钟截止接续播放后立即纠偏既有；TTS 朗读定时以 speaking 态轮询墙钟、停朗读即清截止既有，冻结期 TTS 引擎同步冻结不播音频，恢复即按墙钟判定到时停既有。合格不动。
+5. 【核查合格不改-被杀残留与恢复提示】长任务写盘走既有原子口径（复制冲突半成品由任务失败路径清理、解压走专用清理、保险箱导入临时密文与漫画缓存启动清理与代次清理第180批已锁、媒体库 tmp 启动清理既有）；进程被杀后不自动重跑未持久化任务是既有设计（无任务快照落盘），恢复提示靠任务失败通知与启动清理静默收口，本批问题 2 的空服务不粘性避免无意义拉起后假恢复。合格不动，后续如需任务快照恢复另行立批。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch185BackgroundPowerTest（3 test，纯逻辑无需 Robolectric）：锁安全超时 600000 与五组归一钳制加持有四组合手工复算、通知节流八断言（从未发与负上次必发、499 不发 500 发、下限锚点按 500 算、回绕必发）、服务重启四组合（明确启动必粘、空意图零任务不粘、空意图有任务粘）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；BackgroundPowerRules 在 filejob 同包，FileJobService 同包引用无新增导入，WakeWifiLock 用全限定名引用 filejob 纯逻辑（util 包不新增跨包导入区），FileJobs 新增 SystemClock 一行标准库导入；局部变量先声明后用（nowElapsedMs 与 shouldPost 与 removedEntry 与 mode 先算后判）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长复制点取消后任务真停且唤醒锁释放、最后任务结束服务自停不空转、锁十分钟安全超时到时系统自动释放不残留、省电冻结后进度通知不狂发不永卡、自动上锁冻结顺延晚锁不早锁、睡眠定时暂停恢复不漂移）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.72/227、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库单调钟与既有唤醒锁超时）、保险箱不落明文（本批未触保险箱文件链）、向后兼容（正常获取释放与粘性续跑与节流发通知行为不变，仅超时兜底、取消真停、空服务自停与单调钟纠偏收敛）。

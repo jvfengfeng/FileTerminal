@@ -45,7 +45,11 @@ class FileJobService : Service() {
 
     override fun onBind(intent: Intent): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 第185批：空意图重建且无在跑任务不粘性拉起（防后台被杀后空服务反复耗电）；有明确启动意图或有任务保持粘性续跑。
+        val mode = BackgroundPowerRules.restartedServiceMode(intent != null, jobCount)
+        return if (mode == 1) START_STICKY else START_NOT_STICKY
+    }
 
     private val jobCount: Int
         get() = synchronized(runningJobs) { runningJobs.size }
@@ -58,6 +62,10 @@ class FileJobService : Service() {
                 synchronized(runningJobs) {
                     runningJobs.remove(job)
                     updateWakeWifiLockLocked()
+                    // 第185批：最后一个任务结束即停服务并释放前台通知，避免空服务与唤醒锁后台空转耗电（新增任务会重新拉起）。
+                    if (runningJobs.isEmpty()) {
+                        stopSelf()
+                    }
                 }
             }
             runningJobs[job] = future
@@ -67,8 +75,16 @@ class FileJobService : Service() {
 
     private fun cancelJob(id: Int) {
         synchronized(runningJobs) {
-            runningJobs.removeFirst { it.key.id == id }?.value?.cancel(true)
+            // 第185批：取消必须在移除运行登记前先取消底层 Future（原先只摘登记未取消，任务实际继续跑且无法再取消，唤醒锁在无登记后误释放）。
+            val removedEntry = runningJobs.entries.firstOrNull { it.key.id == id }
+            if (removedEntry != null) {
+                runningJobs.remove(removedEntry.key)
+                removedEntry.value.cancel(true)
+            }
             updateWakeWifiLockLocked()
+            if (runningJobs.isEmpty()) {
+                stopSelf()
+            }
         }
     }
 

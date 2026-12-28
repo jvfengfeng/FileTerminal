@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.os.Environment
 import androidx.annotation.AnyRes
 import androidx.annotation.PluralsRes
@@ -322,14 +323,19 @@ private class ScanInfo {
     }
 
     fun shouldPostNotification(): Boolean {
-        val currentTimeMillis = System.currentTimeMillis()
-        return if (fileCount % 100 == 0
-            || lastNotificationTimeMillis + NOTIFICATION_INTERVAL_MILLIS < currentTimeMillis) {
-            lastNotificationTimeMillis = currentTimeMillis
-            true
-        } else {
-            false
+        // 第185批：节流走单调钟（elapsedRealtime）防改系统时间/省电冻结下墙钟跳变误发或永不发；每百文件强制一发口径不变。
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        if (fileCount % 100 == 0) {
+            lastNotificationTimeMillis = nowElapsedMs
+            return true
         }
+        val shouldPost = BackgroundPowerRules.shouldPostNotification(
+            lastNotificationTimeMillis, nowElapsedMs, NOTIFICATION_INTERVAL_MILLIS
+        )
+        if (shouldPost) {
+            lastNotificationTimeMillis = nowElapsedMs
+        }
+        return shouldPost
     }
 }
 
@@ -466,13 +472,15 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     }
 
     fun shouldPostNotification(): Boolean {
-        val currentTimeMillis = System.currentTimeMillis()
-        return if (lastNotificationTimeMillis + NOTIFICATION_INTERVAL_MILLIS < currentTimeMillis) {
-            lastNotificationTimeMillis = currentTimeMillis
-            true
-        } else {
-            false
+        // 第185批：单调钟节流同扫描口径（后台限制下通知更新频率有下限锚点，不因省电冻结墙钟后集中狂发）。
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val shouldPost = BackgroundPowerRules.shouldPostNotification(
+            lastNotificationTimeMillis, nowElapsedMs, NOTIFICATION_INTERVAL_MILLIS
+        )
+        if (shouldPost) {
+            lastNotificationTimeMillis = nowElapsedMs
         }
+        return shouldPost
     }
 }
 
