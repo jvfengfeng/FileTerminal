@@ -1221,22 +1221,37 @@ object MediaLibrary {
 
     /** 当前全部状态快照（供备份导出/导入合并）。保险箱条目在导出层再做脱敏。 */
     fun backupSnapshot(): LibraryBackupData = synchronized(lock) {
+        // 第 172 批：按日时长随快照一同导出，导入合并后与条目累计时长对账（仅日期与毫秒数字）
+        val dailyCopy = LinkedHashMap<String, Map<String, Long>>()
+        for ((k, inner) in dailySpent) {
+            val norm = ReadingCalendar.normalize(inner)
+            if (norm.isNotEmpty()) dailyCopy[k] = norm
+        }
         LibraryBackupData(
             items = libraryItems.values.toList(),
             groups = groups.values.map { LibraryBackupGroup(it.group, it.itemKeys.toList(), HashMap(it.itemAddedAt)) },
             progresses = progress.values.toList(),
-            titles = HashMap(titles)
+            titles = HashMap(titles),
+            dailySpent = dailyCopy
         )
     }
 
     /** 导入备份：先由调用方校验/解析为纯数据；此处合并（同 key 导入条目为准，进度取较新 updatedAt，spentMs 取较大）。失败不改现有数据。 */
     fun importBackupData(incoming: LibraryBackupData): LibraryBackupMergeResult = synchronized(lock) {
-        val current = LibraryBackupData(libraryItems.values.toList(), groups.values.map { LibraryBackupGroup(it.group, it.itemKeys.toList(), HashMap(it.itemAddedAt)) }, progress.values.toList(), HashMap(titles))
+        val currentDaily = LinkedHashMap<String, Map<String, Long>>()
+        for ((k, inner) in dailySpent) {
+            val norm = ReadingCalendar.normalize(inner)
+            if (norm.isNotEmpty()) currentDaily[k] = norm
+        }
+        val current = LibraryBackupData(libraryItems.values.toList(), groups.values.map { LibraryBackupGroup(it.group, it.itemKeys.toList(), HashMap(it.itemAddedAt)) }, progress.values.toList(), HashMap(titles), currentDaily)
         val merged = LibraryBackupMerge.merge(current, incoming)
         libraryItems.clear(); merged.items.forEach { libraryItems[it.key] = it }
         groups.clear()
         merged.groups.forEach { bg -> val r = GroupRecord(bg.group); r.itemKeys.addAll(bg.itemKeys); r.itemAddedAt.putAll(bg.itemAddedAt); groups[bg.group.id] = r }
         progress.clear(); merged.progresses.forEach { progress[it.key] = it }
+        // 第 172 批：合并后的按日时长写回（旧备份无此字段时合并结果保留现库日历，不清空既有阅读日历）
+        dailySpent.clear()
+        for ((k, inner) in merged.dailySpent) dailySpent[k] = inner.toMutableMap()
         // 仅清「本次新导入」保险箱条目的密文残留（其标题本就为空/占位，解锁后回填）；已有条目密文保留以便恢复
         val previousKeys = current.items.map { it.key }.toSet()
         for (item in merged.items) if (isVaultKey(item.key) && item.key !in previousKeys) vaultTitleCipher.remove(item.key)

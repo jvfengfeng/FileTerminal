@@ -3477,3 +3477,23 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无引擎设备点听书有明确提示、来电时朗读停下且不与对方混音、拔耳机朗读停、目录切章后旧章语音停、切后台朗读停）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.58/213、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（系统 TTS 与音频焦点均为既有系统能力）、保险箱不落明文（新监听不读正文不写文件）、向后兼容（语速/音调/定时档位与键不变、单章朗读语义不变）。
 - CI #294 修复：音频焦点 DisposableEffect 块末尾原为诊断语句（Unit）导致 DisposableEffectResult 类型不匹配，已把块内仅剩的 onDispose 移到诊断取值之后、块末尾只留该 onDispose 返回（归还音频焦点与注销拔出广播配对不泄漏），仅修此一处，版本保持 1.10.58/213。
+
+### 第172批：媒体库统计口径一致性排查修复（1.10.59/214）
+
+> 暂停新大功能，不加字号间距类设置；只查统计三处口径、时长对账、评分口径与空间口径的真实不一致，修真实存在项并统一到一处纯逻辑，合格项不硬改。暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（备份日历字段仅 key 与日期数字，保险箱条目同属数字口径）、向后兼容（备份新字段为可选对象，旧备份/旧版本互不影响）。本批先用 graphify query/explain 定位 MediaLibraryStats/MediaLibraryOverviewCalc/RatingStats/TypeCompletion/GroupStats/dailySpentForScope 链路再回源码确认，并比对第120批已声明的「完成率仍向下取整」例外。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-完成率三处向下取整 vs 进度百分比四舍五入】library/TypeCompletion.kt percentOf、library/GroupStats.kt percentOf、library/FavoriteStats.kt percentOf 各自 (finished*100/total) 向下取整（如 2/3=66），而 MediaEntry.percent 与 MediaLibraryQuery.stats 的 avgPercent 自第120批起四舍五入（2/3 等价进度 67），同一批数据在首页平均百分比、分组卡片、分组详情与收藏完成率之间相差 1 个百分点；第120批注释曾声明此例外并存。修法：新增唯一纯逻辑 library/StatsPercent.percentOf(total, finished)（公式 (finished钳0..total*100 + total/2)/total 再钳 0..100，总数非正为 0），三处完成率改走同一实现；首页 avgPercent 口径不变（已是四舍五入）。
+2. 【真实，已修-评分平均两套口径】library/MediaLibraryOverview.kt compute 按原始 rating in 1..5 过滤并直接求平均，脏值（如手工改库/异常导入留下 9）被静默排除（ratedCount 少计、平均偏低）；library/RatingStats.kt distribution 先钳制 0..5 再计数（脏值 9 按 5 星计入分布与平均）。正常写入路径（setRating/setRatingForKeys/备份解析/library.json 读取）均已钳制，故仅脏数据下两处平均不一致。修法：OverviewCalc 按类型与总计两处改为先钳制 0..5 再判已评分并求平均，与 RatingStats 统一（正常数据零变化，仅脏值口径收敛）。
+3. 【真实，已修-阅读时长累计与日历汇总不对账（备份缺日常表）】日常增量本身对账：addSpentMs 同一钳制增量同时写条目累计（钳单条 365 天）与 dailySpent 按日（跨天拆分、单日钳 24 小时），首页与总览的累计时长同源 item.spentMs、热力图/今日/本周/月报同源 dailySpentForScope，正常使用下日历合计与累计一致（单日超 24 小时多条合并时日历钳 24 小时的设计上限除外）。缺口在备份：LibraryBackup 导出/解析与 MediaLibrary.backupSnapshot/importBackupData 从不携带 dailySpent，换机或重装导入后条目累计时长已通过 spentMs 恢复而日历全空，热力图与累计永久对不上；且导入合并若直接以空表覆盖会清掉现库既有日历。修法：LibraryBackupData 增可选 dailySpent 字段（缺省空表兼容旧备份且旧版本忽略新字段），导出层与快照层写出按日期数字、解析层非法日期键丢弃且非数字单日值丢弃；合并时同 key 同日取较大者（与 spentMs 取较大同口径）、无对应条目的幽灵 key 丢弃；MediaLibrary 导入把合并结果写回、旧备份导入保留现库日历不清空。
+4. 【核查合格不改-总数/已看完口径与死条目】首页统计条（MediaLibraryQuery.stats over allEntries）、统计总览 bars/总计（scopeOverview/overview，均经 libraryItems 按类型+keyScope 作用域过滤后 MediaLibraryOverviewCalc.compute）与分组卡片/详情（GroupStats.scopedCounts(lineOf 用 Count(items.size, finished))) 三处同源：total 均为 entries.size（分组为该组条目数），finished 均为 readState==FINISHED（手动标记优先），作用域均按 v: 前缀隔离；保险箱锁定时保险箱总览为 null 不展示、本地作用域不含 v: 条目，锁定不计入任何可见统计。死条目（已删文件）在 libraryItems 层保留、由 StaleLibraryItems 另行检测清理（第120批既有结论），三处一致计入而非某处多计。libraryItems 还会把仅存在分组的旧条目合并登记，与分组计数同源不重复。合格不动。
+5. 【核查合格不改-完成率徽标空类型与分母零】TypeCompletion.lineOf 总数为 0 返回空串不附徽标、GroupStats 全零返回「共 0 项」、FavoriteStats 空收藏返回「收藏 0 项」，三者经 StatsPercent 后分母非正仍为 0 不崩，文案口径不变。合格不动。
+6. 【核查合格不改-占用空间无汇总统计、仅单条展示】全仓无「媒体库总占用空间」汇总渲染（仅条目卡片 MediaSize.format(item.sizeBytes) 单条展示与 SIZE_DESC 排序），故无空间汇总与实际文件大小对账面。单条 sizeBytes 由 registerLibraryItemLocked 在登记时解析（本地 File.length、保险箱解锁时节点 size，锁定时 UNKNOWN 展示为空），已有已知大小时不刷新——文件登记后再变大/变小条目展示沿用登记时数字、保险箱条目解锁后在界面重登记时才补解析。本批不改该登记口径（属展示缓存设计而非统计口径，且空间排序与展示同源一致）；若后续要实时占用需另起按需解析任务。
+7. 【核查合格不改-条目级百分比与 avgPercent】MediaEntry.percent 四舍五入（第120批）已与顶部 avgPercent 同口径，readState 以 percent>=100 判已读完；连播/继续观看等阈值复用 percent/readState，未发现额外跨口径换算。本批未触。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch172StatsConsistencyTest（4 test，Robolectric/sdk34 因经 LibraryBackupJson 用 org.json）：StatsPercent 手工复算（1/3=33、2/3=67、1/2=50、3/4=75、1/6=17、5/6=83 与防呆钳制、三处完成率同值与分组文案「67%」）、评分脏值 9/-2 钳制后分布与总览平均一致（counts 与 avg 4.0 手算）、备份 dailySpent 导出-解析往返与同日取大合并（幽灵 key 丢弃、合并日历合计 20_000 与条目累计对账）、旧备份无字段导入保留现库日历。
+- 既有第29批与第120批的向下取整断言（2/3=66）已同步改为四舍五入 67 并注明第172批；第27/28批断言（1/4=25、1/3=33、1/2 类）四舍五入后数值不变，未动。
+- 未新增 produceState/java.time/图标/权限/网络；新纯逻辑 StatsPercent 在 library 包内无新跨包导入，OverviewCalc 与 LibraryBackup 均在同包直接引用；局部变量先声明后用（合并日历 mergedDaily/innerCur/innerInc/dayKeys 先算后写回、currentDaily 先算后构造 current），Int/Long 对齐（StatsPercent 以 Long 乘加、备份日历值 Long）；注释无斜杠星号/星号斜杠字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：2/3 数据三处完成率同为 67%、脏评分平均两处一致、备份导入后热力图恢复且与累计时长对账）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.59/214、暗码 6 位与节流保留（未动解锁链）、不新增网络权限/依赖、保险箱不落明文（备份日历仅日期数字、合并丢弃幽灵 key）、向后兼容（dailySpent 备份字段可选、新旧版本互读；完成率显示由向下取整改四舍五入为既定收敛）。

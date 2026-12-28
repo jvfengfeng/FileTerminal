@@ -23,8 +23,7 @@ object FavoriteStats {
     fun lineOf(c: Count): String =
         if (c.finished > 0) "收藏 " + c.favorites + " 项 · 已读完 " + c.finished else "收藏 " + c.favorites + " 项"
 
-    /** 收藏完成率（0..100 整数百分比）：收藏为 0 时为 0。 */
-    fun percentOf(c: Count): Int = if (c.favorites <= 0) 0 else (c.finished * 100 / c.favorites).coerceIn(0, 100)
+    fun percentOf(c: Count): Int = StatsPercent.percentOf(c.favorites, c.finished)
 
     /** 完整文案：收藏数 · 已读完数 · 收藏完成率；空收藏只显示「收藏 0 项」。 */
     fun summaryLine(c: Count): String =

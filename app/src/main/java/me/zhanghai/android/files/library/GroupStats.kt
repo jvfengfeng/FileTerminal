@@ -22,8 +22,7 @@ object GroupStats {
     fun lineOf(c: Count): String =
         if (c.finished > 0) "共 " + c.total + " 项 · 已读完 " + c.finished else "共 " + c.total + " 项"
 
-    /** 完成率文案（0..100 整数百分比）：总数为 0 时为 0。 */
-    fun percentOf(c: Count): Int = if (c.total <= 0) 0 else (c.finished * 100 / c.total).coerceIn(0, 100)
+    fun percentOf(c: Count): Int = StatsPercent.percentOf(c.total, c.finished)
 
     /** 完整文案：总数 · 已读完数 · 完成率；无条目只显示总数。 */
     fun summaryLine(c: Count): String =

@@ -92,8 +92,8 @@ class BmeBatch120StatsConsistencyTest {
         assertEquals("", TypeCompletion.lineOf(0, 0))
         assertEquals("0.0%", FolderUsage.percentText(0L, 0L))
         assertEquals(0f, FolderUsage.ratio(100L, 0L))
-        // 四舍五入口径与一处例外并存声明：比较完成率仍向下取整（2/3=66），不与进度百分比强行统一（见 docs）
-        assertEquals(66, TypeCompletion.percentOf(3, 2))
-        assertEquals(66, GroupStats.percentOf(GroupStats.Count(3, 2)))
+        // 第 172 批：完成率与进度百分比同为四舍五入口径（2/3=67），唯一例外已消除（三处一致）
+        assertEquals(67, TypeCompletion.percentOf(3, 2))
+        assertEquals(67, GroupStats.percentOf(GroupStats.Count(3, 2)))
     }
 }

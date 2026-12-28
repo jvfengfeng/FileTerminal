@@ -4,15 +4,11 @@ import java.util.Locale
 
 /** 媒体库类型完成率统计纯逻辑：每类型已读完/总数百分比（已读完成口径与 MediaEntry.readState/MediaTypeStats.finished 一致：手动标记优先）。
  *  供统计总览每类型行附完成率徽标；调用方按 dataScope 作用域汇总（overviewEntries 已按作用域隔离，保险箱锁定时总览不展示）。
- *  percentOf：总数为 0 时为 0（空类型口径）；否则 finished*100/total 向下取整并钳 0..100。
+ *  percentOf：总数非正时为 0（空类型口径）；否则经 StatsPercent 四舍五入口径（第 172 批统一）。
  *  lineOf：总数为 0 时返回空串不附任何徽标；有条目时返回「· 完成率 N%」。纯内存计算，不解密、不落盘。 */
 object TypeCompletion {
     /** 单类型完成率（0..100 整数百分比）：总数≤0 时为 0；finished 钳到 0..total。 */
-    fun percentOf(total: Int, finished: Int): Int {
-        if (total <= 0) return 0
-        val done = finished.coerceIn(0, total)
-        return (done * 100 / total).coerceIn(0, 100)
-    }
+    fun percentOf(total: Int, finished: Int): Int = StatsPercent.percentOf(total, finished)
 
     fun percentOf(stats: MediaTypeStats): Int = percentOf(stats.total, stats.finished)
 

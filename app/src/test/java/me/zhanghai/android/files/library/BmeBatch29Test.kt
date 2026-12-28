@@ -112,7 +112,8 @@ class BmeBatch29Test {
         assertEquals(0, TypeCompletion.percentOf(4, 0))
         assertEquals(25, TypeCompletion.percentOf(4, 1))
         assertEquals(33, TypeCompletion.percentOf(3, 1))
-        assertEquals(66, TypeCompletion.percentOf(3, 2))
+        // 第 172 批：完成率四舍五入口径统一（2/3=67，与进度百分比一致；旧向下取整 66 已废弃）
+        assertEquals(67, TypeCompletion.percentOf(3, 2))
         assertEquals(100, TypeCompletion.percentOf(2, 2))
         // finished 超总数钳到总数
         assertEquals(100, TypeCompletion.percentOf(2, 99))

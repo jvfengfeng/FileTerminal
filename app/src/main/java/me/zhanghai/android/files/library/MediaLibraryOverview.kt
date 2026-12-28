@@ -47,23 +47,24 @@ object MediaLibraryOverviewCalc {
         val grouped = entries.groupBy { it.item.type }
         val byType = TYPES.map { type ->
             val list = grouped[type].orEmpty()
-            val rated = list.filter { it.item.rating in 1..5 }
+            // 第 172 批：评分先钳制 0..5 再计已评分，与 RatingStats 分布口径统一（脏值 9 按 5 星计入分布与平均，不再被静默排除导致两处平均不一致）
+            val rated = list.filter { it.item.rating.coerceIn(0, 5) in 1..5 }
             MediaTypeStats(
                 type = type,
                 total = list.size,
                 finished = list.count { it.readState == MediaReadState.FINISHED },
                 spentMs = list.sumOf { it.item.spentMs.coerceAtLeast(0L) },
-                avgRating = if (rated.isEmpty()) 0.0 else rated.sumOf { it.item.rating }.toDouble() / rated.size,
+                avgRating = if (rated.isEmpty()) 0.0 else rated.sumOf { it.item.rating.coerceIn(0, 5) }.toDouble() / rated.size,
                 ratedCount = rated.size
             )
         }
-        val allRated = entries.filter { it.item.rating in 1..5 }
+        val allRated = entries.filter { it.item.rating.coerceIn(0, 5) in 1..5 }
         return MediaLibraryOverview(
             byType = byType,
             total = entries.size,
             finished = entries.count { it.readState == MediaReadState.FINISHED },
             spentMs = entries.sumOf { it.item.spentMs.coerceAtLeast(0L) },
-            avgRating = if (allRated.isEmpty()) 0.0 else allRated.sumOf { it.item.rating }.toDouble() / allRated.size,
+            avgRating = if (allRated.isEmpty()) 0.0 else allRated.sumOf { it.item.rating.coerceIn(0, 5) }.toDouble() / allRated.size,
             ratedCount = allRated.size
         )
     }

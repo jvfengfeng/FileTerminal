@@ -6,9 +6,9 @@ import org.json.JSONObject
 
 /** 备份纯数据（与落盘 JSON 对应部分）。保险箱条目导出的 title 必须为空（见 toJson）。 */
 data class LibraryBackupGroup(val group: MediaGroup, val itemKeys: List<String>, val itemAddedAt: Map<String, Long> = emptyMap())
-data class LibraryBackupData(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val titles: Map<String, String> = emptyMap())
+data class LibraryBackupData(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val titles: Map<String, String> = emptyMap(), val dailySpent: Map<String, Map<String, Long>> = emptyMap())
 data class LibraryBackupMergeResult(val itemsAdded: Int = 0, val itemsUpdated: Int = 0, val progressesUpdated: Int = 0, val groupsAdded: Int = 0)
-data class MergedBackup(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val result: LibraryBackupMergeResult)
+data class MergedBackup(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val result: LibraryBackupMergeResult, val dailySpent: Map<String, Map<String, Long>> = emptyMap())
 
 object LibraryBackupMerge {
     const val BACKUP_VERSION = 1
@@ -71,7 +71,26 @@ object LibraryBackupMerge {
         }
         // Batch114: drop progress rows whose key has no item in merged set (orphan progress for deleted/restored-away entries must not resurrect)
         val keptProgs = progs.values.filter { items.containsKey(it.key) }
-        return MergedBackup(items.values.toList(), groups.values.toList(), keptProgs, LibraryBackupMergeResult(itemsAdded, itemsUpdated, progUpdated, groupsAdded))
+        // 第 172 批：按日时长随备份一同合并（同 key 同日取较大者，与 spentMs 取较大同口径），并丢弃无对应条目的幽灵 key，
+        // 否则导入后条目累计时长已恢复而日历表全空、日历汇总与累计对不上。此前备份不带 dailySpent 是对账缺口。
+        val mergedDaily = LinkedHashMap<String, Map<String, Long>>()
+        val dailyKeys = LinkedHashSet<String>()
+        dailyKeys.addAll(current.dailySpent.keys)
+        dailyKeys.addAll(incoming.dailySpent.keys)
+        for (k2 in dailyKeys) {
+            if (!items.containsKey(k2)) continue
+            val mergedInner = LinkedHashMap<String, Long>()
+            val innerCur = ReadingCalendar.normalize(current.dailySpent[k2])
+            val innerInc = ReadingCalendar.normalize(incoming.dailySpent[k2])
+            val dayKeys = LinkedHashSet<String>()
+            dayKeys.addAll(innerCur.keys)
+            dayKeys.addAll(innerInc.keys)
+            for (dk in dayKeys) {
+                mergedInner[dk] = maxOf(innerCur[dk] ?: 0L, innerInc[dk] ?: 0L).coerceAtMost(ReadingCalendar.MAX_DAY_MS)
+            }
+            if (mergedInner.isNotEmpty()) mergedDaily[k2] = mergedInner
+        }
+        return MergedBackup(items.values.toList(), groups.values.toList(), keptProgs, LibraryBackupMergeResult(itemsAdded, itemsUpdated, progUpdated, groupsAdded), mergedDaily)
     }
 }
 
@@ -118,6 +137,16 @@ object LibraryBackupJson {
         root.put("progress", progs)
         val titles = JSONObject(); for ((k, v) in data.titles) if (!k.startsWith("v:")) titles.put(k, v)
         root.put("titles", titles)
+        // 第 172 批：按日时长随备份导出（仅 key 与日期数字，无标题/正文）；旧版本忽略此字段，新版本缺字段时按空表读，向后兼容
+        val dsObj = JSONObject()
+        for ((k, inner) in data.dailySpent) {
+            val norm = ReadingCalendar.normalize(inner)
+            if (norm.isEmpty()) continue
+            val io = JSONObject()
+            for ((dk, v) in norm) io.put(dk, v)
+            dsObj.put(k, io)
+        }
+        if (dsObj.length() > 0) root.put("dailySpent", dsObj)
         return root.toString()
     }
 
@@ -187,6 +216,22 @@ object LibraryBackupJson {
         }
         val titles = HashMap<String, String>(); val tObj = root.optJSONObject("titles") ?: JSONObject()
         for (k in tObj.keys()) if (!k.startsWith("v:")) titles[k] = tObj.optString(k)
-        return LibraryBackupData(items, groups, progs, titles)
+        // 第 172 批：按日时长解析（缺字段=空表兼容旧备份；非法日期键丢弃、正值钳单日上限，与 library.json 读取同口径）；
+        // 值须为数字方计入（字符串冒充数字的单日值丢弃，不整包拒绝——该字段为辅助日历数据且旧备份恒无此字段）
+        val dailySpent = LinkedHashMap<String, Map<String, Long>>()
+        val dsObj = root.optJSONObject("dailySpent")
+        if (dsObj != null) {
+            for (k in dsObj.keys()) {
+                val io = dsObj.optJSONObject(k) ?: continue
+                val inner = HashMap<String, Long>()
+                for (dk in io.keys()) {
+                    val dayVal = numField(io, dk) ?: continue
+                    ReadingCalendar.parseDay(dk)?.let { inner[ReadingCalendar.dayKeyOf(it)] = dayVal }
+                }
+                val norm = ReadingCalendar.normalize(inner)
+                if (norm.isNotEmpty()) dailySpent[k] = norm
+            }
+        }
+        return LibraryBackupData(items, groups, progs, titles, dailySpent)
     }
 }
