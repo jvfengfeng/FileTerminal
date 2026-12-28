@@ -279,11 +279,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun unlockRemainingSeconds(): Long = UnlockThrottle.remainingSecondsCeil(unlockRemainingMs())
 
     private fun loadThrottleLocked() {
-        unlockFailureCount = 0
-        unlockNextAllowedAtMs = 0L
-        unlockHighWaterMs = 0L
         val f = throttleFile
-        if (!f.exists()) return
+        if (!f.exists()) {
+            // 第180批：无节流文件按全新计数（与既有行为一致），不清已加载的内存计数供损坏回退对比。
+            unlockFailureCount = 0
+            unlockNextAllowedAtMs = 0L
+            unlockHighWaterMs = 0L
+            return
+        }
         try {
             val obj = org.json.JSONObject(f.readText(Charsets.UTF_8))
             unlockFailureCount = obj.optInt("failures", 0).coerceAtLeast(0)
@@ -291,6 +294,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             unlockHighWaterMs = UnlockThrottle.highWaterMs(obj.optLong("highWaterAtMs", 0L).coerceAtLeast(0L), System.currentTimeMillis())
         } catch (e: Exception) {
             // 第167批：节流文件损坏时保留当前内存计数与到期时间（不静默清零绕过节流；与 PasscodeInputRules 同口径）。
+            // 第180批：前置清零会使此回退恒为零而失效，故先读文件、读失败才走回退（保留进入本函数前的内存值）。
             val kept = PasscodeInputRules.throttleFallbackOnParseFailure(unlockFailureCount, unlockNextAllowedAtMs, unlockHighWaterMs)
             unlockFailureCount = kept.first; unlockNextAllowedAtMs = kept.second; unlockHighWaterMs = kept.third
         }
@@ -310,9 +314,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     private fun recordUnlockFailureLocked() {
         unlockFailureCount += 1
         val delay = UnlockThrottle.delayAfterFailure(unlockFailureCount)
-        // 基线用高水位时刻：墙钟被回拨后新失败的到期时间仍不早于历史最高时刻+退避
+        // 基线用高水位时刻：墙钟被回拨后新失败的到期时间仍不早于历史最高时刻+退避；
+        // 第180批：回拨期间多次失败时到期时间须随失败次数单调前进，避免退避档位保持不变而到期原地不动。
         unlockHighWaterMs = UnlockThrottle.highWaterMs(unlockHighWaterMs, System.currentTimeMillis())
-        unlockNextAllowedAtMs = if (delay > 0) unlockHighWaterMs + delay else 0L
+        val candidate = if (delay > 0) unlockHighWaterMs + delay else 0L
+        unlockNextAllowedAtMs = if (delay > 0) maxOf(candidate, unlockNextAllowedAtMs) else 0L
+        // 第180批：到期时间已按高水位前进，但高水位本身仍只取真实历史最高墙钟（不抬到期时间），
+        // 否则 effectiveNow 会追上到期时间使剩余等待归零、节流被架空；下次失败依靠到期时间取大单调前进独立保底。
         persistThrottleLocked()
     }
 
@@ -383,6 +391,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     override fun onVaultUiStarted() {
         synchronized(lock) {
+            // 第180批：计数自愈——若计数曾因异常路径遗留为负或未归零的残留，归零后重新进入按首次进入处理，
+            // 保证自动上锁倒计时取消与导入后上锁取消不被残留计数吞掉。
+            if (vaultUiCount < 0) vaultUiCount = 0
             vaultUiCount++
             if (vaultUiCount == 1) {
                 mainHandler.removeCallbacks(lockRunnable)
