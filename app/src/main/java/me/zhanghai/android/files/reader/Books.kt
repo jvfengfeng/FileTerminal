@@ -367,7 +367,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             if (text.isBlank()) {
                 chapterNo++
                 val emptyHeading = ncxTitles[href.substringAfterLast('/')]
-                    ?: Regex("<h[1-3][^>]*>([\s\S]*?)</h[1-3]>").find(html)?.groupValues?.get(1)
+                    ?: Regex("<h[1-3][^>]*>([\\s\\S]*?)</h[1-3]>").find(html)?.groupValues?.get(1)
                         ?.let { unescapeHtml(stripTags(it)).trim() }?.take(40)?.ifBlank { null }
                 titles.add(emptyHeading ?: "第 $chapterNo 章")
                 texts.add("")
