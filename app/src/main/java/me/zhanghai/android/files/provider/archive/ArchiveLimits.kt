@@ -1,0 +1,53 @@
+package me.zhanghai.android.files.provider.archive
+
+import java.io.IOException
+import java.util.Locale
+
+/** 第149批：归档浏览边界纯逻辑（条目上限与条目名归一判定的无依赖部分）。
+ *  说明：本对象只承载与具体归档实现无关的纯判定，归档读取侧（ArchiveReader）据此
+ *  在建索引前拦截条目数超限；条目名归一（点实名段折叠、防穿越根目录校验）在
+ *  ArchiveReader 内对已解析路径完成，本对象提供段级判定口径供单测手工复算对账，
+ *  不改变正常条目（单点段忽略、父引用段回退一层）的既有展示口径。 */
+object ArchiveLimits {
+
+    /** 归档条目总数上限：超过即停止建索引并抛明确错误，避免条目数爆炸时
+     *  内存索引与目录树无限增长（既有 zip 含图判定等路径另有各自上限，本限只管浏览索引）。 */
+    const val MAX_ENTRY_COUNT: Int = 50000
+
+    /** 条目数是否超限：计数已达上限且再增一条即超限（等于上限本身不超限）。
+     *  入参为已接受条目计数，调用方在每接受一条新条目后以新计数复判。 */
+    fun exceedsEntryLimit(acceptedCount: Int): Boolean = acceptedCount > MAX_ENTRY_COUNT
+
+    /** 单个条目名段是否为父引用段（两点段）：归一化时应回退上层目录；
+     *  在归一后若父引用使路径逃出归档根目录（根无上层可回退），该条目按穿越处理丢弃。 */
+    fun isParentRefSegment(segment: String): Boolean = segment == ".."
+
+    /** 条目名是否为纯父引用链（归一后落到归档根的条目）：例如两个父引用段直接以根为基底，
+     *  归一后无剩余名段即落根，非目录条目与目录条目均丢弃（既有 ArchiveReader 口径：
+     *  不允许路径只因归一而成为根目录）。入参为归一后的剩余名段数。 */
+    fun isRootAfterNormalize(remainingNameCount: Int): Boolean = remainingNameCount == 0
+
+    /** 归一后路径是否仍在归档根之下（纯段判定）：剩余段自根起逐段入栈，
+     *  父引用段回退栈顶且栈空时即逃出根之下，返回 false；单点段忽略。
+     *  ArchiveReader 以已解析 Path 的归一结果为准，本判定仅为段级口径对账与单测复算。 */
+    fun staysUnderRoot(segments: List<String>): Boolean {
+        var depth = 0
+        for (segment in segments) {
+            when {
+                segment.isEmpty() || segment == "." -> Unit
+                isParentRefSegment(segment) -> {
+                    if (depth == 0) return false
+                    depth--
+                }
+                else -> depth++
+            }
+        }
+        return true
+    }
+
+    /** 超限错误文案中的上限展示（Locale.ROOT 固定格式，防区域设置改数字分隔）。 */
+    fun limitDescription(): String = String.format(Locale.ROOT, "条目数上限 %d", MAX_ENTRY_COUNT)
+}
+
+/** 超限异常：归档条目数超过浏览索引上限时抛出，经文件列表 Failure 走既有错误反馈链明确提示。 */
+class ArchiveEntryLimitException(message: String) : IOException(message)

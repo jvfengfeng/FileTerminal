@@ -16,6 +16,8 @@ import me.zhanghai.android.files.provider.common.DelegateNonForceableSeekableByt
 import me.zhanghai.android.files.provider.common.ForceableChannel
 import me.zhanghai.android.files.provider.common.PosixFileMode
 import me.zhanghai.android.files.provider.common.PosixFileType
+import me.zhanghai.android.files.provider.archive.ArchiveEntryLimitException
+import me.zhanghai.android.files.provider.archive.ArchiveLimits
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.root.isRunningAsRoot
@@ -94,8 +96,18 @@ object ArchiveReader {
         val (archive, closeable) = openArchive(file, passwords)
         return closeable.use {
             buildList {
+                var acceptedCount = 0
                 while (true) {
-                    this += archive.readEntry(charset) ?: break
+                    val entry = archive.readEntry(charset) ?: break
+                    acceptedCount++
+                    // 第149批：条目数上限拦截——既有实现无上限全量建 list，恶意或损坏归档条目数爆炸时内存打满；
+                    // 超过 ArchiveLimits 上限即抛明确超限错误，经文件列表 Failure 链提示而非假成功或崩溃。
+                    if (ArchiveLimits.exceedsEntryLimit(acceptedCount)) {
+                        throw ArchiveEntryLimitException(
+                            "归档条目数超过上限（" + ArchiveLimits.limitDescription() + "）：" + file
+                        )
+                    }
+                    this += entry
                 }
             }
         }

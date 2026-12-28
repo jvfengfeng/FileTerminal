@@ -31,6 +31,11 @@ object ErrorMessageRules {
     /** 只读类关键字。 */
     private val READONLY_KEYWORDS = listOf("read-only", "readonly", "只读")
 
+    /** 第149批：归档密码类关键字（密码错误或缺失以下载侧为 libarchive 英文原串归一）。
+     *  浏览目录读取加密归档时经此归类给出「密码不正确或缺失」明确提示，
+     *  不再落到损坏类误报格式损坏；文件任务链的密码对话框入口保持不变。） */
+    private val PASSWORD_KEYWORDS = listOf("passphrase", "incorrect password", "密码不正确", "密码错误", "需要密码")
+
     /**
      * 分类纯判定：按异常类型与消息关键字归类。
      * 优先级：空间不足 > 权限 > 不存在 > 已存在 > 只读 > 损坏 > 其他。
@@ -52,6 +57,9 @@ object ErrorMessageRules {
         if (EXISTS_KEYWORDS.any { lowered.contains(it) } || typeName.contains("alreadyexists")) {
             return Category.ALREADY_EXISTS
         }
+        if (PASSWORD_KEYWORDS.any { lowered.contains(it) } || typeName.contains("password")) {
+            return Category.PASSWORD
+        }
         if (READONLY_KEYWORDS.any { lowered.contains(it) }) return Category.READ_ONLY
         if (CORRUPT_KEYWORDS.any { lowered.contains(it) } || typeName.contains("zip") || typeName.contains("invalid")) {
             return Category.CORRUPT
@@ -60,7 +68,7 @@ object ErrorMessageRules {
     }
 
     /** 错误类别（纯枚举，无 Android 依赖）。 */
-    enum class Category { NO_SPACE, PERMISSION, NOT_FOUND, ALREADY_EXISTS, READ_ONLY, CORRUPT, UNKNOWN }
+    enum class Category { NO_SPACE, PERMISSION, NOT_FOUND, ALREADY_EXISTS, READ_ONLY, PASSWORD, CORRUPT, UNKNOWN }
 
     /**
      * 截断技术细节：超过 MAX_DETAIL_CHARS 时截断并加省略号；空白细节返回空串。
@@ -87,6 +95,7 @@ object ErrorMessageRules {
             Category.NOT_FOUND -> "：文件不存在，可能已被移动或删除，请刷新后再试"
             Category.ALREADY_EXISTS -> "：同名文件已存在，请换个名称后重试"
             Category.READ_ONLY -> "：文件或存储为只读，请解除只读后重试"
+            Category.PASSWORD -> "：密码不正确或缺失，请在可输入密码的入口（如解压）重试输入正确密码后浏览"
             Category.CORRUPT -> "：文件可能已损坏或格式不支持，请确认文件完整后重试"
             Category.UNKNOWN -> "：请稍后重试"
         }

@@ -3077,3 +3077,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.35/190、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（分享/外部打开不处理保险箱条目、查看只读不产生新明文）、向后兼容（仅授权收紧：查看由读写收为只读，合法查看/分享/编辑流不变）。
 - CI #260 修复（1.10.35/190 不变）：ShareAccessRules 与 BmeBatch148ShareAccessTest 的 KDoc 内通配 MIME 字面量（星号/星号）中星号加斜杠提前结束块注释致 compileDebugKotlin 失败；注释改写为文字描述「星号/星号」「星号尾通配」，代码内字符串字面量与语义不变；全仓复搜块注释内同类写法已清零。
 - CI #261 修复（1.10.35/190 不变）：BmeBatch148ShareAccessTest KDoc 第9行注释中斜杠星号开启嵌套块注释吞掉类声明致 Expecting a top level declaration；该处改写为「image/星号」文字描述，ShareAccessRules 复扫无残留（两文件注释内斜杠星号/星号斜杠序列已清零，代码字符串字面量不变、语义不变）。
+### 第149批：归档浏览边界排查修复（1.10.36/191）
+
+> 暂停新大功能，不加字号间距类设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（仅归档浏览判定与错误提示收紧、新增条目数上限，不改归档格式与保险箱文件格式）。链路：本地归档经 ArchiveFileSystemProvider（libarchive 只读流）建索引后由 FileListLiveData 展示；嵌套归档点击经 FileItem.isListable/listablePath 决定进入浏览或外部打开；加密归档密码经 ArchivePasswordRequiredException 在文件任务链弹密码框、浏览目录走 FileListLiveData 的 Failure 后经 ErrorMessageRules 提示；归档内复制走既有文件任务流，加入保险箱走本地路径门控（仅 LinuxPath）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-嵌套归档不可浏览】PathExtensions.isArchiveFile 原显式排除归档内路径，归档内嵌套归档条目 isListable 为 false，点击走外部打开选择器而非进入下一层浏览（返回栈 TrailData.createTrail 已按 archiveFile 父链展开、navigateUp 已裁剪前向层级，本项不在返回栈本身）。修法：isArchiveFile 改按 MIME 判定（isSupportedArchive），归档内嵌套归档与归档外归档同口径进入浏览、归档内普通文件因 MIME 非归档类型仍不误判；新增 isBrowsableArchiveMime 纯口径复用。向后兼容：归档外归档判定不变，嵌套归档由外部打开改为进入浏览（用户可返回上级），普通条目打开路径不变。
+2. 【真实，已修-加密归档浏览密码错误误报损坏】浏览加密归档目录时 FileListLiveData 捕获密码异常只走通用 Failure，onFileListChanged 经 ErrorMessageRules 归类后密码错误落损坏类，提示文件可能已损坏与格式不支持，与真实原因不符；文件任务链（复制/解压等）已有密码对话框入口不在本次重复建设范围。修法：ErrorMessageRules 新增 PASSWORD 分类与密码关键字（passphrase/密码不正确/密码错误/需要密码）与类型名 password 命中，归类优先级在只读之后、损坏之前，describeFailure 给出密码不正确或缺失并指明在可输入密码入口重试；任务链密码框未动。浏览侧由错误文案明确为密码问题，确需输密的复制/解压仍经任务链弹框交互不变。
+3. 【真实，已修-归档条目数无上限与穿越条目口径】ArchiveReader.readEntries 原无条目数上限全量建 list 再建索引，条目数爆炸的归档会先内存打满再崩溃或假失败；超大单条目经只读流式读取、无整包载入路径（既有 FileJob 复制为流式），单条目大小上限不在浏览索引层强制。修法：新增 ArchiveLimits（上限 50000、超限明确抛 ArchiveEntryLimitException 经 Failure 链提示）并在 ArchiveReader 建 list 时每接受一条复判超限，超限停止读取不建不全索引。路径穿越条目核查合格不改：归档读取对每条目名以根解析后 normalize，落到根的整链跳过、绝对路径归一后不逃出根（ByteStringListPath.normalize 对绝对路径深度为零的父引用段丢弃），目录树只在根之下建节点，展示与打开均走归一后路径，无逃出根的条目可被列出或打开；纯段口径 ArchiveLimits.staysUnderRoot/isParentRefSegment/isRootAfterNormalize 与之对账供单测。归档内复制到保险箱核查合格不改：加入保险箱菜单与入口均以 LinuxPath 门控（归档内条目非 LinuxPath、菜单 encrypt 对归档路径与多选均校验本地路径），归档内文件无法直入保险箱，无落明文面；经解压落盘为用户显式动作后与普通本地文件同口径。
+
+#### 单测与约束核对
+- 新增 provider/archive/BmeBatch149ArchiveLimitsTest（4 test，纯逻辑无需 Robolectric/Paths）：条目上限手工复算（50000 不超限、50001 超限、计数零不超限、上限文案 Locale.ROOT）、父引用段手工复算（两点段命中、单点/三点/含点普通段/空段不命中）、落根手工复算（剩余名段为零命中、一与三不命中）、段栈手工复算（空列表/单段/单点段/父引用回退一两次不逃出根、父引用在深度零与二次回退逃出时命中）。未新增 produceState/java.time/图标/权限/网络；跨包补 import（ArchiveReader 新增 ArchiveEntryLimitException 与 ArchiveLimits 两 import 同属 provider.archive 包）；局部变量先声明后用（先建 ArchiveLimits 再改读取侧与错误文案）；ErrorMessageRules 新增枚举值 PASSWORD 为文件尾追加式分类（when 已补分支，既有五分类断言口径不变）；归档条目构造未涉数据类参数表变更。
+- 沙箱 Gradle 包装器网络失败（同 143-148 批），未跑单测，需 CI 复核（重点：嵌套归档点击进入浏览且返回栈正确（TrailData 父链展开不变）；加密归档浏览提示为密码不正确而非损坏误报，复制/解压密码框仍经任务链弹出；超大条目数归档超上限明确失败且不崩溃）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.36/191、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（归档内条目无法直入保险箱、浏览为只读流）、向后兼容（仅归档浏览判定放宽嵌套归档进入浏览、密码提示由损坏误报改为密码明示、超大条目数由内存打满改为明确失败，正常归档浏览与既有打开/复制不变）。
