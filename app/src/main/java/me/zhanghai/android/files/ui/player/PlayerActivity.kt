@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -106,7 +107,6 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.media.AudioManager
-import android.media.AudioAttributes
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.provider.MediaStore
@@ -357,11 +357,11 @@ private fun PlayerRoot(
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15000, 30000, 1500, 1500).build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 true
             )
             .build().apply {
-                // 第 152 批：音频焦点（来电/他应用抢焦点自动暂停、恢复焦点自动续播）由 Media3 按 handleAudioFocus 处理；
+                // 第 152 批（CI #267 改用 media3.common.AudioAttributes）：音频焦点（来电/他应用抢焦点自动暂停、恢复焦点自动续播）由 Media3 按 handleAudioFocus 处理；
                 // 耳机拔出经下方广播链暂停；保险箱锁定后不继续出声见下方 unlocked 监听。
                 setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))
                 volume = GestureLevels.restoreVolume(progressStore.prefs.getInt(GestureLevels.PREF_VOLUME_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_VOLUME_PERCENT))
