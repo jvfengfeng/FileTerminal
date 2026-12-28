@@ -2718,3 +2718,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 core/media/BmeBatch124OpenRouteTest（5 test）：".ts" 不再是视频且媒体库分类为 null、其余视频扩展名（含大小写）不变、音频路由扩展名、双扩展取最后一段、无扩展名/大小写/点文件。断言手工复算（逐项比对扩展名与分类结果）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；OpenRouteGuard 与分类器同包，VaultActivity 新增 import、图标分支改同源引用；无 produceState 新增、未用 java.time、未加图标；局部变量先声明后用。
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：摘除 "ts" 后 MediaScanner/vaultNodeMediaType 引用、保险箱音频分支 audios 列表构建与 PlayerActivity 保险箱入口签名、TEXT_EXTS 新增 ts/tsx 后图标分支）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.11/166、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（保险箱音频/文本仍走 nodeId 解密入口）、向后兼容（仅 .ts 归属与保险箱音频/文本可达性变化，既有视频/PDF/漫画/小说路由不变）。
+### 第125批：小说分章与编码解析边界修复（1.10.12/167）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容。纯逻辑 `ChapterSplitGuard`（reader 包）+ `looksLikeUtf16WithoutBom` 收敛到 Books.kt 既有 decode 路径，EPUB 空章保留在同一解析循环内。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-误判】正文行误判章节标题（reader/Books.kt TxtBook.splitChapters 正则行首允许空白直命中“第X章…/序章…”、以括号开头的“（第一章…）”说明/引用行被切成空章）。修法：新纯逻辑 ChapterSplitGuard（左括号/全角括号/【 开头非标题行、长度 <=40 不变），候选经正则命中后追加该过滤；真正标题行（不带括号）口径不变。
+2. 【真实，已修-乱码】无 BOM 的 UTF-16 文本必乱码（reader/Books.kt decodeText 仅 BOM 分支处理 UTF-16，无 BOM 时先严格 UTF-8 失败、再 GBK，UTF-16 字节流（如 61 00 62 00…）必被 GBK 误解）。修法：严格 UTF-8 失败后、GBK 前加 looksLikeUtf16WithoutBom 启发式——偶数长、前 64 字节样本（>=4 对）全部呈单侧零分布（LE：奇位为 0；BE：偶位为 0）才按对应端序解码；UTF-8 路径在前、样本不全同构不命中，GBK 常见文本不受影响。
+3. 【真实，已修-错位】EPUB 空 spine 文档被整条跳过导致目录与正文错位（reader/Books.kt EpubBook.parse 对 htmlToText 后为空的 spine 文档 `continue`，而 chapterNo 只随非空章递增；中间空章（封面/空白页）被吞后，后续 NCX 标题与正文序号整体错一章，目录点第 N 章跳到错章）。修法：空白文档改为保留为空章登记（标题照常走 NCX/h1-3、序号照常递增、正文空串），目录与正文同一计数推进，阅读器空章显示空正文不崩（既有 ReaderBounds 钳制口径不变）。
+4. 【核查合格，不改】无章节标题整本一章（无命中时 4000 字分块、空文本兜底一章「正文」——既有单测锁定）、超大文件（readAll 128MB 上限超限明确抛 IOException 不静默截断、EPUB 单条 8MB/总 64MB 与元数据上限超限明确提示未完整加载）、EPUB 正文顺序（严格按 spine itemref 顺序遍历、href 经 resolvePath 归一、目录仅供标题映射不改顺序）、编码既有路径（UTF-8 BOM/UTF-16LE/BE BOM 优先、严格 UTF-8、GBK、Latin-1 顺序与 VaultActivity 私有 decodeText 同源未动）、重复章节名跳转（目录按索引定位不按标题名查，重复名不串位，属既有合格口径）。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch125ChapterGuardTest（4 test）：括号行非标题、TxtBook 不误切括号说明行且正文保留、UTF-16 无 BOM 启发式（LE/BE 命中、UTF-8/空/短串不命中、decodeText 解回原文）、无章节单章与连续标题空章保留。断言手工复算（章数/标题/正文逐项比对，UTF-16 样本手工构造端序字节）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；ChapterSplitGuard 与 Books 同 reader 包免跨包 import；无 produceState 新增、未用 java.time、未加图标；局部变量先声明后用（启发式端序判定在解码前、空章标题模板先于登记）。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点： ChapterSplitGuard 与 Books 同包解析、looksLikeUtf16WithoutBom 在 decodeText 中的 catch 分支可见性、EPUB 空章保留后 chapterCount 与既有 EpubBook 单测的计数预期、TxtBook 87 批用例标题不受括号过滤误伤）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.12/167、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（解码仍在内存、保险箱小说走既有 openReader 路径不变）、向后兼容（既有 UTF-8/GBK/BOM 路径与分章口径不变，仅新增无 BOM UTF-16 兜底、括号行过滤、EPUB 空章占位）。

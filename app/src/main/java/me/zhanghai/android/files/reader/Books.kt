@@ -103,7 +103,28 @@ object BookLoader {
     }
 }
 
-/** 文本编码识别：BOM → 严格 UTF-8 → GBK → Latin-1。 */
+/** 第125批：无 BOM 的 UTF-16 启发式（纯逻辑）：长度为偶数且前若干样本字符高低字节呈现单侧零分布——
+ * LE 常见于中文文本每隔一字节为 0x00（高字节多为 0x00/0x4E-0x9F 等而低字节为可打印 ASCII/汉字低位），
+ * BE 则相反。样本取前 64 字节且须全部满足“偶位为 0 且奇位非 0（LE）”或反之，才判 UTF-16，避免把 GBK/UTF-8 误判。
+ * 严格 UTF-8 路径在前，此启发式只在 UTF-8 严格解码失败后兜底一次。 */
+fun looksLikeUtf16WithoutBom(bytes: ByteArray): Boolean {
+    if (bytes.size < 8 || bytes.size % 2 != 0) return false
+    val sample = minOf(bytes.size, 64)
+    var le = 0
+    var be = 0
+    var i = 0
+    while (i + 1 < sample) {
+        val b0 = bytes[i].toInt() and 0xFF
+        val b1 = bytes[i + 1].toInt() and 0xFF
+        if (b1 == 0 && b0 != 0) le++
+        if (b0 == 0 && b1 != 0) be++
+        i += 2
+    }
+    val pairs = sample / 2
+    return pairs >= 4 && (le == pairs || be == pairs)
+}
+
+/** 文本编码识别：BOM → 严格 UTF-8 → 无 BOM UTF-16 启发式 → GBK → Latin-1。 */
 fun decodeText(bytes: ByteArray): String {
     if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
         return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
@@ -120,6 +141,15 @@ fun decodeText(bytes: ByteArray): String {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
         decoder.decode(ByteBuffer.wrap(bytes)).toString()
     } catch (e: Exception) {
+        // 第125批：无 BOM UTF-16 文本此前必走 GBK 乱码；启发式命中（样本单侧零分布）才按对应端序解码，误判面仅限全样本同构的短字节串
+        if (looksLikeUtf16WithoutBom(bytes)) {
+            val be = (bytes[0].toInt() and 0xFF) == 0
+            return try {
+                String(bytes, if (be) Charsets.UTF_16BE else Charsets.UTF_16LE)
+            } catch (e2: Exception) {
+                String(bytes, Charsets.ISO_8859_1)
+            }
+        }
         try {
             String(bytes, charset("GBK"))
         } catch (e2: Exception) {
@@ -145,7 +175,8 @@ class TxtBook(override val title: String, bytes: ByteArray) : Book {
         )
         val marks = heading.findAll(text)
             .map { it.range.first to it.value.trim() }
-            .filter { it.second.length <= 40 }
+            // 第125批：过滤括号注释/引用行（ChapterSplitGuard）——正文里的（第一章…）说明行不再误切成章；既有长度口径不变
+            .filter { ChapterSplitGuard.isChapterHeadingLine(it.second) }
             .toList()
         if (marks.isEmpty()) {
             val chunk = 4000
@@ -331,7 +362,17 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                 ?: continue
             val html = String(content, Charsets.UTF_8)
             var text = htmlToText(html)
-            if (text.isBlank()) continue
+            // 第125批：EPUB 空 spine 文档不再整条跳过——跳过会让后续章节序号/NCX 标题对位错一章（目录点第 N 章跳到错章）。
+            // 改为保留为空章（标题照常登记、正文空串），目录与正文由同一计数推进；纯空白文档（含仅图片/封面页）以空正文占位，不再吞掉。
+            if (text.isBlank()) {
+                chapterNo++
+                val emptyHeading = ncxTitles[href.substringAfterLast('/')]
+                    ?: Regex("<h[1-3][^>]*>([\s\S]*?)</h[1-3]>").find(html)?.groupValues?.get(1)
+                        ?.let { unescapeHtml(stripTags(it)).trim() }?.take(40)?.ifBlank { null }
+                titles.add(emptyHeading ?: "第 $chapterNo 章")
+                texts.add("")
+                continue
+            }
             chapterNo++
             val heading = ncxTitles[href.substringAfterLast('/')]
                 ?: Regex("<h[1-3][^>]*>([\\s\\S]*?)</h[1-3]>").find(html)?.groupValues?.get(1)
