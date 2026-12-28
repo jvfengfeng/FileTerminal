@@ -3555,3 +3555,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.62/217、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库流与既有窗口标志）、保险箱不落明文（哈希仍走内存解密流、弹窗仅加安全标志）、向后兼容（正常流与正常文件结果不变、仅截断与零读异常情形由静默错值改为跳过或报错）。
 
 - CI #300 修复：compileDebugUnitTestKotlin 报 ZeroReadStream 与 drip 匿名 InputStream 未实现单字节 read，已为两者补委托三参版本的单字节 read（零读语义与既有断言不变），仅修测试文件，版本保持 1.10.62/217。
+
+### 第176批：媒体会话与后台播放边界排查修复（1.10.63/218）
+
+> 暂停新大功能，不加字号间距类设置；只查媒体会话与后台播放链路的真实边界：锁屏与通知控制与播放状态一致性、耳机拔出与蓝牙断开暂停、音频焦点抢占与恢复、保险箱上锁后后台播放与标题泄露、切集后会话元数据更新、播放结束会话清理。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 TtsPlaybackGuard 与 AudioPlaybackGuard 与 PlayerActivity 链路（含 ForegroundNotificationManager 与 FileJobService），再回源码逐项确认播放器实际形态。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-保险箱上锁时播放器释放时机不显式】ui/player/PlayerActivity 中保险箱条目根组合在未解锁时直接退出并触发离开，但播放器的释放只挂在子组合的 DisposableEffect 上，根组合退出销毁子树时该释放执行时机不显式保证，保险箱解密流的明文块引用可能随已退出组合延迟；第152批的 unlocked 监听也仅暂停不释放。修法：上锁监听命中时在暂停基础上显式释放播放器并离开（根守卫的离开回调保留为双保险），判定走新增纯逻辑 AudioPlaybackGuard.shouldReleaseWhenLocked 与既有 shouldPauseWhenLocked 恒等同口径；本地条目与解锁态不释放不干预。
+2. 【真实，已修-耳机拔出广播在高版本注册抛异常风险】第152批耳机拔出广播注册走两参 registerReceiver，Android 13（API 33）起对动态注册接收器强制要求显式声明 exported 标志，缺省注册会抛 SecurityException 使组合创建失败。修法：API 33 以上走三参 RECEIVER_EXPORTED 重载，低版本走原两参，注册失败时兜底不崩（拔出自动暂停不可用但不阻塞播放）；暂停判定收敛到纯逻辑 AudioPlaybackGuard.shouldPauseOnBecomingNoisy（拔出且播放中才停），行为与第152批一致。
+3. 【核查合格不改-本 App 无系统媒体会话与前台播放服务】全仓无 MediaSession、无前台媒体播放服务、无播放通知（ForegroundNotificationManager 仅文件任务用，FileJobService 为文件任务服务，AndroidManifest 中 PlayerActivity 为普通可导出 false 的 Activity 且无媒体按钮接收器），锁屏与通知栏因此没有本 App 的播放通知可与播放状态不一致，也没有会话标题可泄露（保险箱标题不外泄至系统会话）；播放中按 Home 走 PiP 或进度保存、锁屏走系统对前台 Activity 的常规行为，均无应用侧元数据需要同步。新增一整套媒体会话与通知服务属新大功能，本批不加。
+4. 【核查合格不改-音频焦点抢占与恢复】ExoPlayer 构建时 setAudioAttributes 并传 handleAudioFocus 为 true（AudioAttributes USAGE_MEDIA 与 AUDIO_CONTENT_TYPE_MOVIE），Media3 在来电或他应用抢焦点时自动暂停、恢复焦点后自动续播（若为焦点原因暂停），第152批 AudioPlaybackGuard 与播放器注释已确立此口径并由 BmeBatch152AudioGuardTest 锁定钳制与上锁判定。蓝牙断开在系统侧同样归为音频设备不可用，与耳机拔出同属拔出广播链覆盖面（系统无声输出时广播到达），应用侧无需单独的蓝牙断连处理。合格不动。
+5. 【核查合格不改-切集元数据与播放结束清理】切集（switchItem 与队列移除重建、自动下一集）经 onMediaItemTransition 同步 currentIndex、清上一集音轨与字幕轨选择并复位外挂字幕来源，顶栏与选集列表按 queueNames 与 currentIndex 渲染；MediaItem 未设会话元数据（配合问题 3 无系统会话），故无元数据滞后项。播放结束整队列在 STATE_ENDED 写已播完进度（零时长损坏文件不误标），组合销毁时 DisposableEffect 存进度并释放播放器、注销拔出广播，无后台残留播放。合格不动。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch176AudioSessionGuardTest（2 test，纯逻辑无需 Robolectric）：释放判定四组合手工复算均仅保险箱未解锁为真且与暂停判定恒等、上锁释放与暂停口径同源回归锁；拔出暂停判定四组合（拔出且播放中停，其余三组合不干预）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；AudioPlaybackGuard 在 ui/player 同包无新增跨包导入，PlayerActivity 的三参注册用既有 android.os.Build 与 android.content.Context 全限定名（文件已导入 Build），局部变量先声明后用（becameNoisy 先算后判）；未新增自定义 InputStream；注释无斜杠星号与星号斜杠字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱播放中上锁即停声且界面退出、Android 13 以上拔耳机自动暂停不崩、低版本行为不变、无锁屏通知与会话标题可查）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.63/218、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅既有系统广播与 Media3 焦点处理）、保险箱不落明文（释放播放器即释放解密流引用）、向后兼容（焦点续播、拔出暂停、切集与结束清理行为不变，仅上锁由暂停补为释放并在高版本显式声明广播标志）。

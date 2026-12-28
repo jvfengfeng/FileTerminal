@@ -435,20 +435,36 @@ private fun PlayerRoot(
     DisposableEffect(player) {
         val noisyReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && player.isPlaying) {
+                // 第176批：判定走 AudioPlaybackGuard 纯逻辑（拔出且播放中才停），与既有行为一致
+                val becameNoisy = intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY
+                if (AudioPlaybackGuard.shouldPauseOnBecomingNoisy(player.isPlaying, becameNoisy)) {
                     player.pause()
                 }
             }
         }
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        activity.registerReceiver(noisyReceiver, filter)
+        // 第176批：RECEIVER_EXPORTED 仅 API 33+ 要求显式声明；低版本走三参重载（系统广播天然可达），用 try 兜底注册失败不崩
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                activity.registerReceiver(noisyReceiver, filter, android.content.Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION") activity.registerReceiver(noisyReceiver, filter)
+            }
+        } catch (e: Exception) {
+            // 注册失败（极端情形）：耳机拔出自动暂停不可用但不阻塞播放
+        }
         onDispose { runCatching { activity.unregisterReceiver(noisyReceiver) } }
     }
 
     // 第 152 批：保险箱锁定时暂停保险箱播放（不继续出声）；本地条目不干预（纯判定见 AudioPlaybackGuard）
+    // 第176批：命中上锁时在暂停基础上释放播放器——根组合在上锁时本就直接退出（见文件顶部 unlocked 守卫），
+    // 但根组合退出只销毁 Compose 子树、不保证 player 的 DisposableEffect 先于根组合退出执行释放，
+    // 故在此显式释放：停止解码器与缓冲、释放保险箱解密流的明文块引用；随后 exit（根守卫的 LaunchedEffect(onExit) 双保险仍保留）。
     LaunchedEffect(unlocked, isVault) {
-        if (AudioPlaybackGuard.shouldPauseWhenLocked(isVault, unlocked) && player.isPlaying) {
+        if (AudioPlaybackGuard.shouldReleaseWhenLocked(isVault, unlocked)) {
             player.pause()
+            player.release()
+            onExit()
         }
     }
 

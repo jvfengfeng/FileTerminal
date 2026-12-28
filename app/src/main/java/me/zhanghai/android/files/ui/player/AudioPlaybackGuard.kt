@@ -27,4 +27,14 @@ object AudioPlaybackGuard {
      */
     fun shouldPauseWhenLocked(isVault: Boolean, unlocked: Boolean): Boolean =
         isVault && !unlocked
+
+    // 保险箱锁定时是否应释放播放器（纯判定）：命中锁定时暂停的保险箱条目除暂停外释放播放器，
+    // 使明文块引用随播放器一并释放、界面随上锁退出；本地条目与解锁态不释放。
+    fun shouldReleaseWhenLocked(isVault: Boolean, unlocked: Boolean): Boolean =
+        shouldPauseWhenLocked(isVault, unlocked)
+
+    // 拔出暂停判定（纯判定）：拔出事件到达且正在播放时暂停；未播放不干预（与无播时无异）。
+    fun shouldPauseOnBecomingNoisy(isPlaying: Boolean, becameNoisy: Boolean): Boolean =
+        becameNoisy && isPlaying
+
 }
