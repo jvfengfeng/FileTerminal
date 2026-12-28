@@ -119,6 +119,17 @@ object SearchFilter {
         return if (filter.isEmpty) "共 " + total + " 项" else "符合 " + shown + " / 共 " + total + " 项"
     }
 
+    /** 第 117 批：文件列表空状态文案口径（纯逻辑）。工具栏计数行已区分「符合 X / 共 Y」，
+     *  空状态跟随同一口径：搜索中且无结果与真空文件夹分开说，避免「无文件」掩盖搜索无命中误以为文件夹真空。 */
+    fun emptyHint(isSearching: Boolean, hasActiveFilter: Boolean, query: String?): String {
+        val q = (query ?: "").trim()
+        return when {
+            isSearching && q.isNotEmpty() -> "没有找到「" + q + "」。换个关键词，或清除搜索查看全部文件。"
+            isSearching && hasActiveFilter -> "没有符合筛选条件的文件。调整筛选或清除筛选试试。"
+            else -> "这里还没有文件。点工具栏新建文件/文件夹，或把文件移到这里。"
+        }
+    }
+
     /** 筛选摘要（供对话框头部/工具栏）：空筛选空串；非空拼类型 + 大小 + 时间片段。 */
     fun summaryLine(filter: Filter): String {
         val f = filter.normalized

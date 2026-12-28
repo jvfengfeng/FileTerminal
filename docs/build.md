@@ -2590,3 +2590,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch116ThrottleTest（4 test）：highWaterMs/effectiveNowMs 只前进与初始 0 兼容、时钟回拨不缩短剩余（二参与三参对照、到期为 0）、remainingSecondsCeil 取整边界（0/负数/1ms/整秒/1001ms/59999ms/60000ms 手工复算）、delayAfterFailure 档位回归（3 次 0、4 次 1000、5 次 2000、100 次封顶 60000，FREE_FAILURES=3 口径未动）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；同 vault 包调用 internal UnlockThrottle 无跨包 import 问题；未新增 produceState、未用 java.time、未加图标；VaultActivity 只调公开 unlockRemainingSeconds()。
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：两处三参门禁与 unlockRemainingMs→throttleNowMs 复用无可见性问题、throttle.json 旧文件兼容读取）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.3/158、暗码 6 位与节流保留（FREE_FAILURES=3、1s 起退避、封顶 60s 不变）、无新增网络权限/依赖、保险箱不落明文（recentWatched 仅内存占位、节流文件只存计数/到期/高水位无敏感信息）、向后兼容（旧 throttle.json 缺 highWaterAtMs 按 0 读）。
+
+### 第117批：各页面空状态与首次使用引导（1.10.4/159）
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（仅空状态文案口径变化，无数据格式变化）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】文件列表空状态不分搜索与真空（filelist/FileListFragment.kt onFileListChanged emptyView + res/layout/file_list_fragment_content_include.xml @string/file_list_empty「无文件」）：搜索无命中、筛选筛到 0、真空文件夹三态同文案「无文件」，用户在搜索态看到「无文件」会误以为当前文件夹真空、删除或找错位置；工具栏计数行（SearchFilter.countLine「符合 X / 共 Y」）已区分但空状态未跟随。修法：抽纯函数 SearchFilter.emptyHint（搜索关键词无命中带回显与下一步、仅筛选无结果筛选口径、真空指向工具栏新建/移动入口），Success 且无文件时写入 emptyView.text；加载（progress）与错误（errorText）态仍单独显示不混淆。
+2. 【真实，已修】保险箱子文件夹为空误报整箱为空（ui/vault/VaultActivity.kt VaultBrowserScreen children.isEmpty() 空状态）：currentDirId 非根时仍显示「保险箱是空的」+从文件管理器导入指引，与实际（仅该子文件夹为空、保险箱其他目录有文件）不符。修法：抽纯函数 VaultSearch.vaultFolderEmptyHint（根目录真空沿用既有导入指引；子文件夹改「这个文件夹是空的」+ 右上角菜单导入/返回上级下一步），界面以 currentDirId==null 判定。
+3. 【真实，已修】保险箱搜索无结果文案无回显无下一步（ui/vault/VaultActivity.kt showSearch 分支 searchHits.isEmpty()）：仅「没有找到匹配的文件」，不回显关键词、无下一步，与本地搜索 capture（小说全文搜索已带回显）不一致；空关键词态已有下一步提示合格。修法：抽纯函数 VaultSearch.searchEmptyHint（空关键词沿用既有提示；有关键词回显 trim 后关键词 + 换关键词/返回浏览下一步），两分支统一走该函数。
+4. 【核查合格，不改】媒体库各区空状态（ui/media/MediaLibraryActivity.kt EmptyHint 调用点：最近 1404、未分组 1425、分组 1459、分组详情 1727）：文案均说明下一步（阅读后自动出现、点添加到媒体库、点+新建、点添加内容）；未分组区已区分筛选后为空（「没有符合条件的条目。清空搜索或切换筛选项试试。」）与真空（hasActiveFilter 分支），分组详情为空指向区内「添加内容」入口；最近区在筛选态整区隐藏不显示误导空文案。EmptyHint 仅文字无图标，不存在图标文字重叠问题；onSurfaceVariant 对比度为既有口径，不改。
+5. 【核查合格，不改】回收站与保险箱回收站（ui/media/TrashActivity.kt:133「回收站是空的。」+ 顶部说明 30 天保留/恢复口径；VaultActivity.kt:1257 同）：加载中（正在加载…）与真空分开显示、无混淆，真空无需再下一步（顶部说明已交代删除进入路径）。空保险箱根目录（同 2 已修根分支）文案已说明从文件管理器移入路径，首次使用指引合格。全文无独立 onboarding/首次引导页，首次使用由各页空状态承担，已逐点核对（媒体库四区、保险箱根、回收站说明），不新增引导页（无硬改）。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch117EmptyHintTest（3 test）：SearchFilter.emptyHint 三态与关键词优先/残留查询串/纯空白归一化（手工复算字符串逐字比对）、VaultSearch.searchEmptyHint 空关键词与回显、vaultFolderEmptyHint 根/子口径与子文案不以「保险箱是空的」开头。纯逻辑无 org.json/Android 依赖，无需 Robolectric；VaultSearch 同 vault 包被 VaultActivity 既有 import 复用无新增 import 风险；SearchFilter 与 FileListFragment 同 filelist 包；未新增 produceState、未用 java.time、未加图标（空状态图标仍用既有 file_icon 文件夹图）；局部变量先声明后用（emptyHint 内 q 先求值后分支）。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：emptyView.text 动态写入与既有 @string/file_list_empty 默认文案共存、VaultActivity 三处纯函数调用签名）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.4/159、暗码 6 位与节流保留（vault 路径仅改空状态文案口径）、无新增网络权限/依赖、保险箱不落明文（文案为常量字符串、不含用户数据；搜索回显仅界面内存）、向后兼容（无数据格式变化）。

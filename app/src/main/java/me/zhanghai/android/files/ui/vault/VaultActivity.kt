@@ -799,14 +799,14 @@ private fun VaultBrowserScreen(
                     )
                     if (VaultSearch.normalizeKeyword(searchQuery).isEmpty()) {
                         Text(
-                            "输入关键词，在保险箱全部文件夹中按文件名搜索",
+                            VaultSearch.searchEmptyHint(searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     } else if (searchHits.isEmpty()) {
                         Text(
-                            "没有找到匹配的文件",
+                            VaultSearch.searchEmptyHint(searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
@@ -858,7 +858,7 @@ private fun VaultBrowserScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "保险箱是空的\n在文件管理器中长按选择文件夹或文件，点“移入保险箱”",
+                        VaultSearch.vaultFolderEmptyHint(currentDirId == null),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

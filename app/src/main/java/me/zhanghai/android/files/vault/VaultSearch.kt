@@ -11,6 +11,16 @@ object VaultSearch {
 
     fun normalizeKeyword(raw: String?): String = (raw ?: "").trim()
 
+    /** 第 117 批：保险箱搜索空状态文案（纯逻辑）：空关键词提示下一步、关键词无命中带关键词回显与下一步，真空与搜不到分开说。 */
+    fun searchEmptyHint(rawKeyword: String?): String {
+        val kw = normalizeKeyword(rawKeyword)
+        return if (kw.isEmpty()) "输入关键词，在保险箱全部文件夹中按文件名搜索" else "没有找到匹配「" + kw + "」的文件。换个关键词，或返回浏览查看全部文件。"
+    }
+
+    /** 第 117 批：保险箱当前文件夹空状态文案（纯逻辑）：根目录真空说明如何导入；子文件夹为空说明该文件夹为空、导入入口仍在工具栏，避免误以为整个保险箱为空。 */
+    fun vaultFolderEmptyHint(isRoot: Boolean): String =
+        if (isRoot) "保险箱是空的\n在文件管理器中长按选择文件夹或文件，点“移入保险箱”" else "这个文件夹是空的\n点右上角菜单导入文件，或返回上级文件夹查看"
+
     /** 关键词匹配：不区分大小写、包含匹配；空关键词返回空结果（界面显示为空状态）。 */
     fun matches(name: String, keyword: String): Boolean {
         val kw = normalizeKeyword(keyword)
