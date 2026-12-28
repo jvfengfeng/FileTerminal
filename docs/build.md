@@ -2607,3 +2607,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：emptyView.text 动态写入与既有 @string/file_list_empty 默认文案共存、VaultActivity 三处纯函数调用签名）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.4/159、暗码 6 位与节流保留（vault 路径仅改空状态文案口径）、无新增网络权限/依赖、保险箱不落明文（文案为常量字符串、不含用户数据；搜索回显仅界面内存）、向后兼容（无数据格式变化）。
 - CI #211（FileListFragment.kt:671 Unresolved reference: text）：根因为手写 Binding 类中 emptyView 声明为 View（布局实为 TextView），无 text 属性。修法改为先声明 emptyHintText 局部变量再经 (binding.emptyView as? TextView)?.text 写入（TextView import 已在文件内），不改 Binding 声明与布局；全仓搜 emptyView.text 同类仅此一处已消除。版本保持 1.10.4/159，未 commit/push，沙箱无 Gradle 需 CI 复核。
+
+### 第118批：排序筛选状态持久化与恢复（1.10.5/160）
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（偏好键格式与枚举值域不变，旧存值照常恢复）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-最扎实】媒体库排序恢复散落两处、键写法重复（ui/media/MediaLibraryActivity.kt:1148 恢复 runCatching{valueOf} 与 :1233 写入口 "sort_${scope}_$type" 各写一遍）：恢复与写入键若一侧改格式即静默串键/回退默认且无单测守门；恢复口径本身已防非法旧名崩溃（valueOf 异常回退 ADDED_DESC）但与界面选中态同源性靠人工维持，旧版本改名即整键失效。修法：抽纯函数 MediaLibraryQuery.sortPrefKey/restoreSortOrder（键按作用域+类型拼接、恢复按枚举名精确匹配否则默认），恢复与写入口统一走该口径，界面选中态（排序菜单 ✓ 与按钮标签）以恢复返回值驱动同源。
+2. 【真实，已修】媒体库搜索词/状态筛选旋转与进程恢复丢失（ui/media/MediaLibraryActivity.kt GroupsOverview queryText/stateFilter 原 remember(type,scope) 初值）：MediaLibraryActivity 配 configChanges 旋转不重建，旋转本身不丢；但进程被杀后保存状态恢复时 remember 初值重走、筛选清零，与排序/密度（已持久化偏好）不一致——用户以为只是切后台，回来筛选条件全变。修法：queryText/stateFilter 改 rememberSaveable(type, scope)（切类型/作用域仍由 key 重置防串扰，Bundle 恢复优先于初值）；仅高亮开关（onlyHighRating/selectedTags）与排序/列数等已持久化项口径不变，不硬改。
+3. 【真实，已修-口径收敛】文件列表视图/排序序数恢复口径补纯函数守门（filelist/FileViewType.kt、settings/SettingLiveDatas.kt EnumSettingLiveData.getValue、ParcelValueSettingLiveData.getValue）：全局与路径专用两处枚举恢复均已含越界回默认/异常回默认（getValue 越界判 indices、Parcel 异常 catch 回默认），旧版本存的非法序数不崩属实；但恢复口径散落在 Android 侧 LiveData 内无纯逻辑单测、序数改序即静默错位无守门。修法：抽纯函数 FileViewSortRestore（序数越界/空回退 LIST 与 NAME+ASCENDING）与既有默认口径对齐并补单测；不改存储格式与 LiveData 接线（序数本身即存储值，改名存储属新格式不在本批）。
+4. 【核查合格，不改】文件列表切目录串扰与菜单一致性（filelist/FileSortOptionsLiveData、FileViewTypeLiveData、FileViewSortPathSpecificLiveData 以 currentPathLiveData 为源、PathSettings 按 path.toString() 键）：切目录重绑对应目录专用值、无专用值回退全局，与「目录专用开关」语义一致不算串扰；菜单选中态由 updateViewSortMenuItems 以 viewModel.viewType/sortOptions 单源驱动（:889/:897/:898），旋转（configChanges 不重建）与进程重启（SharedPreferences 恢复）均一致；搜索筛选 Filter 在 ViewModel 内存（_searchFilterLiveData 初值 cleared），不落盘属既有设计，切目录不重置靠同一 ViewModel 存活，进程重启清零属预期（与搜索词同），不硬改持久化。
+5. 【核查合格，不改】保险箱排序/筛选（ui/vault/VaultActivity.kt 无排序/视图模式项，VaultIndex.children 固定按置顶/文件夹/名称排序）：无可变排序状态故无丢失/串扰面；搜索词 currentDirId/selectionMode/showSearch 均 rememberSaveable，旋转与进程恢复一致；筛选仅搜索框（纯内存匹配），非法关键词由 normalizeKeyword trim 归一不崩。媒体库列数（cols_${scope}_$type 恢复 coerceIn(2,4)）与收藏置顶开关（favoriteFirstKey）均按作用域+类型隔离持久化，切页签不串扰，恢复值与界面按钮文案（密度 N 列、只看 4 星以上选中态）同源一致。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch118SortRestoreTest（4 test）：MediaLibraryQuery.restoreSortOrder 合法直通/非法旧名/null/空/小写回退默认、sortPrefKey 作用域+类型隔离（local/vault、novel/video 键互不相等，手工复算字符串）、FileViewSortRestore.restoreViewType/restoreSortBy/restoreSortOrder 序数边界（By 0..3、Order 0..1、越界与 null 回默认、组合 restoreSortOptions 全等比对）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；FileViewSortRestore 与 FileSortOptions 同 filelist 包、MediaLibraryQuery 同 library 包，无跨包 import 新增；rememberSaveable 导入 MediaLibraryActivity 文件内已有（:177）；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用（回调内先求值再写偏好不变）。
+- 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：rememberSaveable(type, scope) 双 key 形式可编译、MediaStateFilter/String 的 Saver 自动生成、sortPrefKey 替换后旧偏好键「sort_local_novel」读值不变）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.5/160、暗码 6 位与节流保留（vault 路径未动）、无新增网络权限/依赖、保险箱不落明文（媒体库排序偏好只存枚举名、保险箱作用域键与本地隔离）、向后兼容（旧偏好键名与值域不变，非法旧值回退默认不崩）。

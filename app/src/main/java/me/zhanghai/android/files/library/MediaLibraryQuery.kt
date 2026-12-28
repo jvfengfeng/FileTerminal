@@ -105,6 +105,13 @@ object MediaLibraryQuery {
     /** 收藏置顶开关键（按作用域+类型分别记忆，见 UI 层调用）。 */
     fun favoriteFirstKey(scope: String, type: String): String = "fav_first_${scope}_$type"
 
+    /** 第 118 批：排序偏好键与恢复口径（纯逻辑）。键按作用域+类型隔离防串扰；存的是枚举名，
+     *  旧版本存的非法名/null/空串一律回退默认 ADDED_DESC 不崩；恢复结果与界面选中态同源（调用方以返回值驱动勾选）。 */
+    fun sortPrefKey(scope: String, type: String): String = "sort_" + scope + "_" + type
+
+    fun restoreSortOrder(rawName: String?): MediaSortOrder =
+        enumValues<MediaSortOrder>().firstOrNull { it.name == rawName } ?: MediaSortOrder.ADDED_DESC
+
     /** 收藏置顶排序：先收藏组，再按原排序规则；开关关时与原 sort 完全一致。稳定排序保证同组内次序不变。 */
     fun sortFavoriteFirst(entries: List<MediaEntry>, order: MediaSortOrder, favoriteFirst: Boolean): List<MediaEntry> {
         val sorted = sort(entries, order)

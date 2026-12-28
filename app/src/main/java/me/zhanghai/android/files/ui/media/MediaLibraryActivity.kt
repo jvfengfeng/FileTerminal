@@ -1142,10 +1142,12 @@ private fun GroupsOverview(
     }
     var showClearDialog by remember { mutableStateOf(false) }
     // 搜索/筛选/排序状态（按类型分别记忆；排序与密度持久化）
-    var queryText by remember(type, scope) { mutableStateOf("") }
-    var stateFilter by remember(type, scope) { mutableStateOf(MediaStateFilter.ALL) }
+    // 第 118 批：搜索词与状态筛选改 saveable——旋转不重走 remember 初值、保存状态恢复可走 Bundle；切类型/作用域仍由 key 重置防串扰，恢复词经 NoteSearch.tokensOf 归一后与界面文本一致
+    var queryText by rememberSaveable(type, scope) { mutableStateOf("") }
+    var stateFilter by rememberSaveable(type, scope) { mutableStateOf(MediaStateFilter.ALL) }
     var sortOrder by remember(type, scope) {
-        mutableStateOf(runCatching { MediaSortOrder.valueOf(prefs.getString("sort_${scope}_$type", null) ?: "") }.getOrDefault(MediaSortOrder.ADDED_DESC))
+        // 第 118 批：恢复口径走纯函数（非法旧名回退默认不崩），键走 sortPrefKey 与写入口同源防串扰
+        mutableStateOf(MediaLibraryQuery.restoreSortOrder(prefs.getString(MediaLibraryQuery.sortPrefKey(scope, type), null)))
     }
     var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -1230,7 +1232,7 @@ private fun GroupsOverview(
                 filter = stateFilter,
                 onFilterChange = { stateFilter = it },
                 sortOrder = sortOrder,
-                onSortChange = { sortOrder = it; prefs.edit().putString("sort_${scope}_$type", it.name).apply() },
+                onSortChange = { sortOrder = it; prefs.edit().putString(MediaLibraryQuery.sortPrefKey(scope, type), it.name).apply() },
                 columns = gridColumns,
                 onColumnsChange = { gridColumns = it; prefs.edit().putInt("cols_${scope}_$type", it).apply() },
                 showSortMenu = showSortMenu,
