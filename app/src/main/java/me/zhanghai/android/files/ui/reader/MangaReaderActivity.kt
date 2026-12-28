@@ -174,14 +174,15 @@ private class PageCache(maxBytes: Int) : LruCache<Int, Bitmap>(maxBytes) {
 
 private data class PageLoadResult(val bitmap: Bitmap?, val error: String?)
 
-private fun loadPageBitmap(book: MangaBook, cache: LruCache<Int, Bitmap>, index: Int): PageLoadResult {
+private fun loadPageBitmap(book: MangaBook, cache: LruCache<Int, Bitmap>, index: Int, stripMode: Boolean = false): PageLoadResult {
     cache.get(index)?.let { return PageLoadResult(it, null) }
     return try {
         val bytes = book.pageBytes(index)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return PageLoadResult(null, "图片已损坏或格式不支持")
-        val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_PAGE_EDGE_PX)
+        // 第128批：条漫长图按像素预算采样（最长边口径会把超宽长图压成不可读窄条）；分页模式仍走 2400 最长边口径
+        val sample = if (stripMode) ImageDecodeRules.sampleSizeForStripPixels(bounds.outWidth, bounds.outHeight) else ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_PAGE_EDGE_PX)
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             ?: return PageLoadResult(null, "图片已损坏或格式不支持")
@@ -215,6 +216,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var pageCount by remember { mutableStateOf(0) }
     var currentPage by remember { mutableStateOf(0) }
     var ready by remember { mutableStateOf(false) }
+    // 第128批：条漫末项是否完整可见（由条漫列表收集器更新；通用进度副作用据此决定是否弹下一话，模式切走时无更新但 mode!=2 不采用）
+    var stripFullyVisible by remember { mutableStateOf(false) }
 
     // 0 单页 / 1 双页 / 2 条漫：优先该条目单独保存的偏好，未设置时回退全局 manga_prefs 默认
     val initialMangaPrefs = remember(key) {
@@ -380,7 +383,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
     fun maybeOfferNextChapter(atStripBottom: Boolean) {
         val total = pageCount
-        val atLast = if (atStripBottom) MangaNextChapter.isStripAtBottom(currentPage, total) else MangaNextChapter.isAtLastPage(currentPage, total)
+        // 第128批：条漫调用方已以 isStripFullyVisible 把关（末项完整可见），此处信任调用方，不再用 firstVisible 判到底
+        val atLast = if (atStripBottom) true else MangaNextChapter.isAtLastPage(currentPage, total)
         if (!atLast || nextCheckedKey == key) return
         nextCheckedKey = key
         scope.launch(Dispatchers.IO) {
@@ -435,7 +439,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         if (!ready) return@LaunchedEffect
         delay(700)
         saveProgress()
-        if (ready) maybeOfferNextChapter(false)
+        // 第128批：条漫进度副作用不绕过完整可见把关（分页模式不变）
+        if (ready) maybeOfferNextChapter(mode == 2 && stripFullyVisible)
     }
 
     BackHandler {
@@ -494,8 +499,23 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         var barJumping by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { if (currentPage > 0) listState.scrollToItem(currentPage) }
                         LaunchedEffect(listState) {
-                            snapshotFlow { listState.firstVisibleItemIndex }.collect {
-                                if (ready && !barJumping && it != currentPage) { currentPage = it.coerceIn(0, total - 1); if (MangaNextChapter.isStripAtBottom(currentPage, total)) maybeOfferNextChapter(true) }
+                            // 第128批：同一次快照同时读进度页与到底判定——末项完整可见才算到底（旧 firstVisible==末页 在末页露头时误弹）
+                            snapshotFlow {
+                                val info = listState.layoutInfo
+                                val lastVisible = info.visibleItemsInfo.maxByOrNull { it.index }
+                                val visibleBottom = info.visibleItemsInfo.maxOfOrNull { it.offset + it.size } ?: 0
+                                val vh = MangaNextChapter.stripViewportHeightPx(info.viewportStartOffset, info.viewportEndOffset, visibleBottom)
+                                Triple(listState.firstVisibleItemIndex, lastVisible?.index ?: -1, (lastVisible?.let { it.offset + it.size } ?: 0) to vh)
+                            }.collect { snap ->
+                                val firstIdx = snap.first
+                                val lastIdx = snap.second
+                                val lastBottom = snap.third.first
+                                val viewportH = snap.third.second
+                                stripFullyVisible = MangaNextChapter.isStripFullyVisible(lastIdx, lastBottom, viewportH, total)
+                                if (ready && !barJumping && firstIdx != currentPage) {
+                                    currentPage = firstIdx.coerceIn(0, (total - 1).coerceAtLeast(0))
+                                    if (stripFullyVisible) maybeOfferNextChapter(true)
+                                }
                             }
                         }
                         // 条漫预加载视口下方若干页（纯逻辑口径；快速滚动时 LaunchedEffect 取消过期预加载）
@@ -505,7 +525,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 val missing = MangaPreload.missingPages(wanted, cache.snapshotKeys(), total)
                                 for (idx in missing) {
                                     if (!currentCoroutineContext().isActive) break
-                                    loadPageBitmap(currentBook, cache, idx)
+                                    loadPageBitmap(currentBook, cache, idx, stripMode = true)
                                 }
                             }
                         }
@@ -531,6 +551,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 ) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = index,
+                                        stripMode = true,
                                         fitWidth = true, wrapScroll = false, modifier = Modifier.fillMaxWidth(MangaStripWidth.effectiveFraction(stripWidthIndex, mode)), foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache
                                     )
                                 }
@@ -1097,7 +1118,9 @@ private fun MangaPageImage(
     wrapScroll: Boolean = true,
     foregroundTint: Color = Color.White,
     cropEnabled: Boolean = false,
-    cropCache: CropCache? = null
+    cropCache: CropCache? = null,
+    // 第128批：条漫模式解码提示（须与条漫预加载一致，否则同页先以分页采样入缓存、条漫再取窄条图；默认 false 保持分页/双页口径）
+    stripMode: Boolean = false
 ) {
     var attempt by remember(index, book) { mutableStateOf(0) }
     val cached = cache.get(index)
@@ -1108,7 +1131,8 @@ private fun MangaPageImage(
         val hit = cache.get(index)
         var loadError: String? = null
         val raw: Bitmap? = if (hit != null) hit else withContext(Dispatchers.IO) {
-            val r = loadPageBitmap(book, cache, index)
+            // 第128批：条漫页面走像素预算采样，与条漫预加载口径一致
+            val r = loadPageBitmap(book, cache, index, stripMode = stripMode)
             loadError = r.error
             r.bitmap
         }

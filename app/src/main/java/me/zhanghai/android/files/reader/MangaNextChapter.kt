@@ -51,8 +51,22 @@ object MangaNextChapter {
         return currentPage.coerceIn(0, totalPages - 1) >= totalPages - 1
     }
 
-    /** 条漫滑到底判定：最后一个可见项为末页即到底。 */
+    /** 条漫滑到底判定（旧口径，保留兼容）：首个可见项为末页即到底。条漫新口径用 isStripFullyVisible。 */
     fun isStripAtBottom(firstVisible: Int, totalPages: Int): Boolean = isAtLastPage(firstVisible, totalPages)
+
+    // 第128批：条漫「到底」新口径——末项须完整可见（最后一个可见项即末页且其底边不超出视口），
+    // 旧口径仅以 firstVisible==末页判定，末页刚露头就误弹下一话。参数由 LazyListState.layoutInfo 喂入。
+    fun isStripFullyVisible(lastVisibleIndex: Int, lastItemBottomPx: Int, viewportHeightPx: Int, totalPages: Int): Boolean {
+        if (totalPages <= 0 || viewportHeightPx <= 0) return false
+        if (lastVisibleIndex != totalPages - 1) return false
+        return lastItemBottomPx <= viewportHeightPx
+    }
+
+    /** 条漫视口高度（第128批纯逻辑）：优先 layoutInfo.viewportEndOffset（须 > viewportStartOffset，通常为负的 padding 起点）；回退可见项底边最大值。 */
+    fun stripViewportHeightPx(viewportStartOffset: Int, viewportEndOffset: Int, visibleBottomPx: Int): Int {
+        val span = viewportEndOffset - viewportStartOffset
+        return if (span > 0) span else visibleBottomPx.coerceAtLeast(0)
+    }
 
     /** 提示文案。 */
     fun promptFor(decision: Decision): String = when (decision.reason) {

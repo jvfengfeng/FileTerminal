@@ -37,6 +37,24 @@ object ImageDecodeRules {
         return sample
     }
 
+    /** 条漫解码总像素预算（第128批）：条漫长图最长边口径会把超宽长图压到不可读宽度或单页巨幅内存，改按像素预算采样。8MP ≈ 32MB ARGB。 */
+    const val MAX_STRIP_PIXELS: Long = 8_000_000L
+
+    /**
+     * 条漫模式采样倍数：最小 2 的幂使采样后总像素 <= maxPixels（Long 乘法防溢出）。
+     * 例：1200x20000（24MP）预算 8MP：sample1=24M>8M ->2（600x10000=6M<=8M）=2；旧最长边 2400 口径对该图回 16（75px 宽不可读）。
+     * 尺寸 <=0 回退 MIN_SAMPLE；maxPixels<=0 钳 1。分页模式不用此函数（仍走 sampleSize 最长边口径）。
+     */
+    fun sampleSizeForStripPixels(widthPx: Int, heightPx: Int, maxPixels: Long = MAX_STRIP_PIXELS): Int {
+        if (widthPx <= 0 || heightPx <= 0) return MIN_SAMPLE
+        val budget = maxPixels.coerceAtLeast(1L)
+        var sample = MIN_SAMPLE
+        while (sample < (1 shl 20) && (widthPx / sample).toLong() * (heightPx / sample).toLong() > budget) {
+            sample *= 2
+        }
+        return sample
+    }
+
     /** 采样后尺寸（整数除法向下，至少 1px）：与 BitmapFactory 实际解码尺寸口径一致（向上取整由解码器处理，此处供缓存字节估算）。 */
     fun sampledSize(widthPx: Int, heightPx: Int, sample: Int): Pair<Int, Int> {
         val s = sample.coerceAtLeast(1)
