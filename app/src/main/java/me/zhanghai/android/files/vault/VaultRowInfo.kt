@@ -10,6 +10,17 @@ import java.util.Locale
  *    无标签有备注：显示备注片段（调用方已 normalize，此处只拼不截字符数，截断交给 Compose maxLines/Ellipsis）。 */
 object VaultRowInfo {
 
+    /** Batch113: child counts for directory rows computed once per list version (map id->count); non-dirs absent. Pure. */
+    fun childCountsOf(directories: List<Pair<String, Int>>): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        for ((id, count) in directories) {
+            if (id.isNotBlank()) out[id] = count.coerceAtLeast(0)
+        }
+        return out
+    }
+
+    fun needsChildCount(isDirectory: Boolean): Boolean = isDirectory
+
     /** 副行基础文案：文件夹用子项数，文件用大小与时间（时间为空只显示大小）。 */
     fun baseLine(isDirectory: Boolean, childCount: Int, sizeText: String, timeText: String): String {
         val count = childCount.coerceAtLeast(0)

@@ -83,6 +83,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import me.zhanghai.android.files.reader.ImageDecodeRules
 import java.io.ByteArrayOutputStream
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -2695,7 +2696,12 @@ private fun CustomCoverDialog(item: MediaItem, onDismiss: () -> Unit) {
         scope.launch(Dispatchers.IO) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("无法读取图片")
-                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw Exception("不是有效的图片")
+                // Batch113: bounds-first sampled decode for custom cover (was full-size decode of arbitrary picked image)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw Exception("不是有效的图片")
+                val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_THUMB_EDGE_PX)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw Exception("不是有效的图片")
                 val baos = ByteArrayOutputStream()
                 bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
                 val ok = MediaLibrary.setCustomCover(item.key, baos.toByteArray())
@@ -2968,8 +2974,10 @@ private fun ContinueCard(
 private fun progressSummary(progress: MediaProgress): String =
     ProgressSummaryText.summary(progress.type, progress.value, progress.total)
 
-private fun formatTime(time: Long): String =
-    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+// Batch113: shared formatter instance (was allocated per call site each recomposition)
+private val mediaRowTimeFormatter = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+
+private fun formatTime(time: Long): String = mediaRowTimeFormatter.format(Date(time))
 
 private fun libraryTypeLabel(type: String): String = when (type) {
     MediaLibrary.TYPE_NOVEL -> "小说"

@@ -593,6 +593,10 @@ private fun VaultBrowserScreen(
     }
 
     val children = remember(version, currentDirId) { VaultManager.listChildren(currentDirId) }
+    // Batch113: directory child counts once per version (was listChildren per visible row during bind/scroll)
+    val childCounts = remember(version, currentDirId) {
+        VaultRowInfo.childCountsOf(children.filter { it.isDirectory }.map { it.id to VaultManager.listChildren(it.id).size })
+    }
     // 保险箱内搜索结果：仅解锁后基于内存索引计算（VaultBrowserScreen 只在已解锁时渲染），
     // 查询变化或索引变化时重算；搜索界面关闭后结果随分支销毁，不向外泄露任何文件名
     val searchHits = remember(showSearch, searchQuery, version) {
@@ -871,7 +875,7 @@ private fun VaultBrowserScreen(
                         }
                         VaultNodeRow(
                             node = node,
-                            childCount = if (node.isDirectory) VaultManager.listChildren(node.id).size else 0,
+                            childCount = if (node.isDirectory) (childCounts[node.id] ?: 0) else 0,
                             selectionMode = selectionMode,
                             selected = node.id in selectedIds,
                             onLongClick = {
@@ -2036,7 +2040,9 @@ private fun VaultNodeRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { contentDescription = A11yLabels.vaultNodeLabel(node.name, node.isDirectory, node.pinnedAt > 0L) }
             )
-            val baseText = VaultRowInfo.baseLine(node.isDirectory, childCount, formatSize(node.size), formatTime(node.lastModified))
+            val baseText = remember(node.id, node.isDirectory, childCount, node.size, node.lastModified) {
+                VaultRowInfo.baseLine(node.isDirectory, childCount, formatSize(node.size), formatTime(node.lastModified))
+            }
             if (baseText.isNotEmpty()) {
                 Text(
                     baseText,
@@ -2044,8 +2050,8 @@ private fun VaultNodeRow(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            val normalizedTags = VaultTags.normalizeAll(node.tags)
-            val normalizedNote = VaultTags.normalizeNote(node.note)
+            val normalizedTags = remember(node.id, node.tags) { VaultTags.normalizeAll(node.tags) }
+            val normalizedNote = remember(node.id, node.note) { VaultTags.normalizeNote(node.note) }
             if (VaultRowInfo.hasSecondaryLine(normalizedTags, normalizedNote)) {
                 val secondaryText = VaultRowInfo.secondaryLine(normalizedTags, normalizedNote)
                 val secondaryIsTags = VaultRowInfo.tagsText(normalizedTags).isNotEmpty()
@@ -2278,8 +2284,10 @@ private fun fileIcon(name: String): ImageVector = when (extensionOf(name)) {
 
 private fun formatSize(bytes: Long): String = MediaSize.formatBytes(bytes)
 
-private fun formatTime(time: Long): String =
-    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+// Batch113: single shared formatter instance instead of allocating SimpleDateFormat per row bind (thread-confined UI formatting)
+private val vaultRowTimeFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+
+private fun formatTime(time: Long): String = vaultRowTimeFormatter.format(Date(time))
 
 private fun formatEta(seconds: Long): String {
     if (seconds < 1) return "不到 1 秒"

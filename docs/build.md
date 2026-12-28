@@ -2525,3 +2525,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/media/BmeBatch112CacheTest（2 tests，14 条断言全手工复算）：空指纹退回基础键、同大小异 mtime 指纹键不同、负值钳 -1、refresh 纯列表不变、extractFingerprint 异 mtime 不同、localSourceMissing 四口径。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：CoverCacheKeys 新增三参 autoKey 与 MediaThumbnails fingerprintedKey/cached/load 接线、MangaBooks .fp 写读与两处复用分支、createTempFile 前缀长度约束）。
 - API 核对：局部变量先声明后用（fp/reused 在复用判断前、finalFiles 在 meta 前）；跨包无新增（CoverCacheKeys/MediaThumbnails 同 ui.media 包、MangaBooks 自包含、新单测在 ui.media 包直引 CoverCacheKeys + 跨包引 MangaBooks 已补 import）；未新增 produceState、produceState 键数不变；未用 java.time；未加图标；单测断言字符串相等/布尔，无 Int/Long 数值断言（100L/2000L 仅入参拼字符串）。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁/锁定代次路径未改语义）、无新增网络权限/依赖、保险箱不落明文（保险箱指纹只读索引元数据、.fp 仅记文件名与指纹数字、解密明文仍为短时 tmp 用后清零删除、解包成品仍 .enc）、向后兼容（无 .fp 旧解包目录不复用直接重解一次、封面基础键旧条目同进程仍可命中、归档/删除/上锁清理口径不变）。
+
+### 1.10.0（155）第 113 批（BME 分支，未提交）：大列表滚动与图片解码性能排查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容（无字号/间距设置项）。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】保险箱列表行绑定时同步逐个算子项数（ui/vault/VaultActivity VaultBrowserScreen 的 LazyColumn items：文件夹行 childCount = VaultManager.listChildren(node.id).size 在组合时执行，而 VaultIndex.children 为全表 filter+排序，故滚动时每绑一个文件夹行就全表扫+排序一次，文件夹越多掉帧越重）：修法为按 (version, currentDirId) 以 remember 预计算 VaultRowInfo.childCountsOf（纯函数：id->count、空 id 跳过、负数钳 0、后写覆盖）一次映射，行内仅查表；另行内 baseLine/标签/备注规范化改为按 (id,size,mtime,childCount)/(tags)/(note) remember（原每次重组重跑 formatSize/formatTime/normalizeAll）。
+2. 【真实，已修】时间格式化每次新建 SimpleDateFormat（ui/vault/VaultActivity.formatTime 与 ui/media/MediaLibraryActivity.formatTime 均为函数内 SimpleDateFormat(...) 新实例，保险箱行与媒体最近行每次重组/绑定都新建，SimpleDateFormat 构造含日历与格式表开销）：改为文件级单例 vaultRowTimeFormatter/mediaRowTimeFormatter（同一 pattern 与 Locale.getDefault() 口径不变；SimpleDateFormat 非线程安全，但两处调用均在主线程组合/渲染路径，与原样本同线程口径）。
+3. 【真实，已修-小】自定义封面选图全尺寸解码（ui/media/MediaLibraryActivity.CustomCoverDialog：BitmapFactory.decodeByteArray(bytes,0,size) 无 bounds/采样，用户选 8000px 大图时先整图解码再 compress 成 JPEG，白白分配数百 MB 中间位图、易抖动/OOM）：改为 bounds 先行 + ImageDecodeRules.sampleSize(..., MAX_THUMB_EDGE_PX=420) 采样解码（与封面缩略图 420 口径一致，跨包 import ImageDecodeRules；压缩输出仍 JPEG 82、setCustomCover 路径不变），无效图仍抛「不是有效的图片」。
+4. 【核查合格，不改】键与采样与状态粒度：三列表均已有稳定 key（媒体网格 c:/a:/sg:/r:/u:/g:/i: 前缀键、保险箱 id 键、文件列表 RecyclerView+DiffUtil 以 path 为同项、内容全等判定，AnimatedListAdapter 既有增量更新）；列表数据均 remember(version,...) 缓存（媒体 groups/recent/entries/stats/filteredUngrouped、保险箱 children/searchHits/trail/stats），组合内剩余 filter 多为单行小开销不构成逐帧瓶颈；封面解码 MediaThumbnails.decodeImageThumb 与漫画页/保险箱预览均 bounds+sampleSize（第 95 批口径），视频首帧经 MediaMetadataRetriever 后 >420 再缩放、失败 60s 重试不重复解码，内存 LruCache 24MB 命中不重解；文件列表缩略图走 Coil PathAttributesFetcher（键含 path+mtime，Coil 磁盘/内存缓存复用）；version 为 Flow 计数状态提升至屏幕级、行级状态（menu/selected）已局部 remember，selectedNodes.filter 仅多选计算非滚动路径。文件管理器底座 RecyclerView 无 Compose 重组问题不改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch113PerfTest（1 test，6 条断言全手工复算）：空映射、负数钳 0、空 id 跳过与后写覆盖、needsChildCount 两口径。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：childCounts 预计算的 remember 作用域、两处单例 import 无新增、CustomCoverDialog 采样分支与变量声明顺序）。
+- API 核对：局部变量先声明后用（childCounts 在 LazyColumn 前、baseText/normalized* 在使用前声明）；跨包补 import（MediaLibraryActivity 补 reader.ImageDecodeRules 同文件 BitmapFactory 已有；VaultActivity 的 VaultRowInfo 已导入）；未新增 produceState；未用 java.time；未加图标；单测断言 Map 相等/布尔，无 Int/Long 数值断言差异（mapOf 期望值 Int 与 childCountsOf 的 Int 对齐）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 只读查询不变）、无新增网络权限/依赖、保险箱不落明文（子项数仍为解锁后内存索引计数、时间格式化只读 mtime）、向后兼容（行文案、封面输出尺寸口径与原路径一致，仅少算/少解码）。
