@@ -1,5 +1,6 @@
 package me.zhanghai.android.files.library
 
+import me.zhanghai.android.files.core.SaturatingMath
 import java.io.File
 import java.util.Locale
 
@@ -14,9 +15,12 @@ object CacheUsage {
         OTHER("其它缓存", null);
     }
 
+    // ---- 第141批：字节累加饱和口径委托 core.SaturatingMath（三层共用，防 vault→library 反向依赖）----
+    fun saturatingAdd(a: Long, b: Long): Long = SaturatingMath.add(a, b)
+
     data class Stat(val category: Category, val bytes: Long, val fileCount: Int, val truncated: Boolean = false)
 
-    fun totalBytes(stats: List<Stat>): Long = stats.sumOf { it.bytes.coerceAtLeast(0) }
+    fun totalBytes(stats: List<Stat>): Long = stats.fold(0L) { acc, st -> saturatingAdd(acc, st.bytes) }
     fun totalFiles(stats: List<Stat>): Int = stats.sumOf { it.fileCount.coerceAtLeast(0) }
 
     /** 格式化：0 -> "0 B"；1023 -> "1023 B"；恰好 1KB -> "1.0 KB"；1MB 边界同理；超大值进位到 GB/TB。 */
@@ -44,7 +48,7 @@ object CacheUsage {
                 else -> Category.OTHER
             }
             val cur = byCat[cat] ?: (0L to 0)
-            byCat[cat] = (cur.first + bytes.coerceAtLeast(0)) to (cur.second + count.coerceAtLeast(0))
+            byCat[cat] = saturatingAdd(cur.first, bytes) to (cur.second + count.coerceAtLeast(0))
         }
         val out = mutableListOf<Stat>()
         for (cat in Category.values()) {

@@ -40,7 +40,8 @@ object FolderUsage {
         var dirs = 0
         var skipped = 0
         for (c in children) {
-            bytes += c.bytes.coerceAtLeast(0L)
+            // 第141批：饱和累加（畸形超大条目不回绕负数）
+            bytes = CacheUsage.saturatingAdd(bytes, c.bytes)
             files += c.fileCount.coerceAtLeast(0)
             dirs += c.dirCount.coerceAtLeast(0)
             skipped += c.skippedDirs.coerceAtLeast(0)
@@ -61,6 +62,10 @@ object FolderUsage {
 
     fun percentText(childBytes: Long, totalBytes: Long): String =
         String.format(Locale.ROOT, "%.1f%%", ratio(childBytes, totalBytes) * 100f)
+
+    /** 第141批：百分比合计口径——每项以 %.1f 独立四舍五入，合计可能为 99.9/100.1 等非 100 属预期舍入差；
+     *  本函数仅供界面在极端合计偏差时的一句说明，不改既有逐项显示口径（Batch55 锁）。 */
+    fun percentNote(): String = "百分比为各项独立计算，合计可能因四舍五入略有偏差"
 
     fun sizeText(bytes: Long): String = CacheUsage.format(bytes.coerceAtLeast(0L))
 
@@ -132,7 +137,9 @@ object FolderUsage {
                     acc.dirs++
                     stack.add(Frame(child, top))
                 } else if (child.isFile) {
-                    acc.bytes += runCatching { child.length() }.getOrDefault(0L).coerceAtLeast(0L)
+                    // 第141批：扫描中文件增删只影响本次快照（length 读不到按 0、已删除文件 listFiles 后消失自然不计）；
+                    // 累加用饱和口径防回绕，总量以 aggregate(children) 复算为准与子项合计一致。
+                    acc.bytes = CacheUsage.saturatingAdd(acc.bytes, runCatching { child.length() }.getOrDefault(0L))
                     acc.files++
                 } else {
                     acc.files++

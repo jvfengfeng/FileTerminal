@@ -2,6 +2,7 @@ package me.zhanghai.android.files.vault
 
 import java.util.Locale
 import me.zhanghai.android.files.core.media.MediaFileClassifier
+import me.zhanghai.android.files.core.SaturatingMath
 
 /**
  * 保险箱空间分析纯逻辑（第 68 批）：只读索引元数据（不解密内容）。
@@ -54,17 +55,18 @@ object VaultSpaceAnalysis {
         val activeFiles = entries.filter { !it.inTrash && !it.isDirectory }
         val trashFiles = entries.filter { it.inTrash && !it.isDirectory }
         val folderCount = entries.count { !it.inTrash && it.isDirectory }
+        // 第141批：字节累加饱和口径（畸形超大 size 不回绕负数，与 library CacheUsage 同源）
         val byKind = Kind.values().map { kind ->
             val matched = activeFiles.filter { kindOf(it.name, false) == kind }
-            KindStat(kind, matched.size, matched.sumOf { it.size.coerceAtLeast(0L) })
+            KindStat(kind, matched.size, matched.fold(0L) { acc, e -> SaturatingMath.add(acc, e.size) })
         }
         val largest = activeFiles
             .sortedWith(compareByDescending<Entry> { it.size }.thenBy { it.name.lowercase(Locale.ROOT) }.thenBy { it.id })
             .take(topN.coerceAtLeast(0))
         return Report(
-            totalBytes = entries.filter { !it.isDirectory }.sumOf { it.size.coerceAtLeast(0L) },
-            activeBytes = activeFiles.sumOf { it.size.coerceAtLeast(0L) },
-            trashBytes = trashFiles.sumOf { it.size.coerceAtLeast(0L) },
+            totalBytes = entries.filter { !it.isDirectory }.fold(0L) { acc, e -> SaturatingMath.add(acc, e.size) },
+            activeBytes = activeFiles.fold(0L) { acc, e -> SaturatingMath.add(acc, e.size) },
+            trashBytes = trashFiles.fold(0L) { acc, e -> SaturatingMath.add(acc, e.size) },
             fileCount = activeFiles.size,
             folderCount = folderCount,
             trashFileCount = trashFiles.size,

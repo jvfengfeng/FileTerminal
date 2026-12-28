@@ -2959,3 +2959,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：对话框 normalizeSeq 双调用（startText.toIntOrNull 两次）仅为取 first/second 的重复纯计算无副作用；seqValue 内 normalizeSeq(startIndex, 1) 假位数参数仅取 first 的写法正确性）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.27/182、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（保险箱批量重命名仅改索引显示名、节点密文与 nodeId 不变）、向后兼容（规则语义与冲突文案不变，仅序号畸形边界收紧）。
 - CI #249 修复：BatchRename.buildPlan 批内重复计数改只统计会改名项，与保险箱 VaultBatchRename.preview 同口径；复算 a.txt->b.txt、b.txt 未改名不变：a 项批内计数 1 不判 DUPLICATE、落 EXISTS_IN_DIRECTORY（b.txt 已在目录），断言期望不变成立；Batch54 duplicate/UNCHANGED/exists 四用例复算不变；版本保持 1.10.27/182。
+
+### 第141批：占用分析统计口径排查修复（1.10.28/183）
+
+> 暂停新大功能，不加字号间距类设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（统计口径不变，仅超大字节累加由回绕改为饱和）。三条链：本地文件夹 library/FolderUsage.kt（scan 后台迭代栈）、缓存 library/CacheUsage.kt（scanDir/summarize）、保险箱 vault/VaultSpaceAnalysis.kt（只读索引元数据）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-超大字节累加回绕负数误报 0 B】FolderUsage.aggregate/scan、CacheUsage.totalBytes/summarize/scanDir、VaultSpaceAnalysis.analyze 的 bytes 累加均为裸 +=/sumOf：单条畸形 size 接近 Long.MAX_VALUE 或累计超上限时回绕为负数，CacheUsage.format 对 <=0 一律显示「0 B」，界面把巨型占用误报为空。修法：饱和加法落在 core/SaturatingMath.add（负数按 0、超 MAX_VALUE 钳到 Long.MAX_VALUE），CacheUsage.saturatingAdd 委托之，FolderUsage 与 VaultSpaceAnalysis 三条链全部改走饱和累加。初版把实现放在 CacheUsage 供 vault 引用，被 check_architecture 以 vault→library 反向依赖拦截，已下沉 core 后复检通过（core 7→8 文件）。
+2. 【核查合格不改-符号链接成环/重复计数、扫描中增删、保险箱锁定态与回收站口径】FolderUsage.scan 用 canonicalPath 与父目录比对判链接：链接条目列为直属子项按 0 字节、不跟随、不计文件数，环不存在；真实目录经栈 Frame 按顶层子项索引单次聚合，子树只经唯一父链计入，硬链接跨目录重复计量为文件系统固有快照语义（scanDir 同样按路径遍历），不硬改。扫描中增删：listFiles 快照 + length() 读不到按 0、已删文件自然不计、取消返回 null 不展示半成品、超 100 万条目 truncated 标注，结论为「本次快照」自洽。保险箱 VaultManager.spaceAnalysis 锁内 synchronized 只读索引、锁定 index==null 返回 null，界面明示锁定无法查看（VaultActivity 空态）；回收站单列 trashBytes/trashFileCount 不进类型与最大列表、不脱密（Batch68 锁）；漫画/open_cache 等解密缓存属 filesDir 私有缓存口径，本分析只统计索引明文大小与回收站/缓存分类汇总，不落明文。
+3. 【核查合格并补说明-百分比四舍五入合计不等 100】FolderUsage.percentText 以 %.1f%% 对每项独立四舍五入，三项各 1/3 显示 33.3% 合计 99.9 属预期舍入差、非统计错误；既有 Batch55 已锁逐项口径（50.0/100.0/0.0）。本批仅新增 FolderUsage.percentNote() 供界面极端偏差时一句话说明，不改逐项显示、不做强制凑整（凑整需改分摊算法且会扭曲单项真实比例）。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch141UsageBoundaryTest（3 test，纯逻辑）：saturatingAdd 手工复算（负数按 0、MAX+1 钳 MAX、MAX-1+2 钳 MAX、恰满不触发；totalBytes 折叠 MAX-1 与 10 钳 MAX）、percentText（1/3→33.3%、2/3→66.7%、3/3→100.0%）与 percentNote 逐字、VaultSpaceAnalysis 饱和（两条 MAX 的 total/active/byKind 视频钳 MAX、回收站单列 MAX 且 largest 不含回收站）。构造数据类参数表核对：CacheUsage.Stat 4 参（category/bytes/fileCount/truncated 默认 false）用具名/位置均对齐；VaultSpaceAnalysis.Entry 6 参（id/parentId/name/isDirectory/size/inTrash）具名构造；Long 字节与 Int 计数分开，无 Int/Long 混账。未新增 produceState/java.time/图标/权限；新增跨包 import 仅 library/vault→core.SaturatingMath（架构脚本已复检通过，core 8 文件）。局部变量先声明后用：饱和委托函数声明于 CacheUsage.Stat 之前为纯函数无依赖问题。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：FolderUsage.scan 中 acc.bytes 饱和改写后 acc.files++ 仍在位不丢计数）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.28/183、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（空间分析仍只读索引元数据、锁定态不可见口径不变）、向后兼容（统计口径与文案不变，仅溢出时由回绕负数改为饱和上限）。
