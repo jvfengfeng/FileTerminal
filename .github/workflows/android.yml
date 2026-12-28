@@ -13,15 +13,40 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - name: Cache Gradle and Robolectric dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: ${{ runner.os }}-gradle-robo-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-robo-
       - name: Architecture guard
         run: python3 scripts/check_architecture.py
       - name: Unit tests
         id: unit-tests
         run: |
-          set +e
-          ./gradlew :app:testDebugUnitTest --console=plain 2>&1 | tee /tmp/unit-test-output.log
-          rc=${PIPESTATUS[0]}
-          set -e
+          rc=1
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew :app:testDebugUnitTest --console=plain 2>&1 | tee /tmp/unit-test-output.log
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -eq 0 ]; then
+              break
+            fi
+            # Only retry transient dependency-fetch failures (e.g. Robolectric android-all from Maven Central throttling);
+            # real compile/test failures fail fast with the original exit code. Test content and pass criteria unchanged.
+            if [ "$attempt" -lt 3 ] && grep -Eqi 'Failed to fetch maven artifact|Could not (resolve|download)|Transfer failed|Connection (reset|timed out)|status code 429|status code 503|Too Many Requests|Service Unavailable' /tmp/unit-test-output.log; then
+              delay=$((attempt * 20))
+              echo "Dependency fetch failure on attempt $attempt; retrying in ${delay}s..."
+              sleep "$delay"
+            else
+              break
+            fi
+          done
           echo "gradle_exit=$rc" >> "$GITHUB_OUTPUT"
           exit $rc
       - name: Annotate unit test failures
