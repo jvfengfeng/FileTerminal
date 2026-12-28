@@ -7,9 +7,11 @@ package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.ResponsiveLayout
+import me.zhanghai.android.files.library.DisplayScaleRules
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import me.zhanghai.android.files.library.ErrorMessageRules
 import androidx.compose.material.icons.filled.Settings
 import me.zhanghai.android.files.library.PdfBookmark
@@ -187,6 +189,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var outlineFontSizeIndex by remember(key) { mutableStateOf(PdfOutlineFontSize.restoreIndex(prefs.getInt(PdfOutlineFontSize.PREF_KEY, PdfOutlineFontSize.DEFAULT_INDEX))) }
     var bookmarkFontSizeIndex by remember(key) { mutableStateOf(PdfBookmarkFontSize.restoreIndex(prefs.getInt(PdfBookmarkFontSize.PREF_KEY, PdfBookmarkFontSize.DEFAULT_INDEX))) }
     var settingRowHeightIndex by remember(key) { mutableStateOf(PdfSettingRowHeight.restoreIndex(prefs.getInt(PdfSettingRowHeight.PREF_KEY, PdfSettingRowHeight.DEFAULT_INDEX))) }
+    // 第187批：设置行有效行高随系统字体缩放放大
+    val pdfFontScale = LocalDensity.current.fontScale
+    val pdfSettingRowHeightDp = DisplayScaleRules.effectiveRowHeightDp(PdfSettingRowHeight.dpOf(settingRowHeightIndex), pdfFontScale)
     var bookmarkRowHeightIndex by remember(key) { mutableStateOf(PdfBookmarkRowHeight.restoreIndex(prefs.getInt(PdfBookmarkRowHeight.PREF_KEY, PdfBookmarkRowHeight.DEFAULT_INDEX))) }
     val pdfActivity = context as? Activity
     LaunchedEffect(brightnessIndex) {
@@ -556,66 +561,66 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("每页单独适应", modifier = Modifier.weight(1f))
                             TextButton(onClick = { fitEachPage = !fitEachPage; persistPdfSettings() }) { Text(if (fitEachPage) "开" else "关") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("滚动方向", modifier = Modifier.weight(1f))
                             TextButton(onClick = { scrollDirection = PdfScrollDirection.Direction.VERTICAL; persistPdfSettings() }) { Text(if (scrollDirection == PdfScrollDirection.Direction.VERTICAL) "● " + PdfScrollDirection.label(PdfScrollDirection.Direction.VERTICAL) else PdfScrollDirection.label(PdfScrollDirection.Direction.VERTICAL), color = if (scrollDirection == PdfScrollDirection.Direction.VERTICAL) MaterialTheme.colorScheme.primary else Color.White) }
                             TextButton(onClick = { scrollDirection = PdfScrollDirection.Direction.HORIZONTAL; persistPdfSettings() }) { Text(if (scrollDirection == PdfScrollDirection.Direction.HORIZONTAL) "● " + PdfScrollDirection.label(PdfScrollDirection.Direction.HORIZONTAL) else PdfScrollDirection.label(PdfScrollDirection.Direction.HORIZONTAL), color = if (scrollDirection == PdfScrollDirection.Direction.HORIZONTAL) MaterialTheme.colorScheme.primary else Color.White) }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("分页吸附", modifier = Modifier.weight(1f))
                             TextButton(onClick = { pageSnap = !pageSnap; persistPdfSettings() }) { Text(if (pageSnap) "开" else "关") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页间距", modifier = Modifier.weight(1f))
                             TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing - 2)).spacing; persistPdfSettings() }) { Text("－") }
                             Text("$pageSpacing")
                             TextButton(onClick = { pageSpacing = PdfReaderPrefsLogic.normalize(PdfReaderSettings(spacing = pageSpacing + 2)).spacing; persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页边距", modifier = Modifier.weight(1f))
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfPageMargin.label(pageMarginIndex))
                             TextButton(onClick = { pageMarginIndex = PdfPageMargin.step(pageMarginIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("顶栏字号", modifier = Modifier.weight(1f))
                             TextButton(onClick = { topBarFontSizeIndex = PdfTopBarFontSize.step(topBarFontSizeIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfTopBarFontSize.label(topBarFontSizeIndex))
                             TextButton(onClick = { topBarFontSizeIndex = PdfTopBarFontSize.step(topBarFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("大纲字号", modifier = Modifier.weight(1f))
                             TextButton(onClick = { outlineFontSizeIndex = PdfOutlineFontSize.step(outlineFontSizeIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfOutlineFontSize.label(outlineFontSizeIndex))
                             TextButton(onClick = { outlineFontSizeIndex = PdfOutlineFontSize.step(outlineFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("书签字号", modifier = Modifier.weight(1f))
                             TextButton(onClick = { bookmarkFontSizeIndex = PdfBookmarkFontSize.step(bookmarkFontSizeIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfBookmarkFontSize.label(bookmarkFontSizeIndex))
                             TextButton(onClick = { bookmarkFontSizeIndex = PdfBookmarkFontSize.step(bookmarkFontSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("书签行高", modifier = Modifier.weight(1f))
                             TextButton(onClick = { bookmarkRowHeightIndex = PdfBookmarkRowHeight.step(bookmarkRowHeightIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfBookmarkRowHeight.label(bookmarkRowHeightIndex))
                             TextButton(onClick = { bookmarkRowHeightIndex = PdfBookmarkRowHeight.step(bookmarkRowHeightIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页码栏显示", modifier = Modifier.weight(1f))
                             TextButton(onClick = { barVisible = PdfBarVisible.next(barVisible); persistPdfSettings() }) { Text(PdfBarVisible.label(barVisible)) }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页码字号", modifier = Modifier.weight(1f))
                             TextButton(onClick = { pageLabelSizeIndex = PdfPageLabelSize.step(pageLabelSizeIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfPageLabelSize.label(pageLabelSizeIndex))
                             TextButton(onClick = { pageLabelSizeIndex = PdfPageLabelSize.step(pageLabelSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("休息提醒", modifier = Modifier.weight(1f))
                             listOf(0, 30, 60).forEach { mins ->
                                 TextButton(onClick = { restMinutes = mins; persistPdfSettings() }) {
@@ -623,11 +628,11 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("夜间反色", modifier = Modifier.weight(1f))
                             TextButton(onClick = { nightMode = !nightMode; persistPdfSettings() }) { Text(if (nightMode) "开" else "关") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("亮度", modifier = Modifier.weight(1f))
                             PdfBrightness.LABELS.indices.forEach { i ->
                                 TextButton(onClick = { brightnessIndex = i; persistPdfSettings() }) {
@@ -635,13 +640,13 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("行高", modifier = Modifier.weight(1f))
                             TextButton(onClick = { settingRowHeightIndex = PdfSettingRowHeight.step(settingRowHeightIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfSettingRowHeight.label(settingRowHeightIndex))
                             TextButton(onClick = { settingRowHeightIndex = PdfSettingRowHeight.step(settingRowHeightIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfSettingRowHeight.dpOf(settingRowHeightIndex).dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("每页时长", modifier = Modifier.weight(1f))
                             TextButton(onClick = { readingTimeIndex = PdfReadingTime.step(readingTimeIndex, -1); persistPdfSettings() }) { Text("－") }
                             Text(PdfReadingTime.label(readingTimeIndex))

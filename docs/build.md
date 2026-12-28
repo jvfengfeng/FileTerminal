@@ -3744,3 +3744,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；ResponsiveLayout 在 library 同包纯逻辑新增三函数无 Android 依赖；MediaLibraryActivity 与 NovelReaderActivity 用全限定或既有 ResponsiveLayout 导入加 widthIn 一行标准导入，播放器与保险箱文件新增 ResponsiveLayout 与 LocalConfiguration 两行标准导入；局部变量先声明后用（overviewScreenWidthDp 与 overviewWidthDp 与 readingWidthDp 先算后判）；自定义属性未新增（无 getter/setter 带初始值写法）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：大屏三网格卡片不再拉长且居中、横屏矮高弹窗列表不溢出、平板小说正文窄行居中、窄屏行为与既有降列不变、旋转后滚动位置保持）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.73/228、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅保险箱回收站弹窗列表高度钳制未触文件链）、向后兼容（窄屏与常规屏布局不变、高屏弹窗取期望高不变，仅大屏收窄居中与矮屏钳高收敛）。 CI #314 修复：小说正文为 Box 子项，居中改用 Alignment.TopCenter（原误用 Column 横向对齐类型，短章不纵向漂移），不升版本。
+
+### 第187批：字体缩放与系统显示边界排查修复（1.10.74/229）
+
+> 暂停新大功能，不加字号间距类设置；只查字体缩放与系统显示链路的真实边界：系统字体放大时按钮与列表行文字截断重叠、显示密度极端值下图标与触控目标、深色模式切换时阅读器主题残留、高对比度与色彩校正下状态色分辨、动画缩放关闭时过渡卡死。暗码下限 6 位与节流保留（本批未触解锁链）、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 与 explain 定位 AppTheme 与 ReaderPalette 与 A11yLabels 与各设置行高纯逻辑链，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-系统字体放大设置行截断】ui/reader/NovelReaderActivity 与 PdfReaderActivity 与 ui/player/PlayerActivity 的设置行原以存档行高档位（36/44/52dp）恒定 heightIn(min) 撑高，而系统 fontScale 放大时行内 sp 文字按缩放变大、dp 行高不变：放大 1.3 倍时 44dp 行容不下双行或大字按钮文案，文字竖向截断或与相邻行视觉粘连（各文件以 LocalDensity 取 fontScale 从未使用既有）。修法：判定收敛纯逻辑 DisplayScaleRules.effectiveRowHeightDp（fontScale 归一钳 1.0 至 2.0、NaN 与 Inf 与零负回 1.0、乘积向上取整且不小于存档行高），三文件各计算一次有效行高现值替换恒定 min（小说 24 处、PDF 16 处、播放器 1 处），存档档位与步进口径不变（不新增字号间距设置），缩放 1.0 时行为与旧版逐字一致。
+2. 【真实，已修-深色模式亮底主题残留无提示】ui/reader/NovelReaderActivity 的 READER_THEMES 为固定五档（纸白/护眼/羊皮纸/夜间/纯黑）独立于 AppTheme 深色动态色板：系统切深色后用户仍停在亮底主题（存档 theme 键恢复纯逻辑 ReaderThemePrefs 只钳下标不感知系统深浅），界面亮底刺眼且无任何切换提示，AppTheme 深色动态色只影响外层 Material 容器与正文底色脱节。修法：纯逻辑 ReaderThemePrefs.isDarkTheme（下标 3/4 为暗底，与 READER_THEMES 顺序一致）与 DisplayScaleRules.suggestsDarkReaderTheme（系统深色且当前非暗底才建议），阅读器计算建议态并在背景行标签追加建议夜间字样（仅提示不强制切换、不改存档主题），系统浅色与已在夜间/纯黑时标签原样。
+3. 【真实，已修-密度极值触控目标无下限收敛】小说底色圆点等触控点原以固定 dp 尺寸（48dp 触控圈内衬 30dp 视觉圈等）散布各界面：显示密度调到极端小值时同名固定 dp 控件在小屏上相对占比虽不变、但用户系统级放大字号与密度组合下部分图标按钮（IconButton 默认 48dp 本身达标）与自定小尺寸点选区（30dp 视觉圈若被误作点选区则低于无障碍 48dp 下限）口径不一。修法：判定收敛纯逻辑 DisplayScaleRules.touchTargetDp（请求值钳不小于 48dp）与 isTouchTargetOk 并入册单测锚点（当前 48dp 触控圈写法已达标保留、30dp 仅为视觉内衬不承点选与既有注释一致）；后续新增点选区须经此钳制。本批不批量改已达标尺寸，只收敛口径与锚点防回归。
+4. 【核查合格不改-状态色分辨与动画缩放】状态区分既有走 A11yLabels 语义文案（当前/已收藏/正在播放等文字不只靠颜色）与选中加粗及边框宽度双通道（底色圆点选中边框 2dp 加主题色），色彩校正下仍可分辨；列表行文字走 maxLines 加 Ellipsis 截断（放大下截断而非重叠）既有。动画缩放关闭时 Compose 过渡无自维护动画时长乘子（系统 animator scale 由框架处理，应用未监听系统动画时长设置自绘帧循环），无卡死面。合格不动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch187DisplayScaleTest（3 test，纯逻辑无需 Robolectric）：字号归一七断言（下限/上限/原样/NaN/零/Inf 手工复算）、有效行高六断言（44 与 1.3 得 58、36 与 0.8 不缩小、52 与 2.5 钳 2.0 得 104、44 与 1.5 得 66 等）、触控钳制与达标五断言加深色建议四组合。
+- 未新增 produceState 或 java.time 或图标或权限或网络；DisplayScaleRules 在 library 同包纯逻辑（Float 参数无 Android 依赖），三阅读器与播放器文件补 LocalDensity 与 DisplayScaleRules 标准导入（小说另加 isSystemInDarkTheme 一行），局部变量先声明后用（fontScale 与有效行高与建议态均在使用前算出且下标声明在上）；未新增自定义 getter/setter 属性（无带初始值写法）、未引入 Box 与 Column 对齐混用（本批无 align 改动）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：系统字号放大 1.3 时三处设置行不再截断、未放大时行高不变、深色模式亮底主题标签出现建议夜间提示且点夜间后消失、触控下限锚点）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.74/229、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（缩放 1.0 与浅色模式行为逐字不变，仅放大行高与深色提示收敛）。

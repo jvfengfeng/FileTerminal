@@ -16,4 +16,7 @@ object ReaderThemePrefs {
 
     fun isValidIndex(index: Int, themeCount: Int): Boolean =
         themeCount > 0 && index in 0 until themeCount
+
+    // 第187批：是否为深色阅读主题（下标与界面 READER_THEMES 顺序一致：0 纸白 1 护眼 2 羊皮纸 3 夜间 4 纯黑，后三档为亮底前两档为暗底（3/4））
+    fun isDarkTheme(index: Int): Boolean = index >= 3
 }

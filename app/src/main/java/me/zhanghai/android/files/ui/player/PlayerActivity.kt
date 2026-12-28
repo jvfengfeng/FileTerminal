@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import me.zhanghai.android.files.library.A11yLabels
@@ -125,6 +126,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.ResponsiveLayout
+import me.zhanghai.android.files.library.DisplayScaleRules
 import me.zhanghai.android.files.library.ErrorMessageRules
 import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.library.VideoBookmark
@@ -519,6 +521,9 @@ private fun PlayerRoot(
     var episodeFontSizeIndex by remember { mutableStateOf(EpisodeFontSize.restoreIndex(if (progressStore.prefs.contains(EpisodeFontSize.PREF_KEY)) progressStore.prefs.getInt(EpisodeFontSize.PREF_KEY, EpisodeFontSize.DEFAULT_INDEX) else EpisodeFontSize.DEFAULT_INDEX)) }
     var videoBookmarkFontSizeIndex by remember { mutableStateOf(VideoBookmarkFontSize.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkFontSize.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkFontSize.PREF_KEY, VideoBookmarkFontSize.DEFAULT_INDEX) else VideoBookmarkFontSize.DEFAULT_INDEX)) }
     var settingRowHeightIndex by remember { mutableStateOf(PlayerSettingRowHeight.restoreIndex(if (progressStore.prefs.contains(PlayerSettingRowHeight.PREF_KEY)) progressStore.prefs.getInt(PlayerSettingRowHeight.PREF_KEY, PlayerSettingRowHeight.DEFAULT_INDEX) else PlayerSettingRowHeight.DEFAULT_INDEX)) }
+    // 第187批：设置行有效行高随系统字体缩放放大
+    val playerFontScale = LocalDensity.current.fontScale
+    val playerSettingRowHeightDp = DisplayScaleRules.effectiveRowHeightDp(PlayerSettingRowHeight.dpOf(settingRowHeightIndex), playerFontScale)
     var videoBookmarkRowHeightIndex by remember { mutableStateOf(VideoBookmarkRowHeight.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkRowHeight.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkRowHeight.PREF_KEY, VideoBookmarkRowHeight.DEFAULT_INDEX) else VideoBookmarkRowHeight.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
@@ -1356,7 +1361,7 @@ private fun PlayerRoot(
                         fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp,
                         modifier = Modifier.clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PlayerSettingRowHeight.dpOf(settingRowHeightIndex).dp).horizontalScroll(rememberScrollState())) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = playerSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                         if (queueIds.size > 1) {
                             IconButton(
                                 onClick = { switchItem(-1) },
