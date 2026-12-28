@@ -32,6 +32,7 @@ import me.zhanghai.android.files.vault.VaultTrash
 import me.zhanghai.android.files.vault.VaultTrashReminder
 import me.zhanghai.android.files.vault.VaultRowInfo
 import me.zhanghai.android.files.vault.UnlockAuditLog
+import me.zhanghai.android.files.util.ClipboardPasteRules
 import me.zhanghai.android.files.vault.VaultSpaceAnalysis
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Search
@@ -2301,7 +2302,8 @@ private fun NameDialog(
         text = {
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
+                // 第 159 批：粘贴多行/超长文本时折叠空白并截断，避免脏名直达 VaultManager 后端拦截
+                onValueChange = { name = ClipboardPasteRules.toSingleLineName(it) },
                 label = { Text("名称") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

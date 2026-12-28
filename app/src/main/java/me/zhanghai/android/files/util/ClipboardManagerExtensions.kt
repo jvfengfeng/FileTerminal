@@ -12,7 +12,8 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 
 var ClipboardManager.primaryText: CharSequence
-    get() = primaryClip?.firstOrNull()?.coerceToText(application)!!
+    // 第 159 批：空剪贴板或当前条目无可强制文本时返回空串而非 !! 崩溃
+    get() = primaryClip?.firstOrNull()?.coerceToText(application) ?: ""
     set(value) {
         setPrimaryClip(ClipData.newPlainText(null, value))
     }

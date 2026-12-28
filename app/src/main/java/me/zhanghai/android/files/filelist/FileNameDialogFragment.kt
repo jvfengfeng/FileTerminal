@@ -8,18 +8,25 @@ package me.zhanghai.android.files.filelist
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.asFileNameOrNull
 import me.zhanghai.android.files.util.FileNameConflict
+import me.zhanghai.android.files.util.ClipboardPasteRules
 import me.zhanghai.android.files.util.FileNameRules
 
 abstract class FileNameDialogFragment : NameDialogFragment() {
     override val listener: Listener
         get() = super.listener as Listener
 
+    // 第 159 批：提交与校验共用归一后名称（多行粘贴折空格、超长截断），避免校验通过却把原始多行文本送入 Job
+    override val name: String
+        get() = ClipboardPasteRules.toSingleLineName(super.name)
+
     override fun isNameValid(name: String): Boolean {
-        if (!super.isNameValid(name)) {
+        // 第 159 批：粘贴多行/超长文本时先折叠空白并截断再走既有校验（原多行名仅提示无效、超长仅报错）
+        val normalizedName = ClipboardPasteRules.toSingleLineName(name)
+        if (normalizedName.isEmpty()) {
+            binding.nameLayout.error = getString(R.string.file_name_error_empty)
             return false
         }
-        if (name.isEmpty()) {
-            binding.nameLayout.error = getString(R.string.file_name_error_empty)
+        if (!super.isNameValid(normalizedName)) {
             return false
         }
         if (name.asFileNameOrNull() == null || FileNameConflict.hasControlChar(name)) {

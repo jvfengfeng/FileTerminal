@@ -817,7 +817,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val idx = index ?: return VaultRenameResult(VaultRenameStatus.INVALID, "")
         val node = idx.get(nodeId) ?: return VaultRenameResult(VaultRenameStatus.INVALID, "")
         val name = rawName.trim()
-        if (name.isEmpty() || name == "." || name == ".." || name.contains('/')) {
+        // 第 159 批：与 createDirectory 及 VaultBatchRename.isValidName 同口径补控制字符与反斜杠拦截，
+        // 此前多行粘贴（换行/tab）直入库或仅靠对话框提示，粘贴两行文本得到含换行脏名。
+        if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.any { it.code < 0x20 }) {
             return VaultRenameResult(VaultRenameStatus.INVALID, node.name)
         }
         // 名称未变化：不改名也不追加编号
