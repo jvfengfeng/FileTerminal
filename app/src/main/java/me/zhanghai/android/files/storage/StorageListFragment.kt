@@ -18,10 +18,12 @@ import com.h6ah4i.android.widget.advrecyclerview.animator.DraggableItemAnimator
 import com.h6ah4i.android.widget.advrecyclerview.draggable.RecyclerViewDragDropManager
 import com.h6ah4i.android.widget.advrecyclerview.utils.WrapperAdapterUtils
 import me.zhanghai.android.files.databinding.StorageListFragmentBinding
+import me.zhanghai.android.files.file.DocumentTreeUri
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.fadeToVisibilityUnsafe
 import me.zhanghai.android.files.util.getDrawable
+import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 
 class StorageListFragment : Fragment(), StorageListAdapter.Listener {
@@ -82,6 +84,17 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener {
     private fun onStorageListChanged(storages: List<Storage>) {
         binding.emptyView.fadeToVisibilityUnsafe(storages.isEmpty())
         adapter.replace(storages)
+        // 第 157 批：SAF 授权失效提示（已保存存储但持久化授权不在系统列表中时，点编辑可移除或重新添加授权）
+        val persisted = DocumentTreeUri.persistedUris.map { it.value.toString() }.toSet()
+        for (storage in storages) {
+            if (storage is DocumentTree) {
+                val present = storage.uri.value.toString() in persisted
+                if (StorageAccessRules.isGrantLost(true, present)) {
+                    showToast(StorageAccessRules.lostGrantHint(storage.getName(requireContext())), android.widget.Toast.LENGTH_LONG)
+                    break
+                }
+            }
+        }
     }
 
     private fun onAddStorage() {

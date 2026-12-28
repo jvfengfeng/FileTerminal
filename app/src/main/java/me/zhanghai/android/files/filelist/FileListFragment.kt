@@ -144,6 +144,7 @@ import me.zhanghai.android.files.util.getDimensionDp
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.hasSw600Dp
 import me.zhanghai.android.files.util.isOrientationLandscape
+import me.zhanghai.android.files.storage.StorageAccessRules
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
@@ -677,7 +678,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val throwable = (stateful as? Failure)?.throwable
         if (throwable != null) {
             throwable.printStackTrace()
-            val error = ErrorMessageRules.describeFailure("读取列表", null, throwable)
+            // 第 157 批：受限目录（Android/data 与 Android/obb 非本应用子路径）给分区限制专属提示，避免误报泛泛无权限/损坏
+            val restrictedText = StorageAccessRules.restrictedHint(viewModel.currentPath.toString(), requireContext().packageName)
+            val error = restrictedText ?: ErrorMessageRules.describeFailure("读取列表", null, throwable)
             if (hasFiles) {
                 showToast(error)
             } else {
@@ -1856,6 +1859,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (viewModel.isStorageAccessRequested) {
             return
         }
+        // 第 157 批：拒绝后同会话不再在 onResume 重复弹窗（原每次返回都重弹形成死循环引导）
+        if (!StorageAccessRules.shouldPromptAgain(viewModel.storagePromptCount, false)) {
+            return
+        }
+        viewModel.storagePromptCount = StorageAccessRules.clampPromptCount(viewModel.storagePromptCount + 1)
         if (Environment::class.supportsExternalStorageManager()) {
             if (!Environment.isExternalStorageManager()) {
                 ShowRequestAllFilesAccessRationaleDialogFragment.show(this)

@@ -1,0 +1,61 @@
+package me.zhanghai.android.files.storage
+
+// 存储授权边界纯逻辑（第 157 批）：授权失效判定、重复弹窗节流与受限目录提示口径。
+// 本对象只做纯判定与文案拼装，不作 Android 调用、不读盘，调用方负责真实的系统查询。
+object StorageAccessRules {
+
+    /** 本次会话内权限引导最多弹次数：首次冷启动一轮，拒绝后不再在 onResume 重复弹。 */
+    const val MAX_PROMPTS_PER_SESSION: Int = 1
+
+    /** 是否还应继续自动引导：已用次数小于上限且本次未被永久关闭时才 true。 */
+    fun shouldPromptAgain(promptCount: Int, permanentlyDismissed: Boolean): Boolean {
+        if (permanentlyDismissed) return false
+        return promptCount.coerceAtLeast(0) < MAX_PROMPTS_PER_SESSION
+    }
+
+    /** 计数钳制：负数与超上限都归一到合法区间，供持久化与恢复共用。 */
+    fun clampPromptCount(count: Int): Int = count.coerceIn(0, MAX_PROMPTS_PER_SESSION)
+
+    /** 授权是否失效：已保存配置存在但持久化授权列表不含该值时为 true（被撤销或重启后丢失）。 */
+    fun isGrantLost(savedUriPresent: Boolean, persistedContains: Boolean): Boolean =
+        savedUriPresent && !persistedContains
+
+    /** 失效恢复文案（不带恢复入口本身，调用方配已有重新授权入口或编辑入口）：纯拼装便于单测。 */
+    fun lostGrantHint(name: String?): String {
+        val safeName = name?.trim().orEmpty()
+        return if (safeName.isEmpty()) "该存储的授权已失效，请重新授权后使用"
+        else "“" + safeName + "”的授权已失效，请重新授权后使用"
+    }
+
+    /** 受限目录判定：Android/data 与 Android/obb 下非本应用子路径视为系统受限目录。 */
+    fun isRestrictedAndroidDir(path: String?, ownPackage: String?): Boolean {
+        val text = path?.trim().orEmpty()
+        if (text.isEmpty()) return false
+        val normalized = text.replace('\\', '/')
+        val dataIndex = normalized.indexOf("Android/data/")
+        val obbIndex = normalized.indexOf("Android/obb/")
+        val index = when {
+            dataIndex >= 0 -> dataIndex
+            obbIndex >= 0 -> obbIndex
+            else -> return false
+        }
+        val rest = normalized.substring(index)
+        val pkg = ownPackage?.trim().orEmpty()
+        if (pkg.isEmpty()) return true
+        return !rest.startsWith("Android/data/" + pkg) && !rest.startsWith("Android/obb/" + pkg) &&
+            rest != "Android/data/" + pkg && rest != "Android/obb/" + pkg
+    }
+
+    /** 受限目录提示：说明分区存储限制而非泛泛的无权限，避免用户反复重试或误以为损坏。 */
+    fun restrictedHint(path: String?, ownPackage: String?): String? {
+        if (!isRestrictedAndroidDir(path, ownPackage)) return null
+        return "该目录受系统分区存储限制，只能访问本应用自己的子目录，请用系统文件选择器重新授权或改用其他目录"
+    }
+
+    /** 媒体部分授权判定（仅部分照片）：系统仅授予少部分媒体时库只显示已授权部分，不误报为空或报错。 */
+    fun isPartialMedia(grantedCount: Int, totalKnownCount: Int): Boolean {
+        val granted = grantedCount.coerceAtLeast(0)
+        val total = totalKnownCount.coerceAtLeast(0)
+        return total > 0 && granted in 1 until total
+    }
+}
