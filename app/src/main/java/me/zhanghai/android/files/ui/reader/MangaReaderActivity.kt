@@ -221,7 +221,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     // 0 单页 / 1 双页 / 2 条漫：优先该条目单独保存的偏好，未设置时回退全局 manga_prefs 默认
     val initialMangaPrefs = remember(key) {
-        val global = MangaItemPrefs(mode = prefs.getInt("mode", 0), rtl = prefs.getBoolean("rtl", false), fitWidth = prefs.getBoolean("fit_width", false), coverAlone = prefs.getBoolean("cover_alone", false))
+        val global = MangaItemPrefs(mode = MangaItemPrefsLogic.normalizeMode(prefs.getInt("mode", 0)), rtl = prefs.getBoolean("rtl", false), fitWidth = prefs.getBoolean("fit_width", false), coverAlone = prefs.getBoolean("cover_alone", false))
         MangaItemPrefsLogic.resolve(MediaLibrary.mangaPrefsOf(key), global)
     }
     var mode by remember(key) { mutableStateOf(initialMangaPrefs.mode) }

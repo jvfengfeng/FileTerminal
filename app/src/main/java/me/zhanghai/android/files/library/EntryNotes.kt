@@ -30,4 +30,7 @@ object MangaItemPrefsLogic {
     /** 按条目优先、全局默认兜底的恢复规则。 */
     fun resolve(stored: MangaItemPrefs?, global: MangaItemPrefs): MangaItemPrefs =
         normalize(stored ?: global)
+
+    /** 第144批：全局 manga_prefs 的 mode 裸读恢复钳制（0 单页 / 1 双页 / 2 条漫），与 normalize 同口径。 */
+    fun normalizeMode(rawMode: Int): Int = rawMode.coerceIn(0, 2)
 }

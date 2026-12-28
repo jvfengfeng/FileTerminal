@@ -171,6 +171,26 @@ private val READER_THEMES = listOf(
 )
 
 private val FONT_OPTIONS = listOf("默认" to FontFamily.Default, "衬线" to FontFamily.Serif, "无衬线" to FontFamily.SansSerif)
+/** 第144批：小说阅读器字号/行距/字体恢复钳制纯逻辑（与界面步进上限同口径：字号 12..32、行距 1.2..2.4、字体下标 0..FONT_OPTIONS.size-1）。
+ *  界面步进本已钳制，但存量裸读三键无恢复钳制：旧版本/损坏存量写超限值时章节页与设置行显示不一致。恢复时先钳到合法区。 */
+object NovelReaderSettings {
+    const val DEFAULT_FONT_SIZE_SP = 18f
+    const val MIN_FONT_SIZE_SP = 12f
+    const val MAX_FONT_SIZE_SP = 32f
+    const val DEFAULT_LINE_SPACING = 1.7f
+    const val MIN_LINE_SPACING = 1.2f
+    const val MAX_LINE_SPACING = 2.4f
+    const val DEFAULT_FONT_OPTION = 0
+
+    fun restoreFontSize(raw: Float): Float =
+        if (raw.isNaN() || raw.isInfinite()) DEFAULT_FONT_SIZE_SP else raw.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP)
+
+    fun restoreLineSpacing(raw: Float): Float =
+        if (raw.isNaN() || raw.isInfinite()) DEFAULT_LINE_SPACING else raw.coerceIn(MIN_LINE_SPACING, MAX_LINE_SPACING)
+
+    fun restoreFontOption(raw: Int, optionCount: Int): Int =
+        if (raw in 0 until optionCount.coerceAtLeast(1)) raw else DEFAULT_FONT_OPTION
+}
 
 @Composable
 private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
@@ -193,15 +213,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     // 阅读设置（持久化在 reader_prefs）
     val prefs = remember { context.applicationContext.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE) }
-    var fontSize by remember { mutableStateOf(prefs.getFloat("font_size", 18f)) }
-    var lineSpacing by remember { mutableStateOf(prefs.getFloat("line_spacing", 1.7f)) }
+    var fontSize by remember { mutableStateOf(NovelReaderSettings.restoreFontSize(prefs.getFloat("font_size", NovelReaderSettings.DEFAULT_FONT_SIZE_SP))) }
+    var lineSpacing by remember { mutableStateOf(NovelReaderSettings.restoreLineSpacing(prefs.getFloat("line_spacing", NovelReaderSettings.DEFAULT_LINE_SPACING))) }
     var letterSpacingIndex by remember { mutableStateOf(LetterSpacing.restoreIndex(prefs.getInt(LetterSpacing.PREF_KEY, LetterSpacing.DEFAULT_INDEX))) }
     var paragraphSpacingIndex by remember { mutableStateOf(ParagraphSpacing.restoreIndex(prefs.getInt(ParagraphSpacing.PREF_KEY, ParagraphSpacing.DEFAULT_INDEX))) }
     var firstLineIndent by remember { mutableStateOf(FirstLineIndent.restore(prefs.contains(FirstLineIndent.PREF_KEY), prefs.getBoolean(FirstLineIndent.PREF_KEY, false))) }
     var sideMarginIndex by remember { mutableStateOf(NovelSideMargin.restoreIndex(prefs.getInt(NovelSideMargin.PREF_KEY, NovelSideMargin.DEFAULT_INDEX))) }
     var brightnessIndex by remember { mutableStateOf(ReaderBrightness.restoreIndex(prefs.getInt(ReaderBrightness.PREF_KEY, ReaderBrightness.DEFAULT_INDEX))) }
     var readingSpeedIndex by remember { mutableStateOf(ReadingSpeed.restoreIndex(prefs.getInt(ReadingSpeed.PREF_KEY, ReadingSpeed.DEFAULT_INDEX))) }
-    var fontOption by remember { mutableStateOf(prefs.getInt("font_option", 0)) }
+    var fontOption by remember { mutableStateOf(NovelReaderSettings.restoreFontOption(prefs.getInt("font_option", NovelReaderSettings.DEFAULT_FONT_OPTION), FONT_OPTIONS.size)) }
     var fontWeightIndex by remember { mutableStateOf(NovelFontWeight.restoreIndex(prefs.getInt(NovelFontWeight.PREF_KEY, NovelFontWeight.DEFAULT_INDEX))) }
     var tocFontSizeIndex by remember { mutableStateOf(TocFontSize.restoreIndex(prefs.getInt("toc_font_size_index", TocFontSize.DEFAULT_INDEX))) }
     var tocRowHeightIndex by remember { mutableStateOf(TocRowHeight.restoreIndex(prefs.getInt(TocRowHeight.PREF_KEY, TocRowHeight.DEFAULT_INDEX))) }
