@@ -2,6 +2,7 @@ package me.zhanghai.android.files.ui.media
 
 import android.app.Dialog
 import android.content.Context
+import android.view.WindowManager
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -81,6 +82,11 @@ object FileHashDialog {
             .setView(composeView)
             .setNegativeButton(android.R.string.cancel) { _, _ -> job?.cancel() }
             .create()
+        // 第175批：保险箱来源时本弹窗是独立 Dialog 窗口，宿主 Activity 的 FLAG_SECURE 不覆盖它；
+        // 给窗口补 FLAG_SECURE 防截屏与最近任务缩略图泄漏文件名与哈希结果（本地来源不加）。
+        if (source is HashSource.Vault) {
+            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         dialog.setOnDismissListener { job?.cancel() }
         return dialog
     }

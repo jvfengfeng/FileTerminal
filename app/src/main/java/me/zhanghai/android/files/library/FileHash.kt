@@ -1,5 +1,6 @@
 package me.zhanghai.android.files.library
 
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
@@ -66,6 +67,10 @@ object FileHash {
     class CancelledException : Exception("哈希计算已取消")
     class LockedException : Exception("保险箱已上锁，哈希计算已中止")
 
+    // 连续零字节读的上限（第175批）：个别流一次 read 返回 0 表示未到文件尾；
+    // 若无限重试会空转，若当文件尾则会把截断内容当完整文件算出错误哈希。超过上限按读取异常报错。
+    const val MAX_CONSECUTIVE_ZERO_READS = 1000
+
     /**
      * 流式计算：分块读 [input] 并更新摘要；[onProgress] 回调已读字节数。
      * 每块检查 [isCancelled]（用户取消）与 [stillValid]（保险箱仍解锁）；
@@ -80,11 +85,20 @@ object FileHash {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(BUFFER_SIZE)
         var done = 0L
+        var zeroReads = 0
         while (true) {
             if (isCancelled()) throw CancelledException()
             if (!stillValid()) throw LockedException()
             val n = input.read(buffer)
-            if (n <= 0) break
+            if (n < 0) break
+            if (n == 0) {
+                zeroReads++
+                if (zeroReads > MAX_CONSECUTIVE_ZERO_READS) {
+                    throw IOException("读取连续返回 0 字节，无法继续计算哈希")
+                }
+                continue
+            }
+            zeroReads = 0
             digest.update(buffer, 0, n)
             done += n
             onProgress(done)

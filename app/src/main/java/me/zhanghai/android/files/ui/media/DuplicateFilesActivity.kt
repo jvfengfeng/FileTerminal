@@ -156,8 +156,10 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                             val currentHashed = hashed
                             withContext(Dispatchers.Main) { hashedFiles = currentHashed }
                         }
-                        val full = fullHash(File(entry.path))
-                        if (full != null) finalEntries.add(entry.copy(fullHash = full))
+                        // 第175批：全哈希读完字节数须与枚举长度一致才入组；
+                        // 扫描中途文件被截断或增长时读出的字节数会对不上，避免错位误判为重复。
+                        val checked = fullHashChecked(File(entry.path), entry.size)
+                        if (checked != null) finalEntries.add(entry.copy(fullHash = checked))
                     }
                     if (cancelled) break
                 }
@@ -368,18 +370,31 @@ private fun sampleHash(file: File, size: Long): String? {
     }
 }
 
-private fun fullHash(file: File): String? {
+private fun fullHashChecked(file: File, expectedSize: Long): String? {
+    // 第175批：返回（全部读完后的字节数与摘要）前校验长度；读字节数与枚举长度不一致整项跳过。
+    // 读循环中途检查协程取消（jobRef 在外层候选循环已检查，此处补上单文件内部检查，
+    // 大文件全哈希期间点取消能及时停）；读到 0 字节的流继续下一块而非当文件尾，
+    // 与 FileHash.computeSha256 同口径，避免把截断内容误当完整文件。
     return try {
+        if (expectedSize > 0L) {
+            val openedLength = try { file.length() } catch (e: Exception) { -1L }
+            if (!DuplicateFiles.sizeUnchanged(expectedSize, openedLength)) return null
+        }
         val digest = MessageDigest.getInstance("SHA-256")
+        var done = 0L
         FileInputStream(file).use { input ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
+                if (Thread.currentThread().isInterrupted) return null
                 val read = input.read(buffer)
                 if (read < 0) break
-                if (read > 0) digest.update(buffer, 0, read)
+                if (read == 0) continue
+                digest.update(buffer, 0, read)
+                done += read.toLong()
             }
         }
-        digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+        if (!DuplicateFiles.fullReadConsistent(expectedSize, done)) null
+        else digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
     } catch (e: Exception) {
         null
     }

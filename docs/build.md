@@ -3534,3 +3534,22 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；KeyboardShortcutRules 在 filelist 同包无新增跨包导入，FileListFragment 与 VaultActivity 的改动均同文件内既有引用；局部变量先声明后用（textInputActive 先算后判）；注释无斜杠星号/星号斜杠字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索展开后外接键盘打字不触发刷新/全选、收起后快捷键恢复、解锁与确认暗码框粘贴整段被拒而逐字可输）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.61/216、暗码 6 位与节流保留（仅补两框粘贴护栏接线）、不新增网络权限/依赖、保险箱不落明文（拒绝粘贴明文入框）、向后兼容（非搜索态快捷键行为不变、逐字输入不变）。
+
+### 第175批：文件哈希与校验边界排查修复（1.10.62/217）
+
+> 暂停新大功能，不加字号间距类设置；只查文件哈希与重复文件校验链路的真实边界：大文件分块与取消、期望值大小写与空格比对、保险箱内文件哈希是否落明文、重复判定口径、校验失败提示。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限/依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 FileHash、DuplicateFiles、computeSha256、sampleHash 与 FileHashDialog 链路再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-流式哈希把零字节读误当文件尾】library/FileHash.computeSha256 原用 single-read 小于等于 0 即 break：read 按契约可合法返回 0（本次未读到字节、未到文件尾），一旦中途返回 0 就把截断内容当完整文件算出错误哈希且界面无法区分。修法：负数才是文件尾，返回 0 继续下一块并累计连续零读计数，单次实际读到字节后清零，连续超过 1000 次按读取异常明确报错（IOException 文案为读取连续返回 0 字节，无法继续计算哈希）；正常流（FileInputStream 与保险箱解密流均只返回正数或负数）行为零变化。
+2. 【真实，已修-重复文件全哈希无长度校验且单文件内不可取消】ui/media/DuplicateFilesActivity.fullHash 原只读到负数即出摘要，不校验实际读字节数与枚举长度：扫描中途文件被截断或增长时摘要由错位内容算出，可能误判为重复而把副本移入回收站；且单大文件全哈希期间无取消检查（只在候选循环外层查），点取消要等该文件读完。样本哈希第138批已校验打开与读完后长度，唯全哈希路径漏了。修法：改名 fullHashChecked，打开前长度与枚举不一致即跳过，读完字节数与枚举长度不一致（DuplicateFiles.fullReadConsistent，枚举为正时）整项不入组，读循环每块检查当前线程中断（协程取消置位后及时停），零字节读继续下一块与问题 1 同口径，摘要格式化改用掩码后字节与 FileHash.formatHex 同口径（负字节输出不变，已用本地 JDK 验证）。
+3. 【真实，已修-保险箱哈希弹窗是独立窗口未带安全标志】保险箱文件走 ui/media/FileHashDialog.createVaultDialog 的 AlertDialog 独立窗口，宿主 VaultActivity 的 FLAG_SECURE 不覆盖该子窗口，文件名与哈希结果可被截屏和最近任务缩略图带出；且弹窗未自己接入 onVaultUiStarted 与 onVaultUiStopped。会话计数方面，宿主 VaultActivity 在屏期间计数至少为 1、弹窗关后自动上锁计时由宿主界面计数驱动，单独给弹窗计数会在宿主已退而弹窗残留时延长解锁窗口，故本批不加会话计数。修法：仅保险箱来源给弹窗窗口补 FLAG_SECURE（本地来源不加），与既有保险箱界面安全基线对齐；解密仍走 VaultManager.openReader 内存解密流计算、不落明文，中途上锁由 stillValid 安全中止保留。
+4. 【核查合格不改-哈希分块与取消、进度文案】computeSha256 以 64KiB 缓冲流式更新摘要、每块先检查取消与保险箱仍解锁再读，进度回调已读字节数，progressPercent 与 progressText 手工复算已由 BmeBatch54Test 锁定（总数未知返回 -1 显示无百分比、已读超总数钳 100）。FileHashDialog 在 IO 线程计算、取消按钮与关闭弹窗均取消 Job、失败分已取消与保险箱已上锁与读取失败三类明确文案。合格不动（本批仅在其内部加零读处理，取消与进度口径未变）。
+5. 【核查合格不改-期望值大小写空格与前缀比对】normalizeExpected 去全部空白并转小写且去 0x 前缀，compare 对真实值同样规范化后再比，空期望值返回 EMPTY_EXPECTED 走请输入期望值进行比对文案，不与不一致混淆；格式化统一小写无分隔符。BmeBatch54Test 已锁大小写混合、空格制表换行、0x 前缀与不符文案逐字。合格不动。
+6. 【核查合格不改-重复判定口径：大小、样本、全哈希三级】ui/media/DuplicateFilesActivity 先按枚举大小分组取同大小候选，再 sampleHash 读首尾块（样本含大小做摘要盐并校验打开与读完后长度）收窄，最后 fullHashChecked 全量读确认才经 DuplicateFiles.groups 入组，不是只比大小；groups 只按全哈希分组并排除空文件（大小非正不入组，保留第138批口径），keepPath 取最早修改时间者，reclaimable 为副本数乘大小。保险箱文件不参与本地重复扫描（界面明示）。合格不动（本批只在既有三级口径上补全哈希的长度一致与取消检查）。
+7. 【核查合格不改-校验失败提示与结果文案】计算失败（文件被删或读错）走计算失败加底层信息文案、上锁中止与取消各有明确文案，比对不一致走与期望值不一致红色提示；本批新增零读异常同样落入既有失败文案通道，不静默吞错。合格不动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch175HashBoundaryTest（5 test，纯逻辑无需 Robolectric）：零读后给出 abc 的摘要与已知向量一致（先 3 次零读、逐字节滴喂每块前 5 次零读共两构造，证明零计数在实际读后清零）、持续零读抛 IOException 且文案逐字、零读上限常量 1000、fullReadConsistent 手工复算（一致入组、截断与增长拒绝、枚举非正放行由空文件排除兜底）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；FileHashDialog 新增的 WindowManager 为 android.view 同文件补齐导入，FileHash 与 DuplicateFiles 的改动均在 library 同包无新增跨包导入，DuplicateFilesActivity 复用既有 DuplicateFiles 引用；局部变量先声明后用（zeroReads 与 done 先声明再循环、openedLength 与 checked 先算后判）；Int 与 Long 对齐（读字节数以 Long 累加、格式掩码用 Int 与 0xFF）；注释无斜杠星号与星号斜杠字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：中途零读流不截断摘要、持续零读明确报错、扫描中途被截断的文件不误入重复组、大文件全哈希点取消及时停、保险箱哈希弹窗截屏为空且上锁中止不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.62/217、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库流与既有窗口标志）、保险箱不落明文（哈希仍走内存解密流、弹窗仅加安全标志）、向后兼容（正常流与正常文件结果不变、仅截断与零读异常情形由静默错值改为跳过或报错）。

@@ -103,6 +103,11 @@ object DuplicateFiles {
     fun sizeUnchanged(expected: Long, actual: Long): Boolean =
         expected <= 0L || actual <= 0L || expected == actual
 
+    // 全哈希读完字节数与枚举长度的一致判定（第175批）：枚举时长度为正时，实际读取必须一致才入组；
+    // 枚举长度非正（未知）与 sizeUnchanged 同样放行，由调用方的空文件排除兜底。
+    fun fullReadConsistent(expected: Long, actualRead: Long): Boolean =
+        expected <= 0L || expected == actualRead
+
     /** 样本哈希采样范围：返回需读的字节区间 [start, end) 列表（首块 + 尾块，短文件只读一遍）。
      *  size<=0 时为空区间（调用方应按空文件跳过）；尾块起点钳到 [0, size)。 */
     fun sampleRanges(size: Long): List<LongRange> {
