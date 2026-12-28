@@ -97,28 +97,38 @@ object MediaScanner {
             null
         } ?: return ScanProgress.ScanOutcome(emptyList(), false)
         val out = mutableListOf<MediaCandidate>()
-        val stack = ArrayDeque<File>()
-        stack.add(root)
+        // 第 160 批：栈元素携带其子项列表，图片文件夹判定复用之免重复 listFiles
+        val stack = ArrayDeque<Pair<File, List<File>>>()
+        stack.add(Pair(root, emptyList()))
         var visited = 0
         var cancelled = false
         while (stack.isNotEmpty() && visited < MAX_LOCAL_DIRS && out.size < MAX_LOCAL_RESULTS) {
             if (isCancelled()) { cancelled = true; break }
-            val dir = stack.removeLast()
+            val popped = stack.removeLast()
+            val dir = popped.first
+            val prelistedChildren = popped.second
             visited++
             if (onProgress != null && ScanProgress.shouldReport(visited, out.size, false, false)) {
                 onProgress(visited, out.size)
             }
-            val children = try {
-                dir.listFiles()
-            } catch (e: Exception) {
-                null
-            } ?: continue
+            // 已预列子项时直接用之（根为空预列走现列），子项入栈时不再额外 listFiles
+            val children = if (MediaScanDedupRules.shouldReuseListing(prelistedChildren.size)) {
+                prelistedChildren
+            } else {
+                try {
+                    dir.listFiles()?.toList()
+                } catch (e: Exception) {
+                    null
+                } ?: continue
+            }
             for (f in children) {
                 val name = f.name
                 if (name.startsWith(".")) continue
                 if (f.isDirectory) {
                     if (name == "Android") continue
-                    if (type == MediaLibrary.TYPE_MANGA && isImageFolder(f)) {
+                    // 第 160 批：对子目录现列一次子项，判定图片文件夹与入栈共用同一列表
+                    val childListing = try { f.listFiles()?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
+                    if (type == MediaLibrary.TYPE_MANGA && isImageFolderFromListing(f, childListing)) {
                         out.add(
                             MediaCandidate(
                                 key = "f:${f.absolutePath}",
@@ -129,7 +139,7 @@ object MediaScanner {
                         )
                     }
                     // 仍然继续深入，避免把普通目录误判为图片文件夹时漏掉其中的文件
-                    stack.add(f)
+                    stack.add(Pair(f, childListing))
                 } else if (matchesLocalFile(type, f, name)) {
                     out.add(
                         MediaCandidate(
@@ -166,27 +176,24 @@ object MediaScanner {
         else -> false
     }
 
-    /** 图片文件夹判定：图片占多数（避免 Download 这类夹着截图的普通目录被当成漫画文件夹）。 */
-    private fun isImageFolder(dir: File): Boolean {
-        val children = try {
-            dir.listFiles()
-        } catch (e: Exception) {
-            null
-        } ?: return false
-        var images = 0
-        var others = 0
-        for (c in children) {
-            val name = c.name
-            if (name.startsWith(".")) continue
-            if (c.isDirectory) {
-                others += 2
-            } else if (!name.startsWith("._") && MediaFileClassifier.isImageName(name)) {
-                images++
-            } else {
-                others++
-            }
+    /** 图片文件夹判定：图片占多数（避免 Download 这类夹着截图的普通目录被当成漫画文件夹）。
+     *  第 160 批：优先用扫描时已列出的子项避免重复 listFiles；无预列子项时才现列（签名与口径不变）。 */
+    private fun isImageFolderFromListing(dir: File, prelistedChildren: List<File>): Boolean {
+        // 已列出子项时复用之，不再重复 listFiles；为空列表（根或未预列）走既有现列口径
+        val children = if (MediaScanDedupRules.shouldReuseListing(prelistedChildren.size)) {
+            prelistedChildren
+        } else {
+            try {
+                dir.listFiles()
+            } catch (e: Exception) {
+                null
+            } ?: return false
         }
-        return images > 0 && images >= others
+        val names = children.map { it.name }
+        val dirFlags = children.map { it.isDirectory }
+        val imageFlags = children.map { MediaFileClassifier.isImageName(it.name) }
+        val counted = MediaScanDedupRules.countKinds(names, dirFlags, imageFlags)
+        return MediaScanDedupRules.isImageMajority(counted.first, counted.second)
     }
 
 }

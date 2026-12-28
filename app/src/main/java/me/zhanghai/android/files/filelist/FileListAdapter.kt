@@ -66,7 +66,7 @@ class FileListAdapter(
         set(value) {
             _sortOptions = value
             // 第 156 批：搜索态也按新排序重排（原跳过重排致快滚头按新排序取值与实际遍历序文不对题）
-            val sortedList = list.sortedWith(value.createComparator())
+            val sortedList = sortWithPrecomputedKeys(list, value)
             super.replace(sortedList, true)
             rebuildFilePositionMap()
         }
@@ -157,9 +157,63 @@ class FileListAdapter(
     fun replaceListAndIsSearching(list: List<FileItem>, isSearching: Boolean) {
         val clear = this.isSearching != isSearching
         this.isSearching = isSearching
-        val sortedList = list.sortedWith(sortOptions.createComparator())
+        val sortedList = sortWithPrecomputedKeys(list, sortOptions)
         super.replace(sortedList, clear)
         rebuildFilePositionMap()
+    }
+
+    // 第 160 批：大列表排序键预计算（阈值见 LargeDirSortRules），小列表沿用原 comparator 直排保口径。
+    // 与 FileSortOptions.createComparator 逐级等价：先目录位（可选）、再主键（可选）、再名称链、
+    // 最后路径文本兜底；降序与目录优先的反转口径与原整链反转一致。键在排序前一次预取。
+    private fun sortWithPrecomputedKeys(list: List<FileItem>, options: FileSortOptions): List<FileItem> {
+        if (!LargeDirSortRules.usePrecomputedKeys(list.size)) {
+            return list.sortedWith(options.createComparator())
+        }
+        val descending = options.order == FileSortOptions.Order.DESCENDING
+        val decorated = list.map { item ->
+            val unimportantRank = if (LargeDirSortRules.isUnimportantName(item.name)) 1 else 0
+            val directoryRank = if (item.attributes.isDirectory) 0 else 1
+            val pathText = item.path.toString()
+            val nameKeyText = item.nameCollationKey.toString()
+            val primaryValue = when (options.by) {
+                FileSortOptions.By.NAME -> nameKeyText
+                FileSortOptions.By.TYPE -> item.extension.lowercase(Locale.ROOT)
+                FileSortOptions.By.SIZE -> item.attributes.size().toString().padStart(20, '0')
+                FileSortOptions.By.LAST_MODIFIED -> item.attributes.lastModifiedTime().toString().padStart(20, '0')
+            }
+            val secondaryKey = LargeDirSortRules.buildKey(unimportantRank == 1, directoryRank == 0, pathText)
+            Triple(item, primaryValue, Pair(nameKeyText, secondaryKey))
+        }
+        val sortedDecorated = decorated.sortedWith { a, b ->
+            var result = 0
+            val aKey = a.third.second
+            val bKey = b.third.second
+            if (options.isDirectoriesFirst && aKey.isDirectoryRank != bKey.isDirectoryRank) {
+                // 目录优先位在原整链反转之外（先反转后前置目录比较器），不随降序翻转
+                result = aKey.isDirectoryRank - bKey.isDirectoryRank
+            } else {
+                val primaryCmp = a.second.compareTo(b.second)
+                val nameCmp = a.third.first.compareTo(b.third.first)
+                if (options.by == FileSortOptions.By.NAME) {
+                    val nameOrderCmp = if (aKey.unimportantRank != bKey.unimportantRank) {
+                        aKey.unimportantRank - bKey.unimportantRank
+                    } else {
+                        nameCmp
+                    }
+                    result = LargeDirSortRules.applyOrder(nameOrderCmp, descending)
+                } else if (primaryCmp != 0) {
+                    result = LargeDirSortRules.applyOrder(primaryCmp, descending)
+                } else if (aKey.unimportantRank != bKey.unimportantRank) {
+                    result = LargeDirSortRules.applyOrder(aKey.unimportantRank - bKey.unimportantRank, descending)
+                } else if (nameCmp != 0) {
+                    result = LargeDirSortRules.applyOrder(nameCmp, descending)
+                } else {
+                    result = LargeDirSortRules.applyOrder(aKey.pathText.compareTo(bKey.pathText), descending)
+                }
+            }
+            result
+        }
+        return sortedDecorated.map { it.first }
     }
 
     private fun rebuildFilePositionMap() {
