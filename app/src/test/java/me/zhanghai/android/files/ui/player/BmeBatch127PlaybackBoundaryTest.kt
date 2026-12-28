@@ -40,7 +40,8 @@ class BmeBatch127PlaybackBoundaryTest {
         assertEquals(11000L to 12000L, VideoSegmentLoop.clampABToDuration(11000L, 15000L, 12000L))
         assertEquals(12000L to 12000L, VideoSegmentLoop.clampABToDuration(13000L, 15000L, 12000L))
         assertEquals(5000L to 15000L, VideoSegmentLoop.clampABToDuration(5000L, 15000L, 0L))
-        assertEquals(-1L to 15000L, VideoSegmentLoop.clampABToDuration(-1L, 15000L, 12000L))
+        // CI #228 手工复算：A 未设(-1)不钳、已设 B=15000 在 dur=12000 下钳到 12000 -> (-1,12000)
+        assertEquals(-1L to 12000L, VideoSegmentLoop.clampABToDuration(-1L, 15000L, 12000L))
         // acceptedBInDuration：钳后 B>A 才接受并回钳制值；A 未设/钳后相等回 UNSET
         assertEquals(12000L, VideoSegmentLoop.acceptedBInDuration(5000L, 15000L, 12000L))
         assertEquals(8000L, VideoSegmentLoop.acceptedBInDuration(5000L, 8000L, 12000L))
