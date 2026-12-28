@@ -93,6 +93,10 @@ import java.io.ByteArrayOutputStream
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.hoverable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryButtonPressed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -2077,10 +2081,32 @@ private fun UngroupedItemCard(
     var showNote by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     val vault = item.key.startsWith("v:")
+    // 第189批：悬停给出淡底分辨（选中态优先），右键等同长按打开同一菜单
+    var hovered by remember { mutableStateOf(false) }
+    val hoverSource = remember { MutableInteractionSource() }
+    LaunchedEffect(hoverSource) {
+        hoverSource.interactions.collect { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.HoverEnter -> hovered = true
+                is androidx.compose.foundation.interaction.HoverExit -> hovered = false
+            }
+        }
+    }
     Column(
         modifier = Modifier
+            .hoverable(hoverSource)
+            .pointerInput(onLongPress) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (PointerInputPolicy.secondaryActsAsLongPress(event.buttons.isSecondaryButtonPressed, event.changes.any { it.pressed })) {
+                            onLongPress()
+                        }
+                    }
+                }
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongPress)
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else if (hovered) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(10.dp))
             .padding(4.dp)
     ) {
         CoverWithBadge(

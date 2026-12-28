@@ -30,6 +30,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -619,9 +620,19 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LaunchedEffect(pagerState.currentPage) {
                             zoomScale = MangaZoomLock.scaleOnPageChange(zoomScale, zoomLock)
                         }
+                        // 第189批：双指捏合直接调缩放倍率（与双击同走钳制口径），未放大时才允许横滑翻页由上方门控决定
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    var pinchStartScale = 1.0f
+                                    detectTransformGestures(
+                                        onGestureStart = { pinchStartScale = zoomScale },
+                                        onGesture = { _, zoomChange, _, _ ->
+                                            zoomScale = PointerInputPolicy.pinchScale(pinchStartScale, zoomChange)
+                                        }
+                                    )
+                                }
                                 .pointerInput(mode, rtl, total, tapZoneIndex) {
                                     detectTapGestures(
                                         onTap = { offset ->

@@ -3777,3 +3777,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：暗码六框键盘类型为密码且逐字输入/整段粘贴拒绝不变、创建首框 Next 可达确认框、键盘弹出时创建/解锁按钮可滚达且收起无残留空白、拼音组合中搜索结果不闪烁上屏后过滤、锁定时字段与搜索词同步清零）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.75/230、暗码 6 位与节流保留（PasscodeInputRules 与节流未弱化）、无新增网络权限与依赖、保险箱不落明文（本批未触文件链）、向后兼容（非组合输入与普通文本框行为逐字不变，仅暗码键盘类型与组合门控与键盘让位收敛）。
 - CI #317 修复（1.10.75/230 未升版本）：BmeBatch110ImeTest 的 resizeActivities 仍期望旧名单大小 4，与第188批扩至 6 后不一致而失败；经核对 Manifest 中 adjustResize 恰为 Manga 与 Pdf 与 Novel 与 MediaLibrary 与 Player 与 Vault 六项，与策略名单逐一对齐，新增的 Novel（目录与全文搜索及批注输入）与 Vault（暗码多框与搜索）确应避让键盘非误加，故仅将旧测试期望同步为 6 并补两项真值断言，Trash 仍为假值断言不变，未改 Manifest 与生产代码。
+
+### 第189批：鼠标与触控板边界排查修复（1.10.76/231）
+
+> 暂停新大功能，不加字号间距类设置；只查指针链路的真实边界：右键与长按菜单一致性、滚轮滚动、悬停与选中态分辨、触控板双指缩放、拖拽多选、手势残留。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 与 explain 定位 MangaReaderRoot 与 PdfReaderRoot 与 combinedClickable 与 VerticalScroll 链路，再回源码逐项确认（全仓无 onSecondaryClick 与 PointerType 与 detectTransformGestures、Vault 行与媒体卡仅 combinedClickable 点击加长按、无 hoverable）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-右键无反应】ui/vault/VaultActivity 的 VaultNodeRow 与 ui/media/MediaLibraryActivity 的媒体卡仅 combinedClickable（点击加长按），鼠标右键与触控板副按钮按下无任何处理，桌面与平板外接鼠标用户无法打开长按菜单。修法：两处各加 pointerInput 监听，次键按下（isSecondaryButtonPressed 且任一指针按下）走 PointerInputPolicy.secondaryActsAsLongPress 后调原长按回调，与长按打开同一菜单完全一致，触摸长按口径不变。
+2. 【真实，已修-漫画无双指缩放】ui/reader/MangaReaderActivity 分页模式仅双击切换 1.0 与 2.0（MangaZoomLock），无双指捏合与触控板捏合入口。修法：图层上加 detectTransformGestures，手势起始倍率为基乘本次 zoomChange 并走 PointerInputPolicy.pinchScale 钳制到 1.0 到 4.0（与双击同口径、非有限回退钳制），放大时既有 pagerUserScrollEnabled 门控继续禁用横滑翻页，条漫模式不动。
+3. 【真实，已修-悬停无分辨】VaultNodeRow 与媒体卡背景仅区分选中与未选，鼠标悬停时与静止无区别，外接鼠标用户无指针位置反馈。修法：两处加 hoverable 于独立 MutableInteractionSource，收集 HoverEnter 与 HoverExit 置 hovered，背景为选中优先、悬停淡底、其余透明三态（数值口径与 PointerInputPolicy.hoverBackgroundAlpha 三态对照：选中全量、悬停淡量），触摸端无悬停事件行为逐字不变。
+4. 【核查合格不硬改-滚轮与拖拽多选与手势残留】滚轮滚动：小说正文 Column verticalScroll、漫画条漫 LazyColumn、PDF 由 pdfium 视图自身处理滚轮，列表均由 Compose 滚动容器原生消费滚轮事件，鼠标滚轮可正常翻页滚动；拖拽多选与框选：Vault 页与媒体库多选均为长按进入加勾选模式，全仓无框选既有实现，本批不新增大功能；指针离开残留：播放器横滑 onDragCancel 清 seekPreviewMs、竖滑 onDragCancel 清 hint、长按加速在 onPress 的 tryAwaitRelease 取消路径恢复倍速，小说自动滚动由 interactionSource 收集拖动状态暂停，均有取消收尾。新右键监听用 awaitPointerEventScope 循环读取，事件为按下即触发不持有拖动态，指针离开不留残留状态。
+
+#### 单测与约束核对
+- 新增 ui/BmeBatch189PointerTest（3 test，纯逻辑无需 Robolectric）：次键按下组合四态、捏合倍率乘积与上下限钳制与非有限回退、悬停三态数值（三态手工复算）。新增 ui/PointerInputPolicy 纯逻辑对象供两处接线与单测同源。
+- 未新增 produceState 或 java.time 或图标或权限或网络；Vault 与媒体库文件补 interaction 与 pointerInput 与 isSecondaryButtonPressed 标准导入，漫画文件补 detectTransformGestures 标准导入；Vault 行与媒体卡的 hovered 与 hoverSource 均声明在使用前，LaunchedEffect 收集块先声明后用；未新增自定义 getter/setter 属性、未引入 Box 与 Column 对齐混用、未新增自定义 InputStream；单测无字符串反斜杠字面量；注释均为行注释无块定界符字面序列。版本升 1.10.76/231（app/build 无计数清单类断言受影响，adjustResize 六项清单未变、旧测试期望无须同步）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：右键 Vault 行与媒体卡均弹出与长按相同菜单且触摸长按不变、双指捏合在 1.0 到 4.0 间连续缩放且放大时不横滑翻页、悬停淡底与选中底色可分辨且触摸端无变化）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.76/231、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（Vault 行改动仅菜单触发与背景色不触文件链）、向后兼容（触摸点击与长按与双击缩放行为逐字不变，仅补次键与捏合与悬停入口）。

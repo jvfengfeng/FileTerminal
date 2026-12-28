@@ -59,6 +59,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.hoverable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryButtonPressed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -2101,12 +2105,36 @@ private fun VaultNodeRow(
     onTogglePin: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
+    // 第189批：鼠标悬停给出淡底分辨（选中态仍优先为次级容器色），右键等同长按打开同一菜单
+    var hovered by remember { mutableStateOf(false) }
+    val hoverSource = remember { MutableInteractionSource() }
+    LaunchedEffect(hoverSource) {
+        hoverSource.interactions.collect { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.HoverEnter -> hovered = true
+                is androidx.compose.foundation.interaction.HoverExit -> hovered = false
+            }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else if (hovered) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                else Color.Transparent
             )
+            .hoverable(hoverSource)
+            .pointerInput(onLongClick) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (PointerInputPolicy.secondaryActsAsLongPress(event.buttons.isSecondaryButtonPressed, event.changes.any { it.pressed })) {
+                            onLongClick()
+                        }
+                    }
+                }
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
