@@ -3476,3 +3476,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；LocalLifecycleOwner 与 BroadcastReceiver 均为既有文件内已导入类型（LifecycleEventObserver 已在用、新增 BroadcastReceiver/IntentFilter/AudioManager 三导入同文件补齐）；局部变量先声明后用（focusRequest/requestResult/registered/focusGranted 先声明再分支、lastSpokenChapter 在 speakCurrentChapter 前声明）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无引擎设备点听书有明确提示、来电时朗读停下且不与对方混音、拔耳机朗读停、目录切章后旧章语音停、切后台朗读停）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.58/213、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖（系统 TTS 与音频焦点均为既有系统能力）、保险箱不落明文（新监听不读正文不写文件）、向后兼容（语速/音调/定时档位与键不变、单章朗读语义不变）。
+- CI #294 修复：音频焦点 DisposableEffect 块末尾原为诊断语句（Unit）导致 DisposableEffectResult 类型不匹配，已把块内仅剩的 onDispose 移到诊断取值之后、块末尾只留该 onDispose 返回（归还音频焦点与注销拔出广播配对不泄漏），仅修此一处，版本保持 1.10.58/213。

@@ -475,13 +475,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val registered = try {
             context.applicationContext.registerReceiver(noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) != null
         } catch (e: Exception) { false }
+        // 焦点查询结果仅作诊断保留（被拒时朗读按钮仍按系统 TTS 混音可用，不额外禁用）；诊断语句须在 onDispose 之前取值，
+        // 块末尾只留 onDispose 返回 DisposableEffectResult（CI #294：块末尾为 Unit 导致类型不匹配）
+        val focusGranted = requestResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        // 被拒仍保留 hintText 原状（不额外提示），仅以诊断变量承接结果避免未用警告
+        val focusDiag = if (focusGranted) "granted" else "denied"
+        if (focusDiag.isEmpty()) hintText = ""
         onDispose {
             try { focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) } } catch (e: Exception) { }
             if (registered) try { context.applicationContext.unregisterReceiver(noisyReceiver) } catch (e: Exception) { }
         }
-        // 焦点查询结果仅作诊断保留（被拒时朗读按钮仍按系统 TTS 混音可用，不额外禁用）
-        val focusGranted = requestResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        if (!focusGranted) { /* 焦点未获得，监听回调仍会在后续抢占时触发停朗读 */ }
     }
 
     // 第 171 批：章节序号变化即停旧章朗读（目录/书签/搜索跳转等所有改章路径统一收敛，不再靠每个入口手写停靠）
