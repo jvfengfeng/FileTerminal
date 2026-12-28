@@ -17,7 +17,7 @@ class BmeBatch150ImageViewerTest {
         assertFalse(ImageViewerRules.shouldUseLargeImageView(100, 0, false))
         assertFalse(ImageViewerRules.shouldUseLargeImageView(-1, 100, false))
         assertFalse(ImageViewerRules.shouldUseLargeImageView(1000, 1000, false))
-        assertEquals(2147483600L, 23170L * 23170L * 4L)
+        assertEquals(2147395600L, 23170L * 23170L * 4L)
         assertTrue(ImageViewerRules.shouldUseLargeImageView(23170, 23170, false))
         assertFalse(ImageViewerRules.shouldUseLargeImageView(5120, 5120, false))
         assertTrue(ImageViewerRules.shouldUseLargeImageView(5121, 5120, false))
