@@ -507,6 +507,8 @@ private fun VaultBrowserScreen(
     var searchQuery by remember { mutableStateOf(SearchKeywordGuard.cleared()) }
     var showBackupConfirm by remember { mutableStateOf(false) }
     var backupBusyText by remember { mutableStateOf<String?>(null) }
+    var batchCancelRequested by remember { mutableStateOf(false) }
+    var batchCancelling by remember { mutableStateOf(false) }
     var backupCancelRequested by remember { mutableStateOf(false) }
     var pendingImportFile by remember { mutableStateOf<File?>(null) }
     var pendingImportManifest by remember { mutableStateOf<VaultBackupRules.Manifest?>(null) }
@@ -1825,14 +1827,15 @@ private fun VaultBrowserScreen(
                         val ids = VaultExportCheck.exportIds(checkedExportEntries)
                         showBatchExportConfirm = false
                         scope.launch {
+                            batchCancelRequested = false; batchCancelling = false
                             batchBusyText = "正在导出…"; batchBusyDone = 0; batchBusyTotal = ids.size
                             val summary = withContext(Dispatchers.IO) {
                                 val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                VaultManager.exportMany(ids, downloads) { done, total, name ->
+                                VaultManager.exportMany(ids, downloads, onProgress = { done, total, name ->
                                     scope.launch(Dispatchers.Main) { batchBusyDone = done; batchBusyTotal = total; batchBusyText = LoadFeedback.batchProgressLabel("已导出", done, total, name) }
-                                }
+                                }) { batchCancelRequested }
                             }
-                            batchBusyText = null
+                            batchBusyText = null; batchCancelling = false; batchCancelRequested = false
                             // 第122批：批量导出失败>0 时保留选中便于重试（成功项仍在列表，selectedIds 不变）；预检跳过项本就不导出、失败明细由下方 Snackbar 逐项列示
                             if (summary.failedCount == 0) {
                                 selectionMode = false
@@ -1963,7 +1966,13 @@ private fun VaultBrowserScreen(
                 }
             },
             confirmButton = {},
-            dismissButton = {}
+            dismissButton = {
+                // 第182批：批量导出对话框提供取消（删除忙碌时不显示，避免误以为可取消删除）。
+                val isExportBusy = busy.startsWith("正在导出")
+                if (isExportBusy) {
+                    TextButton(enabled = LoadFeedback.cancelEnabled(true, batchCancelling), onClick = { batchCancelRequested = true; batchCancelling = true }) { Text(LoadFeedback.cancelLabel(batchCancelling)) }
+                }
+            }
         )
     }
 

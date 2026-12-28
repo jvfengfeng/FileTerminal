@@ -1659,14 +1659,24 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun exportMany(
         nodeIds: List<String>,
         destDir: File,
-        onProgress: (done: Int, total: Int, name: String) -> Unit = { _, _, _ -> }
+        onProgress: (done: Int, total: Int, name: String) -> Unit = { _, _, _ -> },
+        isCancelled: () -> Boolean = { false }
     ): VaultBatchOps.Summary {
         val results = mutableListOf<VaultBatchOps.ItemResult>()
         var lockedStopped = false
+        var cancelledStopped = false
         val total = nodeIds.size
         nodeIds.forEachIndexed { i, id ->
             val node = synchronized(lock) { if (_unlocked.value) index?.get(id) else null }
             if (!lockedStopped && !synchronized(lock) { _unlocked.value }) lockedStopped = true
+            // 第182批：批量导出支持取消，剩余项标记跳过已取消不再执行；已落盘的单项保留（单项内由长度校验防半成品冒充）。
+            val cancelRequested = VaultBatchOps.isCancelledRequested(isCancelled())
+            if (!cancelledStopped && cancelRequested) cancelledStopped = true
+            if (cancelledStopped && !lockedStopped) {
+                results += VaultBatchOps.ItemResult(node?.name ?: id, VaultBatchOps.Outcome.SKIPPED_CANCELLED, "已取消")
+                onProgress(i + 1, total, node?.name ?: "")
+                return@forEachIndexed
+            }
             if (lockedStopped) {
                 results += VaultBatchOps.ItemResult(node?.name ?: id, VaultBatchOps.Outcome.SKIPPED_LOCKED, "保险箱已上锁")
                 onProgress(i + 1, total, node?.name ?: "")
@@ -1694,6 +1704,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val node = idx.get(nodeId) ?: return null
         if (idx.inTrash(node)) return null
         destDir.mkdirs()
+        // 第182批：单项与目录导出前空间预检（子树/by node 大小），不足直接失败不建半成品；可用空间未知（<=0 且非空盘口径无法区分）时放行由写盘失败兜底。
+        val neededBytes = if (node.isDirectory) VaultTrash.subtreeStats(idx.allNodes(), node.id).bytes else node.size.coerceAtLeast(0L)
+        val freeBytes = try { destDir.freeSpace } catch (e: Exception) { -1L }
+        if (freeBytes > 0L && neededBytes > freeBytes) {
+            lastExportFailure = "磁盘空间不足"
+            return null
+        }
         val target = uniqueFile(destDir, node.name)
         if (node.isDirectory) {
             target.mkdirs()
@@ -1754,7 +1771,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
     }
 
-    private fun uniqueFile(dir: File, desired: String): File {
+    private fun uniqueFile(dir: File, desiredRaw: String): File {
+        // 第182批：导出名净化（分隔符与控制字符替换、空名回退），与 VaultBatchOps.sanitizeExportName 同口径。
+        val desired = VaultBatchOps.sanitizeExportName(desiredRaw)
         var candidate = File(dir, desired)
         if (!candidate.exists()) return candidate
         val dot = desired.lastIndexOf('.')

@@ -2,7 +2,7 @@ package me.zhanghai.android.files.vault
 
 /** 批量删除/导出的纯逻辑汇总（第 54 批）：只做计数、分类与文案，不触文件系统。 */
 object VaultBatchOps {
-    enum class Outcome { SUCCESS, FAILED, SKIPPED_NOT_FOUND, SKIPPED_LOCKED }
+    enum class Outcome { SUCCESS, FAILED, SKIPPED_NOT_FOUND, SKIPPED_LOCKED, SKIPPED_CANCELLED }
 
     data class ItemResult(val name: String, val outcome: Outcome, val reason: String = "")
 
@@ -29,16 +29,29 @@ object VaultBatchOps {
                 Outcome.FAILED -> "失败"
                 Outcome.SKIPPED_NOT_FOUND -> "跳过（已不存在）"
                 Outcome.SKIPPED_LOCKED -> "跳过（已上锁）"
+                Outcome.SKIPPED_CANCELLED -> "跳过（已取消）"
                 Outcome.SUCCESS -> "成功"
             }
             if (r.reason.isEmpty()) "${r.name}：$kind" else "${r.name}：$kind，${r.reason}"
         }
     }
 
+    /** 第182批：批量任务是否已请求取消（纯逻辑）：请求取消后剩余项不再执行。 */
+    fun isCancelledRequested(cancelRequested: Boolean): Boolean = cancelRequested
+
+    /** 第182批：导出文件名净化（纯逻辑）：去掉路径分隔与控制字符，空名回退默认名；原已合法名原样返回。 */
+    fun sanitizeExportName(raw: String): String {
+        val cleaned = raw.map { ch ->
+            if (ch == '/' || ch == '\\' || ch.code < 32) '_' else ch
+        }.joinToString("")
+        val trimmed = cleaned.trim()
+        return if (trimmed.isEmpty() || trimmed == "." || trimmed == "..") "exported" else trimmed
+    }
+
     fun summarize(results: List<ItemResult>, total: Int = results.size, lockedStopped: Boolean = false): Summary {
         val success = results.count { it.outcome == Outcome.SUCCESS }
         val failed = results.filter { it.outcome == Outcome.FAILED }
-        val skipped = results.filter { it.outcome == Outcome.SKIPPED_NOT_FOUND || it.outcome == Outcome.SKIPPED_LOCKED }
+        val skipped = results.filter { it.outcome == Outcome.SKIPPED_NOT_FOUND || it.outcome == Outcome.SKIPPED_LOCKED || it.outcome == Outcome.SKIPPED_CANCELLED }
         return Summary(success, failed, skipped, lockedStopped, total)
     }
 

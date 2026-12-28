@@ -3659,3 +3659,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；FileListDisplayRules 在 filelist 同包，FileListFragment 走同包引用无新增跨包导入，Paths 与 getString 与 Toast 均为文件既有导入；归档提供方新增点前缀常量用既有 toByteString（文件已导入），fileNameByteString 为基类既有成员；局部变量先声明后用（isOtherFile 与 normalizedPathText 与 normalizedPath 先算后用）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：管道与设备点开提示不可打开不挂起、归档内点文件在隐藏开关关闭时隐藏、跳转输入带双点与尾斜杠路径归一入栈、伪系统文件列表大小与只读入口行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.68/223、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有提供方判定）、保险箱不落明文（保险箱路径未动）、向后兼容（常规打开与链接跟随、归档外隐藏、已归一点击路径行为不变，仅特殊文件拦截与归档隐藏对齐与未归一跳转归一）。
+
+### 第182批：打印与文档导出边界排查修复（1.10.69/224）
+
+> 暂停新大功能，不加字号间距类设置；只查打印与文档导出链路的真实边界：保险箱文档打印或导出时明文临时文件清理、导出文件名非法字符与重名、导出大文件空间预检与取消、导出失败残留半成品、图片与 PDF 导出页数与尺寸上限。本应用无打印功能（全仓无 PrintManager 与 PrintDocumentAdapter 引用），故不新增打印大功能，改查本应用的保险箱导出、加密备份导出与本地分享同类边界。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 VaultManager 导出链与 VaultExportCheck 与分享链，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【形态确认-无打印面】全仓无打印管理器与打印适配器引用，阅读器无打印入口，故不存在打印明文临时文件、上锁中打印、打印页数与尺寸上限的问题面；本应用的文档出箱面只有保险箱导出到 Download（明文经用户确认落盘）、加密备份导出（密文打包）与本地分享（经 FileProvider 只读授权），以下三项即其同类边界。
+2. 【真实，已修-批量导出无取消】ui/vault/VaultActivity 批量导出忙碌对话框原 dismissButton 为空、VaultManager.exportMany 无取消参数，数百项大文件导出只能等全部跑完或上锁中止，用户中途无法停。修法：exportMany 新增 isCancelled 回调参数（默认恒假向后兼容），每项开始前经纯逻辑 VaultBatchOps.isCancelledRequested 判定，取消后剩余项标记 SKIPPED_CANCELLED 跳过并计数，已导出单项保留（单项内长度校验防半成品冒充既有）；界面新增 batchCancelRequested 与 batchCancelling 状态，忙碌对话框导出态显示取消按钮（删除忙碌不显示），取消走 LoadFeedback 既有口径。
+3. 【真实，已修-单项导出无空间复检】VaultExportCheck 空间预检只在批量确认对话框算一次，单项导出（右键菜单 onExport）直调 VaultManager.export 无预检，大文件写到一半才爆仓靠失败删半成品。修法：export 入口新增空间预检，所需字节取文件 node.size 或目录子树总字节（VaultTrash.subtreeStats），可用空间为正且不足时直接置失败原因磁盘空间不足返回 null，不建半成品；可用未知（非正）放行由写盘失败兜底。单项调用方失败文案仍统一，现失败原因已入 lastExportFailure 供批量汇总复用（单项界面可后续细化）。
+4. 【真实，已修-导出文件名未净化】VaultManager.uniqueFile 原直用节点名拼 File，节点名若含路径分隔符或控制字符（索引内历史数据或导入边界遗留）会在目标目录拼出子路径或非法名。修法：uniqueFile 入口经纯逻辑 VaultBatchOps.sanitizeExportName 净化（斜杠与反斜杠与控制字符替为下划线、空白裁剪、空名以及点与双点回退 exported），合法名原样返回，重名编号逻辑不变，目录与单文件两条路径同口径。
+5. 【核查合格不改-失败残留与加密备份】单文件导出失败删半成品、目录导出任一子项失败整树删除本次新建目录、长度不一致删文件不在册既有（第91批与第130批已锁）；加密备份导出走私有快照目录加同目录 tmp 写完 sync 后 rename、失败与取消均删 tmp 并在 finally 删快照、文件名时间戳同秒冲突经 uniqueBackupFileName 既有第164批已处理。本地分享经 FileProvider 只读授权且无保险箱分享入口，明文不经分享外泄。合格不动。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch182ExportBoundaryTest（2 test，纯逻辑无需 Robolectric）：文件名净化八组手工复算（合法原样、分分隔与反斜杠与控制字符替换、空与空白与点与双点回退、首尾空白裁剪）；取消结果计数手工复算（1成功1失败1取消1不存在：成功1、失败1、跳过2且明细含已取消，取消判定两组合）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；VaultBatchOps 与 VaultManager 与 VaultExportCheck 均在 vault 同包，VaultActivity 新增状态为既有 remember 态、取消文案走既有 LoadFeedback（library 包，文件已导入），导出文案 state 先声明后用（isExportBusy 与 cancelRequested 先算后判）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量导出中点取消后剩余项跳过已导出保留、空间不足单项导出直接失败不留半成品、含分隔符的节点名导出落盘为净化名、保险箱上锁中止批量与取消口径并存、加密备份行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.69/224、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有对话框忙碌态）、保险箱不落明文（导出仍为用户确认的 Download 明文落盘，取消与失败清半成品，加密备份密文口径未改）、向后兼容（exportMany 新增参数带默认值，合法文件名与正常导出行为不变，仅补取消、空间预检与非法名净化）。
