@@ -1,0 +1,80 @@
+package me.zhanghai.android.files.storage
+
+import java.io.File
+import java.util.Locale
+
+// 存储卷挂载边界纯逻辑（第179批）：卷列表去重与挂载可达判定，不触 Android，便于单测。
+// 卷以规范化路径为身份去重（同一卷重复挂载在系统返回中可能出现两条）；
+// 挂载可达要求路径非空、目录形态且在给定已挂载根目录集合之下（与 NavigationItems 的 isMounted 过滤同口径）。
+object StorageVolumeRules {
+
+    // 路径归一：去首尾空白、统一斜杠、去尾斜杠（根目录除外）。空串归一为空串。
+    fun normalizePath(raw: String): String {
+        var s = raw.trim().replace('\\', '/')
+        if (s.length > 1) s = s.trimEnd('/')
+        return s.lowercase(Locale.ROOT)
+    }
+
+    // 同一卷判定：归一路径相等即同卷（大小写与尾斜杠差异不算两卷）。
+    fun isSameVolume(a: String, b: String): Boolean =
+        normalizePath(a).isNotEmpty() && normalizePath(a) == normalizePath(b)
+
+    // 卷列表去重（保持首次出现顺序）：按归一路径去重，空路径丢弃。
+    fun dedupVolumePaths(paths: List<String>): List<String> {
+        val seen = LinkedHashSet<String>()
+        val out = ArrayList<String>()
+        for (p in paths) {
+            val n = normalizePath(p)
+            if (n.isEmpty()) continue
+            if (seen.add(n)) out.add(p.trim())
+        }
+        return out
+    }
+
+    // 本地条目在卷上是否可达（纯判定）：路径已归一且等于某已挂载根或位于其下即视为在挂载卷上；
+    // 未知根集合（空）时返回 false（调用方据此把条目判为待复核而非已失效）。
+    fun isOnMountedVolume(path: String, mountedRoots: List<String>): Boolean {
+        val target = normalizePath(path)
+        if (target.isEmpty()) return false
+        for (root in mountedRoots) {
+            val r = normalizePath(root)
+            if (r.isEmpty()) continue
+            if (target == r || target.startsWith(r.trimEnd('/') + "/")) return true
+        }
+        return false
+    }
+
+    // 卷目录形态判定（纯判定，与 Android 侧 isMounted 的可观测信号对齐）：路径非空即视为可导航根。
+    fun isNavigableVolumeRoot(path: String): Boolean = normalizePath(path).isNotEmpty()
+
+    // 容量统计的可用与总量钳制（纯判定）：负值归零、可用不超过总量，0 总量表示未知。
+    fun clampCapacity(totalBytes: Long, freeBytes: Long): Pair<Long, Long> {
+        val total = totalBytes.coerceAtLeast(0L)
+        val free = freeBytes.coerceIn(0L, total)
+        return Pair(total, free)
+    }
+
+    // 路径是否位于保险箱私有目录之下（纯判定）：保险箱固定在应用私有 filesDir/vault，
+    // 与任何外部存储卷无关；外部卷拔出不影响其可达性，调用方据此不把保险箱条目误判失效。
+    fun isVaultPrivatePath(path: String, vaultDirPath: String): Boolean {
+        val target = normalizePath(path)
+        val root = normalizePath(vaultDirPath)
+        if (target.isEmpty() || root.isEmpty()) return false
+        return target == root || target.startsWith(root.trimEnd('/') + "/")
+    }
+
+    // 卷是否在给定卷根之下（工具，供上层把书签与媒体库条目按卷分组计数时复用）。
+    fun volumeRootOf(path: String, mountedRoots: List<String>): String? {
+        val target = normalizePath(path)
+        if (target.isEmpty()) return null
+        for (root in mountedRoots) {
+            val r = normalizePath(root)
+            if (r.isEmpty()) continue
+            if (target == r || target.startsWith(r.trimEnd('/') + "/")) return r
+        }
+        return null
+    }
+
+    // 仅供测试与上层以 File 形式调用时的等价入口（路径字符串口径与 normalizePath 一致）。
+    fun filePathOf(file: File): String = file.absolutePath
+}

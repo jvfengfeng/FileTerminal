@@ -31,6 +31,7 @@ import me.zhanghai.android.files.settings.StandardDirectoryListActivity
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
+import me.zhanghai.android.files.storage.StorageVolumeRules
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.isMounted
 import me.zhanghai.android.files.util.putArgs
@@ -139,7 +140,13 @@ private class IntentStorageItem(
 private val storageVolumeItems: List<NavigationItem>
     @Size(min = 0)
     get() =
+        // 第179批：同卷重复挂载去重（系统返回中同根可能出现两条，导航只留一入口）；判定走 StorageVolumeRules 纯逻辑。
         StorageVolumeListLiveData.valueCompat.filter { !it.isPrimaryCompat && it.isMounted }
+            .filter { vol ->
+                val path = vol.pathCompat
+                StorageVolumeRules.isNavigableVolumeRoot(path)
+            }
+            .distinctBy { StorageVolumeRules.normalizePath(it.pathCompat) }
             .map { StorageVolumeItem(it) }
 
 private class StorageVolumeItem(

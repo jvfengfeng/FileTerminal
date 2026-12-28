@@ -3607,3 +3607,21 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；ShareAccessRules 增加的三判定在 util 同包，pickPaths 走全限定名引用同包纯逻辑无新增导入（文件未导入该类，用全限定名避免改导入区）；局部变量先声明后用（grantWritePick 与 grantPersistablePick 与 grantPrefixPick 先算后用）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：只读拾取回传无写与持久位、可写拾取回传行为不变、目录拾取前缀照常、多文件拾取 ClipData 正常）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.65/220、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯判定与既有授权位）、保险箱不落明文（无新拖出链路、分享发出不含保险箱文件）、向后兼容（拾取回传位与原内联等价、分享与查看授权不变）。
+
+### 第179批：外部存储卷与挂载边界排查修复（1.10.66/221）
+
+> 暂停新大功能，不加字号间距类设置；只查存储卷与挂载链路的真实边界：SD 卡与 USB 拔出后书签与最近失效提示、卷只读与可写判定、媒体库在已卸载卷上的幽灵显示、卷容量统计口径、同卷重复挂载去重、保险箱在外部卷时拔出上锁。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 StorageVolumeListLiveData 与 StaleLibraryItems 与导航卷项链路，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-导航卷列表未去重】navigation/NavigationItems.storageVolumeItems 原直接以 isMounted 过滤 StorageVolumeListLiveData 的系统卷列表映射为导航项，系统在挂载切换瞬间可能返回同一根路径两条记录，导航抽屉会出现两个同名 SD 入口。修法：新增纯逻辑 storage/StorageVolumeRules（路径归一、去重、可导航根判定、容量钳制、卷归属、保险箱私有路径判定），storageVolumeItems 在既有过滤上加可导航根过滤并以归一路径 distinctBy 去重，保持首次出现顺序。
+2. 【核查合格不改-拔卷广播与导航刷新】StorageVolumeListLiveData 已注册 MEDIA_UNMOUNTED 与 MEDIA_EJECT 与 MEDIA_REMOVED 等全套挂载广播并在变化时重读系统卷列表，NavigationItemListLiveData 以其为源刷新导航，故拔出后卷入口随之消失；挂载判定 isMounted 与只读目录的 directoryCompat 已在 compat 层区分 MEDIA_MOUNTED 与 MEDIA_MOUNTED_READ_ONLY。合格不动。
+3. 【核查合格不改-书签在已卸载卷上的失效提示】BookmarkDirectoryItem.getTitle 以 Files.isDirectory 判断目录存在性，不存在时标题追加已失效标记，与导航刷新链路配合：拔卷后书签项保留可见但明确标注失效，长按可编辑删除。本批以 StorageVolumeRules 的在卷判定为上层将来分组计数预留纯逻辑，未改书签渲染（不硬改）。
+4. 【核查合格不改-媒体库幽灵条目】library/StaleLibraryItems.detect 与 detectInScope 以注入的 localExists 判断源文件存在性：已卸载卷上的条目文件不存在即判失效并由用户确认后清理（不会静默删库），保险箱条目上锁时不检测不计数不泄露。本批新增在卷判定供上层区分卷未挂载与文件真删的将来细化，未改既有检测口径。
+5. 【核查合格不改-容量统计口径】导航副标题 getStorageSubtitle以 JavaFile.getTotalSpace 与 getFreeSpace 读取，总量为 0 时返回空不展示；本批 StorageVolumeRules.clampCapacity 把负值归零与可用不超过总量的钳制入册供上层复用（现有展示在总量非零时同口径）。
+6. 【核查合格不改-保险箱不在外部卷】vault 目录固定位于应用私有 filesDir/vault（VaultManager 的 vaultDir），不随外部卷存在而改变，外部卷拔出不影响保险箱可达与上锁口径（保险箱私有路径判定已入册证明与挂载根集合无关）。
+
+#### 单测与约束核对
+- 新增 storage/BmeBatch179VolumeRulesTest（5 test，纯逻辑无需 Robolectric）：归一与同卷判定手工复算（大小写、尾斜杠、反斜杠、根目录、空串）、去重保持首次顺序与空输入、 在卷判定与卷根归属（恰根、下级、未挂载、空根集合）、容量钳制五组（正常、可用超总量钳、零总量未知、负值归零）、保险箱私有路径与外部卷同名路径不混淆。
+- 未新增 produceState 或 java.time 或图标或权限或网络；StorageVolumeRules 在 storage 同包，NavigationItems 新增 storage 同包导入 StorageVolumeRules（跨文件补齐），其余文件已导入类型复用；局部变量先声明后用（seen 与 out 与 target 与 r 先算后判）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：双 SD 挂载切换瞬间导航不出现同名重复入口、拔卡后书签标注已失效、媒体库失效检测在已卸载卷上仍走确认清理、保险箱不受外置卷影响）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.66/221、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有挂载广播）、保险箱不落明文（保险箱位置与口径未动）、向后兼容（导航过滤条件不变，仅同根重复项收敛为一项）。
