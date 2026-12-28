@@ -16,8 +16,9 @@ class BmeBatch119SubtitleBoundsTest {
     }
 
     @Test fun shiftedCueNeverEmptyOrReversed() {
-        // 负偏移下起点钳 0、终点不超过起点时兜到起点+1 秒；正偏移正常区间平移
-        assertArrayEq(longArrayOf(0L, 1000L), SubtitleTimeShift.shiftedCue(1000L, 1000L, -500))
+        // 复算口径（与 sanitizeRange/BmeBatch63Test 统一）：s=max(0,start+offset)、e=max(s,end+offset)、e<=s 时兜 e=s+1000
+        // (1000,1000,-500)：s=500、e=500=max(s,500) → e<=s 兜 [500,1500]（起点未被负偏移钳到 0）
+        assertArrayEq(longArrayOf(500L, 1500L), SubtitleTimeShift.shiftedCue(1000L, 1000L, -500))
         assertArrayEq(longArrayOf(0L, 500L), SubtitleTimeShift.shiftedCue(1000L, 2000L, -1500))
         assertArrayEq(longArrayOf(1500L, 4500L), SubtitleTimeShift.shiftedCue(1000L, 4000L, 500))
         assertArrayEq(longArrayOf(0L, 1000L), SubtitleTimeShift.shiftedCue(0L, 0L, 0))

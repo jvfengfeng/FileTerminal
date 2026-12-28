@@ -90,7 +90,8 @@ class BmeBatch63Test {
         val a = SubtitleTimeShift.shiftedCue(1000L, 3000L, 1500)
         assertEquals(2500L, a[0]); assertEquals(4500L, a[1])
         val b = SubtitleTimeShift.shiftedCue(1000L, 3000L, -5000)
-        assertEquals(0L, b[0]); assertEquals(0L, b[1])
+        // #214 复算统一口径：s=max(0,1000-5000)=0、e=max(0,3000-5000)=0 → e<=s 兜 +1000 → [0,1000]（旧断言 [0,0] 为零长口径已随第119批废止）
+        assertEquals(0L, b[0]); assertEquals(1000L, b[1])
         val c = SubtitleTimeShift.shiftedCue(1000L, 1200L, -500)
         assertEquals(500L, c[0]); assertEquals(700L, c[1])
     }
