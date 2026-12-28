@@ -103,11 +103,19 @@ object BookLoader {
     }
 }
 
-/** 第125批：无 BOM 的 UTF-16 启发式（纯逻辑）：长度为偶数且前若干样本字符高低字节呈现单侧零分布——
- * LE 常见于中文文本每隔一字节为 0x00（高字节多为 0x00/0x4E-0x9F 等而低字节为可打印 ASCII/汉字低位），
- * BE 则相反。样本取前 64 字节且须全部满足“偶位为 0 且奇位非 0（LE）”或反之，才判 UTF-16，避免把 GBK/UTF-8 误判。
- * 严格 UTF-8 路径在前，此启发式只在 UTF-8 严格解码失败后兜底一次。 */
-fun looksLikeUtf16WithoutBom(bytes: ByteArray): Boolean {
+/** 第125批（CI #224 修正）：无 BOM 的 UTF-16 启发式（纯逻辑），两级判据互补：
+ * 1) ASCII 主导文本（旧口径）：样本每对字节单侧为 0x00（LE 低位非零/高位零，BE 反之）。纯 ASCII 的
+ *    UTF-16LE/BE 本身能通过严格 UTF-8（0x00 合法），故此级须在 UTF-8 尝试前先行拦截，否则永不生效（CI #224）。
+ * 2) 汉字主导文本：样本每对按某端序拼出的码位全部落在可打印 ASCII/CJK 常用区且另一端序不全命中
+ *    （中文 UTF-16 高字节为 0x4E-0x9F 而非 0x00，旧“单侧零”判据必然漏判）。此级只在严格 UTF-8 失败后兜底，
+ *    且 GBK 中文样本两端序均不全命中、不会误判；UTF-8 中文在第一级不命中、第二级也不全命中。
+ * 样本取前 64 字节；纯逻辑无 IO，可单测。 */
+private fun isPlausibleTextCodePoint(cp: Int): Boolean =
+    cp in 0x20..0x7E || cp == 0x09 || cp == 0x0A || cp == 0x0D ||
+        cp in 0x3000..0x303F || cp in 0x4E00..0x9FFF || cp in 0xFF00..0xFF65
+
+/** 一级判据：样本单侧零分布（纯 ASCII UTF-16）。 */
+private fun hasAsciiUtf16ZeroPattern(bytes: ByteArray): Boolean {
     if (bytes.size < 8 || bytes.size % 2 != 0) return false
     val sample = minOf(bytes.size, 64)
     var le = 0
@@ -124,7 +132,31 @@ fun looksLikeUtf16WithoutBom(bytes: ByteArray): Boolean {
     return pairs >= 4 && (le == pairs || be == pairs)
 }
 
-/** 文本编码识别：BOM → 严格 UTF-8 → 无 BOM UTF-16 启发式 → GBK → Latin-1。 */
+/** 二级判据端序：1=LE、-1=BE、0=不命中/两端序都全命中（歧义不判）。至少 8 对样本。 */
+private fun plausibleUtf16Endianness(bytes: ByteArray): Int {
+    if (bytes.size < 16 || bytes.size % 2 != 0) return 0
+    val sample = minOf(bytes.size, 64)
+    var leOk = true
+    var beOk = true
+    var i = 0
+    while (i + 1 < sample) {
+        val b0 = bytes[i].toInt() and 0xFF
+        val b1 = bytes[i + 1].toInt() and 0xFF
+        if (!isPlausibleTextCodePoint(b0 or (b1 shl 8))) leOk = false
+        if (!isPlausibleTextCodePoint((b0 shl 8) or b1)) beOk = false
+        i += 2
+    }
+    return when {
+        leOk && !beOk -> 1
+        beOk && !leOk -> -1
+        else -> 0
+    }
+}
+
+fun looksLikeUtf16WithoutBom(bytes: ByteArray): Boolean =
+    hasAsciiUtf16ZeroPattern(bytes) || plausibleUtf16Endianness(bytes) != 0
+
+/** 文本编码识别：BOM → 一级 ASCII-UTF16 先行拦截 → 严格 UTF-8 → 二级汉字-UTF16 兜底 → GBK → Latin-1。 */
 fun decodeText(bytes: ByteArray): String {
     if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
         return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
@@ -135,17 +167,27 @@ fun decodeText(bytes: ByteArray): String {
     if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
         return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
     }
+    // CI #224：一级判据命中多为纯 ASCII UTF-16，其字节本身可通过严格 UTF-8（NUL 合法），
+    // 若先走 UTF-8 分支永远轮不到启发式——必须先行拦截（样本单侧零分布对普通 UTF-8/GBK 文本不成立）。
+    if (hasAsciiUtf16ZeroPattern(bytes)) {
+        val be = (bytes[0].toInt() and 0xFF) == 0
+        return try {
+            String(bytes, if (be) Charsets.UTF_16BE else Charsets.UTF_16LE)
+        } catch (e: Exception) {
+            String(bytes, Charsets.ISO_8859_1)
+        }
+    }
     return try {
         val decoder = Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
         decoder.decode(ByteBuffer.wrap(bytes)).toString()
     } catch (e: Exception) {
-        // 第125批：无 BOM UTF-16 文本此前必走 GBK 乱码；启发式命中（样本单侧零分布）才按对应端序解码，误判面仅限全样本同构的短字节串
-        if (looksLikeUtf16WithoutBom(bytes)) {
-            val be = (bytes[0].toInt() and 0xFF) == 0
+        // 二级判据：汉字 UTF-16 高字节非零、旧单侧零判据漏判；端序唯一全命中才解码，GBK 两端序不全命中不受影响
+        val endianness = plausibleUtf16Endianness(bytes)
+        if (endianness != 0) {
             return try {
-                String(bytes, if (be) Charsets.UTF_16BE else Charsets.UTF_16LE)
+                String(bytes, if (endianness < 0) Charsets.UTF_16BE else Charsets.UTF_16LE)
             } catch (e2: Exception) {
                 String(bytes, Charsets.ISO_8859_1)
             }
@@ -157,9 +199,6 @@ fun decodeText(bytes: ByteArray): String {
         }
     }
 }
-
-class TxtBook(override val title: String, bytes: ByteArray) : Book {
-    private class Chapter(val title: String, val start: Int, val end: Int)
 
     private val text: String = decodeText(bytes)
     private val chapters = ArrayList<Chapter>()
