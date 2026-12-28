@@ -15,6 +15,7 @@ import me.zhanghai.android.files.core.cache.VaultCacheHandler
 import me.zhanghai.android.files.core.cache.VaultCacheHooks
 import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.core.content.VaultMetadataCiphers
+import me.zhanghai.android.files.filejob.ZipArchiveRules
 import me.zhanghai.android.files.filejob.fileJobNotificationTemplate
 import me.zhanghai.android.files.hiddenapi.HiddenApi
 import me.zhanghai.android.files.library.MediaLibrary
@@ -72,6 +73,30 @@ private fun initializeVault() {
         pendingVaultStaleDirs.forEach { dir -> runCatching { dir.deleteRecursively() } }
         pendingVaultStaleDirs = emptyList()
         runCatching { MangaBooks.pruneCache(application) }
+        // 第 162 批：进程被杀中断的本地 ZIP 压缩半成品（.tmp67.<nonce>）清理。仅删默认下载目录
+        // 与应用私有目录下匹配命名者，不全盘扫描，不动用户其他 tmp 文件。
+        runCatching {
+            val candidateDirs = listOfNotNull(
+                try { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS) } catch (e: Exception) { null },
+                android.os.Environment.getExternalStorageDirectory(),
+                application.cacheDir,
+                application.filesDir
+            )
+            for (dir in candidateDirs) {
+                val children = dir.listFiles() ?: continue
+                for (child in children) {
+                    if (!child.isFile) continue
+                    val name = child.name
+                    val markerIdx = name.lastIndexOf(".tmp67.")
+                    if (markerIdx < 0) continue
+                    val archiveName = name.substring(0, markerIdx)
+                    if (archiveName.isEmpty()) continue
+                    if (ZipArchiveRules.isStaleZipTmpForTest(name, archiveName)) {
+                        runCatching { child.delete() }
+                    }
+                }
+            }
+        }
     }, "MangaCachePrune").apply { isDaemon = true }.start()
 }
 

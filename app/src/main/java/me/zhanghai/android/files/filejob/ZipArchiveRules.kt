@@ -108,6 +108,14 @@ object ZipArchiveRules {
     /** 第 111 批：压缩临时文件唯一名：原名 + ".tmp67." + nonce；不同 nonce 必不同名，避免同目标并发压缩共用同一 tmp 互相截断。 */
     fun uniqueTmpName(archiveFileName: String, nonce: Long): String = archiveFileName + ".tmp67." + nonce.toString()
 
+    // 第 162 批：判定文件是否为某压缩目标的半成品 tmp（进程被杀残留）。单测入口名与生产同口径。
+    fun isStaleZipTmpForTest(fileName: String, archiveFileName: String): Boolean {
+        val prefix = archiveFileName + ".tmp67."
+        if (!fileName.startsWith(prefix)) return false
+        val suffix = fileName.substring(prefix.length)
+        return suffix.isNotEmpty() && suffix.all { it.isDigit() }
+    }
+
     fun uniqueArchiveFileName(desired: String, exists: (String) -> Boolean): String {
         if (!exists(desired)) return desired
         val dot = desired.lastIndexOf('.')

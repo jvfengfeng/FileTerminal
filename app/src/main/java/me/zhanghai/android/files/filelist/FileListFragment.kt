@@ -81,6 +81,7 @@ import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.filejob.FileJobService
 import me.zhanghai.android.files.filelist.FileSortOptions.By
 import me.zhanghai.android.files.filelist.FileSortOptions.Order
+import me.zhanghai.android.files.filelist.RestoreStateRules
 import me.zhanghai.android.files.fileproperties.FilePropertiesDialogFragment
 import me.zhanghai.android.files.navigation.BookmarkDirectories
 import me.zhanghai.android.files.navigation.BookmarkDirectory
@@ -352,8 +353,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                         }
                     }
             }
+            // 第 162 批：进程重建后 args 路径可能已不存在（外部删除或移动），resetTo 不存在路径
+            // 会落到空目录且面包屑指向失效层级。回落默认目录并保留 pickOptions 语义不变。
+            val defaultPath = Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
             if (path == null) {
-                path = Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
+                path = defaultPath
+            } else if (!path.isArchivePath) {
+                val pathExists = try { path.exists() } catch (e: Exception) { false }
+                val resolvedText = RestoreStateRules.resolveInitialPath(path.toString(), defaultPath.toString(), pathExists)
+                if (resolvedText != path.toString()) {
+                    path = defaultPath
+                }
             }
             viewModel.resetTo(path)
             if (pickOptions != null) {

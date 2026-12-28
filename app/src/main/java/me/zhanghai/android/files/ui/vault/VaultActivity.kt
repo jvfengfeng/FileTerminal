@@ -12,6 +12,7 @@ import me.zhanghai.android.files.vault.VaultIntegrity
 import me.zhanghai.android.files.vault.VaultVerifyProgress
 import me.zhanghai.android.files.vault.VaultRenameStatus
 import me.zhanghai.android.files.vault.VaultNode
+import me.zhanghai.android.files.filelist.RestoreStateRules
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.reader.ImageDecodeRules
 import me.zhanghai.android.files.vault.VaultBackupRules
@@ -626,6 +627,26 @@ private fun VaultBrowserScreen(
     LaunchedEffect(currentDirId) {
         selectionMode = false
         selectedIds = emptySet()
+    }
+    // 第 162 批：进程重建恢复后先校验恢复的目录与多选是否仍存活。currentDirId 在上锁/节点删除后
+    // 可能指向已不存在的目录，children 为空时 trail/title 回落根而 currentDirId 仍非空致返回栈错乱；
+    // 多选 ids 同理可能含已删节点。存活目录集合由内存索引算出，校验失败回落根并关闭多选。
+    LaunchedEffect(version, unlocked) {
+        if (!unlocked) return@LaunchedEffect
+        val aliveDirIds = VaultManager.listAllNodes().filter { it.isDirectory }.map { it.id }.toSet()
+        val restoredDir = RestoreStateRules.restoreVaultDirId(currentDirId, aliveDirIds)
+        if (restoredDir != currentDirId) {
+            currentDirId = restoredDir
+        }
+    }
+    LaunchedEffect(version, children, selectionMode, selectedIds) {
+        if (selectedIds.isEmpty() && !selectionMode) return@LaunchedEffect
+        val aliveIds = children.map { it.id }.toSet()
+        val restored = RestoreStateRules.restoreVaultSelection(selectedIds, aliveIds)
+        if (restored.first != selectedIds || restored.second != selectionMode) {
+            selectedIds = restored.first
+            selectionMode = restored.second
+        }
     }
     // 第123批：锁定（unlocked 变 false）时清搜索词，防止已保存状态在解锁后恢复保险箱搜索词
     LaunchedEffect(unlocked) {

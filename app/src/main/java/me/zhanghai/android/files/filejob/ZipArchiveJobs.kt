@@ -21,7 +21,8 @@ import java8.nio.file.Files
 import java8.nio.file.LinkOption
 import java8.nio.file.Path
 
-/** 本地文件压缩为 ZIP（第 67 批）：tmp 写盘 + 完成后 rename，失败/取消删 tmp；符号链接跳过。 */
+/** 本地文件压缩为 ZIP（第 67 批）：tmp 写盘 + 完成后 rename，失败/取消删 tmp；符号链接跳过。
+ *  第 162 批：进程被杀时 finally 不执行，.tmp67. 半成品残留在用户目录；启动清理见 AppInitializers。 */
 class ZipCompressFileJob(
     private val sources: List<Path>,
     private val archiveFile: Path
