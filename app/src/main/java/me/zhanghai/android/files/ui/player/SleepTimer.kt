@@ -34,6 +34,22 @@ object SleepTimer {
     /** 分钟选项换算为毫秒截止时长；关/播完本集返回 0。 */
     fun durationMs(value: Int): Long = if (value > 0) value * 60_000L else 0L
 
+    // 第127批：播放态冻结倒计时纯逻辑——墙钟截止在暂停期间不应流逝（旧口径暂停 10 分钟后恢复即被判到时立即暂停）。
+    // 调用方在暂停瞬间以 freezeRemaining 捕获剩余、恢复播放时以 resumeDeadline 重建截止；暂停中永不到时。
+    /** 暂停瞬间冻结的剩余毫秒（无截止回 -1；已到时回 0）。 */
+    fun freezeRemainingMs(deadlineMs: Long, nowMs: Long): Long = remainingMs(deadlineMs, nowMs)
+
+    /** 恢复播放时由冻结剩余重建的墙钟截止（剩余 <0 表示未启用，回 0）。 */
+    fun resumeDeadlineMs(frozenRemainingMs: Long, nowMs: Long): Long =
+        if (frozenRemainingMs < 0L) 0L else nowMs + frozenRemainingMs
+
+    /** 到时是否应触发：仅启用中且（正在播放或不要求播放态的旧调用兼容）——新口径传 requiresPlaying=true 时暂停中不触发。 */
+    fun shouldFireOnPoll(deadlineMs: Long, nowMs: Long, isPlaying: Boolean): Boolean =
+        isPlaying && isExpired(deadlineMs, nowMs)
+
+    /** 设定档位时的初始冻结剩余：分钟档回全额时长（暂停中设定不立即计时，恢复播放再重建截止）；关/播完本集回 -1。 */
+    fun initialRemainingMs(value: Int): Long = if (isTimedMinutes(value)) durationMs(value) else -1L
+
     /** 剩余毫秒（截止时刻 - 当前时刻，钳到 ≥0；无截止时返回 -1 表示未启用）。 */
     fun remainingMs(deadlineMs: Long, nowMs: Long): Long = if (deadlineMs <= 0L) -1L else (deadlineMs - nowMs).coerceAtLeast(0L)
 

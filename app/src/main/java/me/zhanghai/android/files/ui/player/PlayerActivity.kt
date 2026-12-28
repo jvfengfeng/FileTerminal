@@ -470,6 +470,9 @@ private fun PlayerRoot(
     // 睡眠定时（第 55 批）：仅当前会话内存状态，退出播放器随组合取消，不持久化、不后台残留；分钟定时为系统墙钟截止时刻（手动暂停不取消，到时暂停并清除；重新设档才再计时）
     var sleepOption by remember { mutableStateOf(SleepTimer.OFF) }
     var sleepDeadlineMs by remember { mutableStateOf(0L) }
+    // 第127批：睡眠定时冻结剩余（-1=未启用；暂停时捕获、恢复播放重建截止，暂停期间不流逝）
+    var sleepFrozenRemainingMs by remember { mutableStateOf(-1L) }
+    var sleepWasPlaying by remember { mutableStateOf(false) }
     var showGroups by remember { mutableStateOf(false) }
     var userSeeking by remember { mutableStateOf(false) }
     var sliderValue by remember { mutableStateOf(0f) }
@@ -568,7 +571,9 @@ private fun PlayerRoot(
     fun clearSegmentLoop() { segAms = VideoSegmentLoop.UNSET; segBms = VideoSegmentLoop.UNSET }
 
     fun setSegmentA() {
-        val pos = if (userSeeking) sliderValue.toLong() else player.currentPosition.coerceAtLeast(0L)
+        val posRaw = if (userSeeking) sliderValue.toLong() else player.currentPosition.coerceAtLeast(0L)
+        val durNow = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+        val pos = VideoSegmentLoop.clampABToDuration(posRaw, VideoSegmentLoop.UNSET, durNow).first
         segAms = pos
         segBms = VideoSegmentLoop.bAfterSettingA(pos, segBms)
         hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)
@@ -577,7 +582,8 @@ private fun PlayerRoot(
 
     fun setSegmentB() {
         val pos = if (userSeeking) sliderValue.toLong() else player.currentPosition.coerceAtLeast(0L)
-        val accepted = VideoSegmentLoop.acceptedB(segAms, pos)
+        val durNow = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+        val accepted = VideoSegmentLoop.acceptedBInDuration(segAms, pos, durNow)
         if (accepted == VideoSegmentLoop.UNSET) {
             hint = if (segAms < 0L) "请先设A点" else "B点须晚于A点"
         } else {
@@ -789,7 +795,7 @@ private fun PlayerRoot(
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && pendingQueueSync) {
                     pendingQueueSync = false
                     val stopHere = VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled) == VideoPlayMode.OFF || SleepTimer.isEndOfEpisode(sleepOption)
-                    if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; hint = "播完本集，睡眠定时到时已暂停" }
+                    if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; sleepFrozenRemainingMs = -1L; hint = "播完本集，睡眠定时到时已暂停" }
                     val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
                     if (cur >= 0) {
                         player.setMediaItems(buildMediaItems(null), cur, progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L))
@@ -808,7 +814,7 @@ private fun PlayerRoot(
                     player.pause()
                     player.seekTo(prev, (player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L))
                     currentIndex = prev
-                    if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; hint = "播完本集，睡眠定时到时已暂停" }
+                    if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; sleepFrozenRemainingMs = -1L; hint = "播完本集，睡眠定时到时已暂停" }
                     clearSegmentLoop()
                     return
                 }
@@ -894,9 +900,22 @@ private fun PlayerRoot(
             val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
             position = pos
             duration = dur
-            // 睡眠定时到时：暂停并提示，清除本次定时（手动暂停不取消该墙钟截止；退出播放器时协程随组合取消）
-            if (SleepTimer.isExpired(sleepDeadlineMs, System.currentTimeMillis())) {
+            // 第127批：睡眠定时按播放态冻结——暂停瞬间捕获剩余、恢复播放重建截止（旧墙钟口径暂停跨截止后恢复即被误判到时）
+            val nowMs = System.currentTimeMillis()
+            val playingNow = player.isPlaying
+            if (sleepOption != SleepTimer.OFF && SleepTimer.isTimedMinutes(sleepOption)) {
+                if (playingNow && !sleepWasPlaying && sleepFrozenRemainingMs >= 0L) {
+                    sleepDeadlineMs = SleepTimer.resumeDeadlineMs(sleepFrozenRemainingMs, nowMs)
+                    sleepFrozenRemainingMs = -1L
+                } else if (!playingNow && sleepWasPlaying && sleepDeadlineMs > 0L) {
+                    sleepFrozenRemainingMs = SleepTimer.freezeRemainingMs(sleepDeadlineMs, nowMs)
+                }
+            }
+            sleepWasPlaying = playingNow
+            // 睡眠定时到时：仅播放中判定（暂停中已冻结截止，不再以旧墙钟误判）；到时暂停并提示，清除本次定时
+            if (SleepTimer.shouldFireOnPoll(sleepDeadlineMs, nowMs, player.isPlaying)) {
                 sleepDeadlineMs = 0L
+                sleepFrozenRemainingMs = -1L
                 sleepOption = SleepTimer.OFF
                 player.pause()
                 hint = "睡眠定时到时，已暂停播放"
@@ -1310,7 +1329,11 @@ private fun PlayerRoot(
                                         text = { Text(SleepTimer.label(value) + if (value == sleepOption) "  ✓" else "") },
                                         onClick = {
                                             sleepOption = value
-                                            sleepDeadlineMs = if (SleepTimer.isTimedMinutes(value)) System.currentTimeMillis() + SleepTimer.durationMs(value) else 0L
+                                            // 第127批：分钟档先记冻结剩余（暂停中设定不流逝）；播放中立即重建截止，暂停中待恢复播放再重建
+                                            sleepFrozenRemainingMs = SleepTimer.initialRemainingMs(value)
+                                            sleepDeadlineMs = if (SleepTimer.isTimedMinutes(value) && player.isPlaying) SleepTimer.resumeDeadlineMs(sleepFrozenRemainingMs, System.currentTimeMillis()) else 0L
+                                            if (SleepTimer.isTimedMinutes(value) && player.isPlaying) { sleepFrozenRemainingMs = -1L }
+                                            sleepWasPlaying = player.isPlaying
                                             sleepMenu = false
                                             hint = SleepTimer.label(value)
                                             touch()

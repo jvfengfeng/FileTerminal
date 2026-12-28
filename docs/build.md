@@ -2749,3 +2749,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 reader/BmeBatch126PdfBoundaryTest（3 test）：thumbSize 像素上限（标准页/正方形/极端宽页/极细长页/自定义上限，手工复算尺寸与像素数）、页码跳转极值（9 位最大值/负数/超尾/空格/abc/null/零总页，displayPage 越界钳制）、零页与超大页数窗口/进度钳制（loadWindow 空区间、batchLabel 零页、pageIndexClamped、pdfZeroPages）。BmeBatch64Test.thumbSizeClamp 同步更新两例期望（720x480->(300,200)、1000x500->(346,173)，手工复算）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；PdfiumCore 全限定调用免新增 import（文件已导入 PdfDocument），renderPageBitmap 7 参重载经 javap 核对；未新增 produceState、未用 java.time、未加图标；局部变量先声明后用。
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：PdfiumCore.newDocument(byte[]) 在加密 PDF 上抛 IOException 是否被 catch 回 null 缩略图、renderPageBitmap 布尔默认参数的 7 参重载解析、thumbSize 自定义 maxPixels 命名参数调用）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.13/168、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（本批正是消除缩略图明文临时文件，正文内存口径不变）、向后兼容（仅缩略图渲染路径与尺寸口径变化，页码/书签/进度格式不变）。
+
+### 第127批：视频倍速与睡眠定时边界排查修复（1.10.14/169）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（倍速档位、睡眠选项、A-B 点与连播三态存储格式不变，仅倒计时口径与 A/B 上界钳制变化）。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-睡眠定时与手动暂停冲突】ui/player/PlayerActivity.kt 睡眠定时为墙钟截止（设定时 deadline=now+duration，轮询以 isExpired 到时即 pause 并清定时）：播放中手动暂停 10 分钟跨过截止点后恢复，轮询首拍即判到时立即暂停且定时被清，用户「暂停休息再继续听」被打断；暂停中设定分钟档同样流逝。修法：SleepTimer 新增纯逻辑 freezeRemainingMs/resumeDeadlineMs/shouldFireOnPoll/initialRemainingMs——暂停瞬间按 isPlaying 下降沿捕获剩余、恢复播放上升沿重建截止，暂停中恒不触发；设定分钟档先记冻结剩余全额（播放中立即重建截止并清冻结量，暂停中待恢复）；播完本集两处清定时同步清冻结量。手工复算：t=0 设 15 分钟 deadline=900000，t=600000 暂停冻结 300000，任意久后恢复重建 deadline=now+300000。
+2. 【真实，已修-A-B 超出时长静默失效】ui/player/VideoSegmentLoop.kt + PlayerActivity setSegmentA/setSegmentB：B 点可设到总时长之外（如 dur=12000、B=15000），轮询位置永达不到 B→reachedEnd 恒假，片段静默失效而标签仍显 loop on；A 设在时长外同理。修法：新增 clampABToDuration/acceptedBInDuration 纯逻辑（dur<=0 不钳制），设 A 时钳 A、设 B 时按时长接受钳后 B（钳后 B<=A 回 UNSET 并提示）；手工复算：(5000,15000,12000)->(5000,12000) 可达终点触发回跳、(13000,15000,12000)->B 无效。A/B 逆序既有口径（bAfterSettingA 清旧 B、acceptedB 拒 B<=A）不变。
+3. 【核查合格，不改】倍速极值与切集保持：PlaybackSpeed.restore 非有限回默认、超限钳最近端点、近档吸附，PlayerActivity 冷启动与倍速菜单均以 restore 落盘，切集不重建倍速（player 单例贯穿队列，speed 状态 remember 不随集变，LongPressSpeed.Controller 原速 >=2.0 按下不降速、松开恢复菜单档，临时倍速不写记忆）；连播队列最后一集与单集循环：VideoAutoNext.shouldAdvanceOnEnded 仅 AUTO_NEXT 且非尾集为真，尾集/单集不越界切，三态 effectiveMode 循环优先连播、开连播清循环反之互斥（repeatMode 同步），过渡监听 OFF/播完本集两分支回上一集结尾暂停并清 A-B；画中画切回状态：PictureInPictureSupport.canEnterPip 需 API26+设备支持+播放中（enterPipIfPlaying 传 true 前已以 isPlaying 把关，尺寸经 clampRatio 钳 0.42~2.39 且无效回 16:9），onUserLeaveHint 仅播放中进 PiP，onPictureInPictureModeChanged 仅镜像 pipState 隐藏控制条，播放/进度/定时轮询在 PiP 期间不受影响，切回全屏状态自然保留。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch127PlaybackBoundaryTest（3 test）：睡眠冻结（设定→暂停冻结→恢复重建全链手工复算 t 值、暂停中不触发、未启用/过期冻结、暂停中设档初始剩余）、A-B 时长钳制（六组 clampABToDuration 手工对、五组 acceptedBInDuration、钳后终点可达回跳）、倍速与连播回归（restore 极值/NaN/Inf/近档 1.12-1.13、长按 3.0 不降速与 NaN 提速、shouldAdvance 尾集/单集/三态互斥）。既有 Batch53 SleepTimer 与 Batch60 VideoSegmentLoop 断言口径不变（新函数为追加，旧函数未改语义）。无 org.json/Android 依赖，无需 Robolectric；switchItem 已在轮询前声明，新增冻结状态声明于 sleepOption 旁先于轮询使用；未新增 produceState、未用 java.time、未加图标；Int/Long 按既有档位类型对齐。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：轮询内 isPlaying 上升/下降沿在缓冲（STATE_BUFFERING 时 isPlaying=false）时冻结/重建是否抖动至多一次、菜单设档时 player.isPlaying 读取时机、acceptedBInDuration 在时长未就绪（dur=0）时放行后轮询钳制缺失的边界）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.14/169、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（播放器内存解密与进度存储格式不变）、向后兼容（倍速/睡眠/A-B/连播既有存储键与档位不变，仅暂停期倒计时与超长 B 点口径收紧）。

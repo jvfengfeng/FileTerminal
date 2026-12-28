@@ -53,6 +53,22 @@ object VideoSegmentLoop {
     fun acceptedB(aMs: Long, requestedBMs: Long): Long =
         if (aMs >= 0L && requestedBMs > aMs) requestedBMs else UNSET
 
+    // 第127批：A/B 超出总时长钳制——旧口径 B>duration 时轮询位置永达不到 B，片段静默失效却仍显示 loop on。
+    // durationMs<=0（时长未就绪/TIME_UNSET）不钳制；钳后 B<=A 视为无效由调用方清 B。
+    fun clampABToDuration(aMs: Long, bMs: Long, durationMs: Long): Pair<Long, Long> {
+        if (durationMs <= 0L) return aMs to bMs
+        val ca = if (aMs >= 0L) minOf(aMs, durationMs) else aMs
+        val cb = if (bMs >= 0L) minOf(bMs, durationMs) else bMs
+        return ca to cb
+    }
+
+    /** 设定 B 时的时长感知接受：A 未设或钳后 B<=A 回 UNSET，否则回钳制后的 B。 */
+    fun acceptedBInDuration(aMs: Long, requestedBMs: Long, durationMs: Long): Long {
+        if (aMs < 0L) return UNSET
+        val (_, cb) = clampABToDuration(aMs, requestedBMs, durationMs)
+        return if (cb > aMs) cb else UNSET
+    }
+
     fun segmentLabel(aMs: Long, bMs: Long, formatTime: (Long) -> String): String {
         val seg = activeSegment(aMs, bMs)
         return when {
