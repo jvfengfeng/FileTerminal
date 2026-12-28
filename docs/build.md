@@ -2704,3 +2704,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch123SearchPrivacyTest（5 test）：normalized、isBlankQuery、clearedOnLock（保险箱未解锁恒空/已解锁归一/本地不误清）、cleared 恒空、与 VaultSearch.normalizeKeyword 同口径交叉锁定。断言手工复算。纯逻辑无 org.json/Android 依赖，无需 Robolectric；三文件跨包 import 均已补、无 produceState 新增、未用 java.time、未加图标；局部变量先声明后用（提交侧 blank 先判再 unlock/search）。
 - 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：remember 改动后搜索态在旋转/切目录/预览返回的行为、锁定副作用与手动 clear 的先后、补 import 解析）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.10/165、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（搜索词只留内存锁定即清）、向后兼容（匹配口径不变，仅纯空格与锁定恢复收紧）。
+### 第124批：文件打开方式与类型识别修复（1.10.11/166）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容。纯逻辑 `OpenRouteGuard`（core.media，与 MediaFileClassifier 同包）供保险箱分支共用，本地判定口径经核对未动。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-串台】".ts" 媒体库登记为视频却点击进文本编辑器（core/media/MediaFileClassifier.kt VIDEO_EXTS 含 "ts"；file/MimeTypeConversionExtensions.kt 覆盖表把 ts 定为 application/typescript 代码；filelist/FileListFragment.kt openFileAfterZipCheck 按 mime.startsWith("video/") 判定、isTextLikeFile 的 TEXT_FILE_EXTENSIONS 含 "ts" 走文本编辑器）。同一 .ts 代码文件：媒体库分类为视频，点击却进文本编辑器，媒体库/保险箱列表（保险箱另存一份含 ts 的 VIDEO_EXTS）还把它当视频送播放器。修法：从 VIDEO_EXTS 摘除 "ts"（真 .ts 视频回退系统打开方式），分类/扫描/保险箱加入媒体库随之不再称其视频；保险箱删除第二份视频集合、改走 OpenRouteGuard.isVideoRouteExtension 与分类器同源；保险箱 TEXT_EXTS 补 "ts"/"tsx" 走既有文本预览，与本地文本编辑器口径一致。
+2. 【真实，已修-一致性】保险箱音频/纯文本掉进未知类型分支（ui/vault/VaultActivity.kt 节点点击 when 仅 视频/PDF/漫画/小说/图片，其余统一提示“后续阶段可先导出”；本地 FileListFragment.openFileInternally 音频进 PlayerActivity、文本进 TextEditorActivity）。修法：保险箱新增音频分支（OpenRouteGuard.AUDIO_EXTS 按扩展名）进 PlayerActivity.createVaultIntent（按 nodeId 解密、不落明文，与视频同入口），新增纯文本分支进既有 PreviewScreen（2MB 截断口径不变）；未知类型提示改为明确的“暂不支持内置打开该类型，请先导出后用其他应用打开”。
+3. 【真实，已修-口径收敛】保险箱本地 VIDEO_EXTS 与分类器两份集合漂移（VaultActivity 私有 VIDEO_EXTS 与 MediaFileClassifier.VIDEO_EXTS 集合成员曾不一致：私有缺 rmvb/mpg/mpeg/ogv）。修法随第 1 项一并删除私有集合，图标与判定统一引用分类器 VIDEO_EXTS。
+4. 【核查合格，不改】大小写/双扩展/无扩展/嗅探/改名缓存/未知外打开失败提示：MediaFileClassifier.extensionOf 统一小写（A.PDF/mp4 大小写一致）、双扩展取最后一段（x.tar.gz 非视频、a.txt.mp4 是视频）、无扩展名归空串不路由任何内置查看器；全仓无内容嗅探（不按文件头猜类型，改名后按新名即时判定、无 mime 缓存表，MimeType.guessFromExtension 每次按名查表，改名即时生效）；本地未知/不支持类型走 openFileWithIntent 系统选择框，ActivityNotFound 时 startActivitySafe 弹 activity_not_found 提示（既有合格）；.zip 含图嗅探（MediaFileInspector.zipContainsImages 扫条目表）为唯一内容判定且在 IO 线程，未命中普通打开；压缩包/漫画分工（cbz/cbr/rar/7z 直达漫画、zip 含图才进漫画器）与小说/PDF/视频优先级及既有单测口径一致，保险箱与本地 PDF（扩展名+ mime 双判）一致。
+
+#### 单测与约束核对
+- 新增 core/media/BmeBatch124OpenRouteTest（5 test）：".ts" 不再是视频且媒体库分类为 null、其余视频扩展名（含大小写）不变、音频路由扩展名、双扩展取最后一段、无扩展名/大小写/点文件。断言手工复算（逐项比对扩展名与分类结果）。纯逻辑无 org.json/Android 依赖，无需 Robolectric；OpenRouteGuard 与分类器同包，VaultActivity 新增 import、图标分支改同源引用；无 produceState 新增、未用 java.time、未加图标；局部变量先声明后用。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：摘除 "ts" 后 MediaScanner/vaultNodeMediaType 引用、保险箱音频分支 audios 列表构建与 PlayerActivity 保险箱入口签名、TEXT_EXTS 新增 ts/tsx 后图标分支）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.11/166、暗码 6 位与节流保留（解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（保险箱音频/文本仍走 nodeId 解密入口）、向后兼容（仅 .ts 归属与保险箱音频/文本可达性变化，既有视频/PDF/漫画/小说路由不变）。

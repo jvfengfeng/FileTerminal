@@ -36,6 +36,7 @@ import me.zhanghai.android.files.vault.VaultSpaceAnalysis
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Search
 import me.zhanghai.android.files.core.media.MediaFileClassifier
+import me.zhanghai.android.files.core.media.OpenRouteGuard
 import me.zhanghai.android.files.ui.player.PlayerActivity
 import android.app.Activity
 import android.content.Context
@@ -919,14 +920,26 @@ private fun VaultBrowserScreen(
                                             MangaReaderActivity.createVaultIntent(context, node.id, node.name)
                                         )
                                     }
+                                    // 第124批：音频与本地一致进内置播放器（此前保险箱音频掉进未知分支只能先导出），播放器保险箱入口按 nodeId 解密不落明文
+                                    OpenRouteGuard.isAudioRouteExtension(MangaBooks.extensionOf(node.name)) -> {
+                                        val audios = VaultManager.listChildren(currentDirId)
+                                            .filter { !it.isDirectory && OpenRouteGuard.isAudioRouteExtension(MangaBooks.extensionOf(it.name)) }
+                                        val start = audios.indexOfFirst { it.id == node.id }
+                                            .coerceAtLeast(0)
+                                        context.startActivity(
+                                            PlayerActivity.createVaultIntent(context, audios, start)
+                                        )
+                                    }
                                     BookLoader.isNovelFile(node.name) -> {
                                         context.startActivity(
                                             NovelReaderActivity.createVaultIntent(context, node.id, node.name)
                                         )
                                     }
                                     isImageFile(node.name) -> previewNodeId = node.id
+                                    // 第124批：纯文本（含 .ts 代码，本地同走文本编辑器）进既有内置预览，不再掉进未知类型提示
+                                    isTextFile(node.name) -> previewNodeId = node.id
                                     else -> scope.launch {
-                                        snackbarHostState.showSnackbar("该类型将在内置查看器里打开（后续阶段），当前可先导出查看")
+                                        snackbarHostState.showSnackbar("暂不支持内置打开该类型，请先导出后用其他应用打开")
                                     }
                                 }
                             },
@@ -2280,22 +2293,22 @@ private const val IMAGE_PREVIEW_MAX_DIMEN = 2048
 private const val TEXT_PREVIEW_MAX_BYTES = 2 * 1024 * 1024
 private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 private val TEXT_EXTS = setOf(
-    "txt", "md", "json", "xml", "csv", "log", "ini", "conf", "yml", "yaml", "html", "htm", "srt", "lrc"
+    "txt", "md", "json", "xml", "csv", "log", "ini", "conf", "yml", "yaml", "html", "htm", "srt", "lrc", "ts", "tsx"
 )
-private val VIDEO_EXTS = setOf("mp4", "mkv", "avi", "mov", "flv", "ts", "webm", "3gp", "m4v", "wmv")
+// 第124批：第二份视频集合删除，统一走 MediaFileClassifier.VIDEO_EXTS（见 OpenRouteGuard.isVideoRouteExtension）
 
 private fun extensionOf(name: String): String =
     name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
 private fun isImageFile(name: String): Boolean = extensionOf(name) in IMAGE_EXTS
 private fun isTextFile(name: String): Boolean = extensionOf(name) in TEXT_EXTS
-private fun isVideoFile(name: String): Boolean = extensionOf(name) in VIDEO_EXTS
+private fun isVideoFile(name: String): Boolean = OpenRouteGuard.isVideoRouteExtension(extensionOf(name))
 private fun isPreviewable(name: String): Boolean = isImageFile(name) || isTextFile(name)
 
 private fun fileIcon(name: String): ImageVector = when (extensionOf(name)) {
     in IMAGE_EXTS -> Icons.Filled.Image
     in TEXT_EXTS -> Icons.Filled.Description
-    in VIDEO_EXTS -> Icons.Filled.Movie
+    in MediaFileClassifier.VIDEO_EXTS -> Icons.Filled.Movie
     else -> Icons.Filled.InsertDriveFile
 }
 

@@ -16,8 +16,9 @@ object MediaFileClassifier {
     private val MANGA_EXTS = MANGA_ARCHIVE_EXTS + "zip"
 
     val IMAGE_EXTS: Set<String> = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+    // 第124批：".ts" 不再列为视频扩展名——本地 MimeType.guessFromExtension 的覆盖表已把 ts 定为 application/typescript（代码），FileListFragment 按 mime 判定视频走不到播放器、按 TEXT_FILE_EXTENSIONS 走文本编辑器；分类器若仍称视频，媒体库会把它登记为视频、点击却进文本编辑器（串台）。真 .ts 视频回退系统打开方式，不再误入播放器/媒体库视频类。
     val VIDEO_EXTS: Set<String> = setOf(
-        "mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "m4v", "ts", "3gp", "rmvb", "mpg", "mpeg", "ogv"
+        "mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "m4v", "3gp", "rmvb", "mpg", "mpeg", "ogv"
     )
 
     fun extensionOf(name: String): String {
