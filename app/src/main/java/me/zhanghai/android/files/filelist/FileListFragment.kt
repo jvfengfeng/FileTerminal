@@ -667,8 +667,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
         }
         // 第 117 批：空状态文案跟随搜索/筛选口径（纯逻辑 SearchFilter.emptyHint），真空/搜不到/筛不到分开说；加载与错误态仍由 progress/errorText 单独显示不混淆
+        // CI #211：Binding.emptyView 声明为 View 无 text 属性（布局中实为 TextView），与 errorText 同型经 (binding.emptyView as? TextView) 取文本视图写入，不改 Binding 声明口径
         if (stateful is Success && !hasFiles) {
-            binding.emptyView.text = SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
+            val emptyHintText = SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
+            (binding.emptyView as? TextView)?.text = emptyHintText
         }
         binding.emptyView.fadeToVisibilityUnsafe(stateful is Success && !hasFiles)
         if (files != null) {
