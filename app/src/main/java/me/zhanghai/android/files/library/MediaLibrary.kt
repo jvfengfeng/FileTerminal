@@ -272,12 +272,13 @@ object MediaLibrary {
         // 阅读日历按日累计（第164批）：增量视为紧接记账时刻之前发生，按本地自然日拆分跨天部分，
         // 避免10秒批记账在午夜后把前一天最后时段的时长全记次日；总量口径与整批记今天时一致。
         val perKey = dailySpent.getOrPut(key) { LinkedHashMap() }
-        var dayMap = perKey
+        // accumulate 返回只读 Map 视图口径，逐日累加须在可变副本上进行再写回原表。
+        var dayMap: MutableMap<String, Long> = LinkedHashMap(perKey)
         for ((epochDay, partMs) in SpentDaySplit.splitByDay(System.currentTimeMillis(), clamped)) {
             val nextDay = ReadingCalendar.accumulate(dayMap, ReadingCalendar.dayKeyOf(epochDay), partMs)
-            if (nextDay !== dayMap) { dayMap = nextDay }
+            dayMap = LinkedHashMap(nextDay)
         }
-        if (dayMap !== perKey) { perKey.clear(); perKey.putAll(dayMap) }
+        perKey.clear(); perKey.putAll(dayMap)
         if (old != null) libraryItems[key] = old.copy(spentMs = newTotal)
         progress[key]?.let { progress[key] = it.copy(spentMs = newTotal) }
         scheduleSaveLocked(); bump()
