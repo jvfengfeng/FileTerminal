@@ -202,6 +202,22 @@ class PlayerActivity : AppActivity() {
     override fun onPictureInPictureModeChanged(isInPip: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
         pipState.value = isInPip
+        // 第177批：退出画中画后立即存一次进度（小窗关闭走 onStop 时本就有 ON_STOP 保存，此处补到退出瞬间，
+        // 避免小窗展开回全屏的间隙被杀进程丢掉小窗期间的播放位置）；纯进度写入，不改变播放态。
+        if (!isInPip) {
+            pipPlayer?.let { p ->
+                val item = p.currentMediaItem
+                val dur = p.duration.takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: 0L
+                val pos = p.currentPosition.coerceAtLeast(0L)
+                val key = item?.mediaId
+                if (key != null && pos > 1000L && p.playbackState != androidx.media3.common.Player.STATE_ENDED && (dur <= 0L || pos < dur - 1000L)) {
+                    runCatching {
+                        val prefs = applicationContext.getSharedPreferences("player_progress", android.content.Context.MODE_PRIVATE)
+                        prefs.edit().putLong(key, pos).apply()
+                    }
+                }
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1186,8 +1202,10 @@ private fun PlayerRoot(
         )
 
         // 中央提示：拖动进度 / 手势提示 / 错误 / 重播
+        // 第177批：画中画小窗内隐藏中央提示（含错误文案与返回按钮区）与进度预览条，只留视频画面；
+        // 普通态行为不变。判定走 PictureInPictureSupport 纯逻辑（四参手工可复算）。
         val showSeekPreview = seekPreviewMs
-        when {
+        if (!inPip) when {
             errorText != null -> {
                 Column(
                     modifier = Modifier.align(Alignment.Center),

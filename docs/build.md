@@ -3572,3 +3572,21 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；AudioPlaybackGuard 在 ui/player 同包无新增跨包导入，PlayerActivity 的三参注册用既有 android.os.Build 与 android.content.Context 全限定名（文件已导入 Build），局部变量先声明后用（becameNoisy 先算后判）；未新增自定义 InputStream；注释无斜杠星号与星号斜杠字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱播放中上锁即停声且界面退出、Android 13 以上拔耳机自动暂停不崩、低版本行为不变、无锁屏通知与会话标题可查）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.63/218、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅既有系统广播与 Media3 焦点处理）、保险箱不落明文（释放播放器即释放解密流引用）、向后兼容（焦点续播、拔出暂停、切集与结束清理行为不变，仅上锁由暂停补为释放并在高版本显式声明广播标志）。
+
+### 第177批：画中画与多窗口边界排查修复（1.10.64/219）
+
+> 暂停新大功能，不加字号间距类设置；只查画中画与多窗口链路的真实边界：进画中画时控件与标题隐藏、窗口宽高比极端值、保险箱视频进画中画后上锁与最近任务缩略图泄露、分屏缩放时播放器与阅读器布局重叠、画中画关闭后进度保存、多窗口下焦点与返回行为。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 PictureInPictureSupport 与 PlayerActivity 的 PiP 链路（含 BmeBatch50Test 的宽高比断言），再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-画中画小窗内中央提示仍渲染且文字溢出】ui/player/PlayerActivity 的中央提示区（错误文案加返回按钮、进度预览条、亮度音量与加速等操作提示）在进画中画后仍按普通态渲染：顶部栏已由 controlsVisible 与 inPip 门控隐藏，但该区无 isInPip 门控，小窗内会叠出半透明提示条与错误返回区（小窗触摸不可达且文字溢出）。修法：中央提示区整体加非画中画门控（画中画内只留视频画面），判定收敛到纯逻辑 PictureInPictureSupport.shouldShowCenterHintInPip（画中画内三类提示全隐、普通态任一存在即显示，与既有中央选择口径一致）；顶部栏与单击显隐控制的既有门控不变。保险箱视频进画中画时顶栏标题本就已隐藏，本修同时避免其错误或提示文案在小窗叠出。
+2. 【真实，已修-退出画中画瞬间无进度保存】进度保存走 ON_STOP 与一秒轮询：小窗关闭回全屏走 onStop 时有保存，但小窗展开回全屏的瞬间到下一次轮询之间被杀进程会丢小窗期间位置。修法：onPictureInPictureModeChanged 退出画中画时立即按既有 saveProgress 同门槛（位置大于一秒、非已结束、距结尾大于一秒才写）存一次 player_progress，不改播放态；判定值均为既有字段本地读取，无新跨包导入（Player 与 C 用全限定名，文件已导入同名类型）。
+3. 【核查合格不改-宽高比极端值钳制】PictureInPictureSupport.clampRatio 由 BmeBatch50Test 锁定：零或负尺寸回退默认边、超上界抬高、低于下界抬宽，恰界比值原样；enterPipIfPlaying 对 enterPictureInPictureMode 抛异常兜底返回 false 不崩，API 26 以下与设备不支持与未播放三门控齐全。不硬改。
+4. 【核查合格不改-保险箱进画中画的上锁与缩略图】保险箱播放器窗口设 FLAG_SECURE（PlayerActivity.onCreate 的 isVault 分支），最近任务缩略图与截屏为空；进画中画不走 onStop 故 vaultUiCount 不递减、自动上锁不触发，与既有设计一致（第176批已修上锁时显式释放播放器，画中画内上锁同样经 unlocked 监听释放并离开）；本批问题 1 进一步保证小窗内不叠出标题外文案。合格不动。
+5. 【核查合格不改-分屏与多窗口布局】PlayerActivity 与三阅读器均声明 orientation 与 screenSize 等 configChanges 并可 resize，分屏缩放走 Compose 按当前窗口尺寸重排（fillMaxSize 与 LocalConfiguration），无固定宽高叠加；阅读器弹窗高度经 ResponsiveLayout 按屏高钳制。第176批已确认无系统媒体会话，本批无新的多窗口状态面；未发现布局重叠的真实项，不硬改。
+6. 【核查合格不改-多窗口焦点与返回】画中画内 BackHandler 经 BackLevel.playerAction 直接退出（与既有沉浸态分级同口径），单击显隐在画中画内已门控不起作用，双击播放暂停与手势层在小窗保留；分屏下焦点由系统窗口焦点决定，应用无自定义焦点拦截。合格不动。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch177PipBoundaryTest（2 test，纯逻辑无需 Robolectric）：中央提示可见性八组合手工复算（画中画内五组合全隐、普通态三类任一显示且全无不显示）；宽高比极端值与 BmeBatch50Test 既有八断言对账一致并补负尺寸回退两断言。
+- 未新增 produceState 或 java.time 或图标或权限或网络；PictureInPictureSupport 在 ui/player 同包无新增跨包导入，PlayerActivity 退出画中画存进度使用全限定名的 Player 与 C 及既有 applicationContext；局部变量先声明后用（item 与 dur 与 pos 与 key 先取后判）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：播放中按 Home 进小窗无中央提示叠出、展开回全屏进度不丢、保险箱小窗截屏仍为空、小窗内返回直接退出）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.64/219、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅既有 PiP 回调与窗口标志）、保险箱不落明文（小窗仅画面、FLAG_SECURE 不变）、向后兼容（普通态提示与进度轮询行为不变，仅小窗隐藏提示并在退出瞬间补存进度）。

@@ -35,4 +35,9 @@ object PictureInPictureSupport {
     ): Boolean = sdkInt >= MIN_API_PIP && deviceSupportsPip && isPlaying
 
     fun shouldEnterOnUserLeave(isPlaying: Boolean): Boolean = isPlaying
+
+    // 进入画中画时中央提示是否应隐藏（纯判定）：错误提示、进度预览与操作提示在小窗均应隐藏，
+    // 仅保留视频画面本身；普通态三者照常显示（判定由调用方传入三者可见性，与现有中央 when 同口径）。
+    fun shouldShowCenterHintInPip(hasError: Boolean, hasSeekPreview: Boolean, hasHint: Boolean, inPip: Boolean): Boolean =
+        !inPip && (hasError || hasSeekPreview || hasHint)
 }
