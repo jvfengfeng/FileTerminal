@@ -180,18 +180,22 @@ object MediaScanner {
      *  第 160 批：优先用扫描时已列出的子项避免重复 listFiles；无预列子项时才现列（签名与口径不变）。 */
     private fun isImageFolderFromListing(dir: File, prelistedChildren: List<File>): Boolean {
         // 已列出子项时复用之，不再重复 listFiles；为空列表（根或未预列）走既有现列口径
-        val children = if (MediaScanDedupRules.shouldReuseListing(prelistedChildren.size)) {
+        // CI #277：显式声明子项元素类型，避免 try 分支与预列分支类型推断失败致 lambda 无法推断
+        val children: List<File> = if (MediaScanDedupRules.shouldReuseListing(prelistedChildren.size)) {
             prelistedChildren
         } else {
-            try {
-                dir.listFiles()
+            val listed: List<File>? = try {
+                dir.listFiles()?.toList()
             } catch (e: Exception) {
                 null
-            } ?: return false
+            }
+            listed ?: return false
         }
-        val names = children.map { it.name }
-        val dirFlags = children.map { it.isDirectory }
-        val imageFlags = children.map { MediaFileClassifier.isImageName(it.name) }
+        val names: List<String> = children.map { childFile: File -> childFile.name }
+        val dirFlags: List<Boolean> = children.map { childFile: File -> childFile.isDirectory }
+        val imageFlags: List<Boolean> = children.map { childFile: File ->
+            MediaFileClassifier.isImageName(childFile.name)
+        }
         val counted = MediaScanDedupRules.countKinds(names, dirFlags, imageFlags)
         return MediaScanDedupRules.isImageMajority(counted.first, counted.second)
     }
