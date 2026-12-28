@@ -11,7 +11,7 @@ class BmeBatch182ExportBoundaryTest {
     @Test fun sanitizeExportNameRules() {
         // 合法名原样；斜杠与反斜杠与控制字符替换为下划线；空与点与双点回退默认名；首尾空白裁剪
         assertEquals("photo.jpg", VaultBatchOps.sanitizeExportName("photo.jpg"))
-        assertEquals("a_b_c.txt", VaultBatchOps.sanitizeExportName("a/b\c.txt"))
+        assertEquals("a_b_c.txt", VaultBatchOps.sanitizeExportName("a/b\\c.txt"))
         assertEquals("a_b.txt", VaultBatchOps.sanitizeExportName("a\u0001b.txt"))
         assertEquals("exported", VaultBatchOps.sanitizeExportName(""))
         assertEquals("exported", VaultBatchOps.sanitizeExportName("   "))

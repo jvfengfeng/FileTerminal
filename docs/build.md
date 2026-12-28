@@ -3675,4 +3675,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch182ExportBoundaryTest（2 test，纯逻辑无需 Robolectric）：文件名净化八组手工复算（合法原样、分分隔与反斜杠与控制字符替换、空与空白与点与双点回退、首尾空白裁剪）；取消结果计数手工复算（1成功1失败1取消1不存在：成功1、失败1、跳过2且明细含已取消，取消判定两组合）。
 - 未新增 produceState 或 java.time 或图标或权限或网络；VaultBatchOps 与 VaultManager 与 VaultExportCheck 均在 vault 同包，VaultActivity 新增状态为既有 remember 态、取消文案走既有 LoadFeedback（library 包，文件已导入），导出文案 state 先声明后用（isExportBusy 与 cancelRequested 先算后判）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量导出中点取消后剩余项跳过已导出保留、空间不足单项导出直接失败不留半成品、含分隔符的节点名导出落盘为净化名、保险箱上锁中止批量与取消口径并存、加密备份行为不变）。
-- 硬约束：master 未动、未 commit 与未 push、版本 1.10.69/224、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有对话框忙碌态）、保险箱不落明文（导出仍为用户确认的 Download 明文落盘，取消与失败清半成品，加密备份密文口径未改）、向后兼容（exportMany 新增参数带默认值，合法文件名与正常导出行为不变，仅补取消、空间预检与非法名净化）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.69/224、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有对话框忙碌态）、保险箱不落明文（导出仍为用户确认的 Download 明文落盘，取消与失败清半成品，加密备份密文口径未改）、向后兼容（exportMany 新增参数带默认值，合法文件名与正常导出行为不变，仅补取消、空间预检与非法名净化）。 CI #308 编译错误已修复：单测中反斜杠字符串的非法转义改为双写合法转义，全文复查无其他非法转义，断言期望与净化口径一致，未触主代码与版本。
