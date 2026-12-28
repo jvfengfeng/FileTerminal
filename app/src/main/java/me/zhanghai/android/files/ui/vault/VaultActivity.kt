@@ -66,6 +66,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -143,6 +144,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -325,6 +327,8 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // 第188批：键盘让位——滚动列加 imePadding，键盘弹出时底部按钮不被遮（与 Manifest adjustResize 双保险，收起后自动回落无残留空白）
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -348,6 +352,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
             label = { Text("暗码") },
             singleLine = true,
             enabled = !busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
             visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
             else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
@@ -358,7 +363,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
             label = { Text("再输入一次") },
             singleLine = true,
             enabled = !busy,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (valid && !busy) onCreate(passcode) }),
             visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
             else PasswordVisualTransformation(),
@@ -410,6 +415,8 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // 第188批：键盘让位——滚动列加 imePadding，键盘弹出时底部按钮不被遮（与 Manifest adjustResize 双保险，收起后自动回落无残留空白）
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -423,7 +430,7 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             label = { Text("暗码") },
             singleLine = true,
             enabled = !busy,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (passcode.isNotEmpty() && !busy) onUnlock(passcode) }),
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
@@ -507,6 +514,8 @@ private fun VaultBrowserScreen(
     var backupCancelling by remember { mutableStateOf(false) }
     var exportStrategy by remember { mutableStateOf(VaultExportCheck.Strategy.AUTO_RENAME) }
     var searchQuery by remember { mutableStateOf(SearchKeywordGuard.cleared()) }
+    // 第188批：搜索框字段态（含组合 composition）；组合中只更新字段不触发过滤，上屏后才提交为搜索词
+    var searchFieldValue by remember { mutableStateOf(TextFieldValue()) }
     var showBackupConfirm by remember { mutableStateOf(false) }
     var backupBusyText by remember { mutableStateOf<String?>(null) }
     var batchCancelRequested by remember { mutableStateOf(false) }
@@ -596,7 +605,7 @@ private fun VaultBrowserScreen(
     BackHandler {
         if (showSearch) {
             showSearch = false
-            searchQuery = SearchKeywordGuard.cleared()
+            searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue()
         } else if (selectionMode) {
             selectionMode = false
             selectedIds = emptySet()
@@ -658,6 +667,7 @@ private fun VaultBrowserScreen(
     LaunchedEffect(unlocked) {
         if (!unlocked) {
             searchQuery = SearchKeywordGuard.clearedOnLock(MediaLibrary.SCOPE_VAULT, unlocked, searchQuery)
+            searchFieldValue = TextFieldValue(SearchKeywordGuard.clearedOnLock(MediaLibrary.SCOPE_VAULT, unlocked, searchQuery))
             showSearch = false
         }
     }
@@ -703,7 +713,7 @@ private fun VaultBrowserScreen(
                         when {
                             showSearch -> {
                                 showSearch = false
-                                searchQuery = SearchKeywordGuard.cleared()
+                                searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue()
                             }
                             selectionMode -> {
                                 selectionMode = false
@@ -766,7 +776,7 @@ private fun VaultBrowserScreen(
                             onClick = { showBatchDeleteConfirm = true }
                         ) { Icon(Icons.Filled.Delete, contentDescription = "批量删除", tint = MaterialTheme.colorScheme.error) }
                     } else {
-                        IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = SearchKeywordGuard.cleared() }) {
+                        IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue() }) {
                             Icon(Icons.Filled.Search, contentDescription = "在保险箱内搜索")
                         }
                         if (currentDirId == null) {
@@ -837,8 +847,11 @@ private fun VaultBrowserScreen(
             if (showSearch) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                        value = searchFieldValue,
+                        onValueChange = { field ->
+                            searchFieldValue = field
+                            if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) searchQuery = field.text
+                        },
                         label = { Text("按文件名搜索保险箱") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
@@ -880,7 +893,7 @@ private fun VaultBrowserScreen(
                                             previewNodeId = hit.node.id
                                         }
                                         showSearch = false
-                                        searchQuery = SearchKeywordGuard.cleared()
+                                        searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue()
                                     }.padding(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
                                     Text(hit.node.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2470,7 +2483,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                 OutlinedTextField(
                     value = oldPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(oldPass, it)) oldPass = it }, label = { Text("旧暗码") },
                     singleLine = true, enabled = !busy,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { newPassRequester.requestFocus() }),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
@@ -2478,7 +2491,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                 OutlinedTextField(
                     value = newPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(newPass, it)) newPass = it }, label = { Text("新暗码（至少 6 位）") },
                     singleLine = true, enabled = !busy,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { confirmPassRequester.requestFocus() }),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().focusRequester(newPassRequester)
@@ -2486,7 +2499,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                 OutlinedTextField(
                     value = confirmPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(confirmPass, it)) confirmPass = it }, label = { Text("再输入一次新暗码") },
                     singleLine = true, enabled = !busy,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitChangePasscode() }),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().focusRequester(confirmPassRequester)

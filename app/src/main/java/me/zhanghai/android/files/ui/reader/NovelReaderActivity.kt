@@ -29,6 +29,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.text.input.TextFieldValue
+import me.zhanghai.android.files.ui.ImeConfirmPolicy
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1239,6 +1241,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     if (showFullTextSearch && book != null) {
         val current = book!!
         var searchQuery by remember(current.title) { mutableStateOf("") }
+        // 第188批：全文搜索字段态，拼音组合中不触发正文搜索，上屏后才提交
+        var searchFieldValue by remember(current.title) { mutableStateOf(TextFieldValue("")) }
         val result = remember(current, searchQuery) {
             if (FullTextSearch.normalizeKeyword(searchQuery).isEmpty()) null
             else FullTextSearch.search(current.chapterCount, searchQuery) { i -> current.chapterTitle(i) to current.chapterText(i) }
@@ -1249,8 +1253,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             text = {
                 Column {
                     OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                        value = searchFieldValue,
+                        onValueChange = { field ->
+                            searchFieldValue = field
+                            if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) searchQuery = field.text
+                        },
                         label = { Text("搜索正文关键词") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -1292,6 +1299,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     if (showCatalog && book != null) {
         val current = book!!
         var catalogQuery by remember(current.title) { mutableStateOf("") }
+        // 第188批：目录搜索字段态，组合中不触发章节标题过滤
+        var catalogFieldValue by remember(current.title) { mutableStateOf(TextFieldValue("")) }
         val listState = rememberLazyListState()
         LaunchedEffect(showCatalog) {
             if (showCatalog) listState.scrollToItem(chapterIndex.coerceAtLeast(0))
@@ -1314,14 +1323,17 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                     OutlinedTextField(
-                        value = catalogQuery,
-                        onValueChange = { catalogQuery = it },
+                        value = catalogFieldValue,
+                        onValueChange = { field ->
+                            catalogFieldValue = field
+                            if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) catalogQuery = field.text
+                        },
                         label = { Text("按章节标题搜索") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         trailingIcon = {
-                            if (catalogQuery.isNotEmpty()) {
-                                IconButton(onClick = { catalogQuery = "" }) {
+                            if (catalogFieldValue.text.isNotEmpty()) {
+                                IconButton(onClick = { catalogQuery = ""; catalogFieldValue = TextFieldValue("") }) {
                                     Icon(Icons.Filled.Close, contentDescription = "清空搜索")
                                 }
                             }

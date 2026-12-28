@@ -3760,3 +3760,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；DisplayScaleRules 在 library 同包纯逻辑（Float 参数无 Android 依赖），三阅读器与播放器文件补 LocalDensity 与 DisplayScaleRules 标准导入（小说另加 isSystemInDarkTheme 一行），局部变量先声明后用（fontScale 与有效行高与建议态均在使用前算出且下标声明在上）；未新增自定义 getter/setter 属性（无带初始值写法）、未引入 Box 与 Column 对齐混用（本批无 align 改动）；未新增自定义 InputStream；测试无字符串反斜杠字面量无非法转义面；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：系统字号放大 1.3 时三处设置行不再截断、未放大时行高不变、深色模式亮底主题标签出现建议夜间提示且点夜间后消失、触控下限锚点）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.74/229、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（缩放 1.0 与浅色模式行为逐字不变，仅放大行高与深色提示收敛）。
+
+### 第188批：输入法与软键盘边界排查修复（1.10.75/230）
+
+> 暂停新大功能，不加字号间距类设置；只查输入法链路的真实边界：键盘弹出遮挡底部按钮与输入框、暗码框键盘类型与粘贴整段、搜索框组合输入（拼音未上屏）触发搜索、重命名输入非法字符与光标位置、键盘收起后布局残留空白、横屏键盘占满时弹窗滚动。暗码下限 6 位与节流保留（粘贴拒绝纯逻辑 PasscodeInputRules 未弱化）、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 与 explain 定位 ImeConfirmPolicy 与 PasscodeChange 与 KeyboardShortcutRules 与 VaultActivity，再回源码逐项确认（Manifest 六项 adjustResize、暗码五框 KeyboardOptions 现状、两处滚动列、无组合判定的搜索 onValueChange 全量）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-暗码框键盘类型缺省】ui/vault/VaultActivity 创建（首框无 keyboardOptions）、确认（仅 imeAction Done）、解锁（仅 Done）、修改暗码三框（仅 Next/Done）共六处暗码输入均为默认键盘类型（Text），拼音/英文键盘的词条联想条与系统填充浮层在暗码框上方弹出：联想文本经候选条上屏属正常单字路径，但填充浮层与联想条为暗码多一个泄露面且与下方 PasswordVisualTransformation 的密码语义不一致；创建首框甚至无 imeAction 的 Next 链。修法：六框统一 KeyboardType.Password（保留原 ImeAction 与键盘动作及 acceptsChange 逐字/整段拒绝不变），键盘不再给出联想与填充浮层，创建首框补 Next 链到确认框；重命名 NameDialog 同为 Done 单框核查为普通文本保持原样（批量替换误伤已回退，脚本复核通过）。
+2. 【真实，已修-键盘遮挡底部按钮】ui/vault/VaultActivity 创建与解锁两屏的垂直滚动列（fillMaxSize 后 verticalScroll 再 padding 24dp）无 imePadding：Manifest 虽为 VaultActivity 配 adjustResize，但滚动列内容在键盘弹出时仍可能被遮（滚动区不感知键盘占位、底部创建/解锁长按钮贴在键盘上方外）。修法：两列各加 imePadding（与 adjustResize 双保险），键盘弹出时滚动可达按钮、收起后 imePadding 自动回落无残留空白（框架口径）；其余弹窗（批量重命名/标签等 AlertDialog 内 Column 已既有 verticalScroll 且系统弹窗窗口随键盘避让）与列表页（adjustResize 已覆盖）核查合格不改。
+3. 【真实，已修-拼音组合中触发搜索】四处搜索框（保险箱内按文件名搜索 searchQuery、媒体库主搜索 queryText、媒体库全局搜索 globalSearchQuery、小说全文搜索 searchQuery 与目录搜索 catalogQuery）的 onValueChange 直接以未上屏的组合文本逐次触发过滤：拼音打到一半（如 ni hao 的 ni）即按半截词过滤走 remember 重算、结果闪烁且计数反复跳变，全文搜索一本书逐词扫正文更贵。修法：判定收敛纯逻辑 ImeConfirmPolicy.shouldCommitSearchText（组合中不提交、上屏后提交含清空）与 shouldRunSearchOnValueChange/isSearchKeywordRunnable（组合中或空/纯空白不搜），五处字段改 TextFieldValue 字段态（组合仅更新字段不提交查询词、上屏才提交驱动既有 remember 过滤），外部清空入口同步重置字段（保险箱锁定时清零与目录搜索清空图标与媒体库返回键清词与锁定时清词四入口，字段与已提交词同源复算防读到旧值）；其余搜索（笔记关键词、书签摘录按字过滤、子串类即时过滤）属结果即字段文本的短词场景核查合格不反复改。
+4. 【核查合格不改-重命名非法字符/光标、键盘残留空白、横屏弹窗】重命名单名走 ClipboardPasteRules.toSingleLineName（换行折空格、压缩空白、255 字截断、VaultManager 后端校验兜底），批量重命名的序号起始与位数框即时过滤数字并限长（take 6 与 take 1），光标随 String 状态由框架维护（无跨字段拼接改写，非法字符拒绝后光标位置与旧版一致）；键盘收起后布局残留空白无自维护 padding 量（imePadding 与 adjustResize 均随键盘高度自动回落，无手写键盘高度缓存）；横屏时各带输入框弹窗的文本列已既有 verticalScroll 可滚（批量重命名与标签备注弹窗、创建/解锁滚动列），系统弹窗窗口随软键盘避让，合格不动。故本批只修上述三处真实问题。
+
+#### 单测与约束核对
+- 新增 ui/BmeBatch188ImeTest（2 test，纯逻辑无需 Robolectric）：resize 清单 6 项恰为 Manifest 六活动且 Trash/FileList 不在内、组合中不提交不搜而上屏后提交可搜且空与纯空白不搜（手工复算）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；ImeConfirmPolicy 同包纯逻辑补三纯函数，VaultActivity 补 imePadding 与 TextFieldValue 两标准导入（KeyboardType 既有），MediaLibraryActivity 与 NovelReaderActivity 各补 TextFieldValue 与 ImeConfirmPolicy 标准导入，局部变量均先声明后用（字段态声明在使用前、LibraryToolsBar 参数签名随调用点同改 TextFieldValue）；未新增自定义 getter/setter 属性、未引入 Box 与 Column 对齐混用、未新增自定义 InputStream；测试无字符串反斜杠字面量；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：暗码六框键盘类型为密码且逐字输入/整段粘贴拒绝不变、创建首框 Next 可达确认框、键盘弹出时创建/解锁按钮可滚达且收起无残留空白、拼音组合中搜索结果不闪烁上屏后过滤、锁定时字段与搜索词同步清零）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.75/230、暗码 6 位与节流保留（PasscodeInputRules 与节流未弱化）、无新增网络权限与依赖、保险箱不落明文（本批未触文件链）、向后兼容（非组合输入与普通文本框行为逐字不变，仅暗码键盘类型与组合门控与键盘让位收敛）。

@@ -150,7 +150,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import me.zhanghai.android.files.ui.ImeConfirmPolicy
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -321,11 +323,14 @@ private fun MediaLibraryRoot(
     var showDuplicateDialog by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     var globalSearchQuery by rememberSaveable { mutableStateOf("") }
+    // 第188批：全局搜索字段态（含组合 composition），组合中不触发过滤计数
+    var globalSearchFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     // 第143批：全局搜索词在保险箱作用域锁定时同步清零并关闭搜索框（此前仅详情页 queryText 有锁定清理，
     // 全局搜索词经 rememberSaveable 跨锁定存活，解锁后首帧会恢复上次保险箱搜索词与结果计数）
     LaunchedEffect(unlocked, vaultScope) {
         if (vaultScope && !unlocked) {
             globalSearchQuery = SearchKeywordGuard.clearedOnLock(dataScope, unlocked, globalSearchQuery)
+            globalSearchFieldValue = TextFieldValue(SearchKeywordGuard.clearedOnLock(dataScope, unlocked, globalSearchQuery))
             showGlobalSearch = false
         }
     }
@@ -741,8 +746,11 @@ private fun MediaLibraryRoot(
             text = {
                 Column {
                     OutlinedTextField(
-                        value = globalSearchQuery,
-                        onValueChange = { globalSearchQuery = it.take(80); globalSearchSeq++ },
+                        value = globalSearchFieldValue,
+                        onValueChange = { field ->
+                            globalSearchFieldValue = field
+                            if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) { globalSearchQuery = field.text.take(80); globalSearchSeq++ }
+                        },
                         label = { Text("标题 / 分组名 / 标签") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1197,6 +1205,8 @@ private fun GroupsOverview(
     // 搜索/筛选/排序状态（按类型分别记忆；排序与密度持久化）
     // 第 118 批：搜索词与状态筛选改 saveable——旋转不重走 remember 初值、保存状态恢复可走 Bundle；切类型/作用域仍由 key 重置防串扰，恢复词经 NoteSearch.tokensOf 归一后与界面文本一致
     var queryText by rememberSaveable(type, scope) { mutableStateOf("") }
+    // 第188批：主搜索字段态（含组合 composition）；组合中只更新字段，上屏后提交为 queryText 驱动过滤，外部清空（锁定/返回键）同步重置字段
+    var queryFieldValue by remember(type, scope) { mutableStateOf(TextFieldValue(queryText)) }
     var stateFilter by rememberSaveable(type, scope) { mutableStateOf(MediaStateFilter.ALL) }
     var sortOrder by remember(type, scope) {
         // 第 118 批：恢复口径走纯函数（非法旧名回退默认不崩），键走 sortPrefKey 与写入口同源防串扰
@@ -1228,6 +1238,7 @@ private fun GroupsOverview(
         // 第123批：保险箱作用域锁定时同步清搜索词（queryText 经 rememberSaveable 按 type/scope 键持久，锁定时根已 onExit、存活保存清单会带旧词回解锁后首帧）
         if (scope == MediaLibrary.SCOPE_VAULT && !vaultUnlocked) {
             queryText = SearchKeywordGuard.clearedOnLock(scope, vaultUnlocked, queryText)
+            queryFieldValue = TextFieldValue(SearchKeywordGuard.clearedOnLock(scope, vaultUnlocked, queryText))
         }
         if (scope == MediaLibrary.SCOPE_VAULT && !vaultUnlocked && selectedKeys.isNotEmpty()) {
             selectedKeys = emptySet()
@@ -1270,6 +1281,7 @@ private fun GroupsOverview(
             exitMultiSelect()
         } else {
             queryText = ""
+            queryFieldValue = TextFieldValue("")
         }
     }
     // 顶部统计条按类型计数：作用域内四类全量条目+进度，与统计总览同源计算；锁定时本地作用域不含保险箱条目（keyScope 隔离）
@@ -1296,8 +1308,11 @@ private fun GroupsOverview(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             LibraryToolsBar(
-                query = queryText,
-                onQueryChange = { queryText = it },
+                query = queryFieldValue,
+                onQueryChange = { field ->
+                    queryFieldValue = field
+                    if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) queryText = field.text
+                },
                 statsText = "共 ${stats.total} 项 · ${MediaLibraryOverviewCalc.byTypeBarText(scopeOverview)} · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
                     if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "" +
                     if (stats.totalSpentMs > 0) " · 累计时长 ${MediaLibraryQuery.formatSpent(stats.totalSpentMs)}" else "",
@@ -2618,8 +2633,8 @@ private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = 
 /** 顶部工具条：搜索框 + 状态筛选 + 排序菜单 + 密度切换 + 统计行。 */
 @Composable
 private fun LibraryToolsBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
+    query: TextFieldValue,
+    onQueryChange: (TextFieldValue) -> Unit,
     statsText: String,
     filter: MediaStateFilter,
     onFilterChange: (MediaStateFilter) -> Unit,
