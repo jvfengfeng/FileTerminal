@@ -140,7 +140,7 @@ object LibraryBackupJson {
             // 第137批：类型错误字段整包拒绝（字符串冒充数字/数字冒充布尔），避免 opt* 静默改义
             // （readOverride 被误设已读、favorite 被吞、rating 被清零）且导入后无从察觉；错误信息带项号。
             val ratingVal = o.optInt("rating", 0)
-            if (o.has("rating") && !o.isNull("rating") && ratingVal != numField(o, "rating")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 rating）")
+            if (o.has("rating") && !o.isNull("rating") && ratingVal.toLong() != numField(o, "rating")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 rating）")
             if (o.has("favorite") && !o.isNull("favorite") && o.opt("favorite") !is Boolean) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 favorite）")
             if (o.has("read") && !o.isNull("read") && o.opt("read") !is Boolean) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 read）")
             val spentVal = o.optLong("spentMs", 0L)
