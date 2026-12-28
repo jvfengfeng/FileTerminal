@@ -23,7 +23,8 @@ object BookmarkExport {
         val base = if (isVaultKey(key)) {
             "- " + pos + "：" + VAULT_EXCERPT_PLACEHOLDER
         } else if (bookmark.excerpt.isNotBlank()) {
-            "- " + pos + "：" + bookmark.excerpt.trim()
+            // 第134批：导出摘录同样截断到 EXCERPT_MAX（旧文件超长摘录不整段倾倒；新文件已由 add 截断，恒等）
+            "- " + pos + "：" + NovelBookmarks.exportExcerptOf(bookmark.excerpt)
         } else {
             "- " + pos
         }

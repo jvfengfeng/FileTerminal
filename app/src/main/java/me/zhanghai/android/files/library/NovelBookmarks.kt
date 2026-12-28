@@ -19,7 +19,24 @@ object NovelBookmarks {
     const val EXCERPT_MAX = 80
     fun excerptOf(text: String, limit: Int = EXCERPT_MAX): String {
         val t = text.replace(Regex("\\s+"), " ").trim()
-        return if (t.length <= limit) t else t.take(limit.coerceAtLeast(0))
+        val lim = limit.coerceAtLeast(0)
+        if (t.length <= lim) return t
+        if (lim == 0) return ""
+        // 第134批：UTF-16 单位截断避开代理对中点（emoji 等），避免孤高代理在 UI/导出乱码
+        var cut = lim
+        if (cut < t.length && t[cut - 1].isHighSurrogate() && t[cut].isLowSurrogate()) cut--
+        return t.take(cut)
+    }
+
+    /** 第134批：导出行摘录展示上限——旧文件超长摘录导出时同样截断（避代理对），口径与 excerptOf 共用。 */
+    fun exportExcerptOf(excerpt: String): String = excerptOf(excerpt)
+
+    /** 第134批：恢复目标纯逻辑——书签点击恢复 (chapter, fraction) 钳制：章节越界钳到合法区间，
+     *  fraction 钳 0..1；文件替换/分章变化后锚点过期时落到钳制章.top 分数，不跳错章越界崩溃。 */
+    fun restoreTarget(bookmark: NovelBookmark, chapterCount: Int): Pair<Int, Float> {
+        val last = (chapterCount - 1).coerceAtLeast(0)
+        val ch = bookmark.chapterIndex.coerceIn(0, last)
+        return ch to bookmark.scrollFraction.coerceIn(0f, 1f)
     }
     fun contains(list: List<NovelBookmark>, b: NovelBookmark): Boolean = list.any { it.positionKey == b.positionKey }
     fun add(list: List<NovelBookmark>, b: NovelBookmark): List<NovelBookmark> {
