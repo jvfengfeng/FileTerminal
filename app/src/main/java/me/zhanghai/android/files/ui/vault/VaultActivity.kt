@@ -133,7 +133,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import me.zhanghai.android.files.ui.ImeConfirmPolicy
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -340,6 +347,8 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
             label = { Text("再输入一次") },
             singleLine = true,
             enabled = !busy,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (valid && !busy) onCreate(passcode) }),
             visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
             else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
@@ -403,6 +412,8 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             label = { Text("暗码") },
             singleLine = true,
             enabled = !busy,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (passcode.isNotEmpty() && !busy) onUnlock(passcode) }),
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -2217,6 +2228,8 @@ private fun NameDialog(
                 onValueChange = { name = it },
                 label = { Text("名称") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onConfirm(name) }),
                 modifier = Modifier.fillMaxWidth()
             )
         },
@@ -2312,6 +2325,29 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
     var confirmPass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<PasscodeChange.ChangeFormError?>(null) }
+    // 第 110 批：三步改密焦点推进（旧 -> 新 -> 确认 -> 提交），焦点请求器在对话框前声明
+    val newPassRequester = remember { FocusRequester() }
+    val confirmPassRequester = remember { FocusRequester() }
+    fun submitChangePasscode() {
+        if (busy) return
+        val formErr = PasscodeChange.validateInputs(oldPass, newPass, confirmPass)
+        if (formErr != null) {
+            formError = formErr
+            return
+        }
+        busy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    VaultManager.changePasscode(oldPass, newPass)
+                } catch (e: Exception) {
+                    VaultChangePasscodeResult.WRITE_FAILED
+                }
+            }
+            busy = false
+            onResult(result)
+        }
+    }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("修改暗码") },
@@ -2320,20 +2356,26 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                 OutlinedTextField(
                     value = oldPass, onValueChange = { oldPass = it }, label = { Text("旧暗码") },
                     singleLine = true, enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { newPassRequester.requestFocus() }),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = newPass, onValueChange = { newPass = it }, label = { Text("新暗码（至少 6 位）") },
                     singleLine = true, enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { confirmPassRequester.requestFocus() }),
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().focusRequester(newPassRequester)
                 )
                 OutlinedTextField(
                     value = confirmPass, onValueChange = { confirmPass = it }, label = { Text("再输入一次新暗码") },
                     singleLine = true, enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submitChangePasscode() }),
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().focusRequester(confirmPassRequester)
                 )
                 if (formError != null) {
                     Text(
@@ -2352,26 +2394,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
         confirmButton = {
             TextButton(
                 enabled = !busy,
-                onClick = {
-                    if (busy) return@TextButton
-                    val formErr = PasscodeChange.validateInputs(oldPass, newPass, confirmPass)
-                    if (formErr != null) {
-                        formError = formErr
-                        return@TextButton
-                    }
-                    busy = true
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            try {
-                                VaultManager.changePasscode(oldPass, newPass)
-                            } catch (e: Exception) {
-                                VaultChangePasscodeResult.WRITE_FAILED
-                            }
-                        }
-                        busy = false
-                        onResult(result)
-                    }
-                }
+                onClick = { submitChangePasscode() }
             ) { Text(if (busy) "修改中…" else "确认修改") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } }

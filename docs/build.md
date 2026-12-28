@@ -2476,3 +2476,19 @@ CI 修复（#197）：`BmeBatch10TeststaleLibraryItemsDetection` 旧断言 `chec
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁路径未动）、无新增网络权限/依赖、保险箱不落明文（名称校验不触明文内容、编号仅比较名称集合）、向后兼容（合法名称与无冲突解压/导入导出路径逐字不变，仅拦截原本落盘失败或覆盖已有文件的命名）。
 
 CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsRejected` 在 `assertFalse` 处失败，原因是主代码漏拦而非单测写错——第 109 批在 `VaultBatchRename.isValidName` 只加了「控制字符拦截」注释、实际拦截行 `if (name.any { it.code < 0x20 }) return false` 未落盘，含 \x01/制表符/换行的名称仍返回 true，与单测三条 assertFalse（\x01、\t、\n 均为 <0x20）及 library `BatchRename.isValidName` 口径不一致；手工复算：`a\u0001b`/`a\tb`/`a\nb` 各含代码 <0x20 的字符应判 false，`a b.txt` 普通空格（0x20）应判 true（isBlank 亦只判全空白串、不误杀中间空格），`..`/`a/b` 沿既有规则判 false。修复为在主代码补入该拦截行，单测逐条不改；全仓核对 `isValidName` 其余断言（BmeBatch54Test 本地 BatchRename 四条、BmeBatch70Test 斜杠 INVALID）与新口径一致，无同类问题。版本保持 1.9.6（151）不变。
+
+### 1.9.7（152）第 110 批（BME 分支，未提交）：键盘遮挡与输入体验排查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容（不加字号/间距设置项）。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】含输入框的 Compose 活动缺 adjustResize、键盘弹出遮挡底部（AndroidManifest：仅 NovelReaderActivity 与 VaultActivity 设 windowSoftInputMode=adjustResize；MediaLibraryActivity（搜索框/分组名/显示名/标签/备注对话框）、PlayerActivity（字幕搜索对话框）、MangaReaderActivity 与 PdfReaderActivity（页码跳转对话框）均无——默认 adjustPan 只平移窗口不缩放内容，底部确认按钮/列表末项被键盘盖住、对话框在小屏上被推顶出界）：修法为上述四活动补 android:windowSoftInputMode="adjustResize"（与既有两活动同口径），键盘弹出时窗口高度收缩、内容可滚动、确认按钮在可视区。纯 manifest 变更、不改任何界面逻辑。
+2. 【真实，已修】单行确认型输入无回车确认、与按钮不一致（全仓 Compose 侧无一处 KeyboardOptions/KeyboardActions 先例——文件列表 View 侧 NameDialogFragment/ArchivePasswordDialogFragment 早有 setOnEditorConfirmActionListener 回车=确定；Compose 侧保险箱新建/重命名 NameDialog、创建暗码确认框、解锁暗码框、媒体库 GroupNameDialog、漫画/PDF 页码跳转框均只有点击「创建/保存/解锁/跳转」才提交，单行框按回车无动作（默认 IME 换行被 singleLine 吞掉）、须再点按钮）：抽共用提交函数（页码跳转 submitJump110、改密 submitChangePasscode）保证回车与按钮走同一路径并保留原守卫（isNotBlank/密码非空且 !busy/页码钳制逻辑不变），各框补 imeAction=Done + onDone=共用提交。
+3. 【真实，已修】修改暗码三步输入无焦点推进、末步回车不提交（VaultActivity ChangePasscodeDialog 旧/新/确认三框连续排列：键盘 Next 不移动焦点（Compose 默认 Next 亦无自动推进）、确认框回车不触发「确认修改」）：补 FocusRequester（对话框前声明）+ 旧框 Next->新框、新框 Next->确认框、确认框 Done->submitChangePasscode()，与确认按钮共用同一函数体（含 busy 防重复、PasscodeChange.validateInputs、后台 Argon2、错误文案不变）。创建暗码双框同理确认框 Done->onCreate（首框保持默认回车行为、焦点由 IME Next/系统顺序推进，不另加 requester 避免改变既有创建流）。
+4. 【核查合格，不改】搜索类实时过滤输入（媒体库 LibraryToolsBar 搜索框、小说全文/目录/书签/笔记筛选、播放器字幕搜索、媒体库全局搜索对话框）：输入即实时过滤、回车提交无额外语义，不加 Done 提交以免改变实时口径（纯策略 ImeConfirmPolicy.singleLineAction(isSearch=true)=NONE 与单测锁定）；其对话框结果列表均已有 heightIn(max)+LazyColumn/verticalScroll，adjustResize 后窗口收缩仍可滚。长输入横向溢出：各单行框均 singleLine=true（横向滚动文本而非撑宽布局）、GroupNameDialog/NameDialog 以 fillMaxWidth + AlertDialog 宽度约束、标签/备注多行框 maxLines 上限（显示名 2 行、备注 6 行且长度钳制）均未见溢出实锤。文件列表搜索为框架 SearchView（DONE 动作由框架处理、CoordinatorScrolling* 的 insets 底部留白既有链路覆盖）、View 侧 TextInputLayout 对话框（新建/重命名/密码）既有 SOFT_INPUT_STATE_VISIBLE + 回车确认，本批不重复改。
+
+#### 单测与约束核对
+- 新增 ui/BmeBatch110ImeTest（2 tests，7 条断言全手工复算）：确认型单行回车=CONFIRM、搜索型=NONE、多行=NONE；needsResize 四活动 true、TrashActivity false、名单大小 4。本测仅锁纯策略与名单，Manifest/Compose 接线靠 CI 编译验证。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：KeyboardOptions/KeyboardActions/ImeAction/FocusRequester 跨文件导入、submitJump110/submitChangePasscode 局部函数声明与 confirmButton 共用、manifest 四处插入位置正确）。
+- API 核对：局部变量先声明后用（newPassRequester/confirmPassRequester/submitChangePasscode 在 AlertDialog 前声明；submitJump110 在各自 AlertDialog 前声明）；跨包补 import（VaultActivity/三读者/媒体库各补 KeyboardOptions/KeyboardActions/ImeAction 全限定同包 foundation/text + ui.ImeConfirmPolicy 同 ui 包无跨包问题，媒体库行 import foundation.text 三件）；未新增 produceState、未用 java.time、未加图标；单测断言枚举/布尔/Int（size 为 Int 与 Int 常量对齐），无 Long 数值断言。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁/改密校验路径未动，仅回车触发同一提交函数）、无新增网络权限/依赖、保险箱不落明文（暗码框回车不改变遮罩/落盘路径）、向后兼容（按钮点击路径逐字保留，回车仅新增等价触发；搜索实时过滤口径不变）。

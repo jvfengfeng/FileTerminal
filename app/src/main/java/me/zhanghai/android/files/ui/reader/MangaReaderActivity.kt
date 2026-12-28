@@ -115,6 +115,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import me.zhanghai.android.files.library.ViewerForegroundTime
@@ -762,17 +765,18 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
                 if (showPageJump && pageCount > 0) {
                     var jumpText by remember(currentPage, pageCount) { mutableStateOf(MangaPaging.displayPage(currentPage, pageCount).toString()) }
+                    fun submitJump110() {
+                        MangaPaging.pageFromInput(jumpText, pageCount)?.let { currentPage = it }
+                        saveProgress()
+                        showPageJump = false
+                    }
                     AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                         Column(modifier = Modifier.heightIn(min = MangaTocRowHeight.dpOf(tocRowHeightIndex).dp)) {
-                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text("页码（1..$pageCount）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text("页码（1..$pageCount）") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
                             Text("超出范围会自动钳到第一页或最后一页；与滑条共用同一页码。", style = MaterialTheme.typography.labelSmall, color = Color(0xFFBDBDBD))
                         }
                     }, confirmButton = {
-                        TextButton(onClick = {
-                            MangaPaging.pageFromInput(jumpText, pageCount)?.let { currentPage = it }
-                            saveProgress()
-                            showPageJump = false
-                        }) { Text("跳转") }
+                        TextButton(onClick = { submitJump110() }) { Text("跳转") }
                     }, dismissButton = { TextButton(onClick = { showPageJump = false }) { Text("取消") } })
                 }
 
