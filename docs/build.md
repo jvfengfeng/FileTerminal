@@ -3810,3 +3810,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/BmeBatch190ShortcutTest（2 test，纯逻辑无需 Robolectric）：外部目标门控六组合手工复算（存活本地放行、已删拦截、归档放行、空与纯空白拦截）、标题占位四组合手工复算（保险箱未解锁占位、解锁真名、本地两态真名）。新增 ui/ShortcutEntryRules 纯逻辑供 OpenFileActivity 与单测同源。OpenFileActivity 跨包补 showToast 与 ShortcutEntryRules 两标准导入，pathExists 局部变量在门控前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：桌面快捷与外部打开指向已删文件时弹失效长提示且不启动查看器、存活文件打开行为不变、归档内文件仍经文件服务打开）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.77/232、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（存活目标打开路径逐字不变，仅失效目标由系统空页改为明确提示）。
+- CI #322 修复（1.10.77/232 未升版本）：OpenFileActivity 新增的 path.exists() 调用所用 exists 为 provider.common.PathExtensions 的 Path 扩展而非 JDK 成员，补 import me.zhanghai.android.files.provider.common.exists（与 FileListFragment 同口径）后可解析，其余逻辑与版本不变。
