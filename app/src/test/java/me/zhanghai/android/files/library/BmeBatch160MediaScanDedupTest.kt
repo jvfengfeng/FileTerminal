@@ -26,12 +26,14 @@ class BmeBatch160MediaScanDedupTest {
         val counted = MediaScanDedupRules.countKinds(names, dirs, imgs)
         assertEquals(Pair(3, 3), counted)
         assertTrue(MediaScanDedupRules.isImageMajority(counted.first, counted.second))
-        // 隐藏名跳过，._ 前缀不计图片
+        // CI #278 复算：两项均以点开头（隐藏名 ".hidden.jpg" 与 "._a.jpg"）先于 ._ 图片判定
+        // 被隐藏分支跳过、不进入 images 与 others；仅 real.png 计图片，故正确计数为 Pair(1, 0)。
+        // 原断言 Pair(1, 1) 系误把 ._ 项计入 others，与既有 MediaScanner 隐藏跳过优先口径不符。
         val names2 = listOf(".hidden.jpg", "._a.jpg", "real.png")
         val dirs2 = listOf(false, false, false)
         val imgs2 = listOf(true, true, true)
         val counted2 = MediaScanDedupRules.countKinds(names2, dirs2, imgs2)
-        assertEquals(Pair(1, 1), counted2)
+        assertEquals(Pair(1, 0), counted2)
         // flags 长度不一致时安全归类：目录与图片皆 false
         val counted3 = MediaScanDedupRules.countKinds(listOf("a.jpg"), listOf(true, false), listOf(true))
         assertEquals(Pair(0, 1), counted3)
