@@ -20,7 +20,7 @@ object EntryRemovalCleanup {
         return next
     }
 
-    /** 一批 key 中实际存在日历记录的数量（供调用方判断是否需要落盘）。 */
+    /** 一批 key 中实际存在日历记录的条目数，按 key 计（一个 key 跨多天只计 1；缺失 key 计 0），供调用方判断是否需要落盘。 */
     fun dailySpentHitCount(dailySpentKeys: Collection<String>, keys: Collection<String>): Int =
         keys.toSet().count { it in dailySpentKeys.toSet() }
 }

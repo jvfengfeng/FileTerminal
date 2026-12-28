@@ -27,7 +27,8 @@ class BmeBatch168GhostCleanupTest {
 
     @Test fun dailySpentHitCountManual() {
         val tableKeys = listOf("f:/a.txt", "v:node-1", "f:/keep.txt")
-        assertEquals(2, EntryRemovalCleanup.dailySpentHitCount(tableKeys, listOf("f:/a.txt", "v:missing")))
+        // 复算（按 key 计、跨天多日计数归同一 key 只计 1）：f:/a.txt 在表内命中 1，未命中的 v:missing 计 0，合计 1（旧期望 2 把缺失 key 误计为命中）
+        assertEquals(1, EntryRemovalCleanup.dailySpentHitCount(tableKeys, listOf("f:/a.txt", "v:missing")))
         assertEquals(0, EntryRemovalCleanup.dailySpentHitCount(tableKeys, emptyList()))
         assertEquals(3, EntryRemovalCleanup.dailySpentHitCount(tableKeys, tableKeys))
     }
