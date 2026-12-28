@@ -111,8 +111,9 @@ object BatchRenameDialog {
             prefix = prefix,
             suffix = suffix,
             baseName = baseName,
-            startIndex = startText.toIntOrNull() ?: 1,
-            digits = digitsText.toIntOrNull() ?: 2
+            // 第140批：起始/位数先经 normalizeSeq 钳制（超大输入 toIntOrNull 溢出为 null 回退默认亦安全）
+            startIndex = BatchRename.normalizeSeq(startText.toIntOrNull() ?: 1, digitsText.toIntOrNull() ?: 2).first,
+            digits = BatchRename.normalizeSeq(startText.toIntOrNull() ?: 1, digitsText.toIntOrNull() ?: 2).second
         )
         val dirKeys = files.map { it.path.parent?.toFile()?.absolutePath ?: "" }
         val oldNames = files.map { it.path.name }

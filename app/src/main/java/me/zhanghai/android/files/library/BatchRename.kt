@@ -26,6 +26,19 @@ object BatchRename {
         val willRename: Boolean get() = issue == null
     }
 
+    // ---- 第140批：序号起始/位数边界（与保险箱 VaultBatchRename.normalizeRule 同口径）----
+    const val MAX_SEQ_START: Int = 999999
+    const val MAX_SEQ_WIDTH: Int = 6
+
+    /** SEQUENCE 序号规范化：起始钳到 [0, 999999]、补零位数钳到 [1, 6]。
+     *  钳制前负数/超大值经 padStart 会产出畸形长名（含负号）或溢出静默回绕，此处先钳后算。 */
+    fun normalizeSeq(startIndex: Int, digits: Int): Pair<Int, Int> =
+        Pair(startIndex.coerceIn(0, MAX_SEQ_START), digits.coerceIn(1, MAX_SEQ_WIDTH))
+
+    /** 序号值：钳制后的起始 + 批次下标，下标负值按 0；溢出由钳制上限保证不回绕。 */
+    fun seqValue(startIndex: Int, index: Int): Int =
+        normalizeSeq(startIndex, 1).first + index.coerceAtLeast(0)
+
     /** 扩展名（含点，如 ".txt"；无扩展名或点在开头时为 ""）。 */
     fun extensionOf(name: String): String {
         val dot = name.lastIndexOf('.')
@@ -46,8 +59,9 @@ object BatchRename {
         }
         Mode.AFFIX -> rule.prefix + baseOf(oldName) + rule.suffix + extensionOf(oldName)
         Mode.SEQUENCE -> {
-            val number = rule.startIndex + index
-            val padded = if (rule.digits > 0) number.toString().padStart(rule.digits, '0') else number.toString()
+            // 第140批：序号先经 normalizeSeq 钳制（负起始/超大位数不产畸形长名），位数 0 亦钳到 1
+            val (start, width) = normalizeSeq(rule.startIndex, rule.digits)
+            val padded = seqValue(start, index).toString().padStart(width, '0')
             rule.baseName + padded + extensionOf(oldName)
         }
     }
