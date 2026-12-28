@@ -117,8 +117,8 @@ object LibraryBackupJson {
             val ia = o.optJSONArray("items") ?: JSONArray(); val keys = ArrayList<String>(); val added = HashMap<String, Long>()
             for (j in 0 until ia.length()) { val io = ia.optJSONObject(j) ?: continue; val k = io.optString("key"); if (k.isNotEmpty()) { keys.add(k); added[k] = io.optLong("addedAt") } }
             val gid = o.optString("id"); val gtype = o.optString("type")
-            if (!isValidGroupFields(gid, gtype)) throw IllegalArgumentException("备份分组缺少 id/type（第 ${i + 1} 组）")
-            groups.add(LibraryBackupGroup(MediaGroup(gid, gtype, o.optString("name"), o.optLong("createdAt"), normalizeScope(o.optString("scope"))), keys, added))
+            if (!LibraryBackupMerge.isValidGroupFields(gid, gtype)) throw IllegalArgumentException("备份分组缺少 id/type（第 ${i + 1} 组）")
+            groups.add(LibraryBackupGroup(MediaGroup(gid, gtype, o.optString("name"), o.optLong("createdAt"), LibraryBackupMerge.normalizeScope(o.optString("scope"))), keys, added))
         }
         val progs = ArrayList<MediaProgress>()
         val pObj = root.optJSONObject("progress") ?: JSONObject()
