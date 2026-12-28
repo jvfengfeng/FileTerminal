@@ -2689,3 +2689,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：LauncherEffect(scope,unlocked) 双键形式与 unlocked 在 GroupsOverview 作用域可达、批量回调内 res.first.failedCount/skippedCount 引用、selectAll 返回 LinkedHashSet 顺序）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.9/164、暗码 6 位与节流保留（vault 解锁/锁定路径未动）、无新增网络权限/依赖、保险箱不落明文（选择仅存 id/key、批量仍走既有密文路径）、向后兼容（保存清单格式、全选范围、批量成功提示不变；仅部分失败保留选中、全选判定纯函数化）。
 - CI #219（GroupsOverview 内 unlocked 未声明）：unlocked 仅在根 MediaLibraryActivity（:279）声明，私有 GroupsOverview(:1084) 无此参数。第122批锁定清选择改走新参数 vaultUnlocked（根处 unlocked 传入，默认 true 兼容），LaunchedEffect(scope, vaultUnlocked) 与条件同步改名；调用点 :653 唯一处已补 vaultUnlocked = unlocked。全仓同类排查：122 批 VaultActivity 的 selectAll/isAllSelected 与 TransientSelection 纯函数无未声明引用，其余 unlocked 引用均在根作用域内。版本保持 1.10.9/164，未 commit/push，需 CI 复核。
+
+### 第123批：搜索历史与建议隐私排查修复（1.10.10/165）
+
+> 暂停新大功能，不加字号间距设置；暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容。纯逻辑 SearchKeywordGuard（vault 包，三处搜索入口共用归一/空查询/锁定清零口径），无历史存储故不新增历史表。
+
+#### 排查清单（位置 + 问题）与结论
+1. 【真实，已修-隐私】保险箱搜索词经 rememberSaveable 带出锁定态（ui/vault/VaultActivity.kt showSearch/searchQuery 均 rememberSaveable；自动上锁 60s 后 VaultBrowserScreen 经 UnlockScreen 门控卸载，但系统保存状态保留搜索词，解锁后重入会恢复上次保险箱搜索词与搜索界面）。修法：showSearch/searchQuery 改 remember（卸载即丢、竖屏锁定无旋转损失）；加 LaunchedEffect(unlocked) 锁定时经 SearchKeywordGuard.clearedOnLock 清词并关闭搜索；既有四处手动清零（返回/收起/点命中）统一走 cleared()。
+2. 【真实，已修-隐私】媒体库保险箱作用域搜索词经 rememberSaveable 跨锁定残留（ui/media/MediaLibraryActivity.kt GroupsOverview.queryText rememberSaveable(type,scope)；锁定时根 onExit，但保存状态不清，解锁回来首帧恢复旧词）。修法：既有 LaunchedEffect(scope,vaultUnlocked) 锁定分支内经 clearedOnLock 同步清 queryText（本地作用域不误清、已解锁归一保留）。
+3. 【真实，已修-口径】文件列表纯空格查询仍触发搜索/解锁尝试（filelist/FileListFragment.kt debouncedSearchRunnable 仅判 isEmpty、提交仅判 isNotEmpty；媒体库/保险箱经 trim 视纯空格为空查询，三入口不一致，且纯空格白耗一次暗码尝试计入节流）。修法：防抖与提交两路改走 SearchKeywordGuard.isBlankQuery，归一为空不触发 search、也不试解锁；非空错误暗码仍按既有语义当普通搜索（normalized 后 search），暗码本身传原文不变（VaultManager.unlock 不 trim，与 UnlockScreen 原文口径及 6 位下限判定一致）。
+4. 【核查合格，不改】搜索历史/建议表不存在：全仓无 SearchHistory 类、无历史 prefs 键、无建议列表/自动完成 UI（三入口均为即输即搜）——去重/上限、清除入口、建议点击重复触发均不适用，不硬造历史表。锁定后不显示保险箱相关建议：VaultBrowserScreen 门控 + 媒体库锁定时 allEntries 不含 v: 条目；保险箱搜索词不落盘（无 prefs/文件写入路径）。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch123SearchPrivacyTest（5 test）：normalized、isBlankQuery、clearedOnLock（保险箱未解锁恒空/已解锁归一/本地不误清）、cleared 恒空、与 VaultSearch.normalizeKeyword 同口径交叉锁定。断言手工复算。纯逻辑无 org.json/Android 依赖，无需 Robolectric；三文件跨包 import 均已补、无 produceState 新增、未用 java.time、未加图标；局部变量先声明后用（提交侧 blank 先判再 unlock/search）。
+- 沙箱无 kotlinc/Gradle，未跑单测，需 CI 复核（重点：remember 改动后搜索态在旋转/切目录/预览返回的行为、锁定副作用与手动 clear 的先后、补 import 解析）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.10/165、暗码 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文（搜索词只留内存锁定即清）、向后兼容（匹配口径不变，仅纯空格与锁定恢复收紧）。

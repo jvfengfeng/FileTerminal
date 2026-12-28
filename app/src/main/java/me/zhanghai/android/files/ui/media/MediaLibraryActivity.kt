@@ -24,6 +24,7 @@ import me.zhanghai.android.files.library.GridSpacing
 import me.zhanghai.android.files.library.ListSpacing
 import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.TransientSelection
+import me.zhanghai.android.files.vault.SearchKeywordGuard
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.RandomOnePicker
 import me.zhanghai.android.files.library.ReadingMilestones
@@ -1175,6 +1176,10 @@ private fun GroupsOverview(
     }
     // 第122批：保险箱作用域锁定时清空选择（此前 selectedKeysSaved 经 rememberSaveable 保留，切页回来虽按当前存活条目剪枝，但锁定期间批量条悬挂在计数>0 的空列表上、且 showBatch* 的 remember 态会残留到解锁后首帧）：锁定即退出多选并清保存清单，解锁后从未选中态进入，与保险箱 VaultActivity 锁定时径（UnlockScreen 门控）一致
     LaunchedEffect(scope, vaultUnlocked) {
+        // 第123批：保险箱作用域锁定时同步清搜索词（queryText 经 rememberSaveable 按 type/scope 键持久，锁定时根已 onExit、存活保存清单会带旧词回解锁后首帧）
+        if (scope == MediaLibrary.SCOPE_VAULT && !vaultUnlocked) {
+            queryText = SearchKeywordGuard.clearedOnLock(scope, vaultUnlocked, queryText)
+        }
         if (scope == MediaLibrary.SCOPE_VAULT && !vaultUnlocked && selectedKeys.isNotEmpty()) {
             selectedKeys = emptySet()
             selectedKeysSaved = emptyList()

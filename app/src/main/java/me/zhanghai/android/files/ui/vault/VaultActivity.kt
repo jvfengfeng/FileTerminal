@@ -27,6 +27,7 @@ import me.zhanghai.android.files.library.VaultFavoriteDirectories
 import me.zhanghai.android.files.vault.IngestResult
 import me.zhanghai.android.files.vault.IngestProgress
 import me.zhanghai.android.files.vault.VaultSearch
+import me.zhanghai.android.files.vault.SearchKeywordGuard
 import me.zhanghai.android.files.vault.VaultTrash
 import me.zhanghai.android.files.vault.VaultTrashReminder
 import me.zhanghai.android.files.vault.VaultRowInfo
@@ -469,7 +470,8 @@ private fun VaultBrowserScreen(
     var groupPickerNode by remember { mutableStateOf<VaultNode?>(null) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
-    var showSearch by rememberSaveable { mutableStateOf(false) }
+    // 第123批：保险箱搜索态改 remember（不再 rememberSaveable）——lock 时 VaultBrowserScreen 经 UnlockScreen 门控卸载，rememberSaveable 会把搜索词经系统 Bundle 带出锁定态、解锁后恢复旧词；改 remember 后卸载即丢，旋转由竖屏锁定兜底无损
+    var showSearch by remember { mutableStateOf(false) }
     var showChangePasscode by remember { mutableStateOf(false) }
     var showVerify by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
@@ -496,7 +498,7 @@ private fun VaultBrowserScreen(
     var backupBusyTotal by remember { mutableStateOf(0L) }
     var backupCancelling by remember { mutableStateOf(false) }
     var exportStrategy by remember { mutableStateOf(VaultExportCheck.Strategy.AUTO_RENAME) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf(SearchKeywordGuard.cleared()) }
     var showBackupConfirm by remember { mutableStateOf(false) }
     var backupBusyText by remember { mutableStateOf<String?>(null) }
     var backupCancelRequested by remember { mutableStateOf(false) }
@@ -582,7 +584,7 @@ private fun VaultBrowserScreen(
     BackHandler {
         if (showSearch) {
             showSearch = false
-            searchQuery = ""
+            searchQuery = SearchKeywordGuard.cleared()
         } else if (selectionMode) {
             selectionMode = false
             selectedIds = emptySet()
@@ -615,6 +617,13 @@ private fun VaultBrowserScreen(
     LaunchedEffect(currentDirId) {
         selectionMode = false
         selectedIds = emptySet()
+    }
+    // 第123批：锁定（unlocked 变 false）时清搜索词，防止已保存状态在解锁后恢复保险箱搜索词
+    LaunchedEffect(unlocked) {
+        if (!unlocked) {
+            searchQuery = SearchKeywordGuard.clearedOnLock(MediaLibrary.SCOPE_VAULT, unlocked, searchQuery)
+            showSearch = false
+        }
     }
     LaunchedEffect(version, children) {
         if (selectedIds.isNotEmpty()) {
@@ -658,7 +667,7 @@ private fun VaultBrowserScreen(
                         when {
                             showSearch -> {
                                 showSearch = false
-                                searchQuery = ""
+                                searchQuery = SearchKeywordGuard.cleared()
                             }
                             selectionMode -> {
                                 selectionMode = false
@@ -721,7 +730,7 @@ private fun VaultBrowserScreen(
                             onClick = { showBatchDeleteConfirm = true }
                         ) { Icon(Icons.Filled.Delete, contentDescription = "批量删除", tint = MaterialTheme.colorScheme.error) }
                     } else {
-                        IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = "" }) {
+                        IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = SearchKeywordGuard.cleared() }) {
                             Icon(Icons.Filled.Search, contentDescription = "在保险箱内搜索")
                         }
                         if (currentDirId == null) {
@@ -830,7 +839,7 @@ private fun VaultBrowserScreen(
                                             previewNodeId = hit.node.id
                                         }
                                         showSearch = false
-                                        searchQuery = ""
+                                        searchQuery = SearchKeywordGuard.cleared()
                                     }.padding(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
                                     Text(hit.node.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

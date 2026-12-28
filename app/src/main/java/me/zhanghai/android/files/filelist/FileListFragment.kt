@@ -103,6 +103,7 @@ import me.zhanghai.android.files.ui.reader.NovelReaderActivity
 import me.zhanghai.android.files.ui.reader.PdfReaderActivity
 import me.zhanghai.android.files.ui.player.PlayerActivity
 import me.zhanghai.android.files.ui.vault.VaultActivity
+import me.zhanghai.android.files.vault.SearchKeywordGuard
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.terminal.Terminal
@@ -210,7 +211,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return@DebouncedRunnable
         }
         val query = viewModel.searchViewQuery
-        if (query.isEmpty()) {
+        // 第123批：纯空格视为无查询，与媒体库/保险箱 trim 口径一致，避免空搜索把空白当文件名去查
+        if (SearchKeywordGuard.isBlankQuery(query)) {
             return@DebouncedRunnable
         }
         viewModel.search(query)
@@ -427,7 +429,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String): Boolean {
                 debouncedSearchRunnable.cancel()
-                if (query.isNotEmpty() && VaultManager.hasVault.value) {
+                // 第123批：纯空格/空查询不触发搜索也不试暗码（与防抖路径同一 guard 口径）
+                if (SearchKeywordGuard.isBlankQuery(query)) {
+                    return true
+                }
+                // 第123批：纯空格查询归一为空后不试解锁、不当文件搜索（错误暗码当普通搜索语义不变：含非空白字符的错误词仍走 search）；注意 VaultManager.unlock 本身不 trim，121/123 前后均把原文作暗码，故提交侧先用 guard 归一仅判空、暗码仍传原文保持与解锁口径一致
+                if (!SearchKeywordGuard.isBlankQuery(query) && VaultManager.hasVault.value) {
                     // 同一次提交可能被硬件 Enter / IME 触发两次：只允许一次解锁与一次启动
                     if (!vaultUnlockInFlight.compareAndSet(false, true)) {
                         return true
@@ -455,12 +462,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                             // 成功后保持 in-flight 标志，直到查询变化或搜索收起
                         } else {
                             vaultUnlockInFlight.set(false)
-                            viewModel.search(query)
+                            viewModel.search(SearchKeywordGuard.normalized(query))
                         }
                     }
                     return true
                 }
-                viewModel.search(query)
+                viewModel.search(SearchKeywordGuard.normalized(query))
                 return true
             }
 
