@@ -44,6 +44,7 @@ import me.zhanghai.android.files.library.BatchRating
 import me.zhanghai.android.files.library.BatchNote
 import me.zhanghai.android.files.library.StaleLibraryItems
 import me.zhanghai.android.files.library.CardInfoDedup
+import me.zhanghai.android.files.library.LibraryOpenGuard
 import me.zhanghai.android.files.library.ProgressSummaryText
 import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.library.A11yLabels
@@ -424,8 +425,16 @@ private fun MediaLibraryRoot(
 
     fun openItem(key: String, title: String, itemType: String) {
         val realName = actualName(key, title)
+        // 第 107 批：跳转前可用性拦截（锁定/节点缺失/本地源文件缺失），
+        // 避免已删条目仍启动阅读器靠内部错误页兜底；视频 vault 节点缺失分支与此重叠时下方保留。
+        val vaultNodeExists = if (key.startsWith("v:")) ContentStores.vaultOrThrow.findNode(key.removePrefix("v:")) != null else false
+        val localFileExists = if (key.startsWith("f:")) java.io.File(key.removePrefix("f:")).exists() else false
+        val unavailable = LibraryOpenGuard.reason(key, unlocked, vaultNodeExists, localFileExists)
+        if (unavailable != LibraryOpenGuard.Reason.NONE) {
+            notify(LibraryOpenGuard.message(unavailable))
+            return
+        }
         when {
-            key.startsWith("v:") && !unlocked -> notify("保险箱已上锁，请先在搜索框输入暗码")
             itemType == MediaLibrary.TYPE_NOVEL -> {
                 val intent = if (key.startsWith("v:")) {
                     NovelReaderActivity.createVaultIntent(context, key.removePrefix("v:"), realName)

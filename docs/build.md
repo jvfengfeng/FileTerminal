@@ -2422,3 +2422,20 @@ CI 修复（#193）：`BmeBatch56TesttrashExpiryBoundary` 旧断言仍按第 105
 - 新增 filelist/BmeBatch106TextDensityTest（4 tests）：FileItemDescription 两段/单段空/皆空/trim（手工复算「2024-01-02 · 1.2 MB」等）、CardInfoDedup.hasBottomLine 空隐藏与收藏/进度显示、MediaSize/CacheUsage 1024->「1.0 KB」单位一致性（Long 字面量与被测返回对齐）。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：FileItemDescription 同包引用与 ContinueCard 显隐分支编译）。
 - API 核对：局部变量先声明后用（Adapter 内 descriptionSeparator 之后调用、ContinueCard 内 hasBottomLine 判断在 Text 前）；FileItemDescription 同包 filelist 无跨包新 import，MediaLibraryActivity 片段未增新符号；未新增 produceState、未用 java.time、未加图标。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 未动）、无新增网络权限/依赖、保险箱不落明文（仅展示文案/内存判定）、向后兼容（副标题空段过滤、属性大小只显示一人读值、卡片空行隐藏均不影响数据/存储/恢复）。
+
+### 1.9.4（149）第 107 批（BME 分支，未提交）：权限与不可用状态排查（清单）与入口拦截修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】媒体库本地条目源文件已删仍启动阅读器（ui/media/MediaLibraryActivity.kt openItem：本地 f: 条目无存在性检查直接 startActivity，靠阅读器内部错误页兜底）：源文件被删/移动/外部存储卸载时绕一趟新 Activity 才见「无法打开：...文件不存在类英文串」，提示晚到且与「条目点击」预期不符。修法：新增纯逻辑 library/LibraryOpenGuard（reason/message），openItem 启动前按锁定序判定（保险箱锁定 > 保险箱节点不存在 > 本地文件不存在），本地用 File(key).exists()（既有 actualName 已在同处用 java.io.File，无新 import 风格问题）、保险箱用 ContentStores.vaultOrThrow.findNode 复用既有查节点，命中即 notify 准确 Snackbar 并 return 不启动界面；已存在文件/节点行为逐字不变。
+2. 【真实，已修】保险箱条目节点已删非视频类型无入口提示（openItem 旧逻辑仅 TYPE_VIDEO 在 v: 时查 findNode 为空提示「视频已不在保险箱中」，小说/漫画/PDF 的 v: 条目节点被删时仍 createVaultIntent 启动、各阅读器再各自报错）：修法同上——Guard 在 unlocked 时对全部 v: 类型统一查节点，缺失提示「该条目已不在保险箱中，可能已被删除」；下方视频分支 findNode 查空保留（Guard 已拦截时不可达，留作防御不重复弹窗因已 return）。
+3. 【真实，已修-文案对齐】保险箱锁定拦截文案误导（openItem 旧分支「请先在搜索框输入暗码」：该分支在媒体库/最近入口触发，用户不在文件列表搜索框语境，提示与实际解锁路径不符）：改为 LibraryOpenGuard「保险箱已上锁，请先解锁后再打开」与各阅读器 locked 守卫、保险箱媒体库作用域提示同口径。
+4. 【核查合格，不改】阅读器直达已删文件均有错误页非白屏：NovelReaderActivity loadKey try/catch 设 errorText「无法打开：...」并渲染错误区；MangaReaderActivity IOException/通用异常设 errorText「无法打开：...」整页错误+重试；PdfReaderActivity 本地先 exists 抛「文件不存在」、保险箱 reader.openReader 空抛「无法解密该文件」均进 errorText；PlayerActivity onPlayerError 设 errorText 并显示控件条。入口拦截后这些为深链/外部 Intent 直达兜底，保留不动。
+5. 【核查合格，不改】存储权限被拒/目录不可读：FileListFragment/FileJobService 既有链路失败走 ErrorMessageRules.describeFailure（权限类映射「没有权限，请检查...访问权限后重试」第 94 批），属性页 getDirectoryContents 计数失败 printStackTrace 属上游既有口径、属性页仍展示行不白屏；VaultManager 导入/解锁失败均经 Snackbar/VaultUnlockError 明确回执，本批未发现转圈不停（MediaThumbnails 失败 60s 重试角标既有）或重复弹窗实锤。保险箱锁定态从媒体库/最近进入：openItem 首分支拦截（本次扩为 Guard 全类型）+ 各阅读器 locked 守卫 + 播放器 isVault&&!unlocked 守卫三层一致，无明文泄露。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch107OpenGuardTest（3 tests，9 条断言全手工复算）：锁定优先于缺失、节点缺失/存在、本地缺失/存在与三条文案逐字。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：LibraryOpenGuard 跨包 import 与 openItem 拦截分支编译）。
+- API 核对：局部变量先声明后用（vaultNodeExists/localFileExists/unavailable 在拦截 return 前声明）；跨包补 import me.zhanghai.android.files.library.LibraryOpenGuard 一行；File/findNode 均文件内既有 API；未新增 produceState、未用 java.time、未加图标；单测断言全枚举/字符串 equality，无 Int/Long 混排。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁/节流路径未动）、无新增网络权限/依赖、保险箱不落明文（findNode 仅查内存索引节点存在性、不解密不落盘）、向后兼容（仅拦截原本必然失败的跳转，已存在文件/节点打开路径逐字不变）。
