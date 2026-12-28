@@ -141,6 +141,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import me.zhanghai.android.files.ui.ImeConfirmPolicy
+import me.zhanghai.android.files.ui.VaultTaskGuard
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -519,6 +520,8 @@ private fun VaultBrowserScreen(
     // 加密备份导入选取：系统文件选择器（不申请存储权限）；选中后先校验再滚确认框
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        // 第 111 批：校验/导出/导入互斥，运行中再次选文件直接拒绝（不覆盖 backupCancelRequested/进度状态）
+        if (!VaultTaskGuard.canValidateBackup(backupBusyText)) return@rememberLauncherForActivityResult
         backupBusyText = "正在校验备份完整性…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -551,6 +554,8 @@ private fun VaultBrowserScreen(
     }
 
     fun startBackupExport() {
+        // 第 111 批：备份导出重复启动防护（与校验共用同一 busy 状态，避免并发写同一目标 zip/tmp 快照互相覆盖）
+        if (!VaultTaskGuard.canStartBackupExport(backupBusyText)) return
         backupCancelRequested = false; backupCancelling = false; backupBusyDone = 0L; backupBusyTotal = 0L
         backupBusyText = "正在导出加密备份…"
         scope.launch {
@@ -1818,9 +1823,11 @@ private fun VaultBrowserScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = VaultTaskGuard.canStartBackupImport(backupBusyText), onClick = {
+                    if (!VaultTaskGuard.canStartBackupImport(backupBusyText)) return@TextButton
                     showImportConfirm = false
                     val src = pendingImportFile ?: return@TextButton
+                    backupCancelRequested = false; backupCancelling = false
                     backupBusyText = "正在导入备份…"
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { VaultManager.applyBackupImport(src) { backupCancelRequested } }

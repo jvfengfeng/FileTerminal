@@ -2492,3 +2492,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/BmeBatch110ImeTest（2 tests，7 条断言全手工复算）：确认型单行回车=CONFIRM、搜索型=NONE、多行=NONE；needsResize 四活动 true、TrashActivity false、名单大小 4。本测仅锁纯策略与名单，Manifest/Compose 接线靠 CI 编译验证。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：KeyboardOptions/KeyboardActions/ImeAction/FocusRequester 跨文件导入、submitJump110/submitChangePasscode 局部函数声明与 confirmButton 共用、manifest 四处插入位置正确）。
 - API 核对：局部变量先声明后用（newPassRequester/confirmPassRequester/submitChangePasscode 在 AlertDialog 前声明；submitJump110 在各自 AlertDialog 前声明）；跨包补 import（VaultActivity/三读者/媒体库各补 KeyboardOptions/KeyboardActions/ImeAction 全限定同包 foundation/text + ui.ImeConfirmPolicy 同 ui 包无跨包问题，媒体库行 import foundation.text 三件）；未新增 produceState、未用 java.time、未加图标；单测断言枚举/布尔/Int（size 为 Int 与 Int 常量对齐），无 Long 数值断言。
 - 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁/改密校验路径未动，仅回车触发同一提交函数）、无新增网络权限/依赖、保险箱不落明文（暗码框回车不改变遮罩/落盘路径）、向后兼容（按钮点击路径逐字保留，回车仅新增等价触发；搜索实时过滤口径不变）。
+
+### 1.9.8（153）第 111 批（BME 分支，未提交）：通知与后台任务状态一致性排查（清单）与三处实锤修复
+
+> 暂停新大功能，不加字号间距设置；暗码 6 位与节流保留、无新增网络权限、保险箱不落明文、向后兼容。
+
+#### 排查清单（位置 + 问题）与结论
+
+1. 【真实，已修-最扎实】保险箱备份三入口无互斥、同一任务可重复启动（ui/vault/VaultActivity：startBackupExport 无任何守卫（确认框连点/重组重触发可二次进入，backupBusyText 被覆盖、两个 IO 协程并发写同名目标 zip 与快照）、备份导入确认按钮（原 TextButton 无 enabled）连点两下可触发两次 applyBackupImport、校验 launcher 回调亦无守卫（选文件返回时直接覆写 backupBusyText 并启动校验，与正在运行的导出共用 backupCancelRequested 取消标志互相污染）：抽纯逻辑 ui/VaultTaskGuard（三入口以 backupBusyText==null 为可启动条件，与界面 busy 标题/取消钮同源），校验/导出/导入三入口统一拒绝运行中重复启动；导入确认按钮另加 enabled=guard 且点击内同步复核、启动前重置 backupCancelRequested/backupCancelling（原导入路径未重置，残留 true 会让刚启动的导入在首文件即被判取消）。防护后同一时刻仅一个备份任务占用取消标志与进度状态。
+2. 【真实，已修】本地 ZIP 压缩同目标并发共用同一 tmp（filejob/ZipArchiveJobs.ZipCompressFileJob：tmpFile=archiveFile.fileName+".tmp67" 固定名；FileJobService.cachedThreadPool 允许并发，同一目标连点压缩两次时两个 Job 以 FileOutputStream(tmp) 互相截断、先后 renameTo，坏 zip 或后完成者覆盖先完成者且无提示；通知各以本 Job.id 发起故不残留、但产物损坏）：抽 ZipArchiveRules.uniqueTmpName(name, nonce)（名+“.tmp67.”+nonce），Job 以 System.nanoTime() 为 nonce 使并发 tmp 必不同名；rename 时目标已存在仍走 uniqueArchiveFileName 自动编号（各 Job 独立 tmp 互不干扰、同目标顺序落盘）。解压侧 ZipExtractFileJob 的 backupDir 已带 nanoTime、冲突对话框走主线程串行，无此问题不改。
+3. 【真实，已修-小】备份导入重复点击双启动计入上条同一修复面（TextButton 无 enabled、点击体在 scope.launch 前未同步置 busy，连点可两次进入 applyBackupImport，后台互斥仅靠 ingestRunning（备份路径不设该标志）挡不住）：与第 1 条同处修复（enabled + 同步 busy + 复核）。
+4. 【核查合格，不改】文件任务通知残留/进度中间值：FileJob.runOn 的 finally 恒 cancel(id)（成功/失败/中断三路径），ForegroundNotificationManager.cancel 在多通知时切换前台通知并单独 cancel 目标、单通知时 stopForeground(true)，通知 id=Job.id（Random）完成即清，不残留不重复；进度 postNotification 每次以完整 max/progress/indeterminate 覆盖（setProgress），任务结束不留中间值。切后台再回前台：文件任务运行于 Service 线程池、与 Activity 生命周期解耦，通知栏持续可见、回前台状态由通知本身承载；保险箱长任务（导入 _progress StateFlow、校验/导出/备份的 remember 状态）随 VaultBrowserScreen 存活，切后台不销毁（FLAG_SECURE 界面仅系统回收进程才丢，属既有口径），回来不重复执行（LaunchedEffect(Unit) 仅组合时启动校验、DisposableEffect 置取消标志）。
+5. 【核查合格，不改】锁定态泄露面：VaultActivity 按 unlocked 分支渲染（锁定只显 Setup/Unlock 两屏，备份/导出/校验对话框均在已解锁浏览器分支内，锁定态无入口）；导入进度 StateFlow 在锁定时由 lockLocked 清空且 ingest 完成 finally 置 null、进度文案仅在已解锁浏览器屏的全屏对话框显示 currentName，锁屏/通知栏无保险箱文件名（文件任务通知文案全为本地路径名）；媒体库锁定标题经 VAULT_LOCKED_TITLE 脱敏（第 107/108 批口径）沿用。唯一例外：自动上锁 60s 计时在 ingestRunning 时不启动（既有设计，导入完成立即上锁），不属泄露。
+
+#### 单测与约束核对
+- 新增 ui/BmeBatch111TaskGuardTest（2 tests，11 条断言全手工复算）：三入口空闲 true/忙碌 false 与两条文案、uniqueTmpName 确定性与异 nonce 不同名。沙箱无 kotlinc/Gradle，未跑 :app:testDebugUnitTest，需 CI 复核（重点：VaultTaskGuard 跨包 import、校验 launcher 的 guard 行位置在 busy 赋值前、导入按钮 enabled 与点击复核同值）。
+- API 核对：局部变量先声明后用（launcher 内 guard 在赋值前调用；startBackupExport guard 为函数首行）；跨包补 import me.zhanghai.android.files.ui.VaultTaskGuard（VaultActivity 属 ui.vault 包）；ZipArchiveRules 与 ZipArchiveJobs 同 filejob 包无新 import；未新增 produceState、未用 java.time、未加图标；单测断言布尔/字符串相等，无 Int/Long 数值断言（123L 为入参、结果为字符串比较）。
+- 硬约束：master 未动、未 commit/未 push、暗码 6 位与节流保留（VaultManager 解锁/节流路径未动）、无新增网络权限/依赖、保险箱不落明文（备份仍整库密文打包、guard 仅查界面状态不触内容）、向后兼容（单次正常备份/压缩流程逐字不变，仅拒绝运行中若重复触发）。

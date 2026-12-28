@@ -29,7 +29,8 @@ class ZipCompressFileJob(
     @Throws(IOException::class)
     override fun run() {
         val parent = archiveFile.parent ?: throw IOException("archive has no parent")
-        val tmpFile = parent.resolve(archiveFile.fileName.toString() + ".tmp67").toFile()
+        // 第 111 批：tmp 名带唯一 nonce，避免同一目标并发压缩时两个 Job 共用同一 tmp 互相截断/rename 冲突
+        val tmpFile = parent.resolve(ZipArchiveRules.uniqueTmpName(archiveFile.fileName.toString(), System.nanoTime())).toFile()
         var successful = false
         try {
             val inputs = mutableListOf<ZipArchiveRules.PlanEntry>()
