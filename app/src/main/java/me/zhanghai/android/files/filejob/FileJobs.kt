@@ -521,6 +521,32 @@ private fun FileJob.showErrorDialog(
         throw InterruptedIOException().apply { initCause(e) }
     }
 
+// 第 173 批：目标卷可用空间预检（仅普通复制走此口径，调用方须先排除解压）。
+// 可用空间与文件系统类型由目标目录真实 FileStore 给出；任一步取不到按未知处理不拦截（不误杀可写任务）。
+// 明确不足时用既有错误对话框报告后抛 InterruptedIOException 中止整批，写入前拒绝不产生半成品；
+// 源文件全程只读不删除。单文件超 FAT32 上限在逐文件执行前预检见同文件 copyOrMove 入口。
+@Throws(IOException::class)
+private fun FileJob.checkDestinationSpace(targetDirectory: Path, neededBytes: Long) {
+    if (!targetDirectory.isLinuxPath) return
+    val availableBytes = try {
+        targetDirectory.getFileStore().usableSpace
+    } catch (e: Exception) {
+        -1L
+    }
+    if (!FileJobSpaceRules.isSpaceInsufficient(neededBytes, availableBytes)) return
+    val message = FileJobSpaceRules.insufficientSpaceMessage(neededBytes, availableBytes)
+    showErrorDialog(
+        getString(R.string.file_job_copy_error_title_format, getFileName(targetDirectory)),
+        message,
+        null,
+        false,
+        null,
+        getString(android.R.string.cancel),
+        null
+    )
+    throw InterruptedIOException().apply { initCause(IOException(message)) }
+}
+
 private fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore? {
     if (exception !is ReadOnlyFileSystemException || !path.isLinuxPath) {
         return null
@@ -737,6 +763,12 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
                 R.plurals.file_job_copy_scan_notification_title_format
             }
         )
+        // 第 173 批：写入前空间预检（仅普通复制：解压实际大小远超压缩包扫描值，另走解压流累计口径不做此预检）。
+        // 扫描大小即待写总字节；目标卷可用由目标目录 FileStore 给出（未知负数不判不足）。空间明确不足时不写任何文件，
+        // 用既有错误对话框报告后中止整批（取消即抛 InterruptedIOException 走任务失败通道，源文件不受影响）。
+        if (!isExtract) {
+            checkDestinationSpace(targetDirectory, scanInfo.size)
+        }
         val transferInfo = TransferInfo(scanInfo, targetDirectory)
         val actionAllInfo = ActionAllInfo()
         for (source in sources) {
@@ -1273,6 +1305,29 @@ private fun FileJob.moveByCopy(
 ): Boolean =
     copyOrMove(source, target, CopyMoveType.MOVE, false, true, transferInfo, actionAllInfo)
 
+// 第 173 批：判定单源是否超目标 FAT32 上限（纯预检布尔由 FileJobSpaceRules 给出，此处只取真实大小与类型）。
+// 源非普通文件（目录走逐子项拷贝、符号链接不占数据）不触发；目标非 Linux 路径或取不到类型/大小按不触发处理。
+private fun FileJobSpaceRules.isFat32FileTooLarge(source: Path, target: Path): Boolean {
+    if (!target.isLinuxPath) return false
+    val isRegular = try {
+        source.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).isRegularFile
+    } catch (e: Exception) {
+        false
+    }
+    if (!isRegular) return false
+    val fsType = try {
+        target.parent?.getFileStore()?.type()
+    } catch (e: Exception) {
+        null
+    }
+    val size = try {
+        source.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).size()
+    } catch (e: Exception) {
+        0L
+    }
+    return exceedsFat32Limit(size, fsType)
+}
+
 // @see https://github.com/GNOME/nautilus/blob/master/src/nautilus-file-operations.c copy_move_file
 @Throws(IOException::class)
 private fun FileJob.copyOrMove(
@@ -1292,7 +1347,7 @@ private fun FileJob.copyOrMove(
             postCopyMoveNotification(transferInfo, source, type)
             return false
         }
-        val result = showErrorDialog(
+        showErrorDialog(
             getString(
                 type.getResourceId(
                     R.string.file_job_cannot_copy_into_itself_title,
@@ -1332,7 +1387,7 @@ private fun FileJob.copyOrMove(
             postCopyMoveNotification(transferInfo, source, type)
             return false
         }
-        val result = showErrorDialog(
+        showErrorDialog(
             getString(
                 type.getResourceId(
                     R.string.file_job_cannot_copy_over_itself_title,
@@ -1364,6 +1419,28 @@ private fun FileJob.copyOrMove(
             FileJobErrorAction.NEGATIVE -> throw InterruptedIOException()
             else -> throw AssertionError(result.action)
         }
+    }
+    // 第 173 批：FAT32 单文件上限预检——目标为 FAT 系且源为单普通文件超 4294967295 时写入必失败，
+    // 在真正拷贝前用既有错误对话框明确提示并跳过该文件（源保留、目标不产生半成品），不再靠写满后 EFBIG 异常试错。
+    if (FileJobSpaceRules.isFat32FileTooLarge(source, target)) {
+        showErrorDialog(
+            getString(
+                type.getResourceId(
+                    R.string.file_job_copy_error_title_format,
+                    R.string.file_job_extract_error_title_format,
+                    R.string.file_job_move_error_title_format
+                ), getFileName(source)
+            ),
+            FileJobSpaceRules.fat32LimitMessage(getFileName(source)),
+            null,
+            false,
+            null,
+            getString(android.R.string.cancel),
+            null
+        )
+        transferInfo.skipFile(source)
+        postCopyMoveNotification(transferInfo, source, type)
+        return false
     }
     var target = target
     var replaceExisting = false

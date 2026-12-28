@@ -1,0 +1,43 @@
+package me.zhanghai.android.files.filejob
+
+import java.util.Locale
+
+/** 文件任务空间与目标文件系统上限纯逻辑（第 173 批）：不作 Android 调用、不读盘。
+ *  调用方在真正写入前注入扫描总字节、目标卷可用字节（未知给负数）与目标文件系统类型字符串；
+ *  本对象只做比较与文案拼接，真实系统调用仍由执行层负责。 */
+object FileJobSpaceRules {
+
+    /** FAT32 单文件上限：4 GiB - 1 字节（4294967295）。恰等可写、超出必失败。 */
+    const val FAT32_MAX_FILE_BYTES: Long = 4294967295L
+
+    /** FAT32 文件系统类型名（Android 挂载表 mnt_type 常见取值）：小写比较、含 fat 即视为 FAT 系。 */
+    fun isFatFileSystem(fsType: String?): Boolean {
+        val t = fsType?.lowercase(Locale.ROOT)?.trim().orEmpty()
+        return t.contains("fat") && !t.contains("exfat")
+    }
+
+    /** 单文件是否超过 FAT32 上限：非 FAT 文件系统恒 false；大小恰等上限不算超。 */
+    fun exceedsFat32Limit(fileSizeBytes: Long, fsType: String?): Boolean =
+        isFatFileSystem(fsType) && fileSizeBytes.coerceAtLeast(0L) > FAT32_MAX_FILE_BYTES
+
+    /** 目标卷可用空间是否明确不足：可用为负表示未知（不判不足）；所需恰等可用不算不足。 */
+    fun isSpaceInsufficient(neededBytes: Long, availableBytes: Long): Boolean =
+        availableBytes >= 0L && neededBytes.coerceAtLeast(0L) > availableBytes
+
+    /** 空间不足预检文案（字节数直显，与保险箱导入预检同口径，非空保证调用方不显空白）。 */
+    fun insufficientSpaceMessage(neededBytes: Long, availableBytes: Long): String =
+        "磁盘空间不足：需要约 " + neededBytes.coerceAtLeast(0L) + " 字节，可用 " + availableBytes.coerceAtLeast(0L) + " 字节，目标文件未写入"
+
+    /** FAT32 单文件超限文案：指明文件名与上限依据，调用方据此在写入前整批拒绝或逐项提示。 */
+    fun fat32LimitMessage(fileName: String): String =
+        fileName + "：目标存储为 FAT32，单文件最大约 4 GiB，文件超出该上限无法写入"
+
+    /** 异常消息是否属空间/单文件上限类（ENOSPC/EFBIG 及中文关键词）：供已写入半成品的上层清理文案区分原因。 */
+    fun isSpaceErrorMessage(message: String?): Boolean {
+        val m = message.orEmpty()
+        val lower = m.lowercase(Locale.ROOT)
+        return lower.contains("no space") || lower.contains("enospc") ||
+            lower.contains("file too large") || lower.contains("efbig") ||
+            m.contains("空间不足") || m.contains("超出") && m.contains("上限")
+    }
+}

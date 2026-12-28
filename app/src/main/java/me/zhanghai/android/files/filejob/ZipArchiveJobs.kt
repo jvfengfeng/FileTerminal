@@ -279,6 +279,8 @@ class ZipExtractFileJob(
                         createdFiles.addAll(stack)
                     }
                     val isNew = !dest.exists()
+                    // 第 173 批：新建目标在开写前即登记，写到一半空间不足/上限中止时由外层 catch 的 cleanupCreated 一并删除半成品（源压缩包只读不删）
+                    if (isNew) createdFiles.add(dest)
                     zip.getInputStream(entry).use { input ->
                         val fos = FileOutputStream(dest)
                         try {
@@ -292,12 +294,18 @@ class ZipExtractFileJob(
                                 if (ZipArchiveRules.totalExceedsLimit(writtenTotal)) {
                                     throw IOException("解压总大小超过上限，已中止解压")
                                 }
+                                // 第 173 批：解压无整包预检（条目头大小不可信），写流中按目标卷实际可用空间中止；可用未知（负数）不判。不另做半成品清理:外层 catch 统一回滚
+                                if (writtenTotal % (4L * 1024L * 1024L) == 0L) {
+                                    val avail173 = try { targetDirectory.toFile().usableSpace } catch (e: Exception) { -1L }
+                                    if (FileJobSpaceRules.isSpaceInsufficient(1L, avail173)) {
+                                        throw IOException(FileJobSpaceRules.insufficientSpaceMessage(writtenTotal, avail173.coerceAtLeast(0L)))
+                                    }
+                                }
                                 fos.write(buffer, 0, n)
                             }
                         } finally { fos.close() }
                     }
                     extracted++
-                    if (isNew) createdFiles.add(dest)
                     // 覆盖时已备份；成功后在整体成功时丢弃备份
                     @Suppress("UNUSED_VARIABLE") val x = idx
                 }

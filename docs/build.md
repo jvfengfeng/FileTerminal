@@ -3497,3 +3497,21 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；新纯逻辑 StatsPercent 在 library 包内无新跨包导入，OverviewCalc 与 LibraryBackup 均在同包直接引用；局部变量先声明后用（合并日历 mergedDaily/innerCur/innerInc/dayKeys 先算后写回、currentDaily 先算后构造 current），Int/Long 对齐（StatsPercent 以 Long 乘加、备份日历值 Long）；注释无斜杠星号/星号斜杠字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：2/3 数据三处完成率同为 67%、脏评分平均两处一致、备份导入后热力图恢复且与累计时长对账）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.59/214、暗码 6 位与节流保留（未动解锁链）、不新增网络权限/依赖、保险箱不落明文（备份日历仅日期数字、合并丢弃幽灵 key）、向后兼容（dailySpent 备份字段可选、新旧版本互读；完成率显示由向下取整改四舍五入为既定收敛）。
+
+### 第173批：空间不足与大文件操作边界排查修复（1.10.60/215）
+
+> 暂停新大功能，不加字号间距类设置；先用 graphify query/explain 定位文件任务与空间检查链路，再回源码逐项核对复制、解压、保险箱导入、超大单文件与半成品清理。暗码下限 6 位与节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-通用复制无空间预检】filejob/FileJobs.kt CopyFileJob.run 仅 scan 汇总字节数做通知，从不与目标卷可用空间比较，空间不足只能写到一半靠底层异常报错（且可能留半成品）。修法：新增纯逻辑 filejob/FileJobSpaceRules（FAT32 上限、空间不足判定与文案、空间类异常识别），CopyFileJob 在非解压时以扫描总字节对目标目录 FileStore 可用空间预检，明确不足时用既有错误对话框报告后中止整批，写入前拒绝不产生半成品、源文件只读不删；可用未知（取不到为负数）不拦截不误杀。
+2. 【真实，已修-解压写流中途半成品可能残留】filejob/ZipArchiveJobs.kt ZipExtractFileJob 原在写完关闭后才把新建 dest 登记进 createdFiles，写到一半空间不足或总量上限中止时该半成品文件不在回滚名单。修法：新建 dest 在开写前即登记，外层 catch 的 cleanupCreated 统一删除半成品并 restoreBackups 还原被覆盖文件（源压缩包只读不删）；同时写流中按累计字节周期检查目标卷可用空间，明确不足时抛带字节数文案的 IOException 走同一回滚（条目头声明大小不可信，不做整包预检估算）。
+3. 【真实，已修-FAT32 单文件上限无提示】全仓无 FAT32 单文件上限处理，超 4GiB 文件拷往 FAT32 卷只能写满后以底层 EFBIG 原始异常失败。修法：FileJobs.copyOrMove 入口以 FileJobSpaceRules.exceedsFat32Limit 预检单普通文件（目标 Linux 路径且父目录 FileStore 类型为 FAT 系、exfat 不算；大小恰等 4294967295 不算超），超限时用既有错误对话框提示 FAT32 上限并跳过该文件，源保留、目标不产生半成品；取不到类型或大小不触发。
+4. 【核查合格不改-同卷移动不占双份】MoveFileJob 先逐源 moveAtomically 原子重命名，失败才扫描回退 moveByCopy；同卷移动不经预检也不占双份空间。合格不动（给 MoveFileJob 加扫描预检会双计）。
+5. 【核查合格不改-保险箱导入空间与分块】vault/VaultManager.ingest 已按密文估算（每块 28 字节开销）对 blobsDir 可用空间整批预检、不足整批拒绝且源不动；importRecursive 分块加密失败删 blob、提交失败回滚索引并删批 blob、原件仅在加密与索引提交成功后才删；VaultImportCheck 顶层单文件 2GiB 上限拦截。超大文件走 1MiB 分块 Long 计数无溢出面。合格不动。
+6. 【核查合格不改-底层拷贝半成品清理】本地 LinuxCopyMove.sendfile 失败删目标、ForeignCopyMove 失败删目标、move 在删源失败时删目标保源；ArchiveFileJob 失败删半成品归档、ZipCompressFileJob 临时文件加改名失败删临时。合格不动。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch173SpaceRulesTest（3 test，纯逻辑无需 Robolectric）：FAT32 边界手工复算（4294967295 不超、4294967296 超、exfat/ext4/null 不超、负数归零）、空间不足边界（恰等不判、多 1 字节判、可用负数未知不判、所需 0 不判）、文案与空间类异常识别（ENOSPC/EFBIG/无空间/中文不足文案为真、权限拒绝与空为假）。
+- 未新增 produceState/java.time/图标/权限/网络；FileJobSpaceRules 在 filejob 同包无新增跨包导入，FileJobs 既有 getFileStore/isLinuxPath/readAttributes 导入已复用；局部变量先声明后用（isFat32FileTooLarge 顶层函数先声明后在 copyOrMove 内调用、avail173 先取后判），Int/Long 对齐（字节量全 Long、FAT32 常量 Long）；注释无斜杠星号/星号斜杠字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：小可用空间复制大文件在写入前被拒且无半成品、解压写满时半成品被回滚且覆盖文件恢复原样、超 4GiB 文件拷往 FAT32 卷明确提示并跳过）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.60/215、暗码 6 位与节流保留（未动解锁链）、不新增网络权限/依赖、保险箱不落明文（预检只比对字节数与文件系统类型）、向后兼容（未知空间不拦截、旧行为在空间充足时不变）。
