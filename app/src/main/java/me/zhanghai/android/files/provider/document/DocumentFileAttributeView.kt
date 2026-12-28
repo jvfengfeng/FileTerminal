@@ -42,7 +42,8 @@ internal class DocumentFileAttributeView(
                     DocumentsContract.Document.COLUMN_LAST_MODIFIED
                 ) ?: 0
                 mimeType = cursor.getString(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                size = cursor.getLong(DocumentsContract.Document.COLUMN_SIZE) ?: 0
+                // 第183批：未知负大小归一为零列展示（属性 size 不为负），进度分母走 DocumentRowRules 口径。
+                size = me.zhanghai.android.files.provider.document.resolver.DocumentRowRules.normalizeSize(cursor.getLong(DocumentsContract.Document.COLUMN_SIZE)).coerceAtLeast(0L)
                 flags = cursor.getInt(DocumentsContract.Document.COLUMN_FLAGS) ?: 0
             }
         } catch (e: ResolverException) {

@@ -27,7 +27,6 @@ import me.zhanghai.android.files.provider.content.resolver.ResolverException
 import me.zhanghai.android.files.provider.content.resolver.getLong
 import me.zhanghai.android.files.provider.content.resolver.getString
 import me.zhanghai.android.files.provider.content.resolver.moveToFirstOrThrow
-import me.zhanghai.android.files.provider.content.resolver.requireString
 import me.zhanghai.android.files.util.AbstractLocalCursor
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -243,7 +242,8 @@ object DocumentResolver {
     fun getSize(uri: Uri): Long? =
         query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null).use { cursor ->
             cursor.moveToFirstOrThrow()
-            cursor.getLong(DocumentsContract.Document.COLUMN_SIZE)
+            // 第183批：负大小（未知）归一不冒充正数总量参与进度与预检比较。
+            DocumentRowRules.normalizeSize(cursor.getLong(DocumentsContract.Document.COLUMN_SIZE))
         }
 
     @Throws(ResolverException::class)
@@ -339,7 +339,10 @@ object DocumentResolver {
             e.printStackTrace()
             return
         } ?: return
-        this(size)
+        // 第183批：未知大小不触发满额进度回调（分母为零口径），已拷字节由传输层增量回调负责。
+        val total = DocumentRowRules.progressTotal(size)
+        if (total <= 0L) return
+        this(total)
     }
 
     @Throws(ResolverException::class)
@@ -406,14 +409,16 @@ object DocumentResolver {
                 }
                 val childrenPaths = mutableListOf<Path>()
                 while (cursor.moveToNext()) {
-                    val childDocumentId = cursor.requireString(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID
-                    )
-                    val childDisplayName = cursor.requireString(
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                    )
-                    val childPath = parentPath.resolve(childDisplayName)
-                    pathDocumentIdCache[childPath] = childDocumentId
+                    // 第183批：提供方缺列或空值坏行跳过不中断整列，其余子项照常反查（口径见 DocumentRowRules）。
+                    val childDocumentId = cursor.getString(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val childDisplayName = cursor.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    if (!DocumentRowRules.isUsableChildRow(childDocumentId, childDisplayName)) {
+                        continue
+                    }
+                    val usableDocumentId = childDocumentId!!
+                    val usableDisplayName = childDisplayName!!
+                    val childPath = parentPath.resolve(usableDisplayName)
+                    pathDocumentIdCache[childPath] = usableDocumentId
                     directoryCursorCache[childPath] = cursor.toRowCursor()
                     childrenPaths += childPath
                 }
@@ -546,16 +551,18 @@ object DocumentResolver {
             ), null
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                val childDocumentId = cursor.requireString(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID
-                )
-                val childDisplayName = cursor.requireString(
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                )
-                val childPath = parentPath.resolve(childDisplayName)
-                pathDocumentIdCache[childPath] = childDocumentId
-                if (childDisplayName == displayName) {
-                    return childDocumentId
+                // 第183批：反查单项同样跳过坏行（缺列整行不可用），命中目标名才返回。
+                val childDocumentId = cursor.getString(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val childDisplayName = cursor.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (!DocumentRowRules.isUsableChildRow(childDocumentId, childDisplayName)) {
+                    continue
+                }
+                val usableDocumentId = childDocumentId!!
+                val usableDisplayName = childDisplayName!!
+                val childPath = parentPath.resolve(usableDisplayName)
+                pathDocumentIdCache[childPath] = usableDocumentId
+                if (usableDisplayName == displayName) {
+                    return usableDocumentId
                 }
             }
         }

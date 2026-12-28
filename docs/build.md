@@ -3676,3 +3676,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；VaultBatchOps 与 VaultManager 与 VaultExportCheck 均在 vault 同包，VaultActivity 新增状态为既有 remember 态、取消文案走既有 LoadFeedback（library 包，文件已导入），导出文案 state 先声明后用（isExportBusy 与 cancelRequested 先算后判）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量导出中点取消后剩余项跳过已导出保留、空间不足单项导出直接失败不留半成品、含分隔符的节点名导出落盘为净化名、保险箱上锁中止批量与取消口径并存、加密备份行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.69/224、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯逻辑与既有对话框忙碌态）、保险箱不落明文（导出仍为用户确认的 Download 明文落盘，取消与失败清半成品，加密备份密文口径未改）、向后兼容（exportMany 新增参数带默认值，合法文件名与正常导出行为不变，仅补取消、空间预检与非法名净化）。 CI #308 编译错误已修复：单测中反斜杠字符串的非法转义改为双写合法转义，全文复查无其他非法转义，断言期望与净化口径一致，未触主代码与版本。
+
+### 第183批：远程与网络目录边界排查修复（1.10.70/225）
+
+> 暂停新大功能，不加字号间距类设置；只查远程与 SAF 文档提供方链路的真实边界：授权失效后书签与最近打开提示、空游标与异常列、URI 文件名解码与非法字符、大小未知时进度与空间预检、跨提供方复制取消与半成品清理。远程存储（FTP 与 SFTP 与 SMB 与 WebDAV）Provider 与界面已在既有批次裁剪、无新增网络权限与依赖，本应用无网络存储功能，故改查 SAF 文档提供方同类边界，不新增网络大功能。暗码下限 6 位与节流保留（本批未触解锁链）、保险箱不落明文、向后兼容。本批先用 graphify query 定位 DocumentFileSystemProvider 与 DocumentResolver 与 CursorExtensions 与输入流拷贝链，再回源码逐项确认。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-子项坏行中断整列】provider/document/resolver/DocumentResolver.queryChildren 与 queryChildDocumentId 原用 requireString 读文档 id 与显示名：任一提供方行缺列或为空即抛 ResolverException，中断整个目录列举或单项反查，单行坏数据拖垮全目录。修法：新增纯逻辑 DocumentRowRules.isUsableChildRow（id 与显示名都非空才可用），两处改可空读取加跳行口径，坏行继续、其余子项照常入列与建缓存；确认可用的本地值再入缓存（先算可用名后用）。
+2. 【真实，已修-未知大小冒充总量】DocumentResolver.getSize 原直回提供方 COLUMN_SIZE，负数未知值（如 -1）会一路进进度满额回调 invokeWithSize 把未知总量冒充为负总量；DocumentFileAttributeView 原以负值直存属性 size 违反非负口径。修法：纯逻辑 DocumentRowRules.normalizeSize 把空与负数归一为 -1 表示未知，progressTotal 把未知与零归零分母 invokeWithSize 不触发满额回调（已拷字节由传输层增量回调负责）；属性 size 经归一再钳非负展示。本地目标卷空间预检既有 FileJobSpaceRules 口径（未知不判不足）不变，文档目标无可用空间元数据不臆测。
+3. 【真实，已修-URI 解码坏编码抛错中断】provider/common/UriByteStringExtensions.decodedPathByteString 与 decodedQueryByteString 原遇百分号不完整、非十六进制或非 ASCII 字符直接 require 抛 IllegalArgumentException，坏 URI 文件名在提供方 getPath 与 treeUri 解析时中断整条打开链。修法：解码入口捕获该异常返回空，调用方既有空值抛 IllegalArgumentException 拒绝打开的口径不变（坏 URI 明确拒绝而非误读其他文件）；纯逻辑 DocumentRowRules.isDecodablePercentEncoding 入册同口径判定供上层预检。合法编码行为不变。
+4. 【核查合格不改-SAF 授权失效书签与最近】导航侧 BookmarkDirectoryItem.getTitle 以 Files.isDirectory 判存在性，授权失效或目标删除时标题追加已失效标记与用户可见，长按可编辑删除；列表加载失败文案经 ErrorMessageRules 归类（SecurityException 类名含 security 归权限类）给出明确原因与下一步，不静默当空目录。最近打开失效检测既有 StaleLibraryItems 以存在性判定经用户确认清理。合格不动。
+5. 【核查合格不改-空游标与取消半成品】Resolver.query 对空结果抛明确 ResolverException、moveToFirstOrThrow 对零行抛错既有；跨提供方复制 copyManually 与 moveByCopy 中途失败（输入流拷贝抛 IOException 含中断）删已创建目标文档再抛错、copyApi24 改名失败删已拷副本既有，取消经 InterruptedIOException 透传到文件任务层清半成品。输入流拷贝进度增量回调与中断检查既有。合格不动。
+
+#### 单测与约束核对
+- 新增 provider/document/resolver/BmeBatch183DocumentRowTest（3 test，纯逻辑无需 Robolectric）：可用行六组合手工复算（都全真、任一空或缺假）、大小归一与进度分母八断言（空与负归一 -1、零留、正原样、分母正原样余归零）、百分号可解判定六断言（普通与合法中文百分号与空格可解、不完整与非十六进制与纯百分号与非 ASCII 不可解）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；DocumentRowRules 在 resolver 同包，DocumentResolver 同包引用无新增跨包导入，属性视图用全限定名引用同包纯逻辑（文件未加导入区改动）；局部变量先声明后用（usableDocumentId 与 usableDisplayName 与 total 与 normalizedPathText 同类先算后用）；未新增自定义 InputStream；测试字符串反斜杠无非法转义（本文件无反斜杠字面量，中文百分号序列为纯 ASCII 串）；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：提供方缺列坏行时目录仍列出其余项、大小未知文档拷贝进度不触发满额回调、坏百分号 URI 打开被明确拒绝而非崩溃或误读、授权失效书签仍标注已失效、跨提供方取消删目标半成品）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.70/225、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅 SAF 既有提供方与标准 URI 解码容错）、保险箱不落明文（本批未触保险箱链）、向后兼容（合法子项、已知大小、合法 URI 行为不变，仅坏行跳过、未知大小归一与坏编码明确拒绝）。

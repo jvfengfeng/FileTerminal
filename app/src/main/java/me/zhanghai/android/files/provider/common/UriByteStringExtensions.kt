@@ -71,10 +71,11 @@ private fun encodeHexCharacter(halfByte: Byte): Char =
     }
 
 val URI.decodedPathByteString: ByteString?
-    get() = rawPath?.let { decode(it) }
+    // 第183批：解码容错——百分号编码不完整或非八进制十六进制或非 ASCII 返回空由调用方按未知处理，不抛异常中断路径解析。
+    get() = rawPath?.let { encoded -> try { decode(encoded) } catch (e: IllegalArgumentException) { null } }
 
 val URI.decodedQueryByteString: ByteString?
-    get() = rawQuery?.let { decode(it) }
+    get() = rawQuery?.let { encoded -> try { decode(encoded) } catch (e: IllegalArgumentException) { null } }
 
 private fun decode(encoded: String): ByteString {
     val builder = ByteStringBuilder()
