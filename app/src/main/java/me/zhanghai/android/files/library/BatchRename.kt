@@ -94,6 +94,9 @@ object BatchRename {
      * @param existingByDir 每目录现有文件名集合（含被改名项自身的旧名）
      * 优先级：EMPTY_NAME > INVALID_CHARS > UNCHANGED > DUPLICATE_IN_BATCH > EXISTS_IN_DIRECTORY。
      * UNCHANGED（新名与旧名相同）不算冲突，执行时跳过。
+     * 第140批 CI #249：批内重复计数只统计会改名项（新名 != 旧名），未改名项不入批内统计——
+     * 否则「a→b」与未动的 b 本身同名会被误标 DUPLICATE_IN_BATCH，遮蔽更准确的 EXISTS_IN_DIRECTORY
+     * （与保险箱 VaultBatchRename.preview 同口径）。
      */
     fun buildPlan(
         oldNames: List<String>,
@@ -103,7 +106,10 @@ object BatchRename {
     ): List<PlanEntry> {
         require(oldNames.size == dirKeys.size) { "oldNames 与 dirKeys 数量不一致" }
         val newNames = oldNames.mapIndexed { i, old -> generate(old, rule, i) }
-        val counts = newNames.mapIndexed { i, n -> dirKeys[i] to n }.groupingBy { it }.eachCount()
+        // 第140批 CI #249：只计会改名项（新名 != 旧名）的批内同名数，未改名项不参与互撞统计
+        val counts = newNames.mapIndexed { i, n -> dirKeys[i] to n }
+            .filterIndexed { i, _ -> newNames[i] != oldNames[i] }
+            .groupingBy { it }.eachCount()
         return oldNames.mapIndexed { i, old ->
             val dir = dirKeys[i]
             val newName = newNames[i]
@@ -111,7 +117,7 @@ object BatchRename {
                 newName.isEmpty() -> Issue.EMPTY_NAME
                 !isValidName(newName) -> Issue.INVALID_CHARS
                 newName == old -> Issue.UNCHANGED
-                counts.getValue(dir to newName) > 1 -> Issue.DUPLICATE_IN_BATCH
+                (counts[dir to newName] ?: 0) > 1 -> Issue.DUPLICATE_IN_BATCH
                 existingByDir[dir].orEmpty().contains(newName) -> Issue.EXISTS_IN_DIRECTORY
                 else -> null
             }

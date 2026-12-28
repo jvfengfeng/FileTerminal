@@ -55,8 +55,8 @@ class BmeBatch140RenameBoundaryTest {
     }
 
     @Test fun swapIsCaseSensitiveSwapNotExists() {
-        // 互换重命名 a.txt<->b.txt（大小写敏感精确）：BatchRename 按精确旧名命中 UNCHANGED 优先、其余标 EXISTS 阻止整批
-        // 本地：a.txt->b.txt、b.txt->a.txt 两项新名均在 existing 集中（对方旧名）-> 均 EXISTS_IN_DIRECTORY
+        // CI #249 复算：a.txt->b.txt 与未改名的 b.txt 同名——批内计数只统计会改名项（仅 a 一项，不成 DUPLICATE），
+        // 故 a 项落到 EXISTS_IN_DIRECTORY（b.txt 已在目录中），b 项 UNCHANGED；整批仍被阻止，不静默覆盖
         val plan = BatchRename.buildPlan(
             oldNames = listOf("a.txt", "b.txt"),
             dirKeys = listOf("/d", "/d"),
