@@ -342,7 +342,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         )
         OutlinedTextField(
             value = passcode,
-            onValueChange = { passcode = it },
+            onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(passcode, it)) passcode = it },
             label = { Text("暗码") },
             singleLine = true,
             enabled = !busy,
@@ -424,7 +424,8 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (passcode.isNotEmpty() && !busy) onUnlock(passcode) }),
             visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
+            // 第167批：显式密码语义类型（系统自动填充不将其当普通文本字段回填明文到输入框外）。
+            modifier = Modifier.fillMaxWidth().then(androidx.compose.ui.semantics.semantics { contentType = androidx.compose.ui.semantics.ContentType.Password })
         )
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error)
@@ -2457,7 +2458,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = oldPass, onValueChange = { oldPass = it }, label = { Text("旧暗码") },
+                    value = oldPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(oldPass, it)) oldPass = it }, label = { Text("旧暗码") },
                     singleLine = true, enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { newPassRequester.requestFocus() }),
@@ -2465,7 +2466,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = newPass, onValueChange = { newPass = it }, label = { Text("新暗码（至少 6 位）") },
+                    value = newPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(newPass, it)) newPass = it }, label = { Text("新暗码（至少 6 位）") },
                     singleLine = true, enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { confirmPassRequester.requestFocus() }),
@@ -2473,7 +2474,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                     modifier = Modifier.fillMaxWidth().focusRequester(newPassRequester)
                 )
                 OutlinedTextField(
-                    value = confirmPass, onValueChange = { confirmPass = it }, label = { Text("再输入一次新暗码") },
+                    value = confirmPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(confirmPass, it)) confirmPass = it }, label = { Text("再输入一次新暗码") },
                     singleLine = true, enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitChangePasscode() }),

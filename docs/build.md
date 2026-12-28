@@ -3375,3 +3375,21 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState/java.time/图标/权限/网络；跨包用全限定名调用 FileExtensionRules（FileListFragment 在 filelist 包、规则在 core.media 包）免 import 风险，MediaFileClassifier 同包直调；局部变量先声明后用（looksEpub 先算后分派）；Int/Long 不涉及；无新数据类构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：.gitignore 类文件不再进阅读器、去扩展名 epub 可在内置阅读器打开、.hidden.txt 仍可识别、a.epub.zip 仍走压缩包路径）。
 - 硬约束：master 未动、未 commit/未 push、版本 1.10.53/208、暗码 6 位与节流保留（未动解锁链）、无新增网络权限/依赖、保险箱不落明文（EPUB 嗅探仅在已解密字节上判定，两字节魔数不落盘）、向后兼容（正常文件名结果不变、回退系统打开方式不变、.ts 全链路未动）。
+
+### 第167批：保险箱解锁与暗码输入边界排查修复（1.10.54/209）
+
+> 暂停新大功能，不加字号间距类设置；仅修真实暗码输入与节流边界问题（粘贴/自动填充拦截、节流文件损坏不清零），节流强度与暗码下限6位未动。无生物识别（图谱与源码核查：无 BiometricPrompt/USE_BIOMETRIC 引用，仅普通暗码解锁）。暗码节流保留、无新增网络权限/依赖、保险箱不落明文、向后兼容（逐字输入行为不变、节流文件格式不变）。本批先用 graphify query 定位 VaultManager.unlock/UnlockThrottle/PasscodeChange 链路再回源码确认。
+
+#### 问题清单（位置 + 问题）与结论
+1. 【真实，已修-暗码框粘贴与自动填充泄露面】ui/vault/VaultActivity UnlockScreen 与 ChangePasscodeDialog 三框 onValueChange 原为直接赋值，多字符粘贴可把暗码经剪贴板一次性写入输入框，且系统自动填充可能将密码类型暗码回填到任意文本字段外溢。修法：新增纯逻辑 PasscodeInputRules.acceptsChange（增量>1字符拒绝整次变更、单字与删除放行），四处暗码框统一经此判定；解锁框另加语义 ContentType.Password 标记。硬件键盘逐字输入与退格不受影响。
+2. 【真实，已修-节流文件损坏静默清零】vault/VaultManager.loadThrottleLocked 解析 throttle.json 异常时三字段清零，损坏文件（如恢复中断半写）会使精确到秒的退避归零可快速重试，与「重启不清零防爆破」承诺不一致。修法：PasscodeInputRules.throttleFallbackOnParseFailure 保留当前内存失败数/到期/高水位（钳非负），加载失败走该回退而非清零；节流强度（3次免费、指数退避封顶60秒）与下限6位未改。
+3. 【核查合格不改-节流倒计时与重启归零】图谱定位 UnlockThrottle 纯逻辑与 VaultManager 落盘后回源码核：失败计数与下次允许时间以 throttle.json 原子写盘（writeAtomically），init 时 loadThrottleLocked 恢复且高水位防系统时间回拨提前到期，解锁文案经 unlockRemainingSeconds 向上取整与实际等待一致，改密时 TOO_MANY_ATTEMPTS 同口径拒绝；备份导入保留旧目录 throttle.json 不重置（第116批）。重启不重置合格。唯一缺口即第2项损坏回退。
+4. 【核查合格不改-改暗码校验与中途取消】PasscodeChange.validateInputs 锁新暗码>=6位、新旧不同、两次一致，VaultManager.changePasscode 先验节流>长度>同旧，再 unwrap 旧暗码证明正确（含字节等值复核）才 rewrap，失败旧暗码仍有效；对话框 busy 时禁取消且按钮禁用，取消仅关窗不写盘。合格不动。
+5. 【核查合格不改-解锁后切后台自动上锁】保险箱界面计数归零60秒后台主线（VaultManager onVaultUiStarted/Stopped）与导入中不计时、显式上锁取消导入等既有口径，本批未动解锁会话链。合格。
+6. 【核查合格不改-错误暗码与损坏提示区分】VaultUnlockError 六枚举（错码/损坏/不受支持/内存不足/节流/无）由 unlock 全路径分别设置，UnlockScreen 文案按枚举区分（版本不支持/内存不足/数据损坏/错码请重试/节流含剩余秒与连续失败数），纯损坏不误报错码口径。合格不动（文案细化非本批真实缺陷）。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch167PasscodeInputTest（4 test，纯逻辑）：单字与删除放行手工复算（首字、逐字追加、删除、全删、无变化均接受）、粘贴填充拒绝手工复算（空框整段粘贴、尾部粘贴4字符、一次加2字符均拒绝）、节流回退保留手工复算（7次/到期/高水位原样保留、负数钳0）、下限锁定手工复算（MIN_LENGTH 为6、5位无效6位有效）。
+- 未新增 produceState/java.time/图标/权限/网络；跨包用全限定名调用 PasscodeInputRules（VaultActivity 在 ui.vault 包、规则在 vault 包）与同包调用（VaultManager 在 vault 包）；局部变量先声明后用（kept 先算再逐项赋值）；Int/Long 对齐（failures Int、毫秒 Long 分别钳零）；无新数据类构造（Triple 为 Kotlin 标准库按参数表 (first, second, third) 使用）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：粘贴长暗码被拒绝保持原值、逐字输入正常解锁、throttle.json 损坏后仍节流到期、改密三框粘贴同拒）。
+- 硬约束：master 未动、未 commit/未 push、版本 1.10.54/209、暗码 6 位与节流强度保留（下限与退避参数未改、仅收紧粘贴通道）、无新增网络权限/依赖、保险箱不落明文（拒绝粘贴减少剪贴板中转，暗码永不落盘口径不变）、向后兼容（逐字输入与退格不变、throttle.json 格式不变、旧文件缺字段仍按0兼容）。

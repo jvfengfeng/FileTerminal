@@ -290,9 +290,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             unlockNextAllowedAtMs = obj.optLong("nextAllowedAtMs", 0L).coerceAtLeast(0L)
             unlockHighWaterMs = UnlockThrottle.highWaterMs(obj.optLong("highWaterAtMs", 0L).coerceAtLeast(0L), System.currentTimeMillis())
         } catch (e: Exception) {
-            unlockFailureCount = 0
-            unlockNextAllowedAtMs = 0L
-            unlockHighWaterMs = 0L
+            // 第167批：节流文件损坏时保留当前内存计数与到期时间（不静默清零绕过节流；与 PasscodeInputRules 同口径）。
+            val kept = PasscodeInputRules.throttleFallbackOnParseFailure(unlockFailureCount, unlockNextAllowedAtMs, unlockHighWaterMs)
+            unlockFailureCount = kept.first; unlockNextAllowedAtMs = kept.second; unlockHighWaterMs = kept.third
         }
     }
 
