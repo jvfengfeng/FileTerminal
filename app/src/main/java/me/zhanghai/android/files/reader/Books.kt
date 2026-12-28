@@ -200,6 +200,9 @@ fun decodeText(bytes: ByteArray): String {
     }
 }
 
+class TxtBook(override val title: String, bytes: ByteArray) : Book {
+    private class Chapter(val title: String, val start: Int, val end: Int)
+
     private val text: String = decodeText(bytes)
     private val chapters = ArrayList<Chapter>()
 
