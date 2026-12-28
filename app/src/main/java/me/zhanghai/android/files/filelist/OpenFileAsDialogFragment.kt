@@ -40,8 +40,8 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
             .create()
 
     private fun openAs(mimeType: MimeType) {
+        // 第148批：按类型打开只读，写权限仅编辑意图另授。
         val intent = args.path.fileProviderUri.createViewIntent(mimeType)
-            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             .apply { extraPath = args.path }
             .withChooser()
         startActivitySafe(intent)

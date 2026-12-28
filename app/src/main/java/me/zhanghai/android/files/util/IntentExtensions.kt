@@ -160,11 +160,14 @@ fun Uri.createDocumentManagerViewDirectoryIntent(): Intent =
 
 fun Uri.createViewIntent(): Intent = Intent(Intent.ACTION_VIEW, this)
 
-fun Uri.createViewIntent(mimeType: MimeType): Intent =
+fun Uri.createViewIntent(mimeType: MimeType, grantWrite: Boolean = false): Intent =
     Intent(Intent.ACTION_VIEW)
         // Calling setType() will clear data.
         .setDataAndType(this, mimeType.intentType)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // 第148批：查看路径默认只读（原调用点无条件附加 WRITE，第三方查看器可写回原文件）；
+        // 仅编辑意图（ACTION_EDIT）经 createEditIntent 授写权限，二者口径分离。
+        .apply { if (ShareAccessRules.shouldGrantWrite(grantWrite)) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
 
 @Suppress("DEPRECATION")
 fun Uri.createInstallPackageIntent(): Intent =

@@ -36,8 +36,8 @@ class OpenFileActivity : AppActivity() {
         if (path.isArchivePath) {
             FileJobService.open(path, mimeType, false, this)
         } else {
+            // 第148批：外部打开只读（查看），写权限仅编辑意图另授。
             val intent = path.fileProviderUri.createViewIntent(mimeType)
-                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = path }
             startActivitySafe(intent)
         }

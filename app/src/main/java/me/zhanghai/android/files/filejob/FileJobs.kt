@@ -1568,8 +1568,8 @@ class OpenFileJob(
             file, R.string.file_open_from_background_title_format,
             R.string.file_open_from_background_text
         ) { file ->
+            // 第148批：后台打开文件只读，写权限仅编辑意图另授。
             file.fileProviderUri.createViewIntent(mimeType)
-                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = file }
                 .let {
                     if (withChooser) {

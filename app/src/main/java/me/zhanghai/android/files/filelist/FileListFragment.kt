@@ -1499,8 +1499,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 return true
             }
             mimeType.isImage -> {
+                // 第148批：内置图片查看器为本应用内组件（setClass 本应用），只读即可；原无条件授写不必要。
                 val intent = path.fileProviderUri.createViewIntent(mimeType)
-                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     .setClass(context, ImageViewerActivity::class.java)
                     .apply {
                         extraPath = path
@@ -1607,8 +1607,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (path.isArchivePath) {
             FileJobService.open(path, mimeType, withChooser, requireContext())
         } else {
+            // 第148批：查看打开方式只读（createViewIntent 已授读、默认不授写）；写权限仅经 EditFileActivity 编辑入口另授。
+            // 顶部 initialIntents 的 EditFile/OpenFileAs 由各自 Activity 以只读/编辑口径构建，不在此处管理。
             val intent = path.fileProviderUri.createViewIntent(mimeType)
-                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply {
                     extraPath = path
                     maybeAddImageViewerActivityExtras(this, path, mimeType)
