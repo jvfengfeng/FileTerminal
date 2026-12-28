@@ -3590,3 +3590,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 未新增 produceState 或 java.time 或图标或权限或网络；PictureInPictureSupport 在 ui/player 同包无新增跨包导入，PlayerActivity 退出画中画存进度使用全限定名的 Player 与 C 及既有 applicationContext；局部变量先声明后用（item 与 dur 与 pos 与 key 先取后判）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：播放中按 Home 进小窗无中央提示叠出、展开回全屏进度不丢、保险箱小窗截屏仍为空、小窗内返回直接退出）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.64/219、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅既有 PiP 回调与窗口标志）、保险箱不落明文（小窗仅画面、FLAG_SECURE 不变）、向后兼容（普通态提示与进度轮询行为不变，仅小窗隐藏提示并在退出瞬间补存进度）。
+
+### 第178批：拖放与跨应用拖入边界排查修复（1.10.65/220）
+
+> 暂停新大功能，不加字号间距类设置；只查拖放、拖入与分享接收链路的真实边界：跨应用拖入权限与过期、拖入保险箱明文、目标高亮与取消残留、多文件部分失败、重名冲突、拖出保险箱临时明文。若无拖放查分享接收同类边界。暗码下限 6 位与节流保留（本批未触解锁链）、无新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 DragEvent 与分享链路，再回源码逐项确认实际形态。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实形态确认-无跨应用拖入与无分享接收】全仓无 DragEvent 监听与 startDrag 调用（ViewDragHelper 仅应用内抽屉与持久栏滑动，DraggableItemAdapter 仅书签排序），AndroidManifest 无 SEND 与 SEND_MULTIPLE 接收过滤器（FileListActivity 仅 VIEW 与 OPEN_DOCUMENT 与 GET_CONTENT 与 OPEN_DOCUMENT_TREE 等打开文件方式），故不存在跨应用拖入权限授予与过期、拖放目标高亮残留、多文件拖入部分失败与拖入重名冲突的接收面；保险箱拖出也无临时明文文件链路（保险箱导出走既有用户确认路径）。本批不新增拖放或分享接收属新大功能，改查本应用的分享发出与拾取回传同类授权面。
+2. 【真实，已修-拾取回传写与持久化授权口径分散】filelist/FileListFragment.pickPaths 回传给调用方的授权位原在界面内联判断：可写拾取时写与持久化同时授予，但与第148批查看路径的仅编辑授写口径不在一处纯逻辑，界面改动易漂移。修法：新增纯逻辑 util/ShareAccessRules.shouldGrantWriteOnPick 与 shouldGrantPersistableOnPick（只读拾取均不授、可写拾取均授），pickPaths 改走该判定并拆为写与持久化两行（行为与原内联等价）。
+3. 【真实，已修-目录拾取前缀授权无条件于目录判定外溢检查】同处前缀权限原为 pickDirectory 即授，前缀授权把目录下全部子项授予调用方；文件拾取虽不授，但目录拾取与只读组合下前缀仍授予（只读目录拾取的调用方获得整目录读面，属拾取语义本身需要）。修法：收敛到纯逻辑 shouldGrantPrefixOnPick（仅目录拾取授），pickPaths 改走该判定，行为不变但口径入册与问题 2 的写持久化判定成组可测。
+4. 【核查合格不改-分享发出仅读与保险箱不分享】本地分享经 createSendStreamIntent 由 ShareCompat 提升 ClipData 后系统仅授读权限，createViewIntent 查看默认只读、仅 createEditIntent 的 ACTION_EDIT 授写（第148批 ShareAccessRules.shouldGrantWrite 已锁）；保险箱界面无分享入口，保险箱文件不经分享发出、无拖出临时明文。合格不动。
+5. 【核查合格不改-应用内多文件部分失败与重名】本应用内复制粘贴的多文件失败有既有汇总提示、重名有冲突处理（第147批与第159批已锁 ClipboardPasteRules 与重名规则），保险箱导入部分失败有进度与回滚（见既有 ingest 口径）。本批未发现拖入面上的新项，不硬改。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch178SharePickGrantTest（3 test，纯逻辑无需 Robolectric）：写与持久化判定手工复算（只读均假、可写均真）、前缀判定（目录真、文件假）、四格授权矩阵复算（只读文件仅读、只读目录读加前缀、可写文件读加写加持久、可写目录全授）。
+- 未新增 produceState 或 java.time 或图标或权限或网络；ShareAccessRules 增加的三判定在 util 同包，pickPaths 走全限定名引用同包纯逻辑无新增导入（文件未导入该类，用全限定名避免改导入区）；局部变量先声明后用（grantWritePick 与 grantPersistablePick 与 grantPrefixPick 先算后用）；未新增自定义 InputStream；新增注释均为行注释无块注释定界符字面序列。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：只读拾取回传无写与持久位、可写拾取回传行为不变、目录拾取前缀照常、多文件拾取 ClipData 正常）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.65/220、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖（仅标准库纯判定与既有授权位）、保险箱不落明文（无新拖出链路、分享发出不含保险箱文件）、向后兼容（拾取回传位与原内联等价、分享与查看授权不变）。

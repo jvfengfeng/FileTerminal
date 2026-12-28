@@ -18,4 +18,16 @@ object ShareAccessRules {
      *  而非逐个失败误报；单一类型强类型时返回 false。入参为已归一的意图 MIME 串（见 MimeType.intentType）。 */
     fun isWildcardMimeType(intentMimeType: String): Boolean =
         intentMimeType.lowercase(Locale.ROOT).trim() == "*/*"
+
+    // 拾取回传是否应授写权限（第178批纯判定）：调用方声明只读时仅授读；非只读的拾取才授写。
+    // 该判定与 shouldGrantWrite 的查看授写口径同源（均为仅在明确需要时授写），供界面拾取回传复用。
+    fun shouldGrantWriteOnPick(readOnlyPick: Boolean): Boolean = !readOnlyPick
+
+    // 拾取回传是否应授持久化权限（第178批纯判定）：持久化仅与写权限同行（可写拾取才可持久保存授权），
+    // 只读拾取不授持久化，避免调用方拿只读授权长期持有回写面。
+    fun shouldGrantPersistableOnPick(readOnlyPick: Boolean): Boolean = !readOnlyPick
+
+    // 拾取回传是否应授前缀权限（第178批纯判定）：前缀授权把目录下全部子项一并授予，仅目录拾取需要；
+    // 文件拾取不授前缀，避免单文件授权外溢为整目录可读。
+    fun shouldGrantPrefixOnPick(pickDirectory: Boolean): Boolean = pickDirectory
 }

@@ -1068,11 +1068,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 extraPathList = paths.toList()
             }
             var flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (!pickOptions.readOnly) {
-                flags = flags or (Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            // 第178批：写与持久化同行判定（只读拾取仅读），前缀授权仅目录拾取判定，收敛到 ShareAccessRules 纯逻辑同口径。
+            val grantWritePick = me.zhanghai.android.files.util.ShareAccessRules.shouldGrantWriteOnPick(pickOptions.readOnly)
+            val grantPersistablePick = me.zhanghai.android.files.util.ShareAccessRules.shouldGrantPersistableOnPick(pickOptions.readOnly)
+            val grantPrefixPick = me.zhanghai.android.files.util.ShareAccessRules.shouldGrantPrefixOnPick(pickOptions.pickDirectory)
+            if (grantWritePick) {
+                flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             }
-            if (pickOptions.pickDirectory) {
+            if (grantPersistablePick) {
+                flags = flags or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            }
+            if (grantPrefixPick) {
                 flags = flags or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
             }
             addFlags(flags)
