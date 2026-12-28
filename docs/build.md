@@ -3811,3 +3811,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：桌面快捷与外部打开指向已删文件时弹失效长提示且不启动查看器、存活文件打开行为不变、归档内文件仍经文件服务打开）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.77/232、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（存活目标打开路径逐字不变，仅失效目标由系统空页改为明确提示）。
 - CI #322 修复（1.10.77/232 未升版本）：OpenFileActivity 新增的 path.exists() 调用所用 exists 为 provider.common.PathExtensions 的 Path 扩展而非 JDK 成员，补 import me.zhanghai.android.files.provider.common.exists（与 FileListFragment 同口径）后可解析，其余逻辑与版本不变。
+
+### 第191批：文件关联与默认打开方式边界排查修复（1.10.78/233）
+
+> 暂停新大功能，不加字号间距类设置；只查 MIME 判定与打开方式的真实边界：扩展名与内容口径冲突、无扩展名打开、默认应用卸载回退、打开方式重复与排序、保险箱外开授权、未知类型提示。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 MimeType 与 guessFromExtension 与 AndroidFileTypeDetector 与 FileListFragment.openFile/openFileInternally/openFileWithIntent 链路，再回源码逐项确认（第124批已修 ts 串台与保险箱两份集合漂移；第148批已收紧查看只读授权，本批在其上补弱 MIME 回退与 ts 文本口径）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-弱 MIME 强行打开】file/MimeTypeConversionExtensions.guessFromExtension 对未知或无扩展名一律回 GENERIC（application/octet-stream），FileListFragment.openFileInternally 的 isTextLikeFile 仍按 TEXT_FILE_EXTENSIONS 扩展名集合判定：正常文本扩展名文件即使 MIME 为通用二进制也会进文本编辑器（口径可接受），但无扩展名且内容为二进制的未知文件同理可能被扩展名集合外的零星命中误吞进编辑器乱码展示，且与扩展名优先的既有口径不一致。修法：新增 file/OpenRouteRules191.shouldFallbackToChooser（仅通用二进制弱 MIME 为真），openFileAfterZipCheck 在视频与小说判定之后、内置判定之前先过该门控，弱 MIME 直接回 openFileWithIntent 系统打开方式（chooser 或默认应用），强 MIME 文件（text/image/audio/pdf 等）路径逐字不变。
+2. 【真实，已修-ts 双口径】filelist/FileListFragment.isTextLikeFile 的 TEXT_FILE_EXTENSIONS 含 ts，而扩展名覆盖表把 ts 定为 application/typescript（注释明示与 video/mp2ts 冲突）；第124批仅从媒体库 VIDEO_EXTS 摘除 ts，本处仍无条件把任意 ts 扩展名文件按文本送文本编辑器，视频 ts 文件被误吞。修法：isTextLikeFile 对 ts 扩展名改走 OpenRouteRules191.isTsTextRoute（仅 MIME 含 typescript 才按文本），视频 MIME 的 ts 回系统打开方式，与第124批分类口径对账；tsx 等其他文本扩展名不变。
+3. 【核查合格不改-扩展名与嗅探冲突、无扩展名、默认卸载、列表重复排序、未知提示】全仓无内容嗅探（AndroidFileTypeDetector 仅按特殊类型、目录、内容提供者 MIME 与扩展名查表，改名即时生效无缓存），zip 含图为唯一内容判定且在 IO 线程（既有）；无扩展名文件 MIME 为通用二进制，经第 1 项弱 MIME 门控回系统打开方式，不强行内置；默认应用已卸载时 startActivitySafe 已 catch ActivityNotFoundException 弹 activity_not_found（经第 1 项后弱 MIME 同走该路径）；打开方式列表由系统选择器生成（本应用仅顶部注入 EditFile/OpenFileAs 初始意图，无自建列表去重与排序面）；未知类型经 openFileWithIntent 回系统选择框，无应用时同由 startActivitySafe 提示，不另加自绘提示。
+4. 【核查合格不改-保险箱文件外部打开】保险箱条目在 VaultActivity 内仅预览（内存解密）、导出到用户选定目录或入媒体库，无分享与外部打开入口（第148批已核，本批复核 Vault 行操作集仍仅预览/导出/重命名/移动/删/入分组），故无解密临时明文供外部应用的授权面；本地文件外部打开经 FileProvider 只读授权（第148批），本批未触该链。
+
+#### 单测与约束核对
+- 新增 file/BmeBatch191OpenRouteTest（2 test，纯逻辑无需 Robolectric/Paths）：弱 MIME 五组合手工复算（通用二进制大小写不敏感为真，text/video/image 为假）、ts 与 pdf 扩展名六组合手工复算（ts+typescript 为真、ts+视频 MIME 为假、tsx 为假、pdf 大小写为真、pd 为假）。新增 file/OpenRouteRules191 纯逻辑供 FileListFragment 与单测同源；FileListFragment 跨包补 OpenRouteRules191 标准导入，mime 与 extension 局部变量均在门控前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无扩展名二进制文件回系统打开方式而非文本编辑器、真 ts 视频回系统选择而代码 ts 进文本编辑器、正常强 MIME 文件内置打开行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.78/233、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（强 MIME 内置打开路径逐字不变，仅弱 MIME 与视频 ts 由强制内置改为回系统打开方式）。

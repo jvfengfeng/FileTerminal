@@ -72,6 +72,7 @@ import me.zhanghai.android.files.databinding.FileListFragmentIncludeBinding
 import me.zhanghai.android.files.databinding.FileListFragmentSpeedDialIncludeBinding
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.OpenRouteRules191
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.file.isApk
@@ -1525,6 +1526,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             )
             return
         }
+        // 第191批：弱 MIME（通用二进制）不走内置文本判定，避免无扩展名或未知扩展名被文本编辑器强行打开；直接回系统打开方式
+        if (OpenRouteRules191.shouldFallbackToChooser(file.mimeType.value)) {
+            openFileWithIntent(file, false)
+            return
+        }
         if (openFileInternally(file)) {
             return
         }
@@ -1593,6 +1599,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return true
         }
         val extension = me.zhanghai.android.files.core.media.FileExtensionRules.extensionOf(file.name)
+        // 第191批：ts 扩展名在文本集合内但须 MIME 为 typescript 才按文本（视频 ts 不误吞）
+        if (extension.equals("ts", ignoreCase = true)) {
+            return OpenRouteRules191.isTsTextRoute(extension, mime)
+        }
         return extension in TEXT_FILE_EXTENSIONS
     }
 
