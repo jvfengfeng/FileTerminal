@@ -105,6 +105,10 @@ import androidx.media3.ui.PlayerView
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.AudioManager
+import android.media.AudioAttributes
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.runtime.rememberCoroutineScope
@@ -352,7 +356,13 @@ private fun PlayerRoot(
         ExoPlayer.Builder(activity)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15000, 30000, 1500, 1500).build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
+                true
+            )
             .build().apply {
+                // 第 152 批：音频焦点（来电/他应用抢焦点自动暂停、恢复焦点自动续播）由 Media3 按 handleAudioFocus 处理；
+                // 耳机拔出经下方广播链暂停；保险箱锁定后不继续出声见下方 unlocked 监听。
                 setPlaybackSpeed(PlaybackSpeed.restore(progressStore.prefs.getFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.DEFAULT_SPEED)))
                 volume = GestureLevels.restoreVolume(progressStore.prefs.getInt(GestureLevels.PREF_VOLUME_PERCENT, -1), progressStore.prefs.contains(GestureLevels.PREF_VOLUME_PERCENT))
                 repeatMode = if (VideoLoop.restore(progressStore.prefs.contains(VideoLoop.PREF_KEY), progressStore.prefs.getBoolean(VideoLoop.PREF_KEY, false))) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -412,6 +422,27 @@ private fun PlayerRoot(
         }
         playerLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { playerLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 第 152 批：耳机拔出（ACTION_AUDIO_BECOMING_NOISY）自动暂停，防外放；销毁时注销、幂等安全
+    DisposableEffect(player) {
+        val noisyReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && player.isPlaying) {
+                    player.pause()
+                }
+            }
+        }
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        activity.registerReceiver(noisyReceiver, filter)
+        onDispose { runCatching { activity.unregisterReceiver(noisyReceiver) } }
+    }
+
+    // 第 152 批：保险箱锁定时暂停保险箱播放（不继续出声）；本地条目不干预（纯判定见 AudioPlaybackGuard）
+    LaunchedEffect(unlocked, isVault) {
+        if (AudioPlaybackGuard.shouldPauseWhenLocked(isVault, unlocked) && player.isPlaying) {
+            player.pause()
+        }
     }
 
     var isPlaying by remember { mutableStateOf(false) }
@@ -1249,13 +1280,15 @@ private fun PlayerRoot(
                         touch()
                     },
                     onValueChangeFinished = {
-                        // 第 115 批：拖动松手 seek 落定后立即存（此前等轮询 1 秒，按 Home/杀进程在空窗内会回退到拖动前位置）
-                        player.seekTo(sliderValue.toLong())
+                        // 第 152 批：时长未知（duration 为 0 回退）时不执行越界 seek（滑杆已禁用，此处为双保险钳制）
+                        val seekTarget = AudioPlaybackGuard.seekTargetMs(sliderValue.toLong(), duration, player.currentPosition)
+                        if (AudioPlaybackGuard.isSeekEnabled(duration)) player.seekTo(seekTarget)
                         userSeeking = false
                         saveProgress()
                         touch()
                     },
                     valueRange = 0f..(duration.coerceAtLeast(1L)).toFloat(),
+                    enabled = AudioPlaybackGuard.isSeekEnabled(duration),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(
