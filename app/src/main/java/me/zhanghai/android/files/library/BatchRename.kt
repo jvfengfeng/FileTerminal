@@ -79,6 +79,11 @@ object BatchRename {
         Issue.UNCHANGED -> "名称未变，将跳过"
     }
 
+    // 第253批：本地批量重命名弹窗底部冲突脚注去重纯逻辑。弹窗顶行已说明冲突标红并阻止整批执行，
+    // 每行预览又逐项标出具体冲突原因，按钮上方再显「存在冲突项请先修正」为第三份同义提示；
+    // 此口径底部不再另显冲突脚注（恒空串），冲突拦截仍由执行按钮禁用与逐行原因承载。
+    fun conflictFooterText(hasConflict: Boolean): String = ""
+
     /** 是否存在阻止执行的冲突（UNCHANGED 不阻止）。 */
     fun hasBlockingConflict(plan: List<PlanEntry>): Boolean = plan.any { it.isConflict }
 

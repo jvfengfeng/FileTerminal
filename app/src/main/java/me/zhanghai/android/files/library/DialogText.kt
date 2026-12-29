@@ -66,6 +66,23 @@ object DialogText {
      *  此口径超 28 字手动截断（与 LONG_NAME_LIMIT 同值），短名原样、空回空串；完整名在正文/输入框内保留。 */
     fun dialogTitleText(name: String?): String = ellipsizeOneLine(name?.trim().orEmpty())
 
+    // 第253批：批量重命名预览长名纯逻辑。预览行旧名与新名各占半行，超 28 字直接尾截会截去扩展名，
+    // 同前缀同名异扩展文件不可分；此口径省略号开头保留尾段并保短扩展名（与第250批通知长名同口径），
+    // 短名与恰界原样，空回空串。完整名仍由执行计划与索引承载不变。
+    fun previewNameText(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        val limit = LONG_NAME_LIMIT
+        if (raw.length <= limit) return raw
+        val dot = raw.lastIndexOf('.')
+        val extLength = if (dot > 0) raw.length - dot - 1 else 0
+        if (extLength in 1..8) {
+            val ext = raw.substring(dot)
+            val headLength = limit - ext.length - 1
+            if (headLength >= 1) return "\u2026" + raw.substring(0, dot).takeLast(headLength) + ext
+        }
+        return "\u2026" + raw.takeLast(limit - 1)
+    }
+
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"

@@ -129,6 +129,15 @@ object VaultBatchRename {
         return batchIds.size > 1 && batchIds.any { it != item.id }
     }
 
+    // 第253批：保险箱批量预览新名行纯逻辑。未改名行新名与上一行旧名逐字相同再拼「不变」属同名双显，
+    // 此口径未改名且未阻塞时新名行只显「（不变）」不重复新名；阻塞行仍显新名加具体原因，
+    // 已改名行显箭头加新名。完整新名在阻塞原因定位与执行计划中保留。
+    fun previewNewLineText(oldName: String, newName: String, conflict: Conflict): String = when {
+        conflict != Conflict.NONE -> "\u2192 " + newName + "\uff08" + blockedReason(conflict) + "\uff09"
+        newName == oldName -> "\uff08\u4e0d\u53d8\uff09"
+        else -> "\u2192 " + newName
+    }
+
     fun blockedReason(conflict: Conflict): String = when (conflict) {
         Conflict.NONE -> ""
         Conflict.INVALID -> "新名称无效"

@@ -46,6 +46,7 @@ import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.library.BatchRename
+import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import java8.nio.file.Files
@@ -198,10 +199,10 @@ object BatchRenameDialog {
                         modifier = Modifier.fillMaxWidth().background(if (bad) MaterialTheme.colorScheme.errorContainer else Color.Transparent).padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(entry.oldName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(DialogText.previewNameText(entry.oldName), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(" → ", style = MaterialTheme.typography.bodySmall)
                         Text(
-                            entry.newName,
+                            DialogText.previewNameText(entry.newName),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
@@ -224,9 +225,11 @@ object BatchRenameDialog {
                 Button(onClick = { execute() }, enabled = !hasConflict && plan.any { it.willRename }) {
                     Text("执行重命名")
                 }
-                if (hasConflict) {
+                // 第253批：顶部策略行与逐行冲突原因已承载冲突说明，底部不再第三次重复冲突脚注
+                val conflictFooter = BatchRename.conflictFooterText(hasConflict)
+                if (conflictFooter.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Text("存在冲突项（标红），请先修正后再执行。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(conflictFooter, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
             if (resultText != null) {

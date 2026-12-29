@@ -4711,3 +4711,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filelist/BmeBatch252OpenAsTitleTest（3 test，纯逻辑无需 Robolectric）：手工复算短名与空名与恰界 28 原样、40 字 jpg 长名截断为省略号开头 28 字保扩展、42 字无扩展长名截尾省略，口径与第250批通知长名同源复用。局部变量先声明后用，跨包 import 已核（接入新增 filejob 包 FileJobNotificationRules 一行已补，单测同口径 import，已核 filelist 与 filejob 无循环依赖），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：打开为对话框长文件名标题保留扩展名可区分、短名标题不变、系统选择器顶部编辑与打开为入口及分享系统面板行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.139/294、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地打开为对话框标题展示收口、意图类型与只读授权口径不变）、向后兼容（对话框类型选项、选择器 initialIntents、分享意图与授权不变，仅标题文件名一处截断）。
+
+### 第253批：新建重命名弹窗 UI 重叠重复排查修复（1.10.140/295）
+> 暂停新大功能，不加字号间距类设置；只查新建文件、文件夹、重命名、批量重命名弹窗：标题与输入框提示重复、扩展名重复显示、冲突提示与错误提示双显、预览名与输入重复、长名截断、键盘遮挡按钮。先用 graphify query 新建重命名与 explain BatchRenameDialog、VaultBatchRename 定位，再回源码核对本地 NameDialogFragment 与 FileNameDialogFragment、CreateFile 与 CreateDirectory 与 RenameFile 三子类、保险箱 NameDialog、本地 BatchRenameDialog 与保险箱 VaultActivity 批量预览、BatchRename 与 VaultBatchRename 与 DialogText 纯逻辑。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-本地批量重命名冲突提示三处叠显】BatchRenameDialog 顶部固定文案说明冲突标红并阻止整批执行，每行预览又逐项标出具体冲突原因，执行按钮上方 hasConflict 时再显「存在冲突项请先修正」为第三份同义提示。修法：BatchRename 新增 conflictFooterText 纯逻辑（恒空串），底部改走该口径不再另显冲突脚注；拦截仍由执行按钮禁用、逐行红色与具体原因承载，计划与执行口径不变。
+2. 【真实，已修-本地批量预览长名尾截丢扩展名】预览行旧名与新名各占半行全量进单行 Text，超长时尾部省略截去扩展名，同前缀文件在预览中不可分。修法：DialogText 新增 previewNameText 纯逻辑（28 字阈、省略号开头保短扩展名、与第250批通知长名同口径），预览旧名与新名同走该口径，短名与恰界原样；执行仍用 PlanEntry 完整新名不变。
+3. 【真实，已修-保险箱批量预览未改行新名与旧名双显】VaultActivity 预览每项两行：旧名一行，新名行在未改名时拼「新名（不变）」，新名与旧名逐字相同属同名双显占一行。修法：VaultBatchRename 新增 previewNewLineText 纯逻辑，未改且未阻塞时新名行只显「（不变）」，已改行显箭头加新名，阻塞行仍显新名加具体原因；预览头「将修改 N 项」与红色冲突行口径不变。
+4. 【核查合格不改-新建与单条重命名标题提示与键盘】本地新建文件、新建文件夹与重命名共用 NameDialogFragment：标题分别为新建文件、新建文件夹、重命名，输入框 TextInputLayout 无 hint 或标题文案（布局仅 nameLayout 与 nameEdit），无标题与输入提示重复可去；扩展名在重命名输入框内随完整文件名单处承载，无另设扩展名字段双显；错误仅 nameLayout.error 一处（空、无效、过长、已存在互斥分支），确认前不另设错误行无双显；弹窗内容包在 NestedScrollView 且窗口 SOFT_INPUT_STATE_VISIBLE 键盘弹出时可滚动，确定与取消走系统对话框按钮不被键盘遮挡。保险箱单条 NameDialog 标题「重命名」与字段标签「名称」一词不同义（动作对对象），确认按钮为「保存」与标题不同文，本批不改；其输入Done确认与横向滚动由 AlertDialog 承载无同类重复。媒体库显示名重命名（不改源文件）为独立语义不在本批文件重命名口径内。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch253RenameDialogDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算冲突脚注恒空与既有计划冲突（同目录已有 b.txt 时 a 替换为 b 命中已有同名）与未变不阻塞口径、预览长名短名与恰界 28 与 40 字 jpg 截断 28 保扩展与 42 字无扩展截尾、保险箱未改行只显不变与已改行显箭头新名与阻塞行新名加批内重名或新名称无效原因。局部变量先声明后用，跨包 import 已核（接入新增 library DialogText 一行已补，单测新增 vault 包 import 已补），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造 Rule 与计划参数已核参数表。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：本地批量弹窗有冲突时顶部与逐行原因保留且底部不再第三次显冲突文案、预览长名保留扩展名、保险箱未改行只显不变、本地新建与重命名及保险箱单条重命名弹窗行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.140/295、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅预览展示文案收口、索引与执行计划不变）、向后兼容（冲突文案逐行原因、拦截文案、批量执行与单条新建重命名口径不变，仅三处展示去重）。

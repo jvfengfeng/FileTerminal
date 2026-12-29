@@ -1619,7 +1619,8 @@ private fun VaultBrowserScreen(
                             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                                 Text(entry.item.oldName, color = rowColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "→ " + entry.newName + if (entry.blocked) "（" + VaultBatchRename.blockedReason(entry.conflict) + "）" else if (!changed) "（不变）" else "",
+                                    // 第253批：未改行只显不变不再重复新名，已改行与阻塞行口径不变
+                                    VaultBatchRename.previewNewLineText(entry.item.oldName, entry.newName, entry.conflict),
                                     color = rowColor,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
