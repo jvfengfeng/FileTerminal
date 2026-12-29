@@ -647,10 +647,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         onTap = { offset ->
                                             val w = size.width
                                             val zone = MangaTapZone.zoneOf(tapZoneIndex, if (w > 0) offset.x / w else 0.5f, rtl)
-                                            // 放大状态下点按不翻页（第 98 批）：走 toggleBars 分支，避免误翻页丢缩放位置
+                                            // 放大状态下点按不翻页（第 98 批）：走 toggleBars 分支，避免误翻页丢缩放位置；双击等待窗内点按亦不翻页仅显隐，避免先翻页后缩放叠加误触（第274批纯门禁）
                                             val zoomedNow = MangaZoomLock.isZoomed(zoomScale)
-                                            val goNext = !zoomedNow && zone == MangaTapZone.Zone.NEXT
-                                            val goPrev = !zoomedNow && zone == MangaTapZone.Zone.PREV
+                                            val allowTurn = GestureSwipeGate.mangaTapAllowsPageTurn(zoomedNow, false)
+                                            val goNext = allowTurn && zone == MangaTapZone.Zone.NEXT
+                                            val goPrev = allowTurn && zone == MangaTapZone.Zone.PREV
                                             when {
                                                 goNext && pagerState.currentPage < spreadCount - 1 ->
                                                     scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }

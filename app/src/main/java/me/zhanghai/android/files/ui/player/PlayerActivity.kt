@@ -1135,16 +1135,19 @@ private fun PlayerRoot(
                 .pointerInput(player) {
                     detectTapGestures(
                         onTap = {
-                            if (!inPip) { controlsVisible = !controlsVisible; touch() }
+                            if (!inPip && me.zhanghai.android.files.ui.reader.GestureSwipeGate.playerTapAllowsToggle(userSeeking)) { controlsVisible = !controlsVisible; touch() }
                         },
-                        onDoubleTap = { togglePlay() },
+                        onDoubleTap = { if (!userSeeking) togglePlay() },
                         onLongPress = {
+                            // 长按加速在滑杆拖动中不触发，避免与拖动进度叠加（第274批）
+                            if (!userSeeking) {
                             // 长按加速：系统长按时长到达后临时 2 倍速（状态逻辑见 LongPressSpeed）；松开由 onPress 的等待协程恢复
                             longPressController.onBaseSpeedChanged(speed)
                             longPressController.onPress()
                             longPressBoosting = true
                             hint = "加速中 " + speedLabel(longPressController.effectiveSpeed) + "x"
                             player.setPlaybackSpeed(longPressController.effectiveSpeed)
+                            }
                         },
                         onPress = { offset ->
                             try {
@@ -1168,11 +1171,13 @@ private fun PlayerRoot(
                     var target = 0L
                     detectHorizontalDragGestures(
                         onDragStart = {
+                            if (!me.zhanghai.android.files.ui.reader.GestureSwipeGate.playerSeekAllowsScrub(userSeeking)) return@detectHorizontalDragGestures
                             startPosition = player.currentPosition.coerceAtLeast(0L)
                             accumulated = 0f
                             target = startPosition
                         },
                         onHorizontalDrag = { change, dragAmount ->
+                            if (!me.zhanghai.android.files.ui.reader.GestureSwipeGate.playerSeekAllowsScrub(userSeeking)) return@detectHorizontalDragGestures
                             change.consume()
                             accumulated += dragAmount
                             target = PlayerSeekScrub.targetMs(startPosition, accumulated, size.width, duration)
@@ -1194,6 +1199,7 @@ private fun PlayerRoot(
                     var currentValue = 0f
                     detectVerticalDragGestures(
                         onDragStart = { offset: Offset ->
+                            if (!me.zhanghai.android.files.ui.reader.GestureSwipeGate.playerDragAllowsLayerGesture(userSeeking)) return@detectVerticalDragGestures
                             isLeft = offset.x < size.width / 2f
                             startValue = if (isLeft) {
                                 val attrs = activity.window.attributes
@@ -1205,6 +1211,7 @@ private fun PlayerRoot(
                             currentValue = startValue
                         },
                         onVerticalDrag = { change, dragAmount ->
+                            if (!me.zhanghai.android.files.ui.reader.GestureSwipeGate.playerDragAllowsLayerGesture(userSeeking)) return@detectVerticalDragGestures
                             change.consume()
                             val ratio = PlayerSeekScrub.verticalDelta(dragAmount, size.height)
                             currentValue = GestureLevels.afterDrag(currentValue, ratio, isLeft)

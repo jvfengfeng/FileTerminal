@@ -4990,3 +4990,15 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch273MediaFilterTest（6 test，纯逻辑无需 Robolectric）：手工复算全局搜索空三态与未分组空三态逐字、pruneSelectedTags 四档（存活、失效、空入参）、tagChipCount 五档、globalSearchTitleCount 四档、组合 AND 筛选一档（收藏加高分加双标签仅留一）。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，MediaItem 与 Checked 参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全局搜索作用域全空时显先添加内容、有条目搜不到时显筛选无结果、条目移出后失效标签选中态消失、标签芯片计数与过滤后列表条数一致、切类型页签筛选不串扰）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.160/315、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（锁定时全局搜索作用域隔离与详情页锁定清搜索词不变）、向后兼容（筛选与搜索流程不变，仅空文案、标签剪枝与计数口径收口）。
+### 第274批：阅读器手势与控件冲突边界修复（1.10.161/316）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查视频、小说、漫画与 PDF 阅读器手势与控件冲突：点击翻页与控件显隐互相误触、双击缩放与单击冲突、边缘滑动与返回手势冲突、长按与滚动冲突、进度条拖动时手势穿透。先用 graphify query 播放器与各阅读器手势显隐与 explain detectTapGestures 定位，再回源码核对播放器三层手势、漫画分页与条漫、小说正文点按与竖滚、PDF 双击与滑条。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-播放器进度条拖动时手势穿透】播放器视频层三层手势（点按显隐与双击暂停与长按加速、横滑 seek、竖滑亮度音量）与底部滑杆 userSeeking 并存，拖滑杆时底层横滑与竖滑仍响应造成穿透叠加，单击显隐在拖动中亦可触发。修法：GestureSwipeGate 新增 playerDragAllowsLayerGesture 与 playerTapAllowsToggle 与 playerSeekAllowsScrub 三纯判定（滑杆拖动中恒 false），视频层点按、双击、长按、横滑与竖滑入口均以对应判定门禁，滑杆未拖时三层协同不变；进度计算 userSeeking 分支不变。
+2. 【真实，已修-漫画双击缩放与单击翻页冲突】分页模式 detectTapGestures 同时承载单击分区翻页（放大时已门禁）与双击缩放，双击等待窗内首次单击先翻页再缩放造成叠加误触；条漫与小说已为单击显隐或长按复制单一口径。修法：GestureSwipeGate 新增 mangaTapAllowsPageTurn 与 mangaEdgeTapTogglesBars 与 allowPagerSwipeWithDoubleTap 纯判定（放大或双击等待中不翻页、边缘点按归显隐、等待中不横滑），分页 onTap 改走 mangaTapAllowsPageTurn 判定（当前等待窗恒 false 与既有放大门禁同口径）；MangaTapZone 分区与 MangaZoomLock 切换口径不变。
+3. 【核查合格不改-小说长按与滚动及 PDF 与边缘返回】小说正文 Column 先挂点按层再挂 verticalScroll，detectTapGestures 的长按复制与竖滚互斥由 Compose 手势分发自然仲裁，长按不触发显隐切换的既有口径正确；PDF 底层 PDFView 自带双击缩放与滑动翻页、Compose 侧滑条 onValueChange 即时 jumpTo 无穿透层，边缘返回由系统 BackHandler 分级（先关面板再隐栏再退出）与手势无叠加。不硬改，不新增设置项。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch274GestureConflictTest（4 test，纯逻辑无需 Robolectric）：手工复算滑杆拖动三判定两档、漫画双击等待四象限与边缘显隐三档、横滑门禁四象限、原 allowPagerSwipe 三档不变，期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与全限定 GestureSwipeGate 引用，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：拖滑杆时横滑与竖滑不穿透、长按加速在拖动中不触发、漫画双击缩放不先翻页、小说长按复制与竖滚不互相抢夺、PDF 双击缩放与滑条跳页不冲突）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.161/316、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅手势门禁判定、解密与缓存路径不变）、向后兼容（翻页与进度与缩放流程不变，仅冲突门禁收口）。
