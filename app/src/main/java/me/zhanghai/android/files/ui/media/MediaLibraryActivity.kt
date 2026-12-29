@@ -13,11 +13,8 @@ import me.zhanghai.android.files.library.DateBoundRules
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
 import me.zhanghai.android.files.library.CoverCorner
-import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.GridTitleLines
 import me.zhanghai.android.files.library.GridTitleFontSize
-import me.zhanghai.android.files.library.ListTitleLines
-import me.zhanghai.android.files.library.ListTitleFontSize
 import me.zhanghai.android.files.library.SubtitleFontSize
 import me.zhanghai.android.files.library.GroupHeaderFontSize
 import me.zhanghai.android.files.library.TagChipFontSize
@@ -1193,11 +1190,8 @@ private fun GroupsOverview(
     // 继续/最近专区数量档位：全局单键 continue_limit（不按作用域/类型分开），默认 12 条与旧版一致
     var continueLimitIndex by remember(type, scope) { mutableStateOf(ContinueLimit.restoreIndex(prefs.getInt(ContinueLimit.PREF_KEY, ContinueLimit.DEFAULT_INDEX))) }
     var coverCornerIndex by remember(type, scope) { mutableStateOf(CoverCorner.restoreIndex(prefs.getInt(CoverCorner.PREF_KEY, CoverCorner.DEFAULT_INDEX))) }
-    var listRowHeightIndex by remember(type, scope) { mutableStateOf(ListRowHeight.restoreIndex(prefs.getInt(ListRowHeight.PREF_KEY, ListRowHeight.DEFAULT_INDEX))) }
     var gridTitleLinesIndex by remember(type, scope) { mutableStateOf(GridTitleLines.restoreIndex(prefs.getInt(GridTitleLines.PREF_KEY, GridTitleLines.DEFAULT_INDEX))) }
     var gridTitleFontSizeIndex by remember(type, scope) { mutableStateOf(GridTitleFontSize.restoreIndex(prefs.getInt(GridTitleFontSize.PREF_KEY, GridTitleFontSize.DEFAULT_INDEX))) }
-    var listTitleLinesIndex by remember(type, scope) { mutableStateOf(ListTitleLines.restoreIndex(prefs.getInt(ListTitleLines.PREF_KEY, ListTitleLines.DEFAULT_INDEX))) }
-    var listTitleFontSizeIndex by remember(type, scope) { mutableStateOf(ListTitleFontSize.restoreIndex(prefs.getInt(ListTitleFontSize.PREF_KEY, ListTitleFontSize.DEFAULT_INDEX))) }
     var subtitleFontSizeIndex by remember(type, scope) { mutableStateOf(SubtitleFontSize.restoreIndex(prefs.getInt(SubtitleFontSize.PREF_KEY, SubtitleFontSize.DEFAULT_INDEX))) }
     var gridSpacingIndex by remember(type, scope) { mutableStateOf(GridSpacing.restoreIndex(prefs.getInt(GridSpacing.PREF_KEY, GridSpacing.DEFAULT_INDEX))) }
     var tagChipFontSizeIndex by remember(type, scope) { mutableStateOf(TagChipFontSize.restoreIndex(prefs.getInt(TagChipFontSize.PREF_KEY, TagChipFontSize.DEFAULT_INDEX))) }
@@ -1205,7 +1199,7 @@ private fun GroupsOverview(
     var librarySearchFontSizeIndex by remember(type, scope) { mutableStateOf(LibrarySearchFontSize.restoreIndex(prefs.getInt(LibrarySearchFontSize.PREF_KEY, LibrarySearchFontSize.DEFAULT_INDEX))) }
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
-    val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAdded(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
+    val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAddedExcluding(allEntries, ContinueLimit.limitOf(continueLimitIndex), continuing.map { it.item.key }.toSet()) }
     val smartGroups = remember(allEntries, scope) { SmartGroups.groups(allEntries, scope, System.currentTimeMillis()) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
     // 标签使用统计：按当前作用域隔离计数（锁定时 allEntries 已不含保险箱条目，计数自然不显示保险箱标签）
@@ -1386,11 +1380,6 @@ private fun GroupsOverview(
                         TextButton(onClick = { coverCornerIndex = i; prefs.edit().putInt(CoverCorner.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(CoverCorner.label(i), coverCornerIndex == i), fontWeight = if (coverCornerIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (coverCornerIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text("列表行高 " + ListRowHeight.label(listRowHeightIndex), style = MaterialTheme.typography.labelMedium)
-                    ListRowHeight.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listRowHeightIndex = i; prefs.edit().putInt(ListRowHeight.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListRowHeight.label(i), listRowHeightIndex == i), fontWeight = if (listRowHeightIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listRowHeightIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
-                    }
-                    Spacer(Modifier.width(8.dp))
                     Text("网格标题 " + GridTitleLines.label(gridTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
                     GridTitleLines.LABELS.indices.forEach { i ->
                         TextButton(onClick = { gridTitleLinesIndex = i; prefs.edit().putInt(GridTitleLines.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridTitleLines.label(i), gridTitleLinesIndex == i), fontWeight = if (gridTitleLinesIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (gridTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
@@ -1399,16 +1388,6 @@ private fun GroupsOverview(
                     Text("网格标题字号 " + GridTitleFontSize.label(gridTitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
                     GridTitleFontSize.LABELS.indices.forEach { i ->
                         TextButton(onClick = { gridTitleFontSizeIndex = i; prefs.edit().putInt(GridTitleFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(GridTitleFontSize.label(i), gridTitleFontSizeIndex == i), fontWeight = if (gridTitleFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (gridTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text("列表标题 " + ListTitleLines.label(listTitleLinesIndex), style = MaterialTheme.typography.labelMedium)
-                    ListTitleLines.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listTitleLinesIndex = i; prefs.edit().putInt(ListTitleLines.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListTitleLines.label(i), listTitleLinesIndex == i), fontWeight = if (listTitleLinesIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listTitleLinesIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text("列表标题字号 " + ListTitleFontSize.label(listTitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
-                    ListTitleFontSize.LABELS.indices.forEach { i ->
-                        TextButton(onClick = { listTitleFontSizeIndex = i; prefs.edit().putInt(ListTitleFontSize.PREF_KEY, i).apply() }) { Text(A11yLabels.optionLabel(ListTitleFontSize.label(i), listTitleFontSizeIndex == i), fontWeight = if (listTitleFontSizeIndex == i) FontWeight.Bold else FontWeight.Normal, color = if (listTitleFontSizeIndex == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("副行字号 " + SubtitleFontSize.label(subtitleFontSizeIndex), style = MaterialTheme.typography.labelMedium)
@@ -1896,7 +1875,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
         ProgressLine(progress, subtitleFontSizeIndex)
         if (progress.type == MediaLibrary.TYPE_MANGA) {
             val mangaStats = MangaPageSpeed.statsOf(progress.spentMs, progress.value, progress.total)
-            val mangaLine = MangaPageSpeed.summaryLine(mangaStats)
+            val mangaLine = MangaPageSpeed.cardSummaryLine(mangaStats, percentOf(progress) != null)
             if (mangaLine.isNotEmpty()) {
                 Text(mangaLine, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -1904,7 +1883,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                progressSummary(progress),
+                CardInfoDedup.finishedProgressSummary(progressSummary(progress), percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0)) ?: "",
                 fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -2144,15 +2123,16 @@ private fun UngroupedItemCard(
         ProgressLine(progress, subtitleFontSizeIndex)
         if (item.type == MediaLibrary.TYPE_MANGA) {
             val mangaStats = MangaPageSpeed.statsOf(item.spentMs, progress?.value ?: 0L, progress?.total ?: 0L)
-            val mangaLine = MangaPageSpeed.summaryLine(mangaStats)
+            val mangaLine = MangaPageSpeed.cardSummaryLine(mangaStats, percentOf(progress) != null)
             if (mangaLine.isNotEmpty()) {
                 Text(mangaLine, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val bottomText = CardInfoDedup.bottomLine(item.favorite, progress?.let { progressSummary(it) }, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
-            if (CardInfoDedup.hasBottomLine(item.favorite, progress?.let { progressSummary(it) }, item.spentMs)) {
+            val bottomSummary = CardInfoDedup.finishedProgressSummary(progress?.let { progressSummary(it) }, percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0))
+            val bottomText = CardInfoDedup.bottomLine(item.favorite, bottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
+            if (CardInfoDedup.hasBottomLine(item.favorite, bottomSummary, item.spentMs)) {
                 Text(
                     bottomText,
                     fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
@@ -3083,9 +3063,10 @@ private fun ContinueCard(
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 第 106 批：与主卡片同口径——无收藏/进度/累计时不渲染底部行（原无条件 Text + "未开始" 占位每卡多空一行）
-            if (CardInfoDedup.hasBottomLine(item.favorite, entry.progress?.let { progressSummary(it) }, item.spentMs)) {
+            val continueBottomSummary = CardInfoDedup.finishedProgressSummary(entry.progress?.let { progressSummary(it) }, percentOf(entry.progress) != null && CardInfoDedup.isFinished(percentOf(entry.progress) ?: 0))
+            if (CardInfoDedup.hasBottomLine(item.favorite, continueBottomSummary, item.spentMs)) {
                 Text(
-                    CardInfoDedup.bottomLine(item.favorite, entry.progress?.let { progressSummary(it) }, item.spentMs) { MediaLibraryQuery.formatSpent(it) },
+                    CardInfoDedup.bottomLine(item.favorite, continueBottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) },
                     fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

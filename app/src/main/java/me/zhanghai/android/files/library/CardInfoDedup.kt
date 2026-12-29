@@ -42,6 +42,12 @@ object CardInfoDedup {
         return if (clamped >= 100) "已读完 100%" else "进度 " + clamped + "%"
     }
 
+    // 第233批：已读完时底部行不再重复进度摘要——百分比行已显示已读完 100%，同条目的页码或章节摘要与之同义重复；未读完原样返回，空摘要保持空
+    fun finishedProgressSummary(progressSummary: String?, finishedByPercent: Boolean): String? {
+        if (finishedByPercent) return null
+        return progressSummary
+    }
+
     /** 是否已读完（进度行与底部行都不再重复「已读完」时由界面以此判定，100 才算）。 */
     fun isFinished(percent: Int): Boolean = percent.coerceIn(0, 100) >= 100
 

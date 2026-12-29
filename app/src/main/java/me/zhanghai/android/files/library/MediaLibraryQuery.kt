@@ -180,6 +180,12 @@ object MediaLibraryQuery {
     fun recentAdded(entries: List<MediaEntry>, limit: Int = 12): List<MediaEntry> =
         entries.sortedByDescending { it.item.addedAt }.take(limit.coerceAtLeast(0))
 
+    // 第233批：最近添加专区与继续观看专区同屏时按 key 去重——同条目刚加入又在读会以两张同封面卡重复出现，优先保留继续观看卡，recentAdded 传入其 key 集后剔除重叠
+    fun recentAddedExcluding(entries: List<MediaEntry>, limit: Int = 12, excludeKeys: Set<String> = emptySet()): List<MediaEntry> {
+        if (excludeKeys.isEmpty()) return recentAdded(entries, limit)
+        return entries.filter { it.item.key !in excludeKeys }.sortedByDescending { it.item.addedAt }.take(limit.coerceAtLeast(0))
+    }
+
     /** 全部标签（去重、按条目出现计数倒序、同频按名称）；供筛选条展示。 */
     fun allTags(entries: List<MediaEntry>): List<Pair<String, Int>> {
         // 第131批：与 TagFilter/TagStats 同口径规范化计数（旧库 "SciFi"/"scifi" 合并为一档）

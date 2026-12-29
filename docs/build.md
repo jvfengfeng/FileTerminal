@@ -4411,3 +4411,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch232DuplicateLinkBoundaryTest（5 test，纯逻辑）：手工复算同 inode 判定五档（同设备同号 true、异设备异号 false、零负号 false）、硬链接去重留字典序首条且未知 key 独立保留、旧路径失效两档加空路径一档、shouldSkip 链接目录与链接文件与真实目录与隐藏名四档。局部变量先声明后用，跨包 import 已核（java.nio.file.Files 与 BasicFileAttributes 均为既有平台符号、fileKey 为既有扩展点），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增判定均在既有纯逻辑对象内。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：符号链接目录不再重复扫描、硬链接多路径只报一份且可释放不虚报、同 inode 路径不被全选误删、扫描中改名文件不以旧路径入组、普通同大小同样本同全哈希判定与保留最旧口径不变、保险箱文件仍不参与）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.119/274、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触、扫描根仍仅外部存储）、向后兼容（大小与样本与全哈希与保留与批量回收站口径不变，仅补链接去重与改名跳过两处）。
+
+### 第233批：媒体库卡片与网格列表 UI 重叠重复排查修复（1.10.120/275）
+> 暂停新大功能，不加字号间距类设置；只查媒体库（含保险箱媒体库）卡片与网格及列表两种布局：标题、类型徽标、进度条与进度百分比、评分、最近观看时间等是否重复显示同一信息、互相重叠或遮挡封面、长标题截断无省略、选中多选态与置顶收藏标记分辨、深浅色文字对比度、空状态与加载中与错误状态文案重叠或重复；重复入口或重复信息合并或去掉其一。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（徽标配色与进度口径与专区排序与菜单入口不变，仅补三处重复信息合并）。先用 graphify query MediaLibraryActivity media library card grid list item title badge progress rating layout 与 query MediaLibrary cards thumbnails grouping 与 explain MediaLibraryActivity 定位链路，再回源码核对 ui/media/MediaLibraryActivity 的 ContinueCard 与 RecentCard 与 UngroupedItemCard 与 GroupItemCard 与 GroupFolderCard 与 SmartGroupCard 与 CoverWithBadge 与 ProgressLine 与 CardInfoDedup 与 MangaPageSpeed.summaryLine 与 recentAdded 与 continueWatching 的同屏叠加与文案口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-继续观看与最近添加同条目双卡重复】ui/media/MediaLibraryActivity 中 continueWatching 与 recentAdded 双专区同屏、无 key 互斥：刚加入媒体库又开始在读的同条目会以两张同封面同标题卡前后重复出现（ContinueCard 与最近添加同型卡）。修法：MediaLibraryQuery 新增 recentAddedExcluding 纯逻辑，专区传入 continuing 的 key 集整表剔除重叠，专区排序与空时整区不渲染不变。
+2. 【真实，已修-已读完进度三处同义重复】ProgressLine 在总页数已知时显示百分比行「已读完 100%」，同卡底部行又拼进度摘要（漫画第 N/M 页、小说第 N 章或视频时间点），RecentCard 底部行亦直显同一摘要；漫画卡 MangaPageSpeed.summaryLine 读完时又输出「已读完」加累计整行，三处互为同义重复占位并挤压 48dp 菜单按钮空间（长摘要单行省略但语义重复）。修法：CardInfoDedup 新增 finishedProgressSummary（已读完且百分比已知时摘要抑制、走既有累计回退）与 MangaPageSpeed.cardSummaryLine（已读完且百分比已知时整行抑制），三处卡片改经新口径，未读完与无总量口径不变，阅读器内 summaryLine 调用不触。
+3. 【真实，已修-列表设置入口无对应列表渲染】媒体库顶部设置行含「列表行高」「列表标题」「列表标题字号」三组入口，源码核查主媒体库（本地与保险箱双作用域）只有 LazyVerticalGrid 网格一布局、无列表行 composable 消费 listRowHeightIndex 与 listTitleLinesIndex 与 listTitleFontSizeIndex，调整无任何视觉效果属重复失效入口。修法：移除继续观看区设置行中上述三组 label 与 TextButton 组及其状态变量与 import，网格标题与副行与评分与收藏与多选入口不变（不新增任何字号间距类设置项）。
+4. 【核查合格不改-标题徽标评分时间与选中态与空状态】CardTitle 与 RecentOpenedText 与 SizeText 均 maxLines 1 或既定行数加 Ellipsis 长标题有省略，SizeText 与 RecentOpenedText 对未知空值不渲染不占位；封面角标 CoverWithBadge 保险箱橙与本地绿白字对比已在第121批核定达标、深浅色主题白字不随主题变不改，选中态 Checkbox 置于封面左上与命名空间徽标右上不重叠、UngroupedItemCard 选中淡底 primaryContainer 在既有口径，收藏仅底部 ★ 收藏 文案无与置顶标记并置，空状态 EmptyHint 在最近与未分组与分组与智能分组详情四区互不叠加（均 span 整行单条渲染）、加载与错误状态本界面同步读内存索引无异步加载态故无重叠，本批不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch233MediaCardDedupTest（3 test，纯逻辑）：手工复算重叠剔除三条与全排除与 limit 0、已读完抑制五档、漫画读完新行两档与未读完预计剩余保留。局部变量先声明后用，跨包 import 已核（新增引用均为既有同包纯逻辑与既有 percentOf，移除 ListRowHeight 与 ListTitleLines 与 ListTitleFontSize 三处 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同一条目不再同屏双卡、已读完卡只见百分比行与累计不再三处重复读完、继续观看与最近与评分与收藏与多选与空状态不变、设置行不再有列表类无效入口、保险箱媒体库同口径且锁定时不显示保险箱条目）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.120/275、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触新字段、仅展示层去重）、向后兼容（徽标与进度与专区排序与菜单不变，仅合并三处重复信息）。

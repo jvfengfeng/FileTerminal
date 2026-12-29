@@ -104,4 +104,10 @@ object MangaPageSpeed {
         parts.add("预计剩余 " + ReadingTimeEstimate.formatMinutes(ceil(remSec.toDouble() / 60.0).roundToLong()))
         return parts.joinToString(" · ")
     }
+
+    // 第233批：卡片专用口径——已有进度条百分比行时已读完不再重复整行（百分比行已显示已读完 100%，累计时长改由卡片底部行承接）
+    fun cardSummaryLine(stats: Stats, hasProgressPercent: Boolean): String {
+        if (stats.finished && hasProgressPercent) return ""
+        return summaryLine(stats)
+    }
 }
