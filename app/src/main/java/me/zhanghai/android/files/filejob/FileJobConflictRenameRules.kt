@@ -25,7 +25,11 @@ object FileJobConflictRenameRules {
             sb.append(ch)
             hasContent = true
         }
-        val cleaned = sb.toString()
+        // 净化后仍不得含 ".." 穿越片段、不得以点开头（"."、".."/".hidden" 等会构成当前/上级目录或隐藏名）：
+        // 先折掉全部 ".." 片段，再裁掉首部残留的点与空白；结果为空回退原名。
+        var cleaned = sb.toString()
+        while (cleaned.contains("..")) cleaned = cleaned.replace("..", "")
+        cleaned = cleaned.trimStart('.', ' ')
         return if (cleaned.isEmpty()) fallbackName else cleaned
     }
 }

@@ -26,8 +26,11 @@ class BmeBatch211CopyMoveBoundaryTest {
     }
 
     @Test fun conflictRenameSanitizesTraversalAndSeparators() {
-        // 手工复算：路径段、分隔符与控制符清掉，回退原名；合法名原样；首尾空白裁剪
-        assertEquals(".. b", FileJobConflictRenameRules.normalizeRenameName("../b", "a.txt"))
+        // 手工复算：路径段、分隔符与控制符清掉，净化结果不得残留 ".." 或以点开头，回退原名；合法名原样；首尾空白裁剪
+        assertEquals("b", FileJobConflictRenameRules.normalizeRenameName("../b", "a.txt"))
+        assertEquals("a.txt", FileJobConflictRenameRules.normalizeRenameName("..", "a.txt"))
+        assertEquals("hidden", FileJobConflictRenameRules.normalizeRenameName(".hidden", "a.txt"))
+        assertEquals("ab", FileJobConflictRenameRules.normalizeRenameName("a..b", "x"))
         assertEquals("b", FileJobConflictRenameRules.normalizeRenameName("..\\\\b", "a.txt"))
         assertEquals("a.txt", FileJobConflictRenameRules.normalizeRenameName("../", "a.txt"))
         assertEquals("a.txt", FileJobConflictRenameRules.normalizeRenameName("", "a.txt"))
