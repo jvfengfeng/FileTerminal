@@ -4966,3 +4966,15 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch271LargeFontTruncationTest（2 test，纯逻辑无需 Robolectric）：手工复算 issueLine 三档（加密数据缺失、孤儿节点、大小不一致）与 issueOf 解密失败映射一档，期望逐字对账既有 kindLabel 口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入 TextOverflow，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，VaultIntegrity.Issue 参数表已核（fileName 与 kind 两参）未构造错误参数。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：大字体下最近观看行与最近打开副行末尾省略号、保险箱完整性长文件名问题行单行省略且对话框按钮不被挤出、视频书签长备注两行省略且备注与删除钮可点、小说十一钮顶栏在系统 1.3 倍字体下标题仍省略不遮挡图标）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.158/313、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示截断口径、解密与缓存路径不变）、向后兼容（翻页与进度保存、书签与完整性校验流程不变，仅长文本省略收口）。
+### 第272批：保险箱导入导出进度结果UI与边界修复（1.10.159/314）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查保险箱导入与导出流程：进度与结果信息重复显示、失败原因被吞或文案含糊、同名冲突处理不一致、取消后状态残留、长文件名在进度或结果弹窗截断无省略、部分成功计数口径不一致。先用 graphify query VaultManager ingest export progress 与 explain VaultManager 定位，再回源码核对导入门卫与逐项失败、结果汇总、取消中途与统计阶段、单项与批量导出及长文件名展示。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-导入失败原因被吞】VaultManager.ingest 锁定与已有导入门卫只回裸文件名无原因，逐项加密失败与保存索引失败只回固定词，VaultActivity 顶层捕获只回导入失败，失败类别不可见。修法：VaultExportCheck 新增 sanitizeFailureDetail 纯逻辑（空回未知原因、空间类回磁盘空间不足、其余压缩空白后 40 字摘要）；门卫失败带保险箱已上锁或已有导入进行中原因，逐项加密与保存索引失败带净化后异常摘要（内存不足口径不变）；界面顶层捕获改走 VaultImportCheck.importFailureDetail；VaultBatchOps 与门卫纯逻辑同步入测。
+2. 【真实，已修-取消后剩余项计数丢失】VaultActivity 结果汇总中 cancelled 三元为同值死代码，取消中途剩余项既不计跳过也不计失败，仅靠附注文案提示；VaultBatchOps.Summary 只有锁定停止字段无取消停止字段，批量导出取消停止在 headline 无对应段。修法：VaultImportCheck.Summary 加 cancelledSkipped 字段（默认 0，旧三参构造兼容），line 在有值时追加取消未处理计数；新增 pendingAfterCancel 纯逻辑（待导入减已导入减失败下限 0），界面在 cancelled 时传入该计数且附注仅在余数 0 时保留；VaultBatchOps.Summary 加 cancelledStopped 字段（默认 false，旧汇总调用兼容），headline 有值时追加已取消剩余未处理，exportMany 传入 cancelledStopped。
+3. 【真实，已修-单项导出失败原因被吞】VaultManager.export 已把失败原因写入 lastExportFailure，但单项导出界面在 export 返回 null 时只弹导出失败裸文案、捕获异常也只置 null，与批量导出的 failureReason 口径不一致。修法：VaultManager 新增 consumeLastExportFailure 取走并清空最近失败原因，单项导出在结果为 null 时取该原因（捕获异常时用异常信息兜底），Snackbar 经 VaultExportCheck.failureReason 输出真实原因类别（空间不足或带摘要的导出失败）；批量导出路径不变。确认对话框长文件名展示另补 maxLines 7 加 Ellipsis，与预检列表两行省略同口径。不硬改同名策略与进度显示：预检策略与提交阶段 uniqueName 兜底编号双端一致、进度当前名已为两行省略，不另动。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch272ImportExportResultTest（3 test，纯逻辑无需 Robolectric）：手工复算 pendingAfterCancel 三档（余 2、恰完 0、溢出下限 0）、Summary 四参构造与 line 逐字、门卫标签两档、sanitizeFailureDetail 三档（空、空间类、空白压缩）与 importFailureDetail 两档、取消停止 headline 一档，期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入 TextOverflow，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，Summary 与 Checked 参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：锁定态导入结果见已上锁原因、加密中途失败见摘要、取消中途结果含取消未处理计数且不与附注重复、单项导出失败见真实原因类别、确认弹窗长文件名省略）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.159/314、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅失败摘要净化展示、加密与导出落盘路径不变）、向后兼容（IngestResult 字段不变、Summary 新字段均带默认值旧构造兼容、导入导出流程不变）。

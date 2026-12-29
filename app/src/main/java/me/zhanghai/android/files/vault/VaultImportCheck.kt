@@ -138,16 +138,25 @@ object VaultImportCheck {
 
     /** 执行结果汇总（纯逻辑）：成功数取实际导入计数，跳过/失败列表计数由调用方传入的检查结果与失败名推导。
      *  给定预检结果与执行失败名集合，汇总三段计数与一行文案（与界面 Snackbar 同口径「已移入 X 项」起头保留）。 */
-    data class Summary(val imported: Int, val skipped: Int, val failed: Int) {
+    data class Summary(val imported: Int, val skipped: Int, val failed: Int, val cancelledSkipped: Int = 0) {
         fun line(): String = "已移入 " + imported + " 项" +
             (if (skipped > 0) "；跳过 " + skipped + " 项" else "") +
-            (if (failed > 0) "；失败 " + failed + " 项" else "")
+            (if (failed > 0) "；失败 " + failed + " 项" else "") +
+            (if (cancelledSkipped > 0) "；取消未处理 " + cancelledSkipped + " 项" else "")
     }
 
-    fun summarize(checked: List<Checked>, importedCount: Int, failedCount: Int): Summary {
+    fun summarize(checked: List<Checked>, importedCount: Int, failedCount: Int, cancelledSkipped: Int = 0): Summary {
         val skipped = checked.count { !it.shouldImport }
-        return Summary(importedCount.coerceAtLeast(0), skipped, failedCount.coerceAtLeast(0))
+        return Summary(importedCount.coerceAtLeast(0), skipped, failedCount.coerceAtLeast(0), cancelledSkipped.coerceAtLeast(0))
     }
+
+    fun pendingAfterCancel(toImportCount: Int, importedCount: Int, failedCount: Int): Int =
+        (toImportCount - importedCount.coerceAtLeast(0) - failedCount.coerceAtLeast(0)).coerceAtLeast(0)
+
+    fun gateFailureLabel(locked: Boolean): String = if (locked) "保险箱已上锁" else "已有导入进行中"
+
+    fun importFailureDetail(throwable: Throwable): String =
+        if (throwable is OutOfMemoryError) "内存不足" else "加密失败：" + VaultExportCheck.sanitizeFailureDetail(throwable.message)
 
     /** 预检列表一行文案：名 + 大小口径数字 + 问题标签（保险箱内列表用，纯数字与状态词、无路径）。 */
     fun lineOf(checked: Checked): String {

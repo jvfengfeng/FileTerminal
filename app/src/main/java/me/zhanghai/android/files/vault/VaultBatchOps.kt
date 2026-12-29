@@ -11,7 +11,8 @@ object VaultBatchOps {
         val failed: List<ItemResult>,
         val skipped: List<ItemResult>,
         val lockedStopped: Boolean = false,
-        val total: Int = 0
+        val total: Int = 0,
+        val cancelledStopped: Boolean = false
     ) {
         val failedCount: Int get() = failed.size
         val skippedCount: Int get() = skipped.size
@@ -21,6 +22,7 @@ object VaultBatchOps {
             if (failed.isNotEmpty()) parts += "失败 ${failed.size} 项"
             if (skipped.isNotEmpty()) parts += "跳过 ${skipped.size} 项"
             if (lockedStopped) parts += "已上锁，剩余未处理"
+            if (cancelledStopped) parts += "已取消，剩余未处理"
             if (total > 0) parts += "共 $total 项"
             return parts.joinToString("，")
         }
@@ -48,11 +50,11 @@ object VaultBatchOps {
         return if (trimmed.isEmpty() || trimmed == "." || trimmed == "..") "exported" else trimmed
     }
 
-    fun summarize(results: List<ItemResult>, total: Int = results.size, lockedStopped: Boolean = false): Summary {
+    fun summarize(results: List<ItemResult>, total: Int = results.size, lockedStopped: Boolean = false, cancelledStopped: Boolean = false): Summary {
         val success = results.count { it.outcome == Outcome.SUCCESS }
         val failed = results.filter { it.outcome == Outcome.FAILED }
         val skipped = results.filter { it.outcome == Outcome.SKIPPED_NOT_FOUND || it.outcome == Outcome.SKIPPED_LOCKED || it.outcome == Outcome.SKIPPED_CANCELLED }
-        return Summary(success, failed, skipped, lockedStopped, total)
+        return Summary(success, failed, skipped, lockedStopped, total, cancelledStopped)
     }
 
     /** 删除确认文案（第62批起进入保险箱回收站，30 天内可恢复）。 */

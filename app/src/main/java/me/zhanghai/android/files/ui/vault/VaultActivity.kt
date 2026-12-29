@@ -1017,18 +1017,22 @@ private fun VaultBrowserScreen(
                             },
                             onExport = {
                                 scope.launch {
+                                    var exportFailure: String? = null
                                     val target = withContext(Dispatchers.IO) {
                                         val downloads = android.os.Environment.getExternalStoragePublicDirectory(
                                             android.os.Environment.DIRECTORY_DOWNLOADS
                                         )
                                         try {
-                                            VaultManager.export(node.id, downloads)
+                                            val exported = VaultManager.export(node.id, downloads)
+                                            if (exported == null) exportFailure = VaultManager.consumeLastExportFailure()
+                                            exported
                                         } catch (e: Exception) {
+                                            exportFailure = e.message
                                             null
                                         }
                                     }
                                     snackbarHostState.showSnackbar(
-                                        if (target != null) "已导出到 Download/${target.name}" else "导出失败"
+                                        if (target != null) "已导出到 Download/${target.name}" else VaultExportCheck.failureReason(exportFailure)
                                     )
                                 }
                             },
@@ -1170,7 +1174,9 @@ private fun VaultBrowserScreen(
                         pendingFiles.take(6).joinToString("\n") { "· ${it.name}" } +
                             if (pendingFiles.size > 6) "\n· …" else "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 7,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (strat in VaultImportCheck.Strategy.values()) {
@@ -1205,15 +1211,15 @@ private fun VaultBrowserScreen(
                                 try {
                                     VaultManager.ingest(toImport, renameMap)
                                 } catch (t: Throwable) {
-                                    val reason = if (t is OutOfMemoryError) "内存不足" else "导入失败"
+                                    val reason = VaultImportCheck.importFailureDetail(t)
                                     IngestResult(0, toImport.map { "${it.name}（$reason）" })
                                 }
                             }
-                            val failedCount = if (result.cancelled) result.failed.size else result.failed.size
-                            val summary = VaultImportCheck.summarize(checkedEntries, result.imported, failedCount)
+                            val pendingAfterCancel = if (result.cancelled) VaultImportCheck.pendingAfterCancel(toImport.size, result.imported, result.failed.size) else 0
+                            val summary = VaultImportCheck.summarize(checkedEntries, result.imported, result.failed.size, pendingAfterCancel)
                             val message = buildString {
                                 append(summary.line())
-                                if (result.cancelled) append("（已取消，剩余条目未处理）")
+                                if (result.cancelled && pendingAfterCancel == 0) append("（已取消，剩余条目未处理）")
                                 if (result.failed.isNotEmpty()) {
                                     append("：")
                                     append(result.failed.take(3).joinToString("、"))

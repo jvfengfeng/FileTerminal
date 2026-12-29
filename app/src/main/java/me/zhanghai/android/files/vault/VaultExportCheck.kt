@@ -57,6 +57,16 @@ object VaultExportCheck {
         return Issue.OK
     }
 
+    fun sanitizeFailureDetail(message: String?): String {
+        val raw = message.orEmpty().trim()
+        if (raw.isEmpty()) return "未知原因"
+        val lower = raw.lowercase(java.util.Locale.ROOT)
+        return when {
+            lower.contains("no space") || lower.contains("enospc") || raw.contains("空间不足") -> "磁盘空间不足"
+            else -> raw.replace(Regex("\s+"), " ").take(40)
+        }
+    }
+
     /** 导出失败原因文案（第130批）：空间类异常明确提示磁盘空间不足，其余带异常信息摘要，不再统一「导出失败」无信息。 */
     fun failureReason(message: String?): String {
         val m = message.orEmpty()

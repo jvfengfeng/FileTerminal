@@ -716,6 +716,12 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     @Volatile private var lastExportFailure: String? = null
 
+    fun consumeLastExportFailure(): String? {
+        val value = lastExportFailure
+        lastExportFailure = null
+        return value
+    }
+
     /** 当前索引内全部节点快照（供媒体库扫描媒体文件用）。 */
     override fun listAllNodes(): List<VaultNode> = synchronized(lock) { index?.activeNodes() ?: emptyList() }
 
@@ -1310,9 +1316,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             val idx = index
             val key = masterKey
             if (idx == null || key == null || !_unlocked.value) {
-                return IngestResult(0, files.map { it.name })
+                return IngestResult(0, files.map { "${it.name}（保险箱已上锁）" })
             }
-            if (ingestRunning) return IngestResult(0, files.map { it.name })
+            if (ingestRunning) return IngestResult(0, files.map { "${it.name}（已有导入进行中）" })
             ingestRunning = true
             ingestCancelRequested = false
             lockAfterIngest = false
@@ -1366,7 +1372,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                     } catch (t: Throwable) {
                         // 包括 OutOfMemoryError 等 Error：清理已写出的临时密文，记录失败并继续其它条目
                         batch.blobs.forEach { it.delete() }
-                        failed += "${file.name}（${if (t is OutOfMemoryError) "内存不足" else "加密失败"}）"
+                        failed += "${file.name}（${if (t is OutOfMemoryError) "内存不足" else "加密失败：${VaultExportCheck.sanitizeFailureDetail(t.message)}"}）"
                         continue
                     }
                     // 2) 提交阶段（短暂持锁）：解决重名、登记节点并保存索引；失败回滚内存节点
@@ -1385,7 +1391,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                                 saveIndexLocked()
                             } catch (t: Throwable) {
                                 batch.nodes.asReversed().forEach { idx.removeSingle(it.id) }
-                                commitError = "${file.name}（${if (t is OutOfMemoryError) "内存不足" else "保存索引失败"}）"
+                                commitError = "${file.name}（${if (t is OutOfMemoryError) "内存不足" else "保存索引失败：${VaultExportCheck.sanitizeFailureDetail(t.message)}"}）"
                             }
                         }
                     }
@@ -1729,7 +1735,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             }
             onProgress(i + 1, total, node.name)
         }
-        return VaultBatchOps.summarize(results, total, lockedStopped)
+        return VaultBatchOps.summarize(results, total, lockedStopped, cancelledStopped)
     }
 
     /** 把节点（文件或文件夹）解密导出到 destDir，返回实际写出的文件/目录。 */
