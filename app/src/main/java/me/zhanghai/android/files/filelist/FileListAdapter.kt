@@ -43,6 +43,7 @@ import me.zhanghai.android.files.ui.CheckableItemBackground
 import me.zhanghai.android.files.util.isMaterial3Theme
 import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.valueCompat
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 class FileListAdapter(
@@ -174,7 +175,8 @@ class FileListAdapter(
             val unimportantRank = if (LargeDirSortRules.isUnimportantName(item.name)) 1 else 0
             val directoryRank = if (item.attributes.isDirectory) 0 else 1
             val pathText = item.path.toString()
-            val nameKeyText = item.nameCollationKey.toString()
+            // 第201批：名称键文本取比较器字节串而非 CollationKey 的源字符串（其 toString 为源名原文，与小列表所用 compareTo 键序不一致）
+            val nameKeyText = String(item.nameCollationKey.toByteArray(), StandardCharsets.ISO_8859_1)
             val primaryValue = when (options.by) {
                 FileSortOptions.By.NAME -> nameKeyText
                 FileSortOptions.By.TYPE -> item.extension.lowercase(Locale.ROOT)

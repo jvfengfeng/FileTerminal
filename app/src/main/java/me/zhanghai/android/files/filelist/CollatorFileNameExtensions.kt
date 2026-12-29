@@ -67,7 +67,9 @@ fun Collator.getCollationKeyForFileName(source: String): CollationKey {
                     --digits
                 }
                 if (leadingZeros > 0) {
-                    suffix.append(leadingZeros.toByte())
+                    // 第201批：前导零计数改有界饱和（上限 254），原单字节直写在 256 个前导零时回绕为 0 且比较器按无符号读：
+                    // 300 零名与 44 零名同数值段排序键碰撞，只能靠后续文本侥幸分开。饱和后超界者恒排同数值段之后且彼此稳定。
+                    suffix.append(minOf(leadingZeros, 254).toByte())
                     previousIndex += leadingZeros
                 }
                 result.append(source.substring(previousIndex, index).toByteString())
