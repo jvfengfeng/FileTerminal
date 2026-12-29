@@ -37,6 +37,26 @@ fun Parameters.pdfBackgroundColor(): Int? = value(PdfPageFetcher.PDF_BACKGROUND_
 @IntRange(from = 0)
 fun Parameters.pdfPageIndex(): Int? = value(PdfPageFetcher.PDF_PAGE_INDEX_KEY) as Int?
 
+/** 第206批：PDF 页面取数边界纯逻辑——页索引钳制到当前总页数内、源尺寸与目标尺寸须为正。
+ *  总页数未知或为 0 时页索引返回 null，调用方据此显式失败而非让 PdfRenderer.openPage 抛越界异常；
+ *  目标尺寸不足 1px 时返回 null，避免 createBitmap(0 高宽) 崩溃。 */
+object PdfPageBounds {
+    fun pageIndex(requested: Int, pageCount: Int): Int? {
+        if (pageCount <= 0) return null
+        return requested.coerceIn(0, pageCount - 1)
+    }
+
+    fun srcSize(srcWidth: Int, srcHeight: Int): Pair<Int, Int>? =
+        if (srcWidth > 0 && srcHeight > 0) srcWidth to srcHeight else null
+
+    fun dstSize(srcWidth: Int, srcHeight: Int, scale: Double): Pair<Int, Int>? {
+        if (srcWidth <= 0 || srcHeight <= 0 || !scale.isFinite() || scale <= 0.0) return null
+        val w = (scale * srcWidth).roundToInt()
+        val h = (scale * srcHeight).roundToInt()
+        return if (w >= 1 && h >= 1) w to h else null
+    }
+}
+
 class PdfPageFetcher(
     private val options: Options,
     private val openParcelFileDescriptor: () -> ParcelFileDescriptor
@@ -44,16 +64,14 @@ class PdfPageFetcher(
     override suspend fun fetch(): FetchResult =
         openParcelFileDescriptor().use { pfd ->
             PdfRenderer(pfd).use { renderer ->
-                val pageIndex = options.parameters.pdfPageIndex() ?: 0
+                // 第206批：openPage 越界会抛异常且页数未知时不可回退到第 0 页——先按当前总页数钳制，无法确定时显式失败
+                val pageIndex = PdfPageBounds.pageIndex(options.parameters.pdfPageIndex() ?: 0, renderer.pageCount)
+                    ?: throw IllegalArgumentException("PDF page count is unknown")
                 renderer.openPage(pageIndex).use { page ->
-                    val srcWidth = page.width
-                    check(srcWidth > 0) {
-                        "PDF page $pageIndex width $srcWidth isn't greater than 0"
-                    }
-                    val srcHeight = page.height
-                    check(srcWidth > 0) {
-                        "PDF page $pageIndex height $srcHeight isn't greater than 0"
-                    }
+                    val srcSize = PdfPageBounds.srcSize(page.width, page.height)
+                        ?: throw IllegalArgumentException("PDF page $pageIndex size ${page.width}x${page.height} is invalid")
+                    val srcWidth = srcSize.first
+                    val srcHeight = srcSize.second
                     val dstWidth = options.size.widthPx(options.scale) { srcWidth }
                     val dstHeight = options.size.heightPx(options.scale) { srcHeight }
                     val rawScale = DecodeUtils.computeSizeMultiplier(
@@ -68,8 +86,11 @@ class PdfPageFetcher(
                     } else {
                         rawScale
                     }
-                    val width = (scale * srcWidth).roundToInt()
-                    val height = (scale * srcHeight).roundToInt()
+                    // 第206批：缩放后尺寸须为正才创建位图，极小目标尺寸回退显式失败而非 createBitmap 抛错
+                    val dstSize = PdfPageBounds.dstSize(srcWidth, srcHeight, scale)
+                        ?: throw IllegalArgumentException("PDF page $pageIndex target size is invalid")
+                    val width = dstSize.first
+                    val height = dstSize.second
                     val config = options.config.toSoftware()
                     val bitmap = createBitmap(width, height, config)
                     val backgroundColor = options.parameters.pdfBackgroundColor() ?: Color.WHITE

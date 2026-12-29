@@ -4048,3 +4048,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 player/BmeBatch205ResumeBoundaryTest（2 test，纯逻辑）：手工复算（中段原样、贴近/超过钳 599000、恰总长钳边距内、负数回 0、未知总长保留、短片回 0、总长 2000 钳 1000）；回上一集落点三例（窗口时长原样/0/负回 0）＋OutroSkip 阈值与 SleepTimer 冻结回归对账（剩余 15000<=15 秒档触发、16000 不触发、尾集不触发）。BmeBatch4Test 续播期望同步 600000->599000。局部变量先声明后用，跨包无新 import（Timeline.Window 全限定名、ResumePrompt 同包），produceState/java.time/图标未新增，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径无新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：贴近片尾旧进度不再瞬间 ENDED 清零、连播关播完停在本集结尾且长短集混排落点正确、倍速全局记忆与长按松开恢复不变、睡眠暂停冻结不误触发、保险箱上锁即停且无明文残留）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.92/247、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走内存解密、不新增写盘）、向后兼容（中段续播与未知总长逐值不变，仅片尾钳制上限收紧 1 秒与回上一集时长来源纠正两处）。
+
+### 第206批：PDF 阅读与渲染边界排查修复（1.10.93/248）
+> 暂停新大功能，不加字号间距类设置；只查 PDF 页码跳转与进度保存钳制、缩放平移边界、夜间反色与亮度记忆、缩略图导航与大页渲染内存、保险箱 PDF 解密退出与上锁清理、书签页码失效回退的真实边界。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（页码跳转与进度存储键、书签格式、亮度与夜间键口径逐值不变）。本批先用 graphify query 定位 PDF 页码跳转/进度/缩放/夜间/缩略图/保险箱解密/书签链路并 explain PdfReaderActivity、PdfPageFetcher、PdfThumbnails，再回源码核对 PdfReaderActivity 的页码回调与进度节流、PdfPageJump、PdfBrightness、PdfPageMargin、PdfThumbnails、PdfOutline、PdfBookmarks 与保险箱内存解密路径。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-缩略图封面页索引越界与高度校验错位】coil/PdfPageFetcher.fetch：请求页未按当前总页数钳制，文件替换变短或损坏页数未知时 PdfRenderer.openPage 抛越界异常直接冒泡成加载失败（且无明确错误口径）；源尺寸校验第二处误查宽度而非高度，高度为 0 时漏过后走到 createBitmap 崩溃；缩放后目标尺寸未校验正数，极小目标尺寸时 createBitmap(0) 抛错。修法：新增纯逻辑 PdfPageBounds（页索引钳到当前总页、源尺寸双边须正、目标尺寸须至少 1px），无法确定时显式失败；合法页与正常尺寸逐值不变。
+2. 【真实，已修-退出时缩略图位图与保险箱解密字节不释放】ui/reader/PdfReaderActivity 的 DisposableEffect 退出清理此前只存进度与 recycle 视图，thumbBitmaps 中的 Bitmap 在退回文件列表后仍持有至 GC（保险箱 PDF 页面属敏感像素），pdfBytes 解密字节数组同样继续被持有。修法：退出清理补 recycle 全部缩略图位图、清空映射并对解密字节 fill(0) 清零；本地 PDF 的 pdfBytes 恒为 null 不受影响，不新增任何写盘，上锁守卫先行退出的口径不变（组合销毁触发同一 onDispose）。
+3. 【核查合格不改-页码跳转与进度钳制】PdfPageJump.targetPage 对 0 页/超总页/非数字均已钳制或拒绝，总页未知不跳转；恢复页经 ReaderBounds.pageIndexClamped 与 pdfZeroPages 显式错误态，进度节流 pdfPageDueForSave 含同页去重与末页必存，退出与切后台补存均在，无回跳新面。
+4. 【核查合格不改-夜间反色与亮度记忆】夜间经 PDFView.nightMode 全局单键恢复，亮度经 PdfBrightness 独立键含非法存量回退跟随系统，退出经 exitValue 恢复跟随系统且只作用于当前窗口，不改系统设置；两键互不串扰，缩放由底层 PDFView 双指/双击处理无应用层平移状态。
+5. 【核查合格不改-缩略图导航与书签失效回退】PdfThumbnails 已有总像素上限与分页窗口且渲染只在内存；书签 restorePage 按当前总页优先、自有总页回退，containsPage/removePage 对已超出当前总页的旧页码有防误亮防误删口径，大纲 flatten 与 clampPage 同口径，无新回退面。
+
+#### 单测与约束核对
+- 新增 coil/BmeBatch206PdfPageBoundsTest（3 test，纯逻辑）：手工复算（页索引负数钳 0、超限钳末页、总页未知回 null；源尺寸任一边非正回 null；缩放 0.5 得 306x396、极小缩放回 1x1、缩放后为 0 与非有限/非正缩放回 null）。局部变量先声明后用，跨包无新 import（PdfPageBounds 与 PdfPageFetcher 同文件），未新增 produceState/java.time/图标/权限/网络，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：封面缩略图页越界不再崩、合法页渲染不变、保险箱 PDF 退出后位图与解密字节即清、进度与书签跳转行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.93/248、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批反而补齐退出清零路径、不新增写盘）、向后兼容（跳转/进度/书签/亮度键与合法页渲染逐值不变，仅封面越界收紧与退出释放两处）。

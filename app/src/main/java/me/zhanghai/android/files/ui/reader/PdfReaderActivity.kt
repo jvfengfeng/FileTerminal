@@ -362,6 +362,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
             }
             pdfView?.recycle()
+            // 第206批：退出前释放缩略图位图与保险箱解密字节的引用——位图不 recycle 会在内存图上残留到 GC，
+            // 解密字节数组不主动清零会继续被 pdfBytes 持有到组合销毁；清零后渲染回调读到全 0 字节必然失败收尾，
+            // 不再向已退出的界面回填。本地 PDF 无此字节面，不受影响。
+            thumbBitmaps.values.forEach { it.recycle() }
+            thumbBitmaps.clear()
+            pdfBytes?.fill(0)
+            // 不在此处给 pdfBytes 置 null：onDispose 执行时组合正在销毁，写入状态无意义；本地 PDF 本就恒为 null 不受影响
+            // 上锁即退出口径在上方 unlocked 守卫，上锁后组合销毁触发本 onDispose 的统一清理
         }
     }
 
