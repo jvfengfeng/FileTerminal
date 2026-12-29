@@ -165,6 +165,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1050,7 +1051,9 @@ private fun VaultBrowserScreen(
                     properties = DialogProperties(
                         dismissOnBackPress = false,
                         dismissOnClickOutside = false,
-                        usePlatformDefaultWidth = false
+                        usePlatformDefaultWidth = false,
+                        // 第193批：导入进度全屏弹窗显示文件名与路径，补防截屏（Dialog 窗口不继承宿主防护）
+                        securePolicy = SecureFlagPolicy.SecureOn
                     )
                 ) {
                     Box(

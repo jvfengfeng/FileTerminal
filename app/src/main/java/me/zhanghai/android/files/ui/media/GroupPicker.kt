@@ -5,6 +5,7 @@
 package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.library.MediaScanner
+import me.zhanghai.android.files.vault.SecureDialogRules
 import me.zhanghai.android.files.library.ListRowHeight
 import me.zhanghai.android.files.library.ListTitleLines
 import me.zhanghai.android.files.library.ListTitleFontSize
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +73,8 @@ fun GroupPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 第193批：保险箱条目分组弹窗补防截屏（Dialog 窗口不继承宿主 FLAG_SECURE），本地条目不补
+        properties = DialogProperties(securePolicy = if (SecureDialogRules.shouldSecureGroupDialog(scope)) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
         title = { Text(if (scope == MediaLibrary.SCOPE_VAULT) "加入保险箱分组" else "加入分组") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -191,6 +196,8 @@ fun AddToLibraryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 第193批：保险箱作用域的添加到媒体库弹窗补防截屏，本地作用域不补
+        properties = DialogProperties(securePolicy = if (SecureDialogRules.shouldSecureScopedDialog(scope)) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
         title = { Text("添加到媒体库") },
         text = {
             if (loading) {
@@ -322,6 +329,8 @@ fun AddToGroupDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 第193批：保险箱分组的添加内容弹窗补防截屏，本地分组不补
+        properties = DialogProperties(securePolicy = if (SecureDialogRules.shouldSecureScopedDialog(group.scope)) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
         title = { Text("添加内容 · ${group.name}") },
         text = {
             if (loading) {

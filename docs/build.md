@@ -3840,3 +3840,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch192OrientationTest（2 test，纯逻辑无需 Robolectric）：恢复四组合手工复算（无记录跟随系统 -1，有记录 40 为 0.4、0 钳 0.01、150 钳 1.0）、退出与竖滑起点六组合手工复算（退出恒 -1、已设值 0.8 与超界 2 钳 1.0、跟随系统 -1 与 -0.5 回默认 0.5）。GestureLevels 为纯逻辑供 PlayerActivity 与单测同源，PlayerActivity 同包无新增跨包导入，exitAttrs 局部变量在 onDispose 内先声明后用；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步除第 1 项口径变更外）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：首次播放未竖滑过亮度时跟随系统自动亮度、竖滑过的亮度记忆不变、退出播放器后系统亮度恢复跟随、旋转时播放进度与字幕状态保留）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.79/234、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链，保险箱视频亮度同样在窗口层恢复）、向后兼容（有亮度记录的播放会话行为逐字不变，仅无记录默认与退出恢复对齐阅读器口径）。
+
+### 第193批：截图与录屏隐私边界排查修复（1.10.80/235）
+
+> 暂停新大功能，不加字号间距类设置；只查截图与录屏防护的真实边界：保险箱与各阅读器窗口防护覆盖、切后台最近任务缩略图、暗码输入与保险箱预览弹窗、普通界面误加防护、防护开关口径。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 FLAG_SECURE 与保险箱阅读器链路并 explain VaultManager，再回源码逐项确认（第175批已给哈希校验独立弹窗补防护，本批在其上补 Compose 弹窗窗口同类缺口）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-Compose 弹窗窗口不继承宿主防护】ui/vault/VaultActivity 进度全屏 Dialog、VaultMoveDialog 移动弹窗、ui/media/GroupPicker 三弹窗与 MediaLibraryActivity 批量分组弹窗均未设 properties 防护：Compose Dialog 默认新建窗口，SecureFlagPolicy 默认 Inherit 的继承对象是宿主窗口的标志位而非其子弹窗窗口对系统截图通道的登记，实际截图与录屏可拍到这些弹窗内的保险箱文件名、路径与暗码输入。修法：新增 vault/SecureDialogRules 纯逻辑（保险箱内弹窗恒真、分组与批量按作用域 vault 为真、与 core MediaTypes 的 SCOPE_VAULT 真值对齐且不引入 vault 反向依赖 library），上述弹窗经 DialogProperties.securePolicy 按口径 SecureOn/SecureOff 接线；核官方文档 BOM 2024.02.02 的 Compose ui 已含 SecureFlagPolicy。本地条目与作用域的弹窗明确 SecureOff，不误加防护。
+2. 【核查合格不改-窗口级防护与最近任务缩略图】VaultActivity 在 onCreate 无条件加 FLAG_SECURE 且 Manifest autoRemoveFromRecents，小说漫画 PDF 阅读器与播放器在 v 键时加 FLAG_SECURE 且 onStart 与 onStop 配对增减 vaultUiCount，保险箱作用域媒体库创建时加防护，本地阅读器与本地媒体库不加、普通文件界面可正常截图，符合预期；阅读器切后台最近任务缩略图由窗口 FLAG_SECURE 挡黑（系统不保留内容帧），配合自动上锁计时，本批不加 excludeFromRecents 以免破坏返回恢复。哈希校验为独立 AlertDialog 窗口已由第 175 批补防护，本批复核其口径与新接线一致。
+3. 【核查合格不改-保险箱预览与暗码输入】保险箱内图片与文本预览为 VaultActivity 同窗口内的 PreviewScreen 全屏面而非独立弹窗窗口，宿主 FLAG_SECURE 直接覆盖；解锁与改密均为同窗口 AlertDialog，内容随同窗口防护，但其弹窗窗口本身由第 1 项 SecureDialogRules 的保险箱分组与批量等同类弹窗模式覆盖主要文件名面，纯暗码输入弹窗为同窗口子视图且宿主已防护，本批不另设全局开关以免与各窗口既有口径漂移。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch193SecureTest（2 test，纯逻辑无需 Robolectric）：作用域常量与 core 真源对账一例手工复算（恒为 vault）、判定七组合手工复算（保险箱恒真、分组 vault 真与 local 和空假、批量 vault 真与 local 和大写 Vault 假）。新增 vault/SecureDialogRules 纯逻辑供四处接线同源；GroupPicker 与 MediaLibraryActivity 跨包补 DialogProperties 与 SecureFlagPolicy 与 SecureDialogRules 标准导入，VaultMoveDialog 补 DialogProperties 与 SecureFlagPolicy 与 SecureDialogRules，VaultActivity 补 SecureFlagPolicy；scope 与 group 本地变量均在调用前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱移动与分组与进度弹窗在系统截图与录屏时被挡黑、本地分组弹窗可正常截图、保险箱界面未解锁前无弹窗泄漏）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.80/235、暗码 6 位与节流保留（未动解锁链，仅弹窗窗口补防护）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（本地界面的截图行为逐字不变，仅保险箱相关弹窗由可截改为防截）。

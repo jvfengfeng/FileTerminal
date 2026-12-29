@@ -7,6 +7,7 @@ package me.zhanghai.android.files.ui.vault
 
 import me.zhanghai.android.files.vault.VaultNode
 import me.zhanghai.android.files.vault.VaultManager
+import me.zhanghai.android.files.vault.SecureDialogRules
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -64,6 +67,8 @@ internal fun VaultMoveDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 第193批：保险箱内移动弹窗恒补防截屏（内部使用 SecureDialogRules 恒真口径；Dialog 窗口不继承宿主防护）
+        properties = DialogProperties(securePolicy = if (SecureDialogRules.shouldSecureVaultDialog()) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
         title = { Text("移动到文件夹") },
         text = {
             Column {

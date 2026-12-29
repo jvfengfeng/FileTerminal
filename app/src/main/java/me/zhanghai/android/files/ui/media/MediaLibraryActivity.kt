@@ -5,6 +5,9 @@
 package me.zhanghai.android.files.ui.media
 
 import me.zhanghai.android.files.ui.player.ContrastFix153
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.compose.ui.window.DialogProperties
+import me.zhanghai.android.files.vault.SecureDialogRules
 import me.zhanghai.android.files.library.MediaProgress
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
@@ -2995,6 +2998,8 @@ private fun BatchGroupPickerDialog(
     val groups = remember(version, type, scope) { MediaLibrary.groups(type, scope) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 第193批：保险箱作用域的批量分组弹窗补防截屏，本地作用域不补
+        properties = DialogProperties(securePolicy = if (SecureDialogRules.shouldSecureScopedDialog(scope)) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
         title = { Text("批量加入分组（已选 ${keys.size} 项）") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
