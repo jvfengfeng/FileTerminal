@@ -78,7 +78,7 @@ object CacheUsage {
      *  字节累加走饱和口径防回绕；根本身为链接时按 0 计不跟随。 */
     fun scanDir(root: File): Pair<Long, Int> {
         val full = scanDirFull(root)
-        return full.first to full.second
+        return full.bytes to full.fileCount
     }
 
     data class DirScan(val bytes: Long, val fileCount: Int, val truncated: Boolean)
