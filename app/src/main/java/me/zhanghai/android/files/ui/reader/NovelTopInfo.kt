@@ -31,6 +31,12 @@ object NovelTopInfo {
         return subtitleText(bookTitle, chapterTitle).isNotEmpty()
     }
 
+    // 第265批：顶栏副行与正文大标题同屏去重纯逻辑——正文首行在屏期间顶栏副行与之同义双显，抑制副行只留正文大标题（书名行保留）；
+    // 正文标题滚出屏幕后副行恢复提供当前章上下文。翻章提示互斥与三参版口径不变（四参版为渲染点最终判定）。
+    fun shouldShowChapterSubtitle(bookTitle: String, chapterTitle: String, bodyTitleVisible: Boolean, hintShowingChapterToast: Boolean): Boolean {
+        if (hintShowingChapterToast || bodyTitleVisible) return false
+        return subtitleText(bookTitle, chapterTitle).isNotEmpty()
+    }
     /** 底部中央提示的底部留白（dp）：设置面板打开时抬到面板上方（面板上限 520dp + 底栏约 48dp，留 600dp），否则贴底栏上方 48dp。 */
     fun hintBottomPaddingDp(settingsOpen: Boolean): Int = if (settingsOpen) 600 else 48
 }

@@ -784,7 +784,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 val topSub = NovelTopInfo.subtitleText(current.title, current.chapterTitle(chapterIndex))
                                 // 第235批：翻章短提示在显期间底部已显示同章名章号，正文首行又是同章大标题，后者与顶栏副行同义三处叠加，故提示期间抑制顶栏副行
                                 val hintShowingChapter = hintText != null && hintText!!.startsWith("第") && current.chapterTitle(chapterIndex).isNotBlank() && hintText!!.contains(current.chapterTitle(chapterIndex))
-                                if (topSub.isNotEmpty() && NovelTopInfo.shouldShowChapterSubtitle(current.title, current.chapterTitle(chapterIndex), hintShowingChapter)) {
+                                if (topSub.isNotEmpty() && NovelTopInfo.shouldShowChapterSubtitle(current.title, current.chapterTitle(chapterIndex), scrollState.value <= 0, hintShowingChapter)) {
                                     Text(
                                         topSub, color = palette.title,
                                         fontSize = NovelTopBarFontSize.secondarySp(topBarFontSizeIndex).sp,
@@ -793,7 +793,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }
                             IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
-                            IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.List, contentDescription = "书签列表", tint = palette.text) }
+                            IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
                             IconButton(onClick = { addNoteOpen = true; addNoteText = "" }) { Icon(Icons.Filled.Edit, contentDescription = "记笔记", tint = palette.text) }
                             IconButton(onClick = { showFullTextSearch = true }) {
                                 Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)
