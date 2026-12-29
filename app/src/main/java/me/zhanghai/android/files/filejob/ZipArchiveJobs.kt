@@ -234,15 +234,16 @@ class ZipExtractFileJob(
                                     FileJobConflictAction.CANCEL -> throw InterruptedIOException()
                                 }
                                 if (result.action == FileJobConflictAction.RENAME) {
-                                    val newName = result.name
-                                    if (!newName.isNullOrEmpty()) {
-                                        dest = File(dest.parentFile, newName)
-                                        // 第 109 批：改名后仍冲突须循环编号至磁盘空闲位；原实现只编号一次且未复查磁盘，可能覆盖已有文件。
-                                        if (dest.exists()) {
-                                            val parentDir = dest.parentFile
-                                            val freeName = ZipArchiveRules.firstFreeName(newName) { candidate -> File(parentDir, candidate).exists() }
-                                            dest = File(parentDir, freeName)
-                                        }
+                                    // 第212批：解压冲突改名原直接拼 result.name，含分隔符或穿越段可逃出目标目录，改走同口径净化后单级名
+                                    val safeRenameName = extractRenameName(result.name, dest.name)
+                                    if (safeRenameName != dest.name) {
+                                        dest = File(dest.parentFile, safeRenameName)
+                                    }
+                                    // 第 109 批：改名后仍冲突须循环编号至磁盘空闲位；原实现只编号一次且未复查磁盘，可能覆盖已有文件。
+                                    if (dest.exists()) {
+                                        val parentDir = dest.parentFile
+                                        val freeName = ZipArchiveRules.firstFreeName(dest.name) { candidate -> File(parentDir, candidate).exists() }
+                                        dest = File(parentDir, freeName)
                                     }
                                 }
                                 if (result.isAll) {
@@ -278,8 +279,12 @@ class ZipExtractFileJob(
                         parentFile.mkdirs()
                         createdFiles.addAll(stack)
                     }
+                    // 第212批：冲突改名后再次核规范路径仍在目标目录内（净化只保证单级语义，此为纵深复核，逃出则跳过该条目）
+                    val canonDest212 = dest.canonicalPath
+                    if (!canonDest212.startsWith(canonBase + File.separator) && canonDest212 != canonBase) { skippedUnsafe++; continue }
                     val isNew = !dest.exists()
                     // 第 173 批：新建目标在开写前即登记，写到一半空间不足/上限中止时由外层 catch 的 cleanupCreated 一并删除半成品（源压缩包只读不删）
+                    // 第212批：改名目标为新建文件亦在此登记，中止时与半成品一并回滚删除
                     if (isNew) createdFiles.add(dest)
                     zip.getInputStream(entry).use { input ->
                         val fos = FileOutputStream(dest)
@@ -328,11 +333,14 @@ class ZipExtractFileJob(
             restoreBackups(overwrittenBackups)
             throw e
         } finally {
-            if (successful) {
-                try { deleteRecursively67(backupDir) } catch (e: Exception) { e.printStackTrace() }
-            }
+            // 第212批：失败或取消时已还原备份、备份目录必须一并清理，否则覆盖恢复后的备份副本残留在目标目录（含被覆盖原件明文副本）
+            try { deleteRecursively67(backupDir) } catch (e: Exception) { e.printStackTrace() }
         }
     }
+
+    // 第212批：解压冲突改名净化委托纯逻辑入口（便于单测复算），合法单级名原样、空回退原名
+    private fun extractRenameName(rawName: String?, fallbackName: String): String =
+        ZipArchiveRules.safeRenameName(rawName, fallbackName)
 
     private fun takenFilesOf(base: Path, created: List<File>): Set<String> {
         val baseFile = base.toFile()

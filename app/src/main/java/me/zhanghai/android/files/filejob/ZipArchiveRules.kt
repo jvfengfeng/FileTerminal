@@ -46,6 +46,35 @@ object ZipArchiveRules {
 
     fun isDirectoryEntry(raw: String): Boolean = normalizeSeparators(raw).endsWith('/')
 
+    // 第212批：解压冲突弹窗改名只作单级文件名使用，净化口径与复制移动冲突改名一致：
+    // 分隔符与控制符折为空格、折叠连续空白并裁剪，去掉全部双点穿越片段与首部残留点，
+    // 结果为空回退兜底原名，合法单级名原样返回。
+    fun safeRenameName(rawName: String?, fallbackName: String): String {
+        val sb = StringBuilder()
+        var pendingSpace = false
+        var hasContent = false
+        for (ch in rawName.orEmpty()) {
+            if (ch == '/' || ch == '\\' || ch.code < 0x20) {
+                if (hasContent) pendingSpace = true
+                continue
+            }
+            if (ch.isWhitespace()) {
+                if (hasContent) pendingSpace = true
+                continue
+            }
+            if (pendingSpace) {
+                sb.append(' ')
+                pendingSpace = false
+            }
+            sb.append(ch)
+            hasContent = true
+        }
+        var cleaned = sb.toString()
+        while (cleaned.contains("..")) cleaned = cleaned.replace("..", "")
+        cleaned = cleaned.trimStart('.', ' ')
+        return if (cleaned.isEmpty()) fallbackName else cleaned
+    }
+
     // ---- 第139批：解压炸弹上限 + 空/全跳过包判定（纯逻辑）----
     // 本地解压原无任何条目数/总量上限：单个条目声明为数 GB 的全零数据（或层层嵌套的
     // 高压缩比包）可把目标盘写满才靠用户取消；与保险箱备份导入的 unpackCap、漫画

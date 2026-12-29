@@ -45,6 +45,11 @@ object ArchiveLimits {
         return true
     }
 
+    // 第212批：原始条目名（分隔符统一后分段）是否在归档根之下：父引用逃出根即穿越，浏览侧丢弃该条目；
+    // 绝对条目名以空段开头按单点段忽略后判定，与既有归一口径一致（例：根加穿越加文件返回假）。
+    fun entryNameStaysUnderRoot(rawName: String): Boolean =
+        staysUnderRoot(rawName.replace('\\', '/').split('/'))
+
     /** 超限错误文案中的上限展示（Locale.ROOT 固定格式，防区域设置改数字分隔）。 */
     fun limitDescription(): String = String.format(Locale.ROOT, "条目数上限 %d", MAX_ENTRY_COUNT)
 }

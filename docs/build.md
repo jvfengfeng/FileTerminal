@@ -4132,3 +4132,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filejob/BmeBatch211CopyMoveBoundaryTest（3 test纯逻辑）：手工复算（移动同步仅不同路径且已移动、跨卷预检同卷不判跨卷足不判不足判未知不判、重命名归一 ../b 折为 .. b、反斜杠段 b、纯路径回退原名、空格裁剪、控制符折空白、冒号保留）。局部变量先声明、跨包符号 FileJobSpaceRules 同包、produceState 未新增、java.time 图标权限未新增、Manifest 未改、注释行注无块定界字面、Int/Long 对齐（卷标识 Int、字节 Long）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：跨卷移动空间不足时整批不写源保留、同名冲突输入带路径新名只落同级、部分跳过移动不迁媒体库）。
 - 硬约束：master 未动、未 commit push、版本 1.10.98/253、暗码 6 位节流未动、无网络权限依赖、保险箱不落明文（本批不涉保险箱明文）、向后兼容（弹窗、通知与原子移动口径不变，仅补归一、预检与成功登记三处）。
+
+### 第212批：压缩包解压安全与冲突排查修复（1.10.99/254）
+> 暂停新大功能，不加字号间距类设置；只查压缩包解压与归档浏览的条目路径穿越与符号链接逃逸、同名条目冲突口径、加密包密码错误与取消清理、解压总大小与条目数上限防炸弹、嵌套归档深度、解压到保险箱时明文临时文件清理。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（解压冲突弹窗文案与归档浏览既有展示口径不变）。先用 graphify query 定位 archive extract 与 ArchiveLimits 与 MangaBooks 链路并 explain ZipArchiveRules 与 ArchiveLimits，再回源码核对本地解压 Job、归档浏览 ArchiveReader、保险箱备份解包与漫画解包三条链路。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-解压冲突改名可带路径逃出目标目录】filejob/ZipArchiveJobs.ZipExtractFileJob 的 RENAME 分支原直接以 result.name 拼目标文件（newName 来自冲突弹窗可编辑文本），含分隔符或穿越段时可把解压条目写出当前条目目录；且失败或取消时 finally 只在成功分支删备份目录，覆盖恢复后备份副本会残留在目标目录。修法：改名走新增纯逻辑 ZipArchiveRules.safeRenameName（分隔符与控制符折空白、折叠连续空白并裁剪、去掉全部双点穿越片段与首部点、空回退原名，与复制移动冲突改名同口径），写盘前再核规范路径仍在目标目录内逃出则跳过；备份目录改为成功失败取消均清理。
+2. 【真实，已修-归档浏览穿越条目假归一藏在根下】provider/archive/archiver/ArchiveReader.readEntries 原先对绝对根 resolve 后 normalize，深度为零的父引用段会被规范化钳制回根下，穿越条目以根下假路径进入索引（extract to 等后续复制解压到本地时仍有二次穿越校验，但浏览索引本身已错位且与纯逻辑 ArchiveLimits.staysUnderRoot 口径不一致）。修法：新增 ArchiveLimits.entryNameStaysUnderRoot 在 resolve 与 normalize 前按原始条目分段栈判定，逃出根即丢弃该条目；单点段忽略与既有归一口径一致。
+3. 【核查合格不改-条目穿越与炸弹上限、备份解包、漫画解包与明文清理】本地解压 ZipExtractFileJob 已有 safeExtractPath（绝对、盘符、双点段、超长段拦截）加规范路径二次校验、50000 条目与4GiB流式实际字节总量上限、空间不足中止、取消或失败回滚新建并恢复覆盖备份、空包与全不安全包明确失败；符号链接条目在压缩打包侧 SYMLINK_SKIP 跳过，归档浏览侧 readSymbolicLink 只暴露目标串不落盘建链，安全。保险箱备份校验与导入均走 VaultBackupRules.normalizeEntryPath 白名单加 unpackCap 流式总量收紧，临时解包目录 finally 删除、失败回滚原保险箱、恢复成功清孤儿临时文件，节流文件保留。漫画 ZIP/RAR/7z 解包输出固定页名 p_xxxxx.img 不用条目名落盘（无穿越面），单页48MiB、总量512MiB、页数5000 上限与加密页先加密后删明文口径不变，保险箱明文归档关书删除清零，未发现明文残留新缺口，本批不硬改。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch212ArchiveExtractSafetyTest（2 test，纯逻辑）：手工复算（解压改名 ../b 与反斜杠穿越折为 b、纯穿越与空回退原名、首点隐藏名裁点、a..b 折 ab、合法名原样；归档条目根下 a/b 与 a/../b 为真、../ 与 a/../../ 与反斜杠穿越为假、绝对条目按既有口径为真）。局部变量先声明后用，跨包 ArchiveLimits 已补 import，produceState 未新增，java.time 与图标与权限与网络未新增，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：解压冲突输入带路径新名只落同级、取消或失败后无备份残留、含穿越条目的归档浏览不再出现假根下条目、正常包解压与漫画与备份往返不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.99/254、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批不新增写盘、备份目录清理反而减少明文副本残留）、向后兼容（解压与浏览文案和正常条目口径逐值不变，仅改名净化、浏览穿越丢弃与备份清理三处）。

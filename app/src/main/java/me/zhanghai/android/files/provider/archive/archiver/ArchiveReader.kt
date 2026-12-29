@@ -39,6 +39,8 @@ object ArchiveReader {
         val entries = mutableMapOf<Path, ReadArchive.Entry>()
         val rawEntries = readEntries(file, passwords)
         for (entry in rawEntries) {
+            // 第212批：原始条目含父引用逃出归档根时按穿越丢弃（归一对绝对根会钳制到根下，须在归一前拦截）
+            if (!ArchiveLimits.entryNameStaysUnderRoot(entry.name)) continue
             var path = rootPath.resolve(entry.name)
             // Normalize an absolute path to prevent path traversal attack.
             if (!path.isAbsolute) {
@@ -47,8 +49,10 @@ object ArchiveReader {
             }
             if (path.nameCount > 0) {
                 path = path.normalize()
-                if (path.nameCount == 0) {
-                    // Don't allow a path to become the root path only after normalization.
+                // 第212批：归一后仍须在归档根之下；根路径自身以根为前缀恒真，须先排除已成根的条目
+                if (path.nameCount == 0 || !path.startsWith(rootPath)) {
+                    // Don't allow a path to become the root path only after normalization,
+                    // and drop entries whose traversal escapes the archive root.
                     continue
                 }
             } else {
