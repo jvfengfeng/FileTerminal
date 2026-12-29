@@ -87,7 +87,9 @@ private fun TrashRoot(onExit: () -> Unit) {
         scope.launch {
             loading = true
             entries = withContext(Dispatchers.IO) {
+                // 第196批：打开时一并执行容量淘汰（过期清理之外的总大小上限），避免长期存大文件无上限累积
                 TrashStore.purgeExpired(appContext)
+                TrashStore.enforceCapacity(appContext)
                 TrashStore.listEntries(appContext)
             }
             loading = false
@@ -182,9 +184,10 @@ private fun TrashRoot(onExit: () -> Unit) {
                 TextButton(onClick = {
                     showClearAll = false
                     scope.launch {
-                        val n = withContext(Dispatchers.IO) { TrashStore.clearAll(appContext) }
+                        // 第196批：清空按逐项结果汇总，失败项如实提示仍在回收站（不假装全清）
+                        val outcome = withContext(Dispatchers.IO) { TrashStore.clearAllOutcome(appContext) }
                         reload()
-                        notify("已清空 " + n + " 项")
+                        notify(TrashRules.clearSummary(outcome.first, outcome.second))
                     }
                 }) { Text("清空", color = MaterialTheme.colorScheme.error) }
             },

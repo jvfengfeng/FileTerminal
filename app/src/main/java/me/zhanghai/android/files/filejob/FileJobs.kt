@@ -1037,14 +1037,18 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
             if (!targetFile.exists()) targetFile.mkdirs()
             source.newDirectoryStream().use { stream ->
                 for (child in stream) {
+                    throwIfInterrupted()
                     copyRecursivelyForTrash(child, File(targetFile, child.fileName.toString()))
                 }
             }
         } else {
             targetFile.parentFile?.mkdirs()
+            // 第196批：跨卷复制走带中断检查的 copyTo（每读一块查 Thread.interrupted），大文件取消即抛 InterruptedIOException，
+            // 由外层 catch 丢弃半成品条目（源未删可重试），不再用无中断检查的整文件复制把取消拖到整卷拷完
             source.toFile().inputStream().use { input ->
-                targetFile.outputStream().use { output -> input.copyTo(output) }
+                targetFile.outputStream().use { output -> input.copyTo(output, 0L, null) }
             }
+            throwIfInterrupted()
             val expected = attrs.size()
             if (targetFile.length() != expected) {
                 throw IOException("回收站复制校验失败：期望 " + expected + " 字节，实际 " + targetFile.length() + " 字节")

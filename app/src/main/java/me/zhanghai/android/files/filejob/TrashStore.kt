@@ -95,12 +95,24 @@ object TrashStore {
         return if (dir.exists()) deleteRecursively(dir) else true
     }
 
-    fun clearAll(context: Context): Int {
+    /** 第196批：清空回收站返回（总条目数, 成功删除数），供界面区分全清与部分失败（失败项留回收站可重试）。 */
+    fun clearAllOutcome(context: Context): Pair<Int, Int> {
         val root = trashRoot(context)
-        val dirs = root.listFiles { f -> f.isDirectory } ?: return 0
+        val dirs = root.listFiles { f -> f.isDirectory } ?: return Pair(0, 0)
         var removed = 0
         for (d in dirs) {
             if (deleteRecursively(d)) removed++
+        }
+        return Pair(dirs.size, removed)
+    }
+
+    /** 第196批：容量上限淘汰接线（打开回收站与启动清理共用）：先解析现有条目计划，再逐个删淘汰目录。 */
+    fun enforceCapacity(context: Context): Int {
+        val entries = listEntries(context)
+        val plan = TrashRules.planCapacityEviction(entries)
+        var removed = 0
+        for (e in plan) {
+            if (deleteEntry(context, e)) removed++
         }
         return removed
     }

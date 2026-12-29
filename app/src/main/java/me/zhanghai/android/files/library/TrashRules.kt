@@ -7,6 +7,10 @@ object TrashRules {
 
     const val RETENTION_MS: Long = 30L * 24L * 60L * 60L * 1000L
 
+    /** 第196批：本地回收站容量上限 512MiB（与漫画缓存同量级）。超限淘汰最旧条目，但保留最新一条不淘汰
+     *  （单条超上限的大文件不清掉，仅在同批多条时逐个淘汰最旧直至回落上限内）。 */
+    const val MAX_TRASH_BYTES: Long = 512L * 1024L * 1024L
+
     data class Entry(
         val id: String,
         val name: String,
@@ -34,6 +38,47 @@ object TrashRules {
         }
         return Pair(keep, expired)
     }
+
+    /** 条目总大小（负值按 0；溢出钳 Long.MAX 防回绕成负数误判未超限）。 */
+    fun totalSize(entries: List<Entry>): Long {
+        var total = 0L
+        for (e in entries) {
+            val s = e.size.coerceAtLeast(0L)
+            total = if (total > Long.MAX_VALUE - s) Long.MAX_VALUE else total + s
+        }
+        return total
+    }
+
+    /** 容量淘汰计划：总量不超上限返空表；超限按删除时间从旧到新淘汰，最新一条（删除时间最大，并列取 id 较大者）永不入选，
+     *  淘汰至回落上限内为止。返回待删条目（旧到新序）。 */
+    fun planCapacityEviction(entries: List<Entry>, maxBytes: Long = MAX_TRASH_BYTES): List<Entry> {
+        if (entries.isEmpty()) return emptyList()
+        if (totalSize(entries) <= maxBytes.coerceAtLeast(0L)) return emptyList()
+        val newest = entries.maxWithOrNull(compareBy<Entry> { it.deletedAt }.thenBy { it.id }) ?: return emptyList()
+        val candidates = entries.filter { it !== newest }.sortedWith(compareBy<Entry> { it.deletedAt }.thenBy { it.id })
+        val evict = ArrayList<Entry>()
+        var remaining = totalSize(entries)
+        for (c in candidates) {
+            if (remaining <= maxBytes.coerceAtLeast(0L)) break
+            evict.add(c)
+            remaining -= c.size.coerceAtLeast(0L)
+        }
+        return evict
+    }
+
+    /** 清空结果文案口径：全清成功简短句；部分失败如实报成功与失败数（失败项仍在回收站可重试），不假装全清。 */
+    fun clearSummary(total: Int, removed: Int): String {
+        val safeTotal = total.coerceAtLeast(0)
+        val safeRemoved = removed.coerceIn(0, safeTotal)
+        return if (safeRemoved >= safeTotal) {
+            "已清空 " + safeRemoved + " 项"
+        } else {
+            "已清空 " + safeRemoved + " 项，" + (safeTotal - safeRemoved) + " 项删除失败仍在回收站"
+        }
+    }
+
+    /** 跨卷复制被取消或中断时半成品副本处置口径：完整复制成功不丢弃；被中断且未完成则丢弃半成品（源文件未动，可重试）。 */
+    fun shouldDiscardPartialCopy(interrupted: Boolean, completed: Boolean): Boolean = interrupted && !completed
 
     fun restoreTargetName(originalName: String, occupied: Set<String>): String {
         val safe = if (originalName.isBlank()) "unnamed" else originalName

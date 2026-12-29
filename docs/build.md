@@ -3885,3 +3885,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch195SearchTest（2 test，纯逻辑无需 Robolectric）：全半角与空查询六组合手工复算（全角字母数字转半角 abc123、全角空格转半角空格 a b、trim 后 hi、null 与纯空格归空、全角空格 isBlankQuery 为真）、截断四组合手工复算（常量 255、260 个 a 截为 255、恰 255 不截、全角 260 个大写区字符转半角后截为 255 的 a）。新增 SearchKeywordGuard.normalizeQuery 与 MAX_QUERY_CHARS 纯逻辑供 ViewModel 与单测同源；FileListViewModel 跨包补 vault.SearchKeywordGuard 标准导入，normalizedQuery 局部变量在判空前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串中的全角字面量经 unicode 转义写入无反斜杠风险。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全角词搜半角文件名命中、超长粘贴搜索不卡且结果按截断词匹配、纯全角空格不触发搜索、正常半角搜索行为不变、错误暗码仍当普通搜索）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.82/237、暗码 6 位与节流保留（解锁路径传原文未改）、无新增网络权限与依赖、保险箱不落明文（搜索词仍只存内存且锁定时清零）、向后兼容（半角常规查询结果逐字不变，仅超长与全角词由无命中或放大改为归一后命中）。
+
+### 第196批：回收站与删除恢复边界排查修复（1.10.83/238）
+
+> 暂停新大功能，不加字号间距类设置；只查回收站与删除恢复的真实边界：恢复同名冲突、原路径失效、清空中途失败一致性、保险箱删除是否进回收站明文、容量与过期清理、删除大文件进度取消。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位回收站链路并 explain TrashActivity，再回源码核对本地 TrashStore 与 TrashRules、保险箱 VaultTrash 与 VaultManager 回收站段、TrashFileJob 跨卷复制与 DeleteFileJob 进度取消、启动清理组合根。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-清空部分失败假装全清】filejob/TrashStore.clearAll 原仅返成功数，TrashActivity 清空后无条件提示已清空 N 项：有条目因只读等删不掉时用户被告知已清空、实际仍在回收站且无重试提示，与保险箱清空逐项结果口径不一致。修法：library/TrashRules 新增 clearSummary 纯逻辑区分全清与部分失败，TrashStore 新增 clearAllOutcome 返回（总数, 成功数），页面改用汇总文案如实提示失败数与仍在回收站可重试。
+2. 【真实，已修-回收站无容量上限且过期仅打开页面时清理】本地回收站仅 30 天过期且 purgeExpired 只在打开 TrashActivity 时执行：长期不打开页面或持续删除大文件时应用私有目录无上限累积（跨卷复制还要占双份空间），与漫画缓存 TTL 加容量上限口径不一致。修法：TrashRules 新增 MAX_TRASH_BYTES 512MiB、totalSize 防溢出钳制、planCapacityEviction 旧到新淘汰且最新一条永不淘汰；TrashStore 新增 enforceCapacity 接线，打开页面时与过期清理连带执行，组合根后台线程启动时一并 purgeExpired 与 enforceCapacity（失败不阻启动）。
+3. 【真实，已修-删除大文件跨卷复制取消失效】filejob/FileJobs.kt TrashFileJob.copyRecursivelyForTrash 用无中断检查的整文件 copyTo：同卷原子移动外，大文件或多文件目录跨卷时点取消要等整卷拷完才生效（且进度长期无更新）；外层已有半成品条目丢弃与源未删可重试语义，只差复制循环的中断检查。修法：改走 provider.common.copyTo 每块查中断并在每子项与每文件后 throwIfInterrupted，中断抛 InterruptedIOException 由既有 catch 丢弃半成品；TrashRules 新增 shouldDiscardPartialCopy 纯判定四组合锁口径。本地路径删除进度为全体扫描加删除通知（既有口径），保险箱彻底删为索引与密文删除无大文件复制。
+4. 【核查合格不改-恢复同名冲突与原路径失效】本地恢复经 TrashRules.restoreTargetName 自动编号不覆盖且原父目录缺失时 mkdirs 重建（TrashActivity.restoreEntry），父级为文件等异常走 Snackbar 失败提示；保险箱恢复经 VaultTrash.uniqueRestoreName 编号、restoreParentId 在原父失效或在回收站时回根，均已落地（第58与第62批），本批复核仍在。
+5. 【核查合格不改-保险箱删除不落明文】保险箱删除仅改加密索引节点父级为回收站根并记 originalParentId 与 trashedAt（VaultManager.delete），blob 仍为原分块密文不解密不落盘，恢复与彻底删均在索引事务内保存失败回滚；本地回收站文案已写清保险箱文件不会进入本地回收站。
+6. 【核查合格不改-过期与损坏清理口径】本地 purgeExpired 清理过期、元数据损坏、payload 缺失或类型不符条目（TrashRules.isUsable），保险箱 purgeExpiredTrash 与 Outcome 仅成功项子树进媒体库清理名单（第129与第168批），本批在其上补容量面不改变既有口径。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch196TrashTest（8 test，纯逻辑无需 Robolectric）：容量常量手工核算 512MiB=536870912；总量三条 100+负值钳0+50=150 与空表 0；超限淘汰总量 300 上限 250 旧到新最新保留返 [a]；未超限返空；单条超限唯一最新返空；删除时间并列按 id 较大为最新返旧条目 [z]；清空汇总全清与部分失败与零项三文案；半成品丢弃四组合真假手工复算。新增 TrashRules 纯逻辑供 TrashStore、TrashActivity 与单测同源，TrashStore 新增 clearAllOutcome 与 enforceCapacity，TrashActivity 连带容量淘汰并用汇总文案，AppInitializers 跨包补 filejob.TrashStore 标准导入且两处 runCatching 在后台线程内先声明后用，FileJobs 跨卷复制同文件内已导入 provider.common.copyTo 直接调用；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，Int 与 Long 比较均走 Long 或显式钳制。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：清空部分失败提示含失败数、本地回收站超 512MiB 打开页面与启动时淘汰最旧且最新保留、跨卷删大文件点取消可中断且源可重试、正常恢复同名编号与原路径重建不变、保险箱删恢复过期清理行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.83/238、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（容量与过期清理只作用于本地回收站明文 payload 与加密索引节点，不改变保险箱存储面）、向后兼容（未超限与未过期条目行为逐字不变，新增上限仅在超 512MiB 时淘汰最旧）。

@@ -16,6 +16,7 @@ import me.zhanghai.android.files.core.cache.VaultCacheHooks
 import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import me.zhanghai.android.files.filejob.ZipArchiveRules
+import me.zhanghai.android.files.filejob.TrashStore
 import me.zhanghai.android.files.filejob.fileJobNotificationTemplate
 import me.zhanghai.android.files.hiddenapi.HiddenApi
 import me.zhanghai.android.files.library.MediaLibrary
@@ -78,6 +79,9 @@ private fun initializeVault() {
         pendingVaultStaleDirs.forEach { dir -> runCatching { dir.deleteRecursively() } }
         pendingVaultStaleDirs = emptyList()
         runCatching { MangaBooks.pruneCache(application) }
+        // 第196批：启动后台清理本地回收站过期条目与容量超限最旧条目（此前仅打开回收站页时清理，长期不用页面会无上限累积）
+        runCatching { TrashStore.purgeExpired(application) }
+        runCatching { TrashStore.enforceCapacity(application) }
         // 第 162 批：进程被杀中断的本地 ZIP 压缩半成品（.tmp67.<nonce>）清理。仅删默认下载目录
         // 与应用私有目录下匹配命名者，不全盘扫描，不动用户其他 tmp 文件。
         runCatching {
