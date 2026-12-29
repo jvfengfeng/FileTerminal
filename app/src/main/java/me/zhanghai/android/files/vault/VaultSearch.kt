@@ -34,6 +34,12 @@ object VaultSearch {
     fun truncatedHint(matchCount: Int): String =
         if (isTruncated(matchCount)) "命中过多，仅显示前 " + MAX_RESULTS + " 项；请缩小关键词范围" else ""
 
+    // 第234批：搜索命中计数行单行口径——截断时计数与截断提示合并为一行，避免计数行与下方截断提示同义重复两行
+    fun matchCountLine(matchCount: Int, shownCount: Int): String {
+        val shown = shownCount.coerceAtLeast(0)
+        return if (isTruncated(matchCount)) "找到多于 " + MAX_RESULTS + " 项，仅显示前 " + shown + " 项；请缩小关键词范围" else "找到 " + shown + " 项"
+    }
+
     /** 关键词匹配：不区分大小写、包含匹配；空关键词返回空结果（界面显示为空状态）。 */
     fun matches(name: String, keyword: String): Boolean {
         val kw = normalizeKeyword(keyword)

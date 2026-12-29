@@ -65,6 +65,12 @@ object VaultRowInfo {
      *  其余文字操作（批量重命名/标签备注）收进溢出菜单；图标按钮（加入媒体库/导出/删除）常驻不变。 */
     fun selectionResidentLabels(): List<String> = listOf("移动到…")
 
+    // 第234批：行副行基础文案截断门控——单行省略由界面截断交给 Compose，此处仅决定是否占行：大小与时间皆空才不占行，避免空副行与标签副行叠加挤压右侧菜单
+    fun hasBaseLine(isDirectory: Boolean, sizeText: String, timeText: String): Boolean {
+        if (isDirectory) return true
+        return sizeText.trim().isNotEmpty() || timeText.trim().isNotEmpty()
+    }
+
     /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
     fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
 }

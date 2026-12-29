@@ -4425,3 +4425,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch233MediaCardDedupTest（3 test，纯逻辑）：手工复算重叠剔除三条与全排除与 limit 0、已读完抑制五档、漫画读完新行两档与未读完预计剩余保留。局部变量先声明后用，跨包 import 已核（新增引用均为既有同包纯逻辑与既有 percentOf，移除 ListRowHeight 与 ListTitleLines 与 ListTitleFontSize 三处 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同一条目不再同屏双卡、已读完卡只见百分比行与累计不再三处重复读完、继续观看与最近与评分与收藏与多选与空状态不变、设置行不再有列表类无效入口、保险箱媒体库同口径且锁定时不显示保险箱条目）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.120/275、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触新字段、仅展示层去重）、向后兼容（徽标与进度与专区排序与菜单不变，仅合并三处重复信息）。
+
+### 第234批：保险箱解锁与保险箱文件列表 UI 重叠重复排查修复（1.10.121/276）
+> 暂停新大功能，不加字号间距类设置；只查保险箱解锁界面与保险箱文件列表及保险箱媒体库入口：错误提示与节流倒计时是否重复、暗码输入点与键盘遮挡、条目大小日期类型信息重复、加密与锁定标记重复或分辨不清、长文件名截断、选中态与多选工具栏重叠、空保险箱与加载中文案重复、深浅色对比度；重复信息合并或去掉其一，暗码下限 6 位与节流逻辑不变。先用 graphify query VaultActivity unlock screen password error throttle vault file list 与 explain VaultManager 定位，再回源码核对 VaultRoot 与 UnlockScreen 与 SetupPasscodeScreen 与 VaultBrowserScreen 顶栏与搜索区与空状态与 VaultNodeRow 与 VaultSearch 与 VaultRowInfo 与 UnlockThrottle 的文案叠加。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-搜索截断信息两行重复】ui/vault/VaultActivity 搜索结果区在截断时先渲染计数行「找到多于 200 项，仅显示前 200 项」，紧接着再渲染 truncatedHint「命中过多，仅显示前 200 项；请缩小关键词范围」，两行同义重复占位并把结果列表下推。修法：VaultSearch 新增 matchCountLine 纯逻辑（截断时计数与缩小范围提示合并一行、未截断仅计数行），界面删第二行 Text 改单行两行高上限省略渲染，isTruncated 与 truncatedHint 与 MAX_RESULTS 口径不变。
+2. 【真实，已修-上次失败横幅与正文 Box 叠放遮首行】VaultBrowserScreen 内容区为 Box，失败横幅 Text 与搜索列与空状态与文件列表同置 Box 直接子级，横幅只占左上不参与布局，搜索框、空文件夹提示与首行条目被压住遮挡（横幅横贯全宽）。修法：内容区改 Column 纵向排布，横幅占首行其余区顺延，空文件夹提示由 Box align 改填满加顶距居中，横幅文案与解锁记录入口不变。
+3. 【真实，已修-文件行副行无单行截断门控】VaultNodeRow 基础副行（大小与时间拼接）Text 无 maxLines 与 Ellipsis，长发布时间文本在窄屏下可折两行挤压右侧更多按钮与复选框，与同行标签副行既有单行省略不一致。修法：VaultRowInfo 新增 hasBaseLine 门控（文件夹恒占行、文件大小或时间任一非空占行，与旧空串不渲染同口径），基础副行 Text 补 maxLines 1 加 Ellipsis，标签备注副行与 baseLine 拼接口径不变。
+4. 【核查合格不改-解锁节流与键盘与选中态与空态对比度】UnlockScreen 与 SetupPasscodeScreen 错误仅一处 Text 渲染（节流额外秒数与失败次数同行由调用点 VaultManager.unlockRemainingSeconds 与 unlockFailureCount 拼装、节流判定走 UnlockThrottle 不变），暗码两屏均 imePadding 加 verticalScroll 第188批已修键盘遮挡、输入点为系统 PasswordVisualTransformation 无自绘点重叠；文件行名 Text maxLines 1 Ellipsis 已有、类型仅图标区分无重复文字、加密状态无逐行重复标记（进入列表即已解锁语义统一）、选中态 Checkbox 与行底 secondaryContainer 双通道且顶栏多选工具栏走 Scaffold topBar 槽位与正文不重叠、保险箱媒体库入口仅顶栏图标一处与行内加入媒体库菜单并存但对象不同（整库入口与单条加入不可互替）；空保险箱与子文件夹空与搜索无命中三套文案单分支渲染不叠加、加载中仅导入全屏 Dialog 模态拦截不与空态同显；副行用 onSurface 与标签用 primary 均为主题色深浅色自适应无低对比固定色，本批不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch234VaultListDedupTest（3 test，纯逻辑）：手工复算命中计数行未截断与恰 200 与截断合并与 shown 钳负、副行门控文件夹恒真与大小时间两档与全空假、既有截断谓词复核。局部变量先声明后用，跨包 import 已核（新增引用均为 vault 同包与既有 TextOverflow，列容器用既有 Alignment 与 Column 既有修饰），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，未触暗码下限 6 位与节流逻辑。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索截断只剩一行提示、失败横幅不再遮首行或搜索框、空文件夹提示仍居中、文件行副行单行省略不挤菜单、解锁错误与节流秒数与键盘让位与多选与媒体库入口与空态不变、锁定时不显示保险箱条目）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.121/276、暗码 6 位与节流保留（未触判定与文案秒数口径）、无新增网络权限与依赖、保险箱不落明文（仅展示层排布与去重、无新增落盘字段）、向后兼容（横幅入口与截断阈值与行拼接口径不变，仅合并一行与改纵向排布与补单行截断）。

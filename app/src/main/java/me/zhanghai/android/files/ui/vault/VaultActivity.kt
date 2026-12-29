@@ -848,6 +848,7 @@ private fun VaultBrowserScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             if (VaultManager.lastUnlockHadFailureSinceLastSuccess) {
                 Text(
                     "提示：上次成功解锁前有失败尝试，点顶部「解锁记录」查看详情。",
@@ -885,15 +886,13 @@ private fun VaultBrowserScreen(
                     } else {
                         val matchCount = searchMatchCount
                         Text(
-                            if (VaultSearch.isTruncated(matchCount)) "找到多于 ${VaultSearch.MAX_RESULTS} 项，仅显示前 ${VaultSearch.MAX_RESULTS} 项" else "找到 ${searchHits.size} 项",
+                            VaultSearch.matchCountLine(matchCount, searchHits.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
-                        val truncHint = VaultSearch.truncatedHint(matchCount)
-                        if (truncHint.isNotEmpty()) {
-                            Text(truncHint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-                        }
                         LazyColumn(modifier = Modifier.fillMaxSize().heightIn(max = 700.dp)) {
                             items(searchHits, key = { it.node.id }) { hit ->
                                 Column(
@@ -923,7 +922,7 @@ private fun VaultBrowserScreen(
                 }
             } else if (children.isEmpty()) {
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.fillMaxSize().padding(top = 48.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
@@ -1047,6 +1046,7 @@ private fun VaultBrowserScreen(
                 }
             }
 
+            }
             if (progress != null) {
                 // 不可取消的全屏对话框：拦截全部触摸与返回键，避免导入期间操作穿透到下方列表或顶栏
                 Dialog(
@@ -2174,11 +2174,13 @@ private fun VaultNodeRow(
             val baseText = remember(node.id, node.isDirectory, childCount, node.size, node.lastModified) {
                 VaultRowInfo.baseLine(node.isDirectory, childCount, formatSize(node.size), formatTime(node.lastModified))
             }
-            if (baseText.isNotEmpty()) {
+            if (VaultRowInfo.hasBaseLine(node.isDirectory, formatSize(node.size), formatTime(node.lastModified))) {
                 Text(
                     baseText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             val normalizedTags = remember(node.id, node.tags) { VaultTags.normalizeAll(node.tags) }
