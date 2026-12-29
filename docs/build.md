@@ -3868,3 +3868,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 util/BmeBatch194ClipboardTest（2 test，纯逻辑无需 Robolectric）：来源判定二组合手工复算（保险箱真、本地假）、标记写入六组合手工复算（33 与 34 且敏感为真、32 与 21 且敏感为假、33 与 34 且本地为假）。新增 ClipboardPasteRules 判定与 ClipboardManagerExtensions builder 供接线同源；FileHashDialog 跨包补 util.copyText 与 app.clipboardManager 标准导入并在组合层先声明 clipboardContext 局部变量，NovelReaderActivity 跨包补 util.copyText 并在组合层先声明 systemClipboardContext 与 systemClipboardManager 后回调只用局部变量；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：API33+ 设备上保险箱哈希复制时系统剪贴板通知被打码、本地哈希复制正常显示、笔记筛选结果复制行为不变、粘贴入名净化不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.81/236、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅在剪贴板元数据补敏感位，不改变明文存储面）、向后兼容（低版本与本地来源的剪贴板文本字节逐字不变）。
+- CI #327 修复（1.10.81/236 未升版本）：敏感标记常量位于 ClipDescription 而非 ClipData，extras 写入改为 ClipDescription.EXTRA_IS_SENSITIVE 全限定引用（compileSdk 34 可见、sdk>=33 门控保留），逻辑与版本不变。

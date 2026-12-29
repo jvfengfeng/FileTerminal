@@ -16,7 +16,7 @@ private fun buildClipboardData(value: CharSequence, sensitive: Boolean, sdkInt: 
     val data = ClipData.newPlainText(null, value)
     if (ClipboardPasteRules.shouldWriteSensitiveExtra(sdkInt, sensitive)) {
         val extras = android.os.PersistableBundle()
-        extras.putBoolean(ClipData.EXTRA_IS_SENSITIVE, true)
+        extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
         data.description.extras = extras
     }
     return data
