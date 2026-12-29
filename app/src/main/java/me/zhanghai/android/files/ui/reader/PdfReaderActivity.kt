@@ -518,12 +518,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         ReaderPageLine.merged(currentPage, pageCount, RemainingPages.remainingLine(currentPage, pageCount), PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex))),
                         color = Color.White,
                         fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false)
                     )
                 }
-                val measuredLine = PdfReadingStats.summaryLine(PdfReadingStats.statsOf(MediaLibrary.spentMsOf(key), currentPage, pageCount))
+                val measuredLine = PdfReadingStats.topSummaryLine(PdfReadingStats.statsOf(MediaLibrary.spentMsOf(key), currentPage, pageCount), pageCount > 0 && PdfBarVisible.shouldShow(barVisible))
                 if (measuredLine.isNotEmpty()) {
-                    Text(measuredLine, color = Color.White, fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp, modifier = Modifier.padding(horizontal = 8.dp))
+                    Text(measuredLine, color = Color.White, fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false))
                 }
                 IconButton(onClick = {
                     if (pageCount > 0) {
@@ -551,7 +553,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     persistPdfSettings()
                 }) {
                     Text(
-                        if (nightMode) "日间" else "夜间",
+                        // 第237批：夜间按钮文案与第236批漫画模式标签同口径——显示当前状态而非点击后动作，避免误读当前模式
+                        if (nightMode) "夜间" else "日间",
                         color = if (nightMode) Color(0xFF8AB4F8) else Color.White
                     )
                 }

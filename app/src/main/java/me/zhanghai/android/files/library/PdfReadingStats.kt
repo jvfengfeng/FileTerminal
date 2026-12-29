@@ -99,6 +99,23 @@ object PdfReadingStats {
         return "平均约 " + s + " 秒/页"
     }
 
+    // 第237批：顶栏专用口径——页码行在显时已显示手动档估算的剩余时间，本行省略预计剩余只留已读时长与平均页速，避免顶栏两处剩余分钟打架；页码行关时补回
+    fun topSummaryLine(stats: Stats, hasPageLabelLine: Boolean): String {
+        if (stats.totalPages <= 0) return ""
+        if (stats.finished) {
+            val spent = spentLine(stats.spentMs)
+            return if (spent.isNotEmpty()) "已读完 · 累计 " + spent else "已读完"
+        }
+        val sec = stats.secPerPage ?: return ""
+        val mins = stats.remainingMinutes ?: return ""
+        val spent = spentLine(stats.spentMs)
+        val parts = ArrayList<String>()
+        if (spent.isNotEmpty()) parts.add("已读 " + spent)
+        parts.add(speedLine(sec))
+        if (!hasPageLabelLine) parts.add("预计剩余 " + ReadingTimeEstimate.formatMinutes(mins))
+        return parts.joinToString(" · ")
+    }
+
     /** 一行汇总：total<=0 空串；已读完优先「已读完」；无样本空串；否则已读时长 + 页速 + 预计剩余（分钟，ReadingTimeEstimate 口径）。 */
     fun summaryLine(stats: Stats): String {
         if (stats.totalPages <= 0) return ""
