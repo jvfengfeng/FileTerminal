@@ -80,10 +80,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     /** 设置变更后若保险箱已解锁且无界面在屏，重新按新延迟安排（或取消不自动上锁）。 */
     fun rescheduleAutoLock() {
         synchronized(lock) {
-            mainHandler.removeCallbacks(lockRunnable)
+            cancelScheduledLockLocked(true)
             val d = autoLockDelayMs()
             if (d != null && _unlocked.value && !ingestRunning && vaultUiCount == 0) {
-                mainHandler.postDelayed(lockRunnable, d)
+                autoLockGeneration = VaultAutoLock.nextGenerationAfterStop(autoLockGeneration)
+                scheduledAutoLockGeneration = autoLockGeneration
+                val gen = autoLockGeneration
+                mainHandler.postDelayed({ fireScheduledLock(gen) }, d)
             }
         }
     }
@@ -427,7 +430,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             if (vaultUiCount < 0) vaultUiCount = 0
             vaultUiCount++
             if (vaultUiCount == 1) {
-                mainHandler.removeCallbacks(lockRunnable)
+                cancelScheduledLockLocked(true)
                 // 用户在导入收尾前重新进入了保险箱界面：取消“导入结束后上锁”的延迟动作
                 lockAfterIngest = false
             }
@@ -443,12 +446,34 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         }
     }
 
+    private var autoLockGeneration: Long = 0L
+    private var scheduledAutoLockGeneration: Long = -1L
+
     private fun scheduleLockLocked() {
         // 仅当保险箱界面都不在屏且没有导入进行中时才启动自动上锁倒计时（判定见 VaultAutoLock.shouldScheduleLock）
         val rawSec = autoLockDelayMs()?.let { it / 1000L } ?: 0L
         if (VaultAutoLock.shouldScheduleLock(rawSec, _unlocked.value, ingestRunning, vaultUiCount)) {
             mainHandler.removeCallbacks(lockRunnable)
-            autoLockDelayMs()?.let { mainHandler.postDelayed(lockRunnable, it) }
+            autoLockGeneration = VaultAutoLock.nextGenerationAfterStop(autoLockGeneration)
+            scheduledAutoLockGeneration = autoLockGeneration
+            val gen = autoLockGeneration
+            autoLockDelayMs()?.let { mainHandler.postDelayed({ fireScheduledLock(gen) }, it) }
+        }
+    }
+
+    private fun fireScheduledLock(gen: Long) {
+        synchronized(lock) {
+            if (!VaultAutoLock.shouldFireScheduledLock(gen, autoLockGeneration, _unlocked.value, ingestRunning, vaultUiCount)) return
+            scheduledAutoLockGeneration = -1L
+        }
+        lock()
+    }
+
+    private fun cancelScheduledLockLocked(recordGeneration: Boolean) {
+        mainHandler.removeCallbacks(lockRunnable)
+        if (recordGeneration) {
+            autoLockGeneration = VaultAutoLock.nextGenerationAfterStart(autoLockGeneration)
+            scheduledAutoLockGeneration = -1L
         }
     }
 

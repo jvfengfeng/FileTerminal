@@ -1254,7 +1254,7 @@ private fun VaultBrowserScreen(
                     VaultChangePasscodeResult.NEW_TOO_SHORT -> "新暗码至少 6 位"
                     VaultChangePasscodeResult.SAME_AS_OLD -> "新暗码不能与旧暗码相同"
                     VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT -> "保险箱未解锁或不存在"
-                    VaultChangePasscodeResult.TOO_MANY_ATTEMPTS -> "尝试次数过多，请稍后再试"
+                    VaultChangePasscodeResult.TOO_MANY_ATTEMPTS -> me.zhanghai.android.files.vault.PasscodeInputRules.changePasscodeThrottledLine(VaultManager.unlockRemainingSeconds())
                     VaultChangePasscodeResult.WRITE_FAILED -> "修改失败：头部保存失败，旧暗码仍然有效"
                 }
                 scope.launch { snackbarHostState.showSnackbar(message) }

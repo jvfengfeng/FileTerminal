@@ -22,4 +22,12 @@ object VaultAutoLock {
     // 或导入进行中均不计，息屏或切后台使计数归零后才开始，选 0 档永不启动。
     fun shouldScheduleLock(rawSec: Long, unlocked: Boolean, ingestRunning: Boolean, vaultUiCount: Int): Boolean =
         unlocked && !ingestRunning && vaultUiCount == 0 && delayMsFor(rawSec) != null
+
+    // 第275批：快速进出界面计数竞态纯逻辑——界面数归零前已排倒计时后又进入再退出，第二次退出须以最新代次重排，不得沿用旧倒计时提前上锁。代次单调递增，未归零不排，归零且代次未被更新才排。
+    fun shouldFireScheduledLock(scheduledGeneration: Long, currentGeneration: Long, unlocked: Boolean, ingestRunning: Boolean, vaultUiCount: Int): Boolean =
+        scheduledGeneration == currentGeneration && unlocked && !ingestRunning && vaultUiCount == 0
+
+    fun nextGenerationAfterStart(current: Long): Long = (current + 1L).coerceAtLeast(1L)
+
+    fun nextGenerationAfterStop(current: Long): Long = (current + 1L).coerceAtLeast(1L)
 }

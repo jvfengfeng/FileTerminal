@@ -16,6 +16,9 @@ object PasscodeInputRules {
     fun tooManyAttemptsLine(remainingSeconds: Long): String =
         "尝试次数过多，请 " + remainingSeconds.coerceAtLeast(0L) + " 秒后再试"
 
+    // 第275批：改暗码节流文案纯逻辑——与解锁页共用同一秒数口径（含 0 秒立即重试与负值钳制），不再用无秒数含糊句。
+    fun changePasscodeThrottledLine(remainingSeconds: Long): String = tooManyAttemptsLine(remainingSeconds)
+
     // 第268批：新暗码标签去重纯逻辑——标签不再内嵌长度提示（长度以错误行唯一口径呈现），其余标签原样
     fun newPasscodeLabel(secret: String): String = secret
     /** 节流文件解析失败回退：保留内存计数与高水位（不静默清零绕过节流）。返回三元组（failures, nextAllowedAtMs, highWaterAtMs）。 */

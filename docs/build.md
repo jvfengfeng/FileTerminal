@@ -5002,3 +5002,15 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/reader/BmeBatch274GestureConflictTest（4 test，纯逻辑无需 Robolectric）：手工复算滑杆拖动三判定两档、漫画双击等待四象限与边缘显隐三档、横滑门禁四象限、原 allowPagerSwipe 三档不变，期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与全限定 GestureSwipeGate 引用，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：拖滑杆时横滑与竖滑不穿透、长按加速在拖动中不触发、漫画双击缩放不先翻页、小说长按复制与竖滚不互相抢夺、PDF 双击缩放与滑条跳页不冲突）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.161/316、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅手势门禁判定、解密与缓存路径不变）、向后兼容（翻页与进度与缩放流程不变，仅冲突门禁收口）。
+### 第275批：保险箱自动上锁与解锁失败边界修复（1.10.162/317）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查保险箱自动上锁与解锁失败：暗码下限 6 位与节流保留前提下，解锁失败计数与退避文案与实际不一致、自动上锁计时在导入或阅读时误触发或不触发、上锁后残留明文缓存或媒体库标题、快速进出界面计时竞态。先用 graphify query 自动上锁解锁节流与 explain VaultUnlockError 定位，再回源码核对节流计数与退避、界面计数与倒计时排程、上锁清理与改暗码节流文案。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-快速进出界面计时竞态】自动上锁倒计时经 Handler 与界面计数共存，界面归零排程后快速再进入虽移除回调，但已入队到期的旧倒计时在新一轮归零前可能提前触发，且设置变更重排同样只靠移除回调无代次校验，旧任务与新任务无法区分。修法：VaultAutoLock 新增 shouldFireScheduledLock 代次门禁与 nextGenerationAfterStart 与 nextGenerationAfterStop 单调代次纯逻辑，VaultManager 每次排程与取消均递增代次并记录已排代次，火触发时持锁校验代次一致且仍已解锁、无导入、界面计数为零才上锁；onVaultUiStarted 首次进入与 rescheduleAutoLock 同走代次取消，导 入中与阅读器在屏计数语义不变。
+2. 【真实，已修-改暗码节流文案与退避秒数不一致】解锁页节流提示已走 tooManyAttemptsLine 报剩余秒数，改暗码结果 TOO_MANY_ATTEMPTS 却回无秒数含糊句，计数与退避实际秒数不可见。修法：PasscodeInputRules 新增 changePasscodeThrottledLine 纯逻辑与 tooManyAttemptsLine 同口径（含负值钳零），改暗码对话框该分支改走带 VaultManager.unlockRemainingSeconds 秒数文案；解锁页节流计数、退避公式与审计不变，暗码 6 位下限与节流保留。
+3. 【核查合格不改-导入阅读误触发与上锁残留】自动上锁仅界面计数归零、无导入、已解锁且延迟非零四者同时满足才排程，阅读器与保险箱媒体库在屏均经 onVaultUiStarted 计入计数不误触发，导入收尾在同锁内统一排程或上锁；lockLocked 先经 VaultCacheHooks 同步清理并递增缓存代次再异步删盘、元数据通知在清密钥后靠已落盘密文恢复标题的既有顺序经第 91 批核查长期成立，上锁后本地媒体库不显保险箱标题。不硬改清理顺序。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch275AutoLockThrottleTest（4 test，纯逻辑无需 Robolectric）：手工复算代次门禁五档（一致火、旧代不火、未解锁不火、导入中不火、在屏不火）、代次单调四档、改暗码节流文案三档（含负值钳零）、既有排程门禁三档不变，期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：快速进出保险箱界面不提前上锁、设置变更后按新延迟上锁、改暗码节流中见剩余秒数、导入中与阅读保险箱文件时不误上锁、上锁后保险箱标题不残留）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.162/317、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅计时代次与文案秒数、解密与缓存清理路径不变）、向后兼容（自动上锁档位与解锁流程不变，仅竞态门禁与文案口径收口）。
