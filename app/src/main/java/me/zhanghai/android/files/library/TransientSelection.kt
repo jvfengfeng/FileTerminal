@@ -40,6 +40,11 @@ object TransientSelection {
         return out
     }
 
+    // 第259批：多选计数与显隐纯逻辑——批量条已显已选 N 项时，工具栏统计行不再同屏报总数（共 N 项），避免同屏两处项数计数打架；全选入口状态文案口径与保险箱既有互斥语义同源。
+    fun shouldShowStatsText(multiSelectActive: Boolean): Boolean = !multiSelectActive
+
+    fun selectAllLabel(allSelected: Boolean): String = if (allSelected) "取消全选" else "全选"
+
     /** 是否已全选当前可见集（可见非空且每个可见 key 都已在 selected 中）。 */
     fun isAllSelected(selected: Set<String>, visibleKeys: List<String>): Boolean =
         visibleKeys.isNotEmpty() && visibleKeys.all { it in selected }

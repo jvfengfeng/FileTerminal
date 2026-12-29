@@ -752,7 +752,8 @@ private fun VaultBrowserScreen(
                         TextButton(onClick = {
                             selectedIds = if (allSelected) emptySet() else TransientSelection.selectAll(selectedIds, children.map { it.id })
                         }) {
-                            Text(if (allSelected) "取消全选" else "全选")
+                            // 第259批：全选入口文案走纯逻辑统一口径（已全选显取消语义、未全选显全选），与多选计数显隐同源
+                            Text(TransientSelection.selectAllLabel(allSelected))
                         }
                         IconButton(
                             enabled = selectedHasMedia,

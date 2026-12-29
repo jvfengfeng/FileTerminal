@@ -1328,9 +1328,10 @@ private fun GroupsOverview(
                     queryFieldValue = field
                     if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) queryText = field.text
                 },
-                statsText = "共 ${stats.total} 项 · ${MediaLibraryOverviewCalc.byTypeBarText(scopeOverview)} · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
+                // 第259批：多选时批量条已显已选计数，统计行收口不报总数，避免同屏两处项数计数并列；非多选原样显示
+                statsText = if (TransientSelection.shouldShowStatsText(multiSelectMode)) "共 ${stats.total} 项 · ${MediaLibraryOverviewCalc.byTypeBarText(scopeOverview)} · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
                     if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "" +
-                    if (stats.totalSpentMs > 0) " · 累计时长 ${MediaLibraryQuery.formatSpent(stats.totalSpentMs)}" else "",
+                    if (stats.totalSpentMs > 0) " · 累计时长 ${MediaLibraryQuery.formatSpent(stats.totalSpentMs)}" else "" else "",
                 filter = stateFilter,
                 onFilterChange = { stateFilter = it },
                 sortOrder = sortOrder,
