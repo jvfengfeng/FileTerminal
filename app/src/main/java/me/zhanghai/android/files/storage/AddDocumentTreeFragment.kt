@@ -14,6 +14,7 @@ import me.zhanghai.android.files.file.asDocumentTreeUriOrNull
 import me.zhanghai.android.files.file.takePersistablePermission
 import me.zhanghai.android.files.util.finish
 import me.zhanghai.android.files.util.launchSafe
+import me.zhanghai.android.files.util.showToast
 
 class AddDocumentTreeFragment : Fragment() {
     private val openDocumentTreeLauncher = registerForActivityResult(
@@ -37,7 +38,12 @@ class AddDocumentTreeFragment : Fragment() {
     }
 
     private fun addDocumentTree(treeUri: DocumentTreeUri) {
-        treeUri.takePersistablePermission()
+        // 第227批：持久化失败时不把存储加入书签并明确提示（原代码忽略返回值，入库后每次访问才底层失败）。
+        val persisted = treeUri.takePersistablePermission()
+        if (!StorageAccessRules.shouldAddStorage(persisted)) {
+            showToast(StorageAccessRules.persistFailedHint(null))
+            return
+        }
         val documentTree = DocumentTree(null, null, treeUri)
         Storages.addOrReplace(documentTree)
     }

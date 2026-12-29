@@ -53,6 +53,26 @@ object StorageAccessRules {
     }
 
     /** 媒体部分授权判定（仅部分照片）：系统仅授予少部分媒体时库只显示已授权部分，不误报为空或报错。 */
+    // 第227批：新增 SAF 存储的前置判定——系统持久化授权保存失败时不应把存储加入书签
+    //（原代码忽略 takePersistable 返回值，授权未落盘也入库，后续每次访问才以底层错误失败）。
+    fun shouldAddStorage(persistedOk: Boolean): Boolean = persistedOk
+
+    // 第227批：持久化授权保存失败文案：说明未添加成功并引导重选（系统授权上限或厂商限制时 SecurityException 走此口径）。
+    fun persistFailedHint(name: String?): String {
+        val safeName = name?.trim().orEmpty()
+        return if (safeName.isEmpty()) "授权保存失败，未添加该存储，请重新选择文件夹后重试"
+        else "“" + safeName + "”的授权保存失败，未添加该存储，请重新选择文件夹后重试"
+    }
+
+    // 第227批：删除已保存 SAF 存储时应同时释放其持久化授权（原代码从不释放，系统每应用授权槽位被删存储永久占用，
+    // 槽位耗尽后新增授权 takePersistable 抛 SecurityException）。仅当系统持久化列表中确有该授权时才释放。
+    fun shouldReleaseOnRemove(persistedPresent: Boolean): Boolean = persistedPresent
+
+    // 第227批：SAF 授权仅读（持久化时读写取不到退回只读）时文件系统应报只读，使剪切与删除等写入口隐藏，
+    // 而非菜单全显后写失败（原 DocumentFileSystem.isReadOnly 恒 false）。无持久化条目（临时授权）不判只读，行为不变。
+    fun isReadOnlyGrant(persistedPresent: Boolean, writePermission: Boolean): Boolean =
+        persistedPresent && !writePermission
+
     fun isPartialMedia(grantedCount: Int, totalKnownCount: Int): Boolean {
         val granted = grantedCount.coerceAtLeast(0)
         val total = totalKnownCount.coerceAtLeast(0)

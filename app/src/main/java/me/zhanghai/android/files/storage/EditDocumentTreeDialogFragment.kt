@@ -20,6 +20,8 @@ import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.finish
 import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.setTextWithSelection
+import me.zhanghai.android.files.file.releasePersistablePermission
+import me.zhanghai.android.files.file.DocumentTreeUri
 
 class EditDocumentTreeDialogFragment : AppCompatDialogFragment() {
     private val args by args<Args>()
@@ -63,7 +65,13 @@ class EditDocumentTreeDialogFragment : AppCompatDialogFragment() {
     }
 
     private fun remove() {
-        Storages.remove(args.documentTree)
+        val documentTree = args.documentTree
+        Storages.remove(documentTree)
+        // 第227批：删除存储时同步释放其持久化授权（原代码从不释放，系统授权槽位被已删存储永久占用）。
+        val persisted = DocumentTreeUri.persistedUris.any { it == documentTree.uri }
+        if (StorageAccessRules.shouldReleaseOnRemove(persisted)) {
+            documentTree.uri.releasePersistablePermission()
+        }
         finish()
     }
 

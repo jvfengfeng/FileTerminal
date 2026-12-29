@@ -4333,3 +4333,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch226TrashBoundaryTest（3 test，纯逻辑）：手工复算（父目录拦截矩阵三档：不存在不拦、目录不拦、文件占用拦截；恢复残片仅复制未完成丢弃；已提交复制中断不丢弃、未中断不丢弃）。局部变量先声明后用，跨包无新 import（TrashRules 既有 import 复用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（时长与字节 Long、其余按原）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：父目录被占恢复明确拦截、跨卷删后取消保留已入回收站条目、恢复中断不留半成品且可重试、到期与容量与清空口径不变、保险箱删恢复不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.113/268、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触）、向后兼容（保留期与容量与确认与文案口径不变，仅补拦截文案与提交点与残片清理三处）。
+### 第227批：SAF与外部存储权限边界排查修复（1.10.114/269）
+> 暂停新大功能，不加字号间距类设置；只查 SAF 与外部存储：持久化 URI 授权失效或被撤销后的降级提示、授权数量上限、SD 卡与 USB 拔出时正在进行的操作、只读目录写操作报错口径、All files access 未授予时引导。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（失效提示与同会话只弹一次引导与受限目录提示口径不变）。先用 graphify query SAF persisted uri 与 explain SafFile 定位链路，再回源码核对 StorageAccessRules、AddDocumentTreeFragment、EditDocumentTreeDialogFragment、DocumentFileSystem、StorageVolumeListLiveData 与 FileListFragment 的引导入口。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-新增存储忽略持久化结果】storage/AddDocumentTreeFragment 的 addDocumentTree 忽略 takePersistablePermission 返回值：系统持久化失败（授权槽位耗尽或厂商限制抛 SecurityException）时仍把存储加入书签，后续每次访问才以底层错误失败且无明确指引。修法：StorageAccessRules 新增 shouldAddStorage 与 persistFailedHint 纯逻辑，持久化失败时不入库并提示重新选择文件夹重试；成功取得读写或只读授权路径不变。
+2. 【真实，已修-删除存储不释放持久化授权】storage/EditDocumentTreeDialogFragment 的 remove 仅删书签记录，从不释放系统持久化授权：已删存储的授权永久占用每应用授权槽位，槽位耗尽后新增授权持续失败（与上一条叠加成死路）。修法：StorageAccessRules 新增 shouldReleaseOnRemove 纯判定，删除时若系统持久化列表仍含该授权则同步 releasePersistablePermission；失效授权（已被系统撤销）不重复释放，行为不变。
+3. 【真实，已修-只读 SAF 授权仍显示写菜单】provider/document/DocumentFileSystem 的 isReadOnly 恒为 false：目录树授权仅读（读写取不到退回只读）时剪切与删除与压缩等写入口不隐藏，用户点了才以底层无权限失败。修法：StorageAccessRules 新增 isReadOnlyGrant 纯判定（有持久化条目且无写权限判只读），DocumentFileSystem 按 contentResolver.persistedUriPermissions 中本树条目判定；无持久化条目（临时授权）与有写权限时不判只读，既有读写行为不变。
+4. 【核查合格不改-失效降级与引导与卷拔出】storage/StorageListFragment 已对失效授权给 lostGrantHint 降级提示，FileListFragment.ensureStorageAccess 同会话只弹一次且拒后不再死循环、受限目录经 restrictedHint 给分区存储专属说明、写错误经 ErrorMessageRules 归类为无权限或只读口径；StorageVolumeListLiveData 已监听媒体卸载与拔出广播刷新卷列表，正在进行的文件任务经 FileJobService 中断与失败上屏处理，无需新造监听；All files access 未授予引导已有既有弹窗入口，本批不新增入口。
+
+#### 单测与约束核对
+- 新增 storage/BmeBatch227StorageGrantTest（4 test，纯逻辑）：手工复算（入库门槛两档、保存失败文案空名与具名、删除释放两档、只读授权矩阵四档含临时授权不判只读）。局部变量先声明后用，跨包 import 已补（util.showToast、file.releasePersistablePermission 与 DocumentTreeUri、app.contentResolver、storage.StorageAccessRules 均按既有符号引入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，UriPermission.isWritePermission 为既有 API 无新符号风险。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：授权槽位耗尽时新增存储明确提示且不入库、删除存储后系统授权同步释放、仅读 SAF 目录写入口隐藏、失效提示与只弹一次引导与卷拔出刷新不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.114/269、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（未触）、向后兼容（提示与引导与卷刷新口径不变，仅补入库门槛与授权释放与只读判定三处）。

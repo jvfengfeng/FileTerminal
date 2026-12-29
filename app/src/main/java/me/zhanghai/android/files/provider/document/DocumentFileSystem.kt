@@ -20,6 +20,8 @@ import me.zhanghai.android.files.provider.common.ByteStringBuilder
 import me.zhanghai.android.files.provider.common.ByteStringListPathCreator
 import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.util.StableUriParceler
+import me.zhanghai.android.files.app.contentResolver
+import me.zhanghai.android.files.storage.StorageAccessRules
 import java.io.IOException
 
 internal class DocumentFileSystem(
@@ -58,7 +60,17 @@ internal class DocumentFileSystem(
 
     override fun isOpen(): Boolean = synchronized(lock) { isOpen }
 
-    override fun isReadOnly(): Boolean = false
+    override fun isReadOnly(): Boolean {
+        // 第227批：持久化授权仅读（读写取不到退回只读）时文件系统报只读，使写入口隐藏，避免菜单全显后写失败。
+        // 无持久化条目（临时授权）与有写权限时不判只读，行为不变。
+        val permission = contentResolver.persistedUriPermissions
+            .firstOrNull { it.uri == treeUri }
+            ?: return false
+        return StorageAccessRules.isReadOnlyGrant(
+            persistedPresent = true,
+            writePermission = permission.isWritePermission
+        )
+    }
 
     override fun getSeparator(): String = SEPARATOR_STRING
 
