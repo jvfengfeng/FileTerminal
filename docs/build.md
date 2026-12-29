@@ -4583,3 +4583,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch244TrashCleanDedupTest（3 test，纯逻辑）：手工复算父目录八档与既有过期口径、剩余天数五档与状态拼接五档（时间加文件夹加剩余、过期、未知时间三态）、分组只报组数与既有 groupsLine 复核与保险箱去总数三档与既有全量提醒复核。局部变量先声明后用，跨包 import 已核（单测 cross 引 VaultTrashReminder、界面文件 TrashRules/CleanSummaryDedup/VaultTrashReminder 均为既有 import 无新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（天数与计数 Int、毫秒与大小 Long），未构造超出参数表的数据类（Reminder 全字段命名参数已核）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：本地回收站行第二行只见父目录与第三行带剩余天数且过期文字化、清理页底部行只见组数、保险箱弹窗标题带数时正文不再重复总数、锁定提醒仍带总数）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.131/286、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地回收站展示与保险箱弹窗文案收口、清理与恢复口径不变）、向后兼容（条目元数据格式与过期判定与清理统计口径不变，仅展示层去重三处）。
+
+### 第245批：文件详情界面 UI 重叠重复排查修复（1.10.132/287）
+> 暂停新大功能，不加字号间距类设置；只查文件详情/属性弹窗界面：文件名与路径重复、大小多格式重复显示、修改时间多处显示、类型与扩展名重复、长路径截断、哈希值溢出遮挡、权限标记分辨不清、复制入口重复。先用 graphify query file properties details dialog 与 explain FilePropertiesText 定位，再回源码核对 FilePropertiesDialogFragment 标题、FilePropertiesBasicTabFragment 基本页行、FilePropertiesApkTabFragment 签名摘要行、只读文本行 FilePropertiesTabFragment 与权限页。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-弹窗标题与名称行同名重复】FilePropertiesDialogFragment 标题以标准格式显文件名加的属性后缀，基本页首行名称行又整显同一文件名形成同名双显（标题区另行截尾时名称行全名仍需）。修法：FilePropertiesText 新增 shouldOmitNameRow 纯逻辑（标题纯名与名称行相等且名称长度不超 28 时可省，超长/不等/空均保留全名防截尾丢字），弹窗暴露标题纯名访问器 titleNameText 供子页判定，基本页名称行改走该门，标题标准格式与完整名口径不变。
+2. 【真实，已修-类型行类型名与扩展名/MIME 括注重叠】基本页类型行以标准格式拼类型名加括注 MIME，MimeType.getName 对未知类型常返回扩展名大写形（如 JPG）时类型名与括注及扩展名三者叠床。修法：FilePropertiesText 新增 typeLine 纯逻辑（类型名等于扩展名尾段不区分大小写或等于 MIME 本身时只显 MIME 一份，其余原口径拼接），普通类型行改走该口径，符号链接行走既有链接格式不变。
+3. 【真实，已修-APK 签名摘要多条换行溢出遮挡】APK 页当前与历史签名摘要以换行拼接多条完整摘要直显单行只读文本框，长摘要溢出撑高行并遮挡后续行且不可横滚。修法：FilePropertiesText 新增 digestLine 纯逻辑（多条只显首条加条数后缀，单条原样空回空串），APK 页两处摘要行改走该口径，完整值仍在既有对话框逐条可查，空态文案资源口径不变。
+4. 【核查合格不改-大小/时间/路径/权限/复制】文件大小基本页第106批后已单值显示（人读或字节其一），文件夹内容大小第145批为占用同源口径无双格式；修改时间仅基本页一行（图片拍摄时间/视频日期为媒体元数据异义非同字段）；父目录路径与归档文件/条目行各司其职，只读文本框全量可选复制本身即复制入口无重复按钮；长路径在只读框内可横滚选中不截尾；权限页真值以模式串加八进制数字并行原口径已足够分辨，本批不硬改。
+
+#### 单测与约束核对
+- 新增 fileproperties/BmeBatch245DetailDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算标题去重四档与长度门 28 恰界与后缀兜底、类型行重叠三档与正常拼接三档与多段扩展尾段、摘要单条多条空三档与既有饱和大小复核。局部变量先声明后用，跨包 import 已核（基本页新增同层 DialogFragment 与 filelist.extension 扩展引用、APK 页新增 FilePropertiesText 引用，均已补），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度与计数 Int、大小沿用既有 Long）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：短名打开属性弹窗基本页不再见重复名称行、长名仍见名称行全名、未知类型类型行只显 MIME、APK 多条摘要只见首条加条数后缀且完整值仍可查）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.132/287、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地详情展示层收口、元数据读取口径不变）、向后兼容（条目行序与元数据字段、大小与时间格式口径不变，仅标题去重与类型行去重与摘要展示三处）。

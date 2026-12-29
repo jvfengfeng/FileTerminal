@@ -44,5 +44,41 @@ object FilePropertiesText {
         return if (cur > Long.MAX_VALUE - addv) Long.MAX_VALUE else cur + addv
     }
 
+    // 第245批：详情弹窗标题与名称行同名重复——标题已用 file_properties_title_format 显文件名，
+    // 基本页首行名称行又整显同一文件名纯复制。标题截断安全：超长名在标题单行截尾不可读，
+    // 此口径仅标题与名称行严格相等时判定可省名称行（标题截断后两者不等保留名称行全名），纯逻辑不触资源。
+    fun shouldOmitNameRow(titleText: String?, nameText: String?): Boolean {
+        val title = titleText?.trim().orEmpty()
+        val name = nameText?.trim().orEmpty()
+        // 长名截断安全门：名称超 28 字时标题单行截尾会丢字符，此时保留名称行全名（与 DialogText 长名阈同口径）
+        return title.isNotEmpty() && title == name && name.length <= 28
+    }
+
+    /** 类型行去重纯逻辑：MimeType.getName 对未知类型常返回扩展名大写形（如 JPG 文件）与括注 MIME 重叠，
+     *  当类型名等于扩展名（不区分大小写）或等于 MIME 本身时只显 MIME 一份；其余原类型名加括注 MIME 口径不变；
+     *  两者皆空回退空串。链接行走既有符号链接格式资源由调用方拼，本函数只服务普通类型行。 */
+    fun typeLine(typeName: String?, mime: String?, extension: String?): String {
+        val name = typeName?.trim().orEmpty()
+        val mimeText = mime?.trim().orEmpty()
+        val ext = extension?.trim()?.trimStart('.').orEmpty()
+        val lastExt = ext.substringAfterLast('.')
+        if (mimeText.isEmpty()) return name
+        val nameClashesExt = name.isNotEmpty() && lastExt.isNotEmpty() && name.equals(lastExt, ignoreCase = true)
+        val nameClashesMime = name.equals(mimeText, ignoreCase = true)
+        if (nameClashesExt || nameClashesMime) return mimeText
+        if (name.isEmpty()) return mimeText
+        return name + " (" + mimeText + ")"
+    }
+
+    /** 签名摘要展示纯逻辑：APK 页原以换行拼接多条完整摘要直显单行文本框，长摘要溢出遮挡后续行且不可横滚；
+     *  此口径多条时只显第一条并附其余条数后缀（摘要本身单条已长，完整值仍走既有对话框逐条查看），
+     *  单条原样、空回空串（空态文案由调用方走既有空串资源）。 */
+    fun digestLine(digests: List<String>?): String {
+        val first = digests?.firstOrNull()?.trim().orEmpty()
+        if (first.isEmpty()) return ""
+        val rest = (digests!!.size - 1).coerceAtLeast(0)
+        return if (rest <= 0) first else first + " × " + (rest + 1) + " · 其余 " + rest
+    }
+
     fun sumFolderSizes(sizes: Collection<Long>): Long = sizes.fold(0L) { acc, s -> saturatingAdd(acc, s) }
 }

@@ -22,9 +22,11 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.fileSize
 import me.zhanghai.android.files.file.formatLong
+import me.zhanghai.android.files.filelist.extension
 import me.zhanghai.android.files.filelist.getMimeTypeName
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.filelist.toUserFriendlyString
+import me.zhanghai.android.files.fileproperties.FilePropertiesDialogFragment
 import me.zhanghai.android.files.fileproperties.FilePropertiesFileViewModel
 import me.zhanghai.android.files.fileproperties.FilePropertiesText
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
@@ -55,7 +57,11 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
         contentJob?.cancel()
         contentJob = null
         bindView(stateful) { file ->
-            addItemView(R.string.file_properties_basic_name, file.name)
+            // 第245批：短名时标题已完整显名可省名称行（长名保留全名防标题截尾丢字），见 FilePropertiesText.shouldOmitNameRow
+            val dialogTitleName = (parentFragment as? FilePropertiesDialogFragment)?.titleNameText
+            if (!FilePropertiesText.shouldOmitNameRow(dialogTitleName, file.name)) {
+                addItemView(R.string.file_properties_basic_name, file.name)
+            }
             val path = file.path
             if (path.isArchivePath) {
                 val archiveFile = path.archiveFile
@@ -96,13 +102,16 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     }
 
     private fun getTypeText(file: FileItem): String {
-        val typeFormatRes = if (file.attributesNoFollowLinks.isSymbolicLink
-            && !file.isSymbolicLinkBroken) {
-            R.string.file_properties_basic_type_symbolic_link_format
-        } else {
-            R.string.file_properties_basic_type_format
+        // 第245批：普通类型行走去重纯逻辑（类型名与扩展名/MIME 重叠时只显一份），链接行保持既有链接格式不变
+        if (file.attributesNoFollowLinks.isSymbolicLink && !file.isSymbolicLinkBroken) {
+            return getString(
+                R.string.file_properties_basic_type_symbolic_link_format,
+                file.getMimeTypeName(requireContext()), file.mimeType.value
+            )
         }
-        return getString(typeFormatRes, file.getMimeTypeName(requireContext()), file.mimeType.value)
+        return FilePropertiesText.typeLine(
+            file.getMimeTypeName(requireContext()), file.mimeType.value, file.extension
+        )
     }
 
     private suspend fun getDirectoryContents(

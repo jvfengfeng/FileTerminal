@@ -15,6 +15,7 @@ import me.zhanghai.android.files.compat.longVersionCodeCompat
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.isApk
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
+import me.zhanghai.android.files.fileproperties.FilePropertiesText
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
 import me.zhanghai.android.files.util.Stateful
@@ -86,7 +87,8 @@ class FilePropertiesApkTabFragment : FilePropertiesTabFragment() {
             addItemView(
                 R.string.file_properties_apk_signature_digests,
                 if (apkInfo.signingCertificateDigests.isNotEmpty()) {
-                    apkInfo.signingCertificateDigests.joinToString("\n")
+                    // 第245批：多条摘要只显首条加条数后缀（完整值仍在既有对话框逐条可查，避免长摘要多行溢出遮挡）
+                    FilePropertiesText.digestLine(apkInfo.signingCertificateDigests)
                 } else {
                     getString(R.string.file_properties_apk_signature_digests_empty)
                 }
@@ -94,7 +96,7 @@ class FilePropertiesApkTabFragment : FilePropertiesTabFragment() {
             if (apkInfo.pastSigningCertificateDigests.isNotEmpty()) {
                 addItemView(
                     R.string.file_properties_apk_past_signature_digests,
-                    apkInfo.pastSigningCertificateDigests.joinToString("\n")
+                    FilePropertiesText.digestLine(apkInfo.pastSigningCertificateDigests)
                 )
             }
         }

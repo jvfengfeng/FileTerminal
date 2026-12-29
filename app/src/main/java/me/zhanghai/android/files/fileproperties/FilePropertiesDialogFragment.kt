@@ -41,6 +41,7 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
         MaterialAlertDialogBuilder(requireContext(), theme)
+            // 第245批：标题恢复标准格式（文件名加的属性后缀），名称行去重判定改走 FilePropertiesText.shouldOmitNameRow 以标题属性串与名称行比较
             .setTitle(getString(R.string.file_properties_title_format, args.file.name))
             .apply {
                 binding = FilePropertiesDialogBinding.inflate(context.layoutInflater)
@@ -116,6 +117,9 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
         binding.viewPager.adapter = tabAdapter
         binding.tabLayout.setupWithViewPager(binding.viewPager)
     }
+
+    // 第245批：子页名称行去重判定用标题纯文件名（与基本页名称行同源 args.file.name），见 FilePropertiesText.shouldOmitNameRow
+    val titleNameText: String get() = args.file.name
 
     companion object {
         fun show(file: FileItem, fragment: Fragment) {
