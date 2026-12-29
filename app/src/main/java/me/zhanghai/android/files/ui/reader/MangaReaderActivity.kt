@@ -426,7 +426,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     DisposableEffect(book) {
-        onDispose { saveProgress() }
+        onDispose {
+            saveProgress()
+            // 第204批：关书释放书源——关闭 ZipFile 句柄；保险箱 ZIP 临时明文在此删除清零（此前仅封面路径 close，阅读器退出不关致明文残留至 prune）
+            runCatching { book?.close() }
+        }
     }
     // 第 115 批：切后台/按 Home 立即存页码（700ms 迟滞窗口内被杀进程会丢最后几页；旋转屏幕因 configChanges 不重建）
     val mangaLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current

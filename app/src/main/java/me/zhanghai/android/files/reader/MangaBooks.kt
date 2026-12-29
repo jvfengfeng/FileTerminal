@@ -726,11 +726,13 @@ object NaturalOrder : Comparator<String> {
         while (i < a.length && j < b.length) {
             val ca = a[i]
             val cb = b[j]
-            if (ca.isDigit() && cb.isDigit()) {
+            // 第204批：数值段仅认 ASCII 数字：Char.isDigit 含非 ASCII 十进制数字（阿拉伯-印度等），其与 ASCII 混排时
+            // trimStart('0') 与字典序量级不符会误序；非 ASCII 数字按普通字符定序（确定性不回退）
+            if (ca in '0'..'9' && cb in '0'..'9') {
                 var si = i
                 var sj = j
-                while (si < a.length && a[si].isDigit()) si++
-                while (sj < b.length && b[sj].isDigit()) sj++
+                while (si < a.length && a[si] in '0'..'9') si++
+                while (sj < b.length && b[sj] in '0'..'9') sj++
                 val na = a.substring(i, si).trimStart('0').ifEmpty { "0" }
                 val nb = b.substring(j, sj).trimStart('0').ifEmpty { "0" }
                 if (na.length != nb.length) return na.length - nb.length
