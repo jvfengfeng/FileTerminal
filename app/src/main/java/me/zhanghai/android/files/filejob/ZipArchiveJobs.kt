@@ -13,6 +13,7 @@ import java.io.InterruptedIOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import android.os.SystemClock
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.provider.common.exists
@@ -107,8 +108,9 @@ class ZipCompressFileJob(
 
     private fun postZipNotification67(current: String, target: Path, transferred: Long, total: Long, idx: Int) {
         // 第 158 批：节流 + 大总量等比缩放（此前总量超 2GB 时进度钳顶误导完成度）
-        val nowMillis = System.currentTimeMillis()
-        if (!FileJobNotificationRules.shouldPostZipNotification(
+        // 第230批：节流走单调钟与通用路径同口径（原墙钟在改系统时间/省电冻结下可绕节流狂发或永不发）。
+        val nowMillis = SystemClock.elapsedRealtime()
+        if (!FileJobNotificationRules.shouldPostZipNotificationMonotonic(
                 lastZipNotifyMillis, nowMillis, FileJobNotificationRules.ZIP_NOTIFICATION_INTERVAL_MILLIS
             )
         ) {
@@ -198,8 +200,9 @@ class ZipExtractFileJob(
                     val canonBase = targetDirectory.toFile().canonicalPath
                     if (!canonTarget.startsWith(canonBase + File.separator) && canonTarget != canonBase) { skippedUnsafe++; continue }
                     // 第 158 批：按 500ms 节流刷进度（此前每条目无节流，大量小条目时通知栏狂刷）
-                    val nowMillis158 = System.currentTimeMillis()
-                    if (FileJobNotificationRules.shouldPostZipNotification(
+                    // 第230批：解压节流同步单调钟口径（同上）。
+                    val nowMillis158 = SystemClock.elapsedRealtime()
+                    if (FileJobNotificationRules.shouldPostZipNotificationMonotonic(
                             lastExtractNotifyMillis, nowMillis158, FileJobNotificationRules.ZIP_NOTIFICATION_INTERVAL_MILLIS
                         )
                     ) {

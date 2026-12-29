@@ -123,7 +123,18 @@ class FileJobService : Service() {
                 instance.startJob(job)
             } else {
                 pendingJobs.add(job)
-                context.startService(Intent(context, FileJobService::class.java))
+                // 第230批：Android 8 起后台启动须走 startForegroundService 满足前台服务时限（原 startService 在
+                // 后台会被系统拒绝 IllegalStateException）；此处 try 降级普通 startService 兜底老系统/已前台进程。
+                // 通知权限拒绝时 startForeground 仍可发出，系统通知由系统吸收，任务照跑（降级口径见 FileJobNotificationRules）。
+                try {
+                    if (FileJobNotificationRules.shouldStartForegroundService(android.os.Build.VERSION.SDK_INT)) {
+                        context.startForegroundService(Intent(context, FileJobService::class.java))
+                    } else {
+                        context.startService(Intent(context, FileJobService::class.java))
+                    }
+                } catch (e: Exception) {
+                    runCatching { context.startService(Intent(context, FileJobService::class.java)) }
+                }
             }
         }
 

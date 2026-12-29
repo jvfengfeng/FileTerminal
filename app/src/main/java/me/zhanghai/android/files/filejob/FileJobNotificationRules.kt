@@ -28,6 +28,18 @@ object FileJobNotificationRules {
         return Pair(maxLong.toInt(), progressLong.toInt())
     }
 
+    // 第230批：服务启动口径（纯判定）：优先走 startForegroundService 满足 Android 12 后台前台服务时限，
+    // 调用点对 SecurityException/RemoteServiceException 降级普通 startService（权限拒绝时服务仍可靠 notify 驱动）。
+    fun shouldStartForegroundService(sdkInt: Int): Boolean = sdkInt >= 26
+
+    // 第230批：通知权限拒绝时的降级口径：前台服务 startForeground 仍须发出（系统通知由系统吸收），
+    // 进度通知仅以通知管理器旁路投递；故 job 照跑、失败有 Toast 兜底，本批不因权限拒绝停任务。
+    fun shouldRunJobWithoutNotificationPermission(granted: Boolean): Boolean = !granted
+
+    // 第230批：ZIP 路径节流的单调钟口径与通用节流同源（此前 ZIP 两处仍用墙钟，改系统时间可绕过狂发或冻结永不发）。
+    fun shouldPostZipNotificationMonotonic(lastElapsedMs: Long, nowElapsedMs: Long, intervalMillis: Long): Boolean =
+        BackgroundPowerRules.shouldPostNotification(lastElapsedMs, nowElapsedMs, intervalMillis)
+
     fun isStructuredFeedback(text: String?): Boolean {
         val safe = text.orEmpty()
         return safe.contains("失败")

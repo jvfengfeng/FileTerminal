@@ -14,6 +14,7 @@ import android.os.Environment
 import androidx.annotation.AnyRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.core.app.NotificationCompat
 import java8.nio.file.CopyOption
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.FileAlreadyExistsException
@@ -139,6 +140,11 @@ internal fun FileJob.postNotification(
         setSubText(subText)
         setContentInfo(info)
         setProgress(max, progress, indeterminate)
+        // 第230批：file_job 频道 importance LOW 且未设 lockscreenVisibility，默认 PUBLIC 会在锁屏显示含文件名的完整标题。
+        // 设 VISIBILITY_PRIVATE 使锁屏仅示「有通知」不露文件名（无 vault 文件参与，本地文件名仍在通知栏内可见，锁屏不露）。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            visibility = NotificationCompat.VISIBILITY_PRIVATE
+        }
         // TODO
         //setContentIntent()
         if (showCancel) {

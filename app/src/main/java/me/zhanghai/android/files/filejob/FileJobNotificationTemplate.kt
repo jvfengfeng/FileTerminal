@@ -18,7 +18,9 @@ val fileJobNotificationTemplate =
             R.string.notification_channel_file_job_name,
             NotificationManagerCompat.IMPORTANCE_LOW,
             descriptionRes = R.string.notification_channel_file_job_description,
-            showBadge = false
+            showBadge = false,
+            // 第230批：与频道 LOW 同口径，锁屏不露含文件名的标题正文（默认 PUBLIC 会在锁屏直接展示）。
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         ),
         colorRes = R.color.color_primary,
         smallIcon = R.drawable.notification_icon,

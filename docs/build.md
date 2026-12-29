@@ -4372,3 +4372,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 navigation/BmeBatch229ShortcutBoundaryTest（4 test，纯逻辑）：手工复算禁用闸矩阵（本地非空白 true、非本地 false、空白 false）、更新 id 恒等、固定请求支持闸两档、改名闸既有口径复核。局部变量先声明后用，跨包 import 已在调用文件既有导入内（ShortcutManagerCompat 与 BookmarkEntryRules 均已导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增字符串仅默认与中文各一处。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：删除与移入回收站后桌面快捷呈失效、改名后固定快捷名称与目标同步更新、启动器不支持时有明确提示、保险箱文件仍无快捷入口且未解锁标题占位、静态下载快捷与文件打开不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.116/271、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触、快捷闸仍仅本地路径）、向后兼容（创建 id 与图标资源与静态快捷不变，仅补删除禁用与改名原 id 更新与支持检查三处）。
+### 第230批：通知与前台服务边界排查修复（1.10.117/272）
+> 暂停新大功能，不加字号间距类设置；只查通知与前台服务：文件操作进度通知频率与完成或失败状态、通知取消按钮、保险箱相关通知是否泄露文件名、通知权限拒绝时前台服务降级、锁屏可见性。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（频道与通知 id 与取消动作与节流间隔不变，仅补前台启动路径与锁屏可见性与 ZIP 节流单调钟三处）。先用 graphify query file job progress notification 与 query vault notification 与 explain FileJobService 定位链路，再回源码核对 ForegroundNotificationManager、FileJobNotificationRules 与通用 BackgroundPowerRules 节流、FileJobService 的 pendingJobs 与 notify 与 cancel、FileJob.postNotification 的取消动作、FileJobNotificationTemplate 频道、ZipArchiveJobs 两处 ZIP 节流、保险箱界面无通知调用检索。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-后台启动未走前台服务路径】filejob/FileJobService 的 startJob 在无实例时以 startService 拉起服务，Android 8 以上后台调用 startService 会被系统拒绝且不自动转前台，排队任务可能永远不跑而非降级。修法：FileJobNotificationRules 新增 shouldStartForegroundService 纯判定（SDK 26 起走 startForegroundService），调用点 try 后降级普通 startService 兜底老系统与已前台进程；shouldRunJobWithoutNotificationPermission 标明权限拒绝时任务照跑、失败走既有 Toast 兜底，不停任务。
+2. 【真实，已修-ZIP 进度节流仍用墙钟】filejob/ZipArchiveJobs 的压缩与解压进度通知以 System.currentTimeMillis 节流，改系统时间或省电冻结可绕节流狂发或永不发，与通用路径已切单调钟的口径不一致。修法：FileJobNotificationRules 新增 shouldPostZipNotificationMonotonic 纯判定委托 BackgroundPowerRules，同源单调钟；ZIP 两处改 SystemClock.elapsedRealtime，间隔与首发口径不变。
+3. 【真实，已修-进度通知锁屏默认公开露文件名】filejob/FileJobs 的 postNotification 与 filejob/FileJobNotificationTemplate 的 file_job 频道均未设 lockscreenVisibility，默认 PUBLIC 会在锁屏直接展示含文件名的完整标题，与本地文件名隐私口径不一（保险箱无通知故无明文）。修法：频道设 VISIBILITY_PRIVATE、构建器在 LOLLIPOP 以上设 VISIBILITY_PRIVATE，锁屏仅示有通知不露文件名，通知栏内本地名不变。
+4. 【核查合格不改-完成失败状态与取消按钮】FileJob.runOn 的 finally 统一 cancel 通知、失败走结构化中文 Toast（isStructuredFeedback 判定）、取消经 FileJobReceiver 与 PendingIntent.FLAG_IMMUTABLE 调用 FileJobService.cancelJob 且先 cancel(true) 再摘登记（185 批已修），保险箱界面无通知调用、导出与导入均在界面内进度，核查无真实问题不硬改；通知权限由 FileListFragment 申请且被拒后任务仍跑，本批仅补服务启动降级口径。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch230NotificationBoundaryTest（4 test，纯逻辑）：手工复算前台启动 SDK 闸（21 与 25 false、26 与 31 与 34 true）、无权限降级两档、单调节流首发与 499 不发与 500 发与时钟回绕必发与同源等值、结构化反馈既有口径。局部变量先声明后用，跨包 import 已补（android.os.SystemClock 与 androidx.core.app.NotificationCompat 均为既有平台与依赖符号，VISIBILITY_PRIVATE 为 NotificationCompat 常量），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增判定均在既有纯逻辑对象内。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：后台触发复制或压缩能拉起前台服务并显示进度、通知权限拒绝时任务照跑且失败有提示、锁屏不露文件名、ZIP 进度节流在改系统时间后仍稳、取消按钮可停任务、完成与失败状态与既有无差、保险箱无通知泄露）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.117/272、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱界面未触通知）、向后兼容（频道与 id 与取消动作与间隔不变，仅补启动路径与锁屏可见性与单调钟三处）。
