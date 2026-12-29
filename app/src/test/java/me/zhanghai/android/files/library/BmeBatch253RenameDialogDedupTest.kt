@@ -45,7 +45,7 @@ class BmeBatch253RenameDialogDedupTest {
 
     @Test fun vaultPreviewNewLineUnchangedOmitsRepeatedName() {
         assertEquals(
-            "\uff08\u4e0d\53d8\uff09",
+            "\uff08\u4e0d\u53d8\uff09",
             VaultBatchRename.previewNewLineText("a.txt", "a.txt", VaultBatchRename.Conflict.NONE)
         )
         assertEquals(
@@ -53,11 +53,11 @@ class BmeBatch253RenameDialogDedupTest {
             VaultBatchRename.previewNewLineText("a.txt", "b.txt", VaultBatchRename.Conflict.NONE)
         )
         assertEquals(
-            "\u2192 a.txt\uff08\6279\5185\91cd\540d\ff09",
+            "\u2192 a.txt\uff08\u6279\u5185\u91cd\u540d\uff09",
             VaultBatchRename.previewNewLineText("a.txt", "a.txt", VaultBatchRename.Conflict.BATCH_DUPLICATE)
         )
         assertEquals(
-            "\u2192 b.txt\uff08\65b0\540d\79f0\65e0\6548\ff09",
+            "\u2192 b.txt\uff08\u65b0\u540d\u79f0\u65e0\u6548\uff09",
             VaultBatchRename.previewNewLineText("a.txt", "b.txt", VaultBatchRename.Conflict.INVALID)
         )
     }
