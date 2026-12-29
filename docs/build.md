@@ -4513,3 +4513,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filelist/BmeBatch239SettingsSearchDedupTest（2 test，纯逻辑）：手工复算副标题无筛选只留基础行与有筛选补符合数与摘要与零命中与大小摘要与空基础与负数钳制、既有 countLine 与 summaryLine 复核，黑色开关 OFF 禁用与 off 小写与四档启用与空未知不禁。局部变量先声明后用，跨包 import 已核（新增引用为同包 SearchFilter 与既有 settings 包 SettingValueRules、界面 Preference 全限定名），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（大小入参 Long、计数入参 Int 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索副标题只报一次总数、筛选入口仅搜索展开时可见退出搜索后隐藏、夜间模式关闭时黑色夜间开关灰置切回其他模式恢复可用、设置页其余摘要与开关与搜索结果行与空状态不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.126/281、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层去重与菜单可见性与开关可用性、无新增落盘字段）、向后兼容（筛选口径与计数行口径与开关持久化不变，仅副标题拼接收敛与筛选入口可见性与黑色开关门控三处）。
+
+### 第240批：图片查看器界面 UI 重叠重复排查修复（1.10.127/282）
+> 暂停新大功能，不加字号间距类设置；只查图片查看器界面：顶栏文件名与底部信息重复、页码与总数重复显示、尺寸/大小信息多处重复、工具栏按钮与图片内容遮挡、长文件名截断无省略、亮色图片上控制文字对比度、缩放百分比与手势提示重复、删除/分享入口重复；重复信息合并或去掉其一。先用 graphify query ImageViewerActivity 图片查看器 top bar bottom bar file name page count size zoom 与 explain ImageViewerActivity 定位，再回源码核对 ImageViewerFragment 的顶栏标题副标题与菜单、ImageViewerAdapter 的加载错误与双路图片、ImageViewerRules 纯逻辑。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-加载错误全文上屏与图片区及文件名重复】ImageViewerAdapter.showError 原以 throwable.toString() 全量写入居中大字 errorText，Coil 与 IO 异常串常含完整文件路径与解码堆摘要，与顶栏已显文件名整段重复且多行挤压图片区。修法：ImageViewerRules 新增 errorShortText 纯逻辑（取首行、含斜杠只留末段文件名、超 80 字截断、无消息只留简单类名、空异常回通用失败文案），showError 改走该口径。
+2. 【真实，已修-长文件名标题无单行省略门控】ImageViewerFragment.updateTitle 直接以长文件名设 Activity 标题，Toolbar 标题默认可折行，长名可能两行挤压副标题页码与右侧返回菜单按钮。修法：ImageViewerRules 新增 titleNeedsEllipsize 门控（trim 后超 4 字才处理，短名原样），界面据此给 toolbar 设 ellipsize END 与 maxLines 1，副标题页码口径不变。
+3. 【真实，已修-错误文本无宽度与行数上限】image_viewer_item.xml 的 errorText 为 wrap_content 居中无 ellipsize 无 maxLines，长错误串（即使经第 1 条收口后首行仍可能较长）可横贯全宽或多行把图片区挤至不可见，与加载中转圈同占中心区互斥但自身无约束。修法：该 TextView 改 match_parent 加横向边距 16dp、单行省略起点加 maxLines 2（布局层约束，与第 1 条文案收口双保险），加载与成功互斥口径不变。
+4. 【核查合格不改-页码尺寸大小与对比度与手势及删除分享入口】顶栏标题仅文件名一处、副标题仅多图时「当前/总数」一处（单图 subtitle 置 null 不渲染），无底部信息栏故无顶栏与底部文件名双显、无尺寸/大小信息栏（文件大小仅文件列表行与详情，查看器内不渲染，Adapter 已读 bounds 宽高但仅作载体判定不上屏）；工具栏浮于 ViewPager 之上但点击图片经系统栏动画整栏平移隐藏（第150批已核）、菜单仅删除与分享两项且均 showAsAction never 收进溢出无常驻按钮遮挡图片；亮色图片上控制文字对比度核对：工具栏底在日间为主题 surface 色、夜间为 dark_50_percent 半透黑底（themes.xml 夜间 colorAppBarSurface），文字走 actionBarTheme 的 textColorPrimary 主题色深浅自适应，无固定低对比色；缩放百分比无读数界面（PhotoView 与大图视图均无缩放百分比文字）、手势提示无独立文案，双击缩放为视图默认行为不变；删除仅工具栏溢出菜单一处入口（确认对话框标题含文件名单次确认）、分享仅工具栏溢出菜单一处，无同名双入口需合并，本批不硬改。
+
+#### 单测与约束核对
+- 新增 viewer/image/BmeBatch240ImageViewerDedupTest（2 test，纯逻辑）：手工复算错误短文案空异常与无消息类名与短消息原样与长路径末段与多行首行与超 80 截断与反斜杠路径末段、标题门控空与短名与超长与 trim 两档（含 a.jpg 为 5 字属需处理档的逐字复核）。局部变量先声明后用，跨包 import 已核（新增引用为同包 ImageViewerRules 与标准库 IOException、TextUtils 为既有全限定名使用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，字符串反斜杠按 Kotlin 字面双写，Int 与 Long 对齐（长度 Int、字节上限沿用既有 Long 不混）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：加载失败只见短文案不再全量堆栈、长文件名标题单行省略不挤页码与菜单、错误文本横向边距内两行省略、顶栏页码与删除分享菜单及保险箱图片预览不变、保险箱图片仍内存解密不落明文）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.127/282、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地查看器展示层收口、保险箱预览链路未触）、向后兼容（大图判定与删除钳制与页码口径不变，仅错误文案收口与标题省略与错误文本约束三处）。

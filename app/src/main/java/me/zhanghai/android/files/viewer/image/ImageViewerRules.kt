@@ -46,6 +46,28 @@ object ImageViewerRules {
         return false
     }
 
+    // 第240批：加载错误短文案纯逻辑。showError 原直接 throwable.toString() 上屏，
+    // Coil 与 IO 异常串常含长路径与堆摘要，居中大字全量上屏挤压图片区且与顶栏文件名信息重复；
+    // 此口径仅取简单类名加首行截断（路径含斜杠时只留文件名段），未知异常回通用失败文案。
+    fun errorShortText(throwable: Throwable?): String {
+        if (throwable == null) return "图片加载失败"
+        val message = throwable.message?.trim().orEmpty()
+        val firstLine = message.lineSequence().firstOrNull()?.trim().orEmpty()
+        if (firstLine.isEmpty()) {
+            return throwable.javaClass.simpleName.ifEmpty { "图片加载失败" }
+        }
+        val lastSegment = firstLine.substringAfterLast('/').substringAfterLast('\\')
+        val candidate = if (lastSegment.isNotEmpty() && lastSegment.length < firstLine.length) lastSegment else firstLine
+        return if (candidate.length > 80) candidate.substring(0, 80) else candidate
+    }
+
+    // 第240批：顶栏标题单行省略门控纯逻辑。Toolbar 标题默认可换行或截断方式随主题，
+    // 长文件名可能折成两行挤压副标题页码与右侧菜单；此口径判定标题是否需要省略处理（超 4 字才处理，
+    // 短文件名原样），界面据此设置 ellipsize END 与 maxLines 1，短名零影响。
+    fun titleNeedsEllipsize(title: String?): Boolean {
+        return (title?.trim()?.length ?: 0) > 4
+    }
+
     /**
      * 删除后当前页索引钳制：新列表为空返回 -1（调用方应关闭查看器）；
      * 否则把原索引钳到新范围。删最后一页时回退到新末页，删中间页时原索引指向下一页不变。

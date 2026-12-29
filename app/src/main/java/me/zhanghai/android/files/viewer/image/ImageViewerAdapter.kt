@@ -159,7 +159,8 @@ class ImageViewerAdapter(
 
     private fun showError(binding: ImageViewerItemBinding, throwable: Throwable) {
         binding.progress.fadeOutUnsafe()
-        binding.errorText.text = throwable.toString()
+        // 第240批：错误文案经 errorShortText 收口为短文案，长路径与堆摘要不再全量上屏
+        binding.errorText.text = ImageViewerRules.errorShortText(throwable)
         binding.errorText.fadeInUnsafe(true)
         binding.image.isVisible = false
         binding.largeImage.isVisible = false
