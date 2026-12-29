@@ -4468,3 +4468,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/reader/BmeBatch236MangaReaderDedupTest（2 test，纯逻辑）：手工复算已读 120 秒 10 页总 110 页平均 12 秒每页剩余 100 页 20 分钟两档底栏行、无样本零总页空串、已读完累计 10 分钟两档、模式标签三档与越界钳制、既有 merged 口径复核。局部变量先声明后用，跨包 import 已核（MangaPageSpeed 既有 library 导入、ReaderPageLine 同包），未用 produceState 新 key 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（页速入参 Long、页码入参 Int 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：页码行在显时底栏只剩一处预计剩余、关页码显示补回预计剩余、底栏长文不再挤压上下页按钮、顶栏单页双页条漫标签随模式切换、书签与设置与更多入口及保险箱漫画打开不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.123/278、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层去重与标签、保险箱漫画路径未触）、向后兼容（翻页模式取值与页速统计口径不变，仅底栏预计剩余收敛与权重省略与顶栏模式短标签三处）。
+- CI #382 修复：ReaderPageLine.modeLabel 原用 coerceIn(0,2) 把 mode=3 钳到 2 返回「条漫」，与第236批越界回单页设计口径不符（单测 modeLabelClampsAndMaps 期望单页实际条漫）；改为 when(mode) 直接匹配 1 双页、2 条漫、其余（0 与一切越界）单页，未改测试断言；未升版本、未做新批次。

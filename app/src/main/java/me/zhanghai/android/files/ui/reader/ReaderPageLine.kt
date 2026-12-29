@@ -17,7 +17,7 @@ object ReaderPageLine {
     }
 
     // 第236批：顶栏模式标记——单页双页条漫在顶栏以短标签区分，关掉设置面板后仍可辨认当前模式；模式值钳到 0..2（0 单页、1 双页、2 条漫，与界面 mode 取值一致）
-    fun modeLabel(mode: Int): String = when (mode.coerceIn(0, 2)) {
+    fun modeLabel(mode: Int): String = when (mode) {
         1 -> "双页"
         2 -> "条漫"
         else -> "单页"
