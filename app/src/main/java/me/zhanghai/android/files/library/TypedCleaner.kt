@@ -25,7 +25,8 @@ object TypedCleaner {
         val category: Category,
         val candidates: List<LargeFileCleaner.Candidate>
     ) {
-        val totalBytes: Long get() = candidates.sumOf { it.size.coerceAtLeast(0L) }
+        // 第221批：组总大小饱和累加防回绕（与 LargeFileCleaner.selectedTotal 同口径）。
+        val totalBytes: Long get() = LargeFileCleaner.saturatingTotal(candidates.map { it.size.coerceAtLeast(0L) })
         val count: Int get() = candidates.size
     }
 
@@ -89,13 +90,13 @@ object TypedCleaner {
     /** 某组全部路径（勾选整组用）。 */
     fun groupPaths(group: Group): Set<String> = group.candidates.map { it.path }.toSet()
 
-    /** 选中路径总大小（与 LargeFileCleaner.selectedTotal 同口径：仅统计候选内路径，负 size 钳 0）。 */
+    /** 选中路径总大小（与 LargeFileCleaner.selectedTotal 同口径：仅统计候选内路径，负 size 钳 0；饱和累加见 LargeFileCleaner）。 */
     fun selectedTotal(candidates: List<LargeFileCleaner.Candidate>, selectedPaths: Set<String>): Long =
-        candidates.filter { it.path in selectedPaths }.sumOf { it.size.coerceAtLeast(0L) }
+        LargeFileCleaner.saturatingTotal(candidates.filter { it.path in selectedPaths }.map { it.size.coerceAtLeast(0L) })
 
     fun groupSummary(group: Group, selectedPaths: Set<String>): String {
         val picked = group.candidates.count { it.path in selectedPaths }
-        val pickedBytes = group.candidates.filter { it.path in selectedPaths }.sumOf { it.size.coerceAtLeast(0L) }
+        val pickedBytes = LargeFileCleaner.saturatingTotal(group.candidates.filter { it.path in selectedPaths }.map { it.size.coerceAtLeast(0L) })
         return group.category.label + "：" + group.count + " 项 · " + MediaSize.format(group.totalBytes.coerceAtLeast(0L)) +
             "（已选 " + picked + " 项，可释放 " + MediaSize.format(pickedBytes.coerceAtLeast(0L)) + "）"
     }

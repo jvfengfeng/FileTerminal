@@ -21,7 +21,9 @@ object CacheUsage {
     data class Stat(val category: Category, val bytes: Long, val fileCount: Int, val truncated: Boolean = false)
 
     fun totalBytes(stats: List<Stat>): Long = stats.fold(0L) { acc, st -> saturatingAdd(acc, st.bytes) }
-    fun totalFiles(stats: List<Stat>): Int = stats.sumOf { it.fileCount.coerceAtLeast(0) }
+    // 第221批：文件数合计饱和到 Int.MAX_VALUE，畸形大计数不回绕负数（与字节口径一致）。
+    fun totalFiles(stats: List<Stat>): Int =
+        stats.fold(0) { acc, st -> val n = st.fileCount.coerceAtLeast(0); if (acc > Int.MAX_VALUE - n) Int.MAX_VALUE else acc + n }
 
     /** 格式化：0 -> "0 B"；1023 -> "1023 B"；恰好 1KB -> "1.0 KB"；1MB 边界同理；超大值进位到 GB/TB。 */
     fun format(bytes: Long): String {
@@ -67,30 +69,47 @@ object CacheUsage {
         return out
     }
 
-    /** 统计单个目录（后台线程调用）：文件数/目录数超上限即停并标记 truncated，避免超大目录卡死。 */
+    // 第221批：符号链接判定（纯 IO 辅助）：指向别处的条目不跟随，避免环与重复计量；读取失败按非链接保守处理走既有口径。
+    fun isSymbolicLink(file: File): Boolean =
+        runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+
+    /** 统计单个目录（后台线程调用）：文件数/目录数超上限即停，避免超大目录卡死。
+     *  第221批：符号链接不跟随（链向目录不下钻、链向文件不计量，与 FolderUsage 口径一致，原实现跟随链接会重复计量甚至成环打满上限）；
+     *  字节累加走饱和口径防回绕；根本身为链接时按 0 计不跟随。 */
     fun scanDir(root: File): Pair<Long, Int> {
-        if (!root.exists()) return 0L to 0
-        if (root.isFile) return root.length() to 1
+        val full = scanDirFull(root)
+        return full.first to full.second
+    }
+
+    data class DirScan(val bytes: Long, val fileCount: Int, val truncated: Boolean)
+
+    /** 同 scanDir，但回传是否因上限截断（供上层汇总标记部分统计，避免把截断值当精确占用展示）。 */
+    fun scanDirFull(root: File): DirScan {
+        if (!root.exists()) return DirScan(0L, 0, false)
+        if (isSymbolicLink(root)) return DirScan(0L, 0, false)
+        if (root.isFile) return DirScan(runCatching { root.length() }.getOrDefault(0L).coerceAtLeast(0L), 1, false)
         var bytes = 0L
         var files = 0
         var dirs = 0
+        var truncated = false
         val stack = ArrayDeque<File>()
         stack.add(root)
         while (!stack.isEmpty()) {
             val dir = stack.removeLast()
             val children = dir.listFiles() ?: continue
             for (f in children) {
+                if (isSymbolicLink(f)) continue
                 if (f.isDirectory) {
                     dirs++
                     if (dirs <= MAX_DIRS_PER_CATEGORY) stack.add(f)
                 } else if (f.isFile) {
-                    bytes += runCatching { f.length() }.getOrDefault(0)
+                    bytes = saturatingAdd(bytes, runCatching { f.length() }.getOrDefault(0L))
                     files++
                 }
-                if (files >= MAX_FILES_PER_CATEGORY || dirs >= MAX_DIRS_PER_CATEGORY) break
+                if (files >= MAX_FILES_PER_CATEGORY || dirs >= MAX_DIRS_PER_CATEGORY) { truncated = true; break }
             }
-            if (files >= MAX_FILES_PER_CATEGORY || dirs >= MAX_DIRS_PER_CATEGORY) break
+            if (truncated) break
         }
-        return bytes to files
+        return DirScan(bytes, files, truncated)
     }
 }

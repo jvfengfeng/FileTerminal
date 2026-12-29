@@ -33,8 +33,18 @@ object AppCacheManager {
 
     data class ClearResult(val deletedDirs: Int, val failedDirs: Int, val freedApproxBytes: Long)
 
+    // 第221批：清漫画类缓存前先推进保险箱缓存代次并清保险箱内存缩略图，避免删目录后正在阅读的保险箱
+    // 解包书仍持有旧代次路径继续读（读不到才重解包），且防止清后迟到回填复活锁定态图；本地漫画下次重解包口径不变。
+    fun prepareClear(context: Context, category: CacheUsage.Category?) {
+        if (category == null || category == CacheUsage.Category.MANGA) {
+            runCatching { MangaBooks.newVaultGeneration() }
+            runCatching { MediaThumbnails.clearVault() }
+        }
+    }
+
     /** 清理指定分类（null=全部三类）；只删对应 cacheDir 子目录内容。漫画缓存被清后下次打开会重新解包，不崩。 */
     fun clear(context: Context, category: CacheUsage.Category?): ClearResult {
+        prepareClear(context, category)
         val root = context.cacheDir
         var deleted = 0
         var failed = 0
@@ -49,7 +59,7 @@ object AppCacheManager {
             }
             if (category == null || cat == category) targets += f
         }
-        // 漫画解包是 @Synchronized 的 prune 路径；先尽力回收缩略图内存缓存，再删磁盘目录。
+        // 漫画解包是 @Synchronized 的 prune 路径；先尽力回收缩略图内存缓存，再删磁盘目录（保险箱代次已在 prepareClear 推进）。
         runCatching { MediaThumbnails.clearAll() }
         for (dir in targets) {
             val before = if (dir.isDirectory) CacheUsage.scanDir(dir).first else runCatching { dir.length() }.getOrDefault(0)

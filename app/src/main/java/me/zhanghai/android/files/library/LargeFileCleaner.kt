@@ -42,9 +42,12 @@ object LargeFileCleaner {
             .sortedWith(compareByDescending<Candidate> { it.size }.thenByDescending { it.modifiedAt }.thenBy { it.path })
     }
 
+    // 第221批：选中总大小饱和累加，畸形超大候选不回绕负数冒充可释放（与缓存/占用口径一致）。
+    fun saturatingTotal(sizes: List<Long>): Long = sizes.fold(0L) { acc, s -> CacheUsage.saturatingAdd(acc, s) }
+
     /** 选中总大小（只统计仍存在的路径，缺失路径计 0）。 */
     fun selectedTotal(candidates: List<Candidate>, selectedPaths: Set<String>): Long =
-        candidates.filter { it.path in selectedPaths }.sumOf { it.size.coerceAtLeast(0L) }
+        saturatingTotal(candidates.filter { it.path in selectedPaths }.map { it.size.coerceAtLeast(0L) })
 
     /** 已选计数与可释放总大小文案。 */
     fun summary(candidates: List<Candidate>, selectedPaths: Set<String>): String {

@@ -578,6 +578,8 @@ private fun VaultBrowserScreen(
                     showImportConfirm = true
                 }
                 is VaultManager.BackupImportResult.Failed -> {
+                    // 第221批：校验失败时待确认副本一并删除（原仅清引用，密文副本留 cache 至手动清缓存；不删源备份文件）
+                    pendingImportFile?.let { f -> runCatching { f.delete() } }
                     pendingImportFile = null
                     snackbarHostState.showSnackbar(result.message)
                 }
@@ -1915,7 +1917,7 @@ private fun VaultBrowserScreen(
         val manifest = pendingImportManifest
         val srcName = pendingImportName
         AlertDialog(
-            onDismissRequest = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile = null },
+            onDismissRequest = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile?.let { f -> runCatching { f.delete() } }; pendingImportFile = null },
             title = { Text("导入加密备份") },
             text = {
                 Text(
@@ -1933,6 +1935,8 @@ private fun VaultBrowserScreen(
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { VaultManager.applyBackupImport(src) { backupCancelRequested } }
                         backupBusyText = null
+                        // 第221批：导入完成（无论成败）删待确认副本，避免密文备份副本在 cache 长留
+                        runCatching { src.delete() }
                         pendingImportFile = null
                         pendingImportManifest = null
                         when (result) {
@@ -1951,7 +1955,7 @@ private fun VaultBrowserScreen(
                     }
                 }) { Text("确认导入") }
             },
-            dismissButton = { TextButton(onClick = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile = null }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile?.let { f -> runCatching { f.delete() } }; pendingImportFile = null }) { Text("取消") } }
         )
     }
     if (showRollbackDeleteConfirm) {
