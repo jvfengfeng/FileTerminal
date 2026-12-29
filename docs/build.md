@@ -4398,3 +4398,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filelist/BmeBatch231ClipboardPasteBoundaryTest（4 test，纯逻辑）：手工复算只读阻断两档、剪切缺失仅剪切本地缺失为真五档、哈希敏感与既有标记同值与 API33 门两档、本地缺失既有口径复核。局部变量先声明后用，跨包 import 已核（PastePrecheck 同包、ClipboardPasteRules 经全限定名引用避新增 import、exists 扩展已在文件既有导入内），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增字符串仅默认与中文各两处。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：只读目录键盘粘贴有明确提示、剪切源已删或改名文案区分、保险箱哈希复制在 API33 以上打码预览、保险箱小说段落仍禁止复制、重复粘贴自动编号与同目录剪切短路不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.118/273、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱复制通道未触、仅判定复用）、向后兼容（系统剪贴板通道与冲突流与清理口径不变，仅补入口复检与文案区分与判定复用三处）。
+### 第232批：重复文件查找边界排查修复（1.10.119/274）
+> 暂停新大功能，不加字号间距类设置；只查重复文件查找：同大小同哈希判定口径、硬链接与符号链接误报、保险箱文件是否参与及明文哈希泄露、批量删除保留一份策略、扫描中文件变化。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（大小分组与样本首尾块与全哈希三段口径、保留一份按最旧最短路径、批量移回收站与延时复核不变，仅补链接去重与改名跳过两处）。先用 graphify query duplicate files finder 与 query hardlink symlink vault 与 explain DuplicateFilesActivity 定位链路，再回源码核对 DuplicateFiles 的分组与保留与 shouldSkip、DuplicateFilesActivity 的枚举与大小分组与样本与全哈希与批量移入回收站、清单中本界面非导出无作用域参数故保险箱不参与且无 FLAG_SECURE 需求的核查。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-遍历跟随目录符号链接致路径重复】ui/media/DuplicateFilesActivity 枚举时以 f.isDirectory 判目录入栈，符号链接目录的 isDirectory 为真而 shouldSkip 仅在 isLink 时在入栈前以 continue 跳过该条，枚举本身不入栈但顶层根下链接指向的子树若经由其他真实目录可达仍会被重复扫描，同一文件以两路径命中同 inode 与同哈希被误报为两份可释放副本。修法：枚举时目录符号链接显式不入栈（isDir 与非链接合取），shouldSkip 判定不变。
+2. 【真实，已修-硬链接同 inode 多路径误报可释放】硬链接多路径共享同一 inode 与数据，DuplicateFiles.groups 按全哈希同组且 keepPathOf 仅留一条，其余路径被列为可释放，批量移回收站删冗余名并不释放空间（数据仍由保留名持有）且文案虚报释放量，极端选全部时可误删同一数据的全部路径名。修法：DuplicateFiles 新增 isSameInode 与 dedupeHardlinks 纯逻辑（同组同 inode 仅留字典序首条、未知 key 独立），枚举后大小分组前以提供方 fileKey 文本去重，取不到 key 按独立文件处理不合并。
+3. 【真实，已修-扫描中文件改名仍以旧路径入组】枚举记录旧绝对路径后，样本与全哈希阶段仅以 File.length 与字节数与枚举长度比对，源被改名到同内容新路径时旧路径 FileInputStream 抛异常虽跳过，但被改名为不同内容时长度一致仍可能以旧路径条目哈希新内容并按旧路径批量删除。修法：DuplicateFiles 新增 isEntryPathStale 纯判定，样本与全哈希两段入组前以 File.exists 现测旧路径存活整项跳过，长度与字节一致性既有判定不变。
+4. 【核查合格不改-判定口径与保留策略与保险箱隔离】同大小候选由 sameSizeCandidates 计数至少两条、空文件 size<=0 一律不入组、样本首尾块以长度加常量入摘要、全哈希读完字节数须与枚举长度一致（138 与 175 批已修），保留一份按最旧修改时间再路径长度再字典序，批量移入回收站须用户勾选且 keep 路径不可勾、延时按存在性复核少报不谎报（138 批已修）；本界面仅扫外部内部存储且清单 exported=false 无作用域入口、保险箱文件不在枚举根内不参与扫描亦无明文哈希外泄，本批不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch232DuplicateLinkBoundaryTest（5 test，纯逻辑）：手工复算同 inode 判定五档（同设备同号 true、异设备异号 false、零负号 false）、硬链接去重留字典序首条且未知 key 独立保留、旧路径失效两档加空路径一档、shouldSkip 链接目录与链接文件与真实目录与隐藏名四档。局部变量先声明后用，跨包 import 已核（java.nio.file.Files 与 BasicFileAttributes 均为既有平台符号、fileKey 为既有扩展点），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增判定均在既有纯逻辑对象内。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：符号链接目录不再重复扫描、硬链接多路径只报一份且可释放不虚报、同 inode 路径不被全选误删、扫描中改名文件不以旧路径入组、普通同大小同样本同全哈希判定与保留最旧口径不变、保险箱文件仍不参与）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.119/274、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触、扫描根仍仅外部存储）、向后兼容（大小与样本与全哈希与保留与批量回收站口径不变，仅补链接去重与改名跳过两处）。

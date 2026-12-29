@@ -135,4 +135,27 @@ object DuplicateFiles {
         if (isDirectory && name == "Android") return true
         return false
     }
+
+    /** 第232批：同一 inode 的硬链接路径集合判定：硬链接多路径共享同一数据，计为重复并批量删除冗余名会误删同一数据的全部路径而非释放副本空间。
+     *  调用方以 (设备号, inode 号) 字符串入组前去重，本函数仅判两路径是否同 inode（大小写敏感精确相等），纯逻辑供单测。 */
+    fun isSameInode(aDevice: Long, aInode: Long, bDevice: Long, bInode: Long): Boolean =
+        aDevice == bDevice && aInode == bInode && aInode > 0L
+
+    /** 第232批：硬链接去重后的条目保留口径：同组同哈希内同 inode 只保留路径字典序首条，其余同 inode 路径剔除不入组、不计可释放。
+     *  入参为同哈希组内条目与各自的 inodeKey（设备:inode 文本，调用方以提供方 fileKey 拼出），未知 key（空串）按各自独立处理不合并。 */
+    fun dedupeHardlinks(entries: List<Entry>, inodeKeyOf: (Entry) -> String): List<Entry> {
+        val seen = HashSet<String>()
+        val out = ArrayList<Entry>(entries.size)
+        for (entry in entries.sortedBy { it.path }) {
+            val key = inodeKeyOf(entry)
+            if (key.isNotEmpty() && !seen.add(key)) continue
+            out.add(entry)
+        }
+        return out
+    }
+
+    /** 第232批：扫描中文件被改名到新路径时的入组校验口径：条目路径与当前实际路径不一致（旧路径已不存在）整项跳过，
+     *  避免以枚举旧路径哈希新内容或按旧路径批量删除已改名文件。exists 由调用方以 File.exists 现测传入。 */
+    fun isEntryPathStale(entryPath: String, existsNow: Boolean): Boolean =
+        entryPath.isNotEmpty() && !existsNow
 }

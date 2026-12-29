@@ -123,8 +123,9 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                     for (f in children) {
                         val name = f.name
                         val isLink = try { java.nio.file.Files.isSymbolicLink(f.toPath()) } catch (e: Exception) { false }
-                        val isDir = f.isDirectory
-                        if (DuplicateFiles.shouldSkip(name, isDir, isLink)) continue
+                        // 第232批：目录符号链接同样跳过（isDirectory 对链接目录为真，原跟随入栈会重复扫描同一子树致路径重复误报）
+                        val isDir = f.isDirectory && !isLink
+                        if (DuplicateFiles.shouldSkip(name, f.isDirectory, isLink)) continue
                         if (isDir) {
                             stack.add(f)
                         } else {
@@ -135,11 +136,17 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                         }
                     }
                 }
-                val bySize = allFiles.groupBy { it.size }
-                val sameSize = allFiles.filter { (bySize[it.size]?.size ?: 0) >= 2 }
+                // 第232批：硬链接同 inode 去重（同数据多路径仅留字典序首条），避免同 inode 路径被误报为可释放副本。
+                val deduped = DuplicateFiles.dedupeHardlinks(allFiles) { entry ->
+                    inodeKeyOf(File(entry.path))
+                }
+                val bySize = deduped.groupBy { it.size }
+                val sameSize = deduped.filter { (bySize[it.size]?.size ?: 0) >= 2 }
                 val confirmed = ArrayList<DuplicateFiles.Entry>()
                 for (entry in sameSize) {
                     if (jobRef[0]?.isActive == false) { cancelled = true; break }
+                    // 第232批：枚举到哈希之间源被改名/删除的整项跳过（旧路径哈希不代表当前文件）。
+                    if (DuplicateFiles.isEntryPathStale(entry.path, File(entry.path).exists())) continue
                     val file = File(entry.path)
                     val sampleHash = sampleHash(file, entry.size)
                     if (sampleHash == null) continue
@@ -151,6 +158,8 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                     if (list.size < 2) continue
                     for (entry in list) {
                         if (jobRef[0]?.isActive == false) { cancelled = true; break }
+                        // 第232批：全哈希前同口径复检路径存活（样本到全哈希之间改名同样跳过）。
+                        if (DuplicateFiles.isEntryPathStale(entry.path, File(entry.path).exists())) continue
                         hashed++
                         if (hashed % 20 == 0) {
                             val currentHashed = hashed
@@ -337,6 +346,13 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
             dismissButton = { TextButton(onClick = { showTrashConfirm = false }) { Text("取消") } }
         )
     }
+}
+
+// 第232批：硬链接 inode 键（设备号:inode 号），取不到为未知空串按独立文件处理（不合并去重）。
+private fun inodeKeyOf(file: File): String {
+    val path = file.toPath()
+    val key = try { java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes::class.java).fileKey() } catch (e: Exception) { null }
+    return key?.toString().orEmpty()
 }
 
 private fun sampleHash(file: File, size: Long): String? {
