@@ -1,5 +1,6 @@
 package me.zhanghai.android.files.vault
 
+
 import java.util.Locale
 
 /** 保险箱条目行信息合并纯逻辑（第 81 批 UI 修复）：决定 VaultNodeRow 副行的合并文案与显隐，避免名称/大小/标签/备注四行堆叠重复挤压。
@@ -20,6 +21,10 @@ object VaultRowInfo {
     }
 
     fun needsChildCount(isDirectory: Boolean): Boolean = isDirectory
+
+    /** 第197批：行时间文本门控：已知时间才交调用方格式化，未知由 baseLine 省略该段（不再显示 1970-01-01）。
+     *  上限与 library.DateBoundRules 同值 253402300799999（9999 年末毫秒），vault 包禁反向依赖 library 故此处本地同口径判定。 */
+    fun isKnownRowTime(epochMs: Long): Boolean = epochMs > 0L && epochMs <= 253402300799999L
 
     /** 副行基础文案：文件夹用子项数，文件用大小与时间（时间为空只显示大小）。 */
     fun baseLine(isDirectory: Boolean, childCount: Int, sizeText: String, timeText: String): String {

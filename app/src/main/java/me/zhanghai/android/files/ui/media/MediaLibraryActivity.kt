@@ -9,6 +9,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.window.DialogProperties
 import me.zhanghai.android.files.vault.SecureDialogRules
 import me.zhanghai.android.files.library.MediaProgress
+import me.zhanghai.android.files.library.DateBoundRules
 import me.zhanghai.android.files.library.MediaEntry
 import me.zhanghai.android.files.library.ContinueLimit
 import me.zhanghai.android.files.library.CoverCorner
@@ -901,7 +902,8 @@ private fun MediaLibraryRoot(
                             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 Text(w.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    RecentWatched.lineOf(w) + " · " + formatTime(w.updatedAt),
+                                    // 第197批：updatedAt 未知时只显示观看行文案，不拼 1970 时间段
+                                    if (DateBoundRules.shouldShowTime(w.updatedAt)) RecentWatched.lineOf(w) + " · " + formatTime(w.updatedAt) else RecentWatched.lineOf(w),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
@@ -3120,7 +3122,9 @@ private fun progressSummary(progress: MediaProgress): String =
 // Batch113: shared formatter instance (was allocated per call site each recomposition)
 private val mediaRowTimeFormatter = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
-private fun formatTime(time: Long): String = mediaRowTimeFormatter.format(Date(time))
+// 第197批：未知时间（<=0 或超 9999 年）返空串，调用方拼接时省略该段，避免显示 1970 年误导文案
+private fun formatTime(time: Long): String =
+    if (DateBoundRules.shouldShowTime(time)) mediaRowTimeFormatter.format(Date(time)) else ""
 
 private fun libraryTypeLabel(type: String): String = when (type) {
     MediaLibrary.TYPE_NOVEL -> "小说"

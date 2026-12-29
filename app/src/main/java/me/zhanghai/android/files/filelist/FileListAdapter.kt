@@ -179,7 +179,7 @@ class FileListAdapter(
                 FileSortOptions.By.NAME -> nameKeyText
                 FileSortOptions.By.TYPE -> item.extension.lowercase(Locale.ROOT)
                 FileSortOptions.By.SIZE -> item.attributes.size().toString().padStart(20, '0')
-                FileSortOptions.By.LAST_MODIFIED -> item.attributes.lastModifiedTime().toString().padStart(20, '0')
+                FileSortOptions.By.LAST_MODIFIED -> me.zhanghai.android.files.library.DateBoundRules.sortKeyText(item.attributes.lastModifiedTime().toMillis())
             }
             val secondaryKey = LargeDirSortRules.buildKey(unimportantRank == 1, directoryRank == 0, pathText)
             Triple(item, primaryValue, Pair(nameKeyText, secondaryKey))

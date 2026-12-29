@@ -2434,7 +2434,9 @@ private fun formatSize(bytes: Long): String = MediaSize.formatBytes(bytes)
 // Batch113: single shared formatter instance instead of allocating SimpleDateFormat per row bind (thread-confined UI formatting)
 private val vaultRowTimeFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
-private fun formatTime(time: Long): String = vaultRowTimeFormatter.format(Date(time))
+// 第197批：未知时间（<=0 或超 9999 年）不显行时间，baseLine 省略该段，避免显示 1970-01-01 误导
+private fun formatTime(time: Long): String =
+    if (VaultRowInfo.isKnownRowTime(time)) vaultRowTimeFormatter.format(Date(time)) else ""
 
 private fun formatEta(seconds: Long): String {
     if (seconds < 1) return "不到 1 秒"
