@@ -23,6 +23,7 @@ import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.root.isRunningAsRoot
 import me.zhanghai.android.files.provider.root.rootContext
 import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.settings.SettingValueRules
 import me.zhanghai.android.files.util.valueCompat
 import java.io.Closeable
 import java.io.IOException
@@ -219,7 +220,8 @@ object ArchiveReader {
                     StandardCharsets.UTF_8
                 }
             } else {
-                Charset.forName(Settings.ARCHIVE_FILE_NAME_ENCODING.valueCompat)
+                // 第213批：设置页为自由文本编码名，手改或备份还原坏值原会抛异常中断浏览，改走坏值回退 UTF-8
+                SettingValueRules.charsetOrUtf8(Settings.ARCHIVE_FILE_NAME_ENCODING.valueCompat)
             }
 
     private class ArchiveCloseable(

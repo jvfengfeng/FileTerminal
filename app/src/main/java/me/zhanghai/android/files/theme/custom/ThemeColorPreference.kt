@@ -15,6 +15,7 @@ import com.takisoft.preferencex.PreferenceFragmentCompat
 import me.zhanghai.android.files.colorpicker.BaseColorPreference
 import me.zhanghai.android.files.colorpicker.ColorPreferenceDialogFragment
 import me.zhanghai.android.files.compat.getColorCompat
+import me.zhanghai.android.files.settings.SettingValueRules
 
 class ThemeColorPreference : BaseColorPreference {
     private lateinit var _stringValue: String
@@ -36,7 +37,10 @@ class ThemeColorPreference : BaseColorPreference {
         get() {
             var initialValue = initialValue
             if (initialValue == null) {
-                initialValue = entryValues[stringValue.toInt()]
+                // 第213批：已存主题色序数坏值（非数字或越界）回退默认序数，不抛异常或越界崩设置页
+                val fallbackOrdinal = if (::defaultStringValue.isInitialized) defaultStringValue.toIntOrNull() ?: 0 else 0
+                val restoredOrdinal = SettingValueRules.restoreEnumOrdinal(stringValue, fallbackOrdinal, entryValues.size)
+                initialValue = entryValues[restoredOrdinal]
                 this.initialValue = initialValue
             }
             return initialValue
@@ -48,7 +52,8 @@ class ThemeColorPreference : BaseColorPreference {
     private lateinit var defaultStringValue: String
     override val defaultValue: Int
         @ColorInt
-        get() = entryValues[defaultStringValue.toInt()]
+        // 第213批：默认序数文本同样防御，回退首项
+        get() = entryValues[SettingValueRules.restoreEnumOrdinal(defaultStringValue, 0, entryValues.size)]
 
     override var entryValues: IntArray
         private set

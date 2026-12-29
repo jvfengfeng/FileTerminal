@@ -4145,3 +4145,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filejob/BmeBatch212ArchiveExtractSafetyTest（2 test，纯逻辑）：手工复算（解压改名 ../b 与反斜杠穿越折为 b、纯穿越与空回退原名、首点隐藏名裁点、a..b 折 ab、合法名原样；归档条目根下 a/b 与 a/../b 为真、../ 与 a/../../ 与反斜杠穿越为假、绝对条目按既有口径为真）。局部变量先声明后用，跨包 ArchiveLimits 已补 import，produceState 未新增，java.time 与图标与权限与网络未新增，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：解压冲突输入带路径新名只落同级、取消或失败后无备份残留、含穿越条目的归档浏览不再出现假根下条目、正常包解压与漫画与备份往返不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.99/254、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批不新增写盘、备份目录清理反而减少明文副本残留）、向后兼容（解压与浏览文案和正常条目口径逐值不变，仅改名净化、浏览穿越丢弃与备份清理三处）。
+
+### 第213批：设置项生效与默认值一致性排查修复（1.10.100/255）
+> 暂停新大功能，不加字号间距类设置；只查设置默认值与设置页文案开关初始状态一致、改后即时生效或需重启未说明、持久化坏值越界值回退、设置备份导入导出完整性、同一设置多处入口口径一致。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（设置键与默认值资源口径逐值不变）。先用 graphify query(explain Settings) 定位 Settings 与 SettingLiveData 与各 Preference 链路，再回源码核对枚举序数、布尔、字符串三类 LiveData 与设置页 XML 及各消费方口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-归档编码自由文本坏值中断浏览】provider/archive/archiver/ArchiveReader 非 Root 分支原直接 Charset.forName(Settings.ARCHIVE_FILE_NAME_ENCODING.valueCompat)，设置页 CharsetPreference 为全部可用编码下拉、正常入口写不坏，但手改持久化或系统备份还原写入未知编码名时 forName 抛异常使整个归档浏览中断（Root 分支已有 catch 回 UTF-8，本分支没有）。修法：新增纯逻辑 SettingValueRules.charsetOrUtf8（.trim 后空或未知回 UTF-8，与文本阅读器 charsetOrDefault 同口径），非 Root 分支改走该入口；合法 GBK 等原样生效。
+2. 【真实，已修-主题色已存序数坏值崩设置页】theme/custom/ThemeColorPreference 的 value getter 原直接 entryValues[stringValue.toInt()] 且 defaultValue 同样直接 toInt 索引，持久化被写坏为非数字或越界序数时打开设置页即抛 NumberFormatException 或数组越界（EnumSettingLiveData 第184批已对同类序数做回退，此自定义 Preference 漏了）。修法：两处改走 SettingValueRules.restoreEnumOrdinal（非数字或越界回默认序数、默认越界钳 0），合法序数原样。
+3. 【核查合格不改-其余默认值、即时生效与备份完整性】逐项对账：NightMode 默认 0 对 FOLLOW_SYSTEM、RootStrategy 默认 1 对 AUTOMATIC、OpenApkDefaultAction 默认 2 对 ASK、FileNameEllipsize 默认 1 对 TruncateAt.MIDDLE、FileViewType 默认 0 对 LIST，均与设置页 entries 顺序与文案一致；布尔默认值（M3 false、黑夜 false、动画 true、显隐 false、抽屉常开 true、PDF 缩略图 false）XML 与资源同源同值。EnumSettingLiveData 已对非数字与越界回默认，ParcelValueSettingLiveData 解码失败回默认，VaultAutoLock 对未知秒数回 60 且 VaultManager 读取按类型防 ClassCast 并监听变更即时重排。主题与夜间模式经 SettingsPreferenceFragment 监听即时 sync，不需重启。设置备份导入导出功能全仓不存在（仅保险箱加密备份与媒体库备份），无完整性缺口可修，本批不新增。
+
+#### 单测与约束核对
+- 新增 settings/BmeBatch213SettingValueRulesTest（2 test，纯逻辑）：手工复算（序数 0 与 4 原样、空与非数字回默认 2、5 与负数回默认 1、默认 9 越界钳 0、count 0 回 0；编码 UTF-8 与 GBK 命中、空白名回 UTF-8、未知名回 UTF-8）。局部变量先声明后用，跨包 SettingValueRules 两处调用均已补 import，produceState 未新增，java.time 与图标与权限与网络未新增，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改归档编码为 GBK 后浏览中文名仍正常、持久化写坏编码名或主题色序数后不再崩、其余设置页默认值与开关初始状态不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.100/255、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批不新增写盘）、向后兼容（设置键、默认值与合法值口径逐值不变，仅坏值回退两处）。
