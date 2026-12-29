@@ -109,4 +109,10 @@ object SubtitleSourceMode {
         MODE_EXTERNAL -> "外挂字幕"
         else -> "字幕关"
     }
+    /** 第280批：关闭内嵌字幕入口的生效与模式口径——外挂模式下该入口只清内嵌不关外挂不改模式；非外挂模式下等同关字幕。hasSubtitleTrack 不参与判定。 */
+    fun closeEmbeddedMode(currentMode: Int): Int =
+        if (currentMode == MODE_EXTERNAL) MODE_EXTERNAL else MODE_NONE
+
+    /** 第280批：延迟菜单可调口径——仅已加载外挂字幕时可调；仅有未加载候选不可调（调整会误建条目）。 */
+    fun isDelayAdjustableExternalLoaded(externalLoaded: Boolean): Boolean = externalLoaded
 }

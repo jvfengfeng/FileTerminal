@@ -350,12 +350,15 @@ private fun PlayerRoot(
             return Uri.fromFile(File(subPath))
         }
     }
+    fun currentSubtitleLanguagePreference(): String = java.util.Locale.getDefault().language.orEmpty()
     fun subtitleDelayFor(id: String): Int = SubtitleDelay.restore(progressStore.prefs.contains(SubtitleDelay.prefKey(keyOf(id))), progressStore.prefs.getLong(SubtitleDelay.prefKey(keyOf(id)), 0L))
     fun buildMediaItems(withSubtitlesFor: String?): List<MediaItem> = queueIds.map { id ->
         val uri = if (isVault) Uri.parse("vault://$id") else Uri.fromFile(File(id))
         val builder = MediaItem.Builder().setUri(uri).setMediaId(keyOf(id))
         if (!isVault && id == withSubtitlesFor) {
             // Media3 1.3.1 的 MediaItem.Builder 无 addSubtitleConfiguration，字幕配置经 setSubtitleConfigurations(List) 一次设置
+            val orderedSubs = VideoSubtitles.orderedCandidates(id, subtitleByVideo[id].orEmpty().map { it.substringAfterLast('/') }, false, currentSubtitleLanguagePreference())
+            val defaultSubPath = orderedSubs.firstOrNull()?.let { name -> subtitleByVideo[id].orEmpty().firstOrNull { it.substringAfterLast('/') == name } }
             val subtitleConfigs = subtitleByVideo[id].orEmpty().map { subPath ->
                 val subName = subPath.substringAfterLast('/')
                 val lang = VideoSubtitles.languageOf(id, subName)
@@ -365,7 +368,7 @@ private fun PlayerRoot(
                     .setMimeType(mime)
                     .setLabel(subName)
                     .setLanguage(lang.ifEmpty { null })
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .setSelectionFlags(if (subPath == defaultSubPath) C.SELECTION_FLAG_DEFAULT else 0)
                     .build()
             }
             if (subtitleConfigs.isNotEmpty()) builder.setSubtitleConfigurations(subtitleConfigs)
@@ -730,9 +733,11 @@ private fun PlayerRoot(
         if (embeddedTrack == null) {
             // 关闭内嵌字幕：外挂模式下不改变外挂选择；非外挂模式清空内嵌字幕选择并禁用文本轨
             builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !SubtitleSourceMode.isExternalActive(subtitleSourceMode))
-            subtitleSourceMode = SubtitleSourceMode.modeForClosed()
+            val wasExternal = SubtitleSourceMode.isExternalActive(subtitleSourceMode)
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !wasExternal)
+            subtitleSourceMode = SubtitleSourceMode.closeEmbeddedMode(subtitleSourceMode)
             chosenEmbeddedText = null
+            hint = if (wasExternal) "已关闭内嵌字幕（外挂字幕继续）" else SubtitleSourceMode.label(subtitleSourceMode)
         } else {
             val tg = player.currentTracks.groups.getOrNull(embeddedTrack.groupIndex)?.getMediaTrackGroup() ?: return
             builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -1497,10 +1502,10 @@ private fun PlayerRoot(
                             Text(SubtitleToggle.label(subtitleEnabled), color = if (!subtitleEnabled) Color(0xFFE0E0E0) else Color.White)
                         }
                         IconButton(onClick = { showSubtitleSearch = true; touch() }) {
-                            Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })) Color.White else Color(0xFFE0E0E0))
+                            Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded) Color.White else Color(0xFFE0E0E0))
                         }
                         Box {
-                            TextButton(enabled = SubtitleDelay.isAdjustable(externalSubtitleLoaded || subtitleByVideo.containsKey(queueIds.getOrElse(currentIndex) { ids[startIndex] })), onClick = { subtitleDelayMenu = true; touch() }) {
+                            TextButton(enabled = SubtitleDelay.isAdjustable(SubtitleSourceMode.isDelayAdjustableExternalLoaded(externalSubtitleLoaded)), onClick = { subtitleDelayMenu = true; touch() }) {
                                 Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFFA8C7FA) else Color.White)
                             }
                             DropdownMenu(expanded = subtitleDelayMenu, onDismissRequest = { subtitleDelayMenu = false }) {
@@ -1526,7 +1531,7 @@ private fun PlayerRoot(
                                     if (externalSubtitleLoaded) {
                                         DropdownMenuItem(text = { Text("外挂字幕" + if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "  ✓" else "") }, onClick = { applyExternalSubtitleSelection(); trackMenu = false; touch() })
                                     }
-                                    DropdownMenuItem(text = { Text("关闭内嵌字幕") }, onClick = { applyTextTrackSelection(null); trackMenu = false; touch() })
+                                    DropdownMenuItem(text = { Text(if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "关闭内嵌字幕（外挂继续）" else "关闭字幕") }, onClick = { applyTextTrackSelection(null); trackMenu = false; touch() })
                                 }
                             }
                         }

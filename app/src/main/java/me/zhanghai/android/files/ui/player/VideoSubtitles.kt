@@ -63,4 +63,29 @@ object VideoSubtitles {
             .distinct()
             .sortedWith(compareBy({ it.lowercase(Locale.ROOT) }))
     }
+    /** 第280批：同名多语言字幕优先级排序——首选语言（归一比对，接受 zh 与 zh-CN 互含）优先，其次无语言后缀同名，最后其他语言；同档按小写文件名确定性排序。旧 candidatesFor 字母序保持不变供兼容。 */
+    fun orderedCandidates(videoFileName: String, siblingNames: Collection<String>, isVault: Boolean, preferredLanguage: String): List<String> {
+        val pref = preferredLanguage.trim().lowercase(Locale.ROOT)
+        val prefBase = pref.substringBefore('-').substringBefore('_')
+        return candidatesFor(videoFileName, siblingNames, isVault).sortedWith(compareBy(
+            { rankOf(videoFileName, it, pref, prefBase) },
+            { it.lowercase(Locale.ROOT) }
+        ))
+    }
+
+    fun rankOf(videoFileName: String, subtitleFileName: String, preferredLanguage: String): Int {
+        val pref = preferredLanguage.trim().lowercase(Locale.ROOT)
+        return rankOf(videoFileName, subtitleFileName, pref, pref.substringBefore('-').substringBefore('_'))
+    }
+
+    private fun rankOf(videoFileName: String, subtitleFileName: String, pref: String, prefBase: String): Int {
+        val lang = languageOf(videoFileName, subtitleFileName).trim().lowercase(Locale.ROOT)
+        if (lang.isEmpty()) return 1
+        if (pref.isNotEmpty() && (lang == pref || lang.substringBefore('-').substringBefore('_') == prefBase || prefBase.substringBefore('-') == lang.substringBefore('-'))) return 0
+        return 2
+    }
+
+    /** 第280批：默认字幕候选——优先级排序首位即默认轨（仅当存在候选时非空），调用方据此只给首位加默认选中标志，其余不标。 */
+    fun defaultCandidate(videoFileName: String, siblingNames: Collection<String>, isVault: Boolean, preferredLanguage: String): String? =
+        orderedCandidates(videoFileName, siblingNames, isVault, preferredLanguage).firstOrNull()
 }

@@ -5069,3 +5069,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 reader/BmeBatch279PdfOpenBoundaryTest（5 test，纯逻辑无需 Robolectric）：手工复算恢复页钳制六档（负值首 页、超 Int 末 页、临界、总量未知、空值、零总）、密码类优先两档、cause 链损坏两档、未知与空异常与保险箱无法解密三档、缩略图占位三档与失败集追加去重四档与失败展示判定三档，期望逐字对账 pdfOpenErrorLine 与恢复口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号 ReaderBounds 与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，MediaProgress 参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：损坏 PDF 见损坏类别、加密 PDF 见加密类别、旧进度负值恢复到首 页且不崩、缩略图失败格显暂不可用且重开可重试、保险箱 PDF 解密失败见通用读取失败类别）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.166/321、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅文案分类与失败记账、内存解密路径不变）、向后兼容（PDF 打开与恢复与缩略图流程不变，仅错误类别、恢复钳制与失败占位收口）。
+
+### 第280批：视频外挂字幕匹配与音轨选择边界修复（1.10.167/322）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查视频外挂字幕匹配与音轨/字幕轨选择：同名字幕多语言后缀匹配优先级、保险箱视频字幕关联失效、轨选择记忆与实际轨道不一致、无字幕时菜单状态、字幕延迟边界钳制。先用 graphify query 视频音轨字幕轨选择与 explain PlayerActivity 定位，再回源码核对 VideoSubtitles 候选、buildMediaItems 默认标志、MediaTracks 模式互斥、SubtitleDelay 门禁与轨道菜单。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-多语言同名无优先级且全标默认】VideoSubtitles.candidatesFor 仅按小写文件名排序加载全部候选，buildMediaItems 对每个候选统一标 SELECTION_FLAG_DEFAULT，Media3 默认轨在多默认标志下不确定。修法：VideoSubtitles 新增 orderedCandidates 与 rankOf 与 defaultCandidate 纯逻辑——首选语言归一互含优先、无后缀次之、其他语言按小写文件名序；buildMediaItems 仅给排序首位标默认标志；旧 candidatesFor 字母序保持不变。
+2. 【真实，已修-关闭内嵌误报关字幕且模式被覆盖】轨道菜单恒显关闭内嵌字幕且执行后恒写 MODE_NONE，外挂模式下点关闭内嵌会把会话模式误报为字幕关（外挂轨实际仍渲染但模式对勾与延迟门禁失配）。修法：SubtitleSourceMode 新增 closeEmbeddedMode 纯逻辑——外挂模式保 MODE_EXTERNAL、其余归 MODE_NONE；行文案按模式区分关闭内嵌字幕（外挂继续）与关闭字幕，提示同步区分。
+3. 【真实，已修-延迟菜单在仅有候选未加载时可误操作】延迟按钮口径 externalSubtitleLoaded 或存在候选 subtitleByVideo 键即启用，仅有候选未加载时可点，点开加减会经 applySubtitleDelay 直接 buildMediaItems 重建条目等于变相加载并改写持久化延迟。修法：SubtitleSourceMode 新增 isDelayAdjustableExternalLoaded 纯逻辑仅已加载外挂可调，字幕搜索按钮高亮同收口仅已加载点亮。
+4. 【核查合格不改-保险箱字幕与自动默认轨】保险箱视频 candidatesFor 恒空、不扫描明文字幕且不落明文，关联失效为既定不落明文口径；音轨与内嵌字幕无跨会话持久选轨（仅 override 会话内存、切集清位防串集），字幕开关记忆与 shouldShow 恒有轨才显由既有单测锁定，延迟钳制由第119/63批锁定。不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch280SubtitleTrackTest（4 test，纯逻辑无需 Robolectric）：手工复算多语言优先级三档（首选优先、无后缀占首位、保险箱恒空）、区域变体互含三档、关闭内嵌模式三档与互斥两档、延迟可调双档与延迟钳制回归四档，期望逐字对账新增口径；旧 BmeBatch9Test 字母序断言经 candidatesFor 不变保持兼容。局部变量先声明后用，跨包 import 已核（接入均为既有符号与同包对象，未新增导入；首选语言取 Locale 默认语言不引新依赖），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（MediaTracks 对象新增函数不改变文件数与架构计数），注释无块定界字面序列，Int 与 Long 对齐，参数表经 TrackInfo 与 SubtitleConfiguration 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同目录多语言同名字幕按系统语言排序且仅首位为默认轨、关闭内嵌后外挂仍在且模式提示正确、未加载外挂时延迟按钮置灰、保险箱视频不外挂字幕）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.167/322、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱字幕恒空不变）、向后兼容（旧 candidatesFor 字母序与延迟钳制与开关流程不变，仅默认标志、关闭模式与延迟门禁收口）。
