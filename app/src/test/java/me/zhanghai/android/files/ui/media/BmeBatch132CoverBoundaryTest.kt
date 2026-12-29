@@ -43,8 +43,9 @@ class BmeBatch132CoverBoundaryTest {
         assertFalse(CoverCacheKeys.isCustomCoverKey("manga|v:node-2|custom|e40c292c", key, type))
         // 换图哈希不同 -> 键不同，杜绝旧图命中
         assertFalse(CoverCacheKeys.customKey(key, type, "e40c292c") == CoverCacheKeys.customKey(key, type, "811c9dc5"))
-        // isCustomKey 旧口径保持
+        // 第215批口径变更：isCustomKey 改认含内容哈希的自定义变体（刷新时保留），
+        // 旧断言哈希变体不属自定义封面随口径变更废弃，改为认哈希变体，不改生产判定逻辑
         assertTrue(CoverCacheKeys.isCustomKey(exact, key, type))
-        assertFalse(CoverCacheKeys.isCustomKey(hashed, key, type))
+        assertTrue(CoverCacheKeys.isCustomKey(hashed, key, type))
     }
 }

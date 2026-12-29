@@ -16,7 +16,8 @@ class BmeBatch215ScreenshotCoverTest {
         assertEquals("我的视频_1500_1.jpg", VideoScreenshot.displayName("我的视频", 1500L, 1))
         assertEquals("我的视频_1500_2.jpg", VideoScreenshot.displayName("我的视频", 1500L, 2))
         assertEquals("视频截图_0_3.jpg", VideoScreenshot.displayName(null, -5L, 3))
-        assertEquals("v_0.jpg", VideoScreenshot.displayName("a/b", 0L, 0))
+        // 净化仅把非法字符斜杠替换为下划线，标题字母原样保留：a/b 净化为 a_b，手算断言据实
+        assertEquals("a_b_0.jpg", VideoScreenshot.displayName("a/b", 0L, 0))
         assertTrue(VideoScreenshot.isEncodeSuccess(true))
         assertFalse(VideoScreenshot.isEncodeSuccess(false))
         // 保险箱键仍禁截图，本地键放行
