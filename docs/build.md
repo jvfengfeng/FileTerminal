@@ -4810,3 +4810,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch259MultiSelectDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算多选隐藏统计行两档、全选标签两档、与既有 isAllSelected 三档同源校验。局部变量先声明后用，跨包 import 已核（接入均为既有符号，TransientSelection 两处文件均已导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，枚举参数已核。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多选时统计行消失只留批量条已选计数、退出多选后统计行恢复、保险箱全选与取消全选文案及增删选中不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.146/301、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示收口、选中集与批量动作口径不变）、向后兼容（多选进出、全选范围与批量操作不变，仅一处同屏双计数收口）。
+
+### 第260批：路径面包屑界面 UI 重叠重复排查修复（1.10.147/302）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查路径面包屑与地址栏界面：当前目录名与标题重复、根目录标记重复、长路径截断无省略、面包屑与工具栏遮挡、返回上级入口双显。先用 graphify query 面包屑轨迹工具栏与 explain TrailData 定位，再回源码核对 TrailData 与 BreadcrumbLiveData 的轨迹与根替换、BreadcrumbLayout 的末项激活与滚动、breadcrumb_item 的省略、工具栏标题与副标题、多选覆盖工具栏，以及菜单返回上级项与系统返回的入口分工。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-返回上级入口双显】工具栏菜单恒有返回上级项（向上），而已在子目录时面包屑上级项与系统返回均可返回上级，同一返回动作菜单与面包屑双入口同屏。修法：FileListDisplayRules 新增 shouldShowNavigateUpMenuItem 纯逻辑，面包屑可返回上级（selectedIndex 大于 0）时隐藏菜单返回上级项只留面包屑一处入口，不可时保留菜单项为唯一入口；FileListFragment 在 MenuBinding 补.navigateUpItem 并随面包屑变化刷新显隐，navigateUp 动作口径不变。注：菜单为溢出菜单 never 显示，两入口非同行并排，但同为可见返回动作仍属双入口，故收口。
+2. 【真实，已修但仅逻辑层-根标记与首项同名双显判定】BreadcrumbLiveData 以导航根名替换根段，根名与轨迹首项同名时根标记与首项在概念上同源，判定口径此前无纯逻辑可测。修法：FileListDisplayRules 新增 shouldShowRootTrailItem 纯逻辑（去空白同名隐藏、异名或空值保留），供根替换口径调用与单测；当前 BreadcrumbLiveData 的替换实现未改动（其按导航根整体替换的语义已保证不生成同名相邻项），故不另改渲染路径，避免动既有语义。
+3. 【核查合格不改-当前目录名与标题、长路径省略与遮挡】工具栏标题为文件列表固定名（拾取态为拾取文案），当前目录名只在面包屑末项激活态出现一次，无当前目录名与标题双显；breadcrumb_item 文本已 ellipsize end 加单行，超长段由横向滚动容器承载并自动滚至选中项，不压工具栏；面包屑在 AppBar 内正常布局流、工具栏为其上方既有栏位，无悬浮遮挡；系统返回与抽屉返回为系统级手势/按钮与应用内菜单为不同层级入口，非同屏双显。不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch260BreadcrumbDedupTest（2 test，纯逻辑无需 Robolectric）：手工复算根名同名去重（原样与去空白）、异名保留、空轨迹与空根名保留、返回上级菜单显隐两档。局部变量先声明后用，跨包 import 已核（接入均为既有符号，FileListDisplayRules 同包无需新导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，MenuBinding 参数表已核。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：子目录溢出菜单不再显返回上级且面包屑上级项仍可返回、回到顶层后菜单返回上级项恢复显隐、面包屑选中与滚动不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.147/302、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示收口、轨迹与导航口径不变）、向后兼容（面包屑跳转、长按复制路径与打开新任务不变，仅菜单一入口收口）。

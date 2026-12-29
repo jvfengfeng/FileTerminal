@@ -380,6 +380,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         viewModel.breadcrumbLiveData.observe(viewLifecycleOwner) {
             binding.breadcrumbLayout.setData(it)
+            // 第260批：面包屑能返回上级时菜单的返回上级项隐藏，只留面包屑一处入口；不能时保留菜单项为唯一入口
+            if (this::menuBinding.isInitialized) {
+                menuBinding.navigateUpItem.isVisible = FileListDisplayRules.shouldShowNavigateUpMenuItem(viewModel.canNavigateUpBreadcrumb)
+            }
         }
         viewModel.viewTypeLiveData.observe(viewLifecycleOwner) { onViewTypeChanged(it) }
         // Live data only calls observeForever() on its sources when it is active, so we have to
@@ -2246,7 +2250,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val viewSortPathSpecificItem: MenuItem,
         val selectAllItem: MenuItem,
         val showHiddenFilesItem: MenuItem,
-        val searchFilterItem: MenuItem
+        val searchFilterItem: MenuItem,
+        val navigateUpItem: MenuItem
     ) {
         companion object {
             fun inflate(menu: Menu, inflater: MenuInflater): MenuBinding {
@@ -2263,10 +2268,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     menu.findItem(R.id.action_view_sort_path_specific),
                     menu.findItem(R.id.action_select_all),
                     menu.findItem(R.id.action_show_hidden_files),
-                    menu.findItem(R.id.action_search_filter)
+                    menu.findItem(R.id.action_search_filter), menu.findItem(R.id.action_navigate_up)
                 ).also { binding ->
                     // 第239批：搜索筛选入口初次创建默认隐藏，进入搜索展开态后由 updateViewSortMenuItems 显示
                     binding.searchFilterItem.isVisible = false
+                    // 第260批：返回上级菜单项初次创建随面包屑可达性判定显隐，避免与面包屑上级入口双显
+                    binding.navigateUpItem.isVisible = false
                 }
             }
         }

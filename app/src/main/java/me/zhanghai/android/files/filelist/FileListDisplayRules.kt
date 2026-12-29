@@ -25,6 +25,16 @@ object FileListDisplayRules {
     /** 隐藏文件名口径（与本地及文档提供方一致）：以点开头即隐藏，点与双点同属隐藏；空与未知不隐藏。 */
     fun isHiddenFileName(name: String?): Boolean = name != null && name.startsWith(".")
 
+    // 第260批：面包屑去重纯逻辑——当前目录已是末项激活态时，根标记与末项同名不双显；工具栏菜单的返回上级与面包屑上级项同为返回入口时只保留面包屑一处。
+    fun shouldShowRootTrailItem(rootName: String, trailNames: List<String>): Boolean {
+        val root = rootName.trim()
+        if (root.isEmpty()) return true
+        val first = trailNames.firstOrNull()?.trim().orEmpty()
+        return first != root
+    }
+
+    fun shouldShowNavigateUpMenuItem(breadcrumbCanNavigateUp: Boolean): Boolean = !breadcrumbCanNavigateUp
+
     /** 特殊文件打开守门：其余类型（管道、字符与块设备、套接字）直接打开会阻塞或无意义，禁止进入打开链。 */
     fun shouldBlockOpen(isOther: Boolean): Boolean = isOther
 
