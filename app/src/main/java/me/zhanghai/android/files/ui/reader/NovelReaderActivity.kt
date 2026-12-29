@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.A11yLabels
+import me.zhanghai.android.files.util.copyText
 import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.reader.ChapterFilter
 import me.zhanghai.android.files.reader.ChapterProgress
@@ -217,6 +218,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
+    // 第194批：系统剪贴板敏感复制所需 Context 与系统管理器（组合层先声明，回调内只用局部变量）
+    val systemClipboardContext = androidx.compose.ui.platform.LocalContext.current
+    val systemClipboardManager = me.zhanghai.android.files.app.clipboardManager
     var hintText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(hintText) { if (hintText != null) { delay(2500); hintText = null } }
     var book by remember { mutableStateOf<Book?>(null) }
@@ -1177,7 +1181,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 OutlinedTextField(value = notesFilterFrom, onValueChange = { notesFilterFrom = it }, label = { Text("起始时间戳毫秒（可选，留空不限）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (notes.isNotEmpty()) TextButton(onClick = { notesExportLauncher.launch("小说笔记.txt") }) { Text(if (key.startsWith("v:")) "导出笔记（仅位置）" else "导出笔记为 txt") }
-                    if (visibleNotes.isNotEmpty()) TextButton(onClick = { clipboardManager.setText(AnnotatedString(filteredExportText)); hintText = "已复制筛选笔记" }) { Text("复制筛选结果") }
+                    if (visibleNotes.isNotEmpty()) TextButton(onClick = {
+                                        // 第194批：筛选结果经系统剪贴板复制；保险箱来源标敏感（API33+ 打码预览），本地普通。Compose 剪贴板无法写敏感标记，故走系统 ClipboardManager。
+                                        systemClipboardManager.copyText(filteredExportText, systemClipboardContext, sensitive = key.startsWith("v:"))
+                                        hintText = "已复制筛选笔记"
+                                    }) { Text("复制筛选结果") }
                 }
                 val summary = NovelHighlightNotes.filterSummary(notes.size, visibleNotes.size, notesFilter)
                 if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)

@@ -3854,3 +3854,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch193SecureTest（2 test，纯逻辑无需 Robolectric）：作用域常量与 core 真源对账一例手工复算（恒为 vault）、判定七组合手工复算（保险箱恒真、分组 vault 真与 local 和空假、批量 vault 真与 local 和大写 Vault 假）。新增 vault/SecureDialogRules 纯逻辑供四处接线同源；GroupPicker 与 MediaLibraryActivity 跨包补 DialogProperties 与 SecureFlagPolicy 与 SecureDialogRules 标准导入，VaultMoveDialog 补 DialogProperties 与 SecureFlagPolicy 与 SecureDialogRules，VaultActivity 补 SecureFlagPolicy；scope 与 group 本地变量均在调用前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱移动与分组与进度弹窗在系统截图与录屏时被挡黑、本地分组弹窗可正常截图、保险箱界面未解锁前无弹窗泄漏）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.80/235、暗码 6 位与节流保留（未动解锁链，仅弹窗窗口补防护）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（本地界面的截图行为逐字不变，仅保险箱相关弹窗由可截改为防截）。
+
+### 第194批：剪贴板与粘贴边界排查修复（1.10.81/236）
+
+> 暂停新大功能，不加字号间距类设置；只查剪贴板与粘贴的真实边界：保险箱路径与文件名复制泄露、 sensitive 标记、超长粘贴截断、含换行控制字符文件名净化、跨应用粘贴 URI 授权。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 ClipboardManager 与 ClipData 扩展及第159批净化链路并 explain 剪贴板概念节点，再回源码逐项确认（第159批已修复贴名归一、后端脏名拦截与空剪贴板读取崩溃，本批在其上补敏感标记）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-保险箱来源复制内容无敏感标记】全仓 ClipData 新建点均经 newPlainText 或 Compose setText，无 EXTRA_IS_SENSITIVE 标记：API33+ 的系统剪贴板通知与键盘建议区会明文预览内容，保险箱里算出的哈希结果与保险箱小说的筛选笔记（仅位置口径）复制后均会以明文出现在通知上。修法：ClipboardPasteRules 新增 shouldMarkSensitive 与 shouldWriteSensitiveExtra 纯逻辑（保险箱来源为真、仅 sdk>=33 才写标记），ClipboardManagerExtensions 新增内部 builder（PersistableBundle 写 EXTRA_IS_SENSITIVE，低版本静默跳过）与 copyText(replacing sensitive 默认 false) 重载，既有 primaryText setter 与普通 copyText 路径逐字不变；FileHashDialog 的复制按钮改走系统 ClipboardManager 并按 source 是否 Vault 判敏感（Compose ClipboardManager 无法写 extra），Novel 笔记筛选结果复制改走系统管理器并按 v 前缀判敏感。
+2. 【核查合格不改-保险箱路径文件名复制与跨应用粘贴 URI】保险箱内无复制文件名或路径菜单（VaultManager 与 VaultActivity 的剪贴板命中为 0），本地 copyPath 仍走普通文本复制；列表无从系统剪贴板导入文件 URI 的入口，外部 URI 仅经系统文件选择器走既有导入加密链，本批不新增剪贴板导入面（第159批已核，本批复核仍成立）。
+3. 【核查合格不改-粘贴入名净化与超长截断】第159批 ClipboardPasteRules.toSingleLineName 已覆盖换行与制表折空格、连续空白压缩、首尾去空与 255 字符截断，本地 FileNameDialog 与保险箱 NameDialog 共用该归一且后端 VaultManager 校验兜底，本批复核本地与保险箱两处调用仍在且 isUsableName 与 isVaultNameAcceptable 仍拦截控制字符与保留名；哈希比对框粘贴经 FileHash.compare 既有空白与大小写不敏感口径，不截断以免误判合法哈希。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch194ClipboardTest（2 test，纯逻辑无需 Robolectric）：来源判定二组合手工复算（保险箱真、本地假）、标记写入六组合手工复算（33 与 34 且敏感为真、32 与 21 且敏感为假、33 与 34 且本地为假）。新增 ClipboardPasteRules 判定与 ClipboardManagerExtensions builder 供接线同源；FileHashDialog 跨包补 util.copyText 与 app.clipboardManager 标准导入并在组合层先声明 clipboardContext 局部变量，NovelReaderActivity 跨包补 util.copyText 并在组合层先声明 systemClipboardContext 与 systemClipboardManager 后回调只用局部变量；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：API33+ 设备上保险箱哈希复制时系统剪贴板通知被打码、本地哈希复制正常显示、笔记筛选结果复制行为不变、粘贴入名净化不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.81/236、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅在剪贴板元数据补敏感位，不改变明文存储面）、向后兼容（低版本与本地来源的剪贴板文本字节逐字不变）。

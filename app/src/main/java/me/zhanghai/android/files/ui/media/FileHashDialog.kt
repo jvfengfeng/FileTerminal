@@ -37,6 +37,8 @@ import me.zhanghai.android.files.library.FileHash
 import me.zhanghai.android.files.vault.VaultManager
 import java.io.File
 import java.io.FileInputStream
+import me.zhanghai.android.files.util.copyText
+import me.zhanghai.android.files.app.clipboardManager
 
 /**
  * SHA-256 校验弹窗（第 56 批）：本地文件行菜单与保险箱文件菜单共用同一界面。
@@ -101,6 +103,8 @@ object FileHashDialog {
         var computing by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val clipboard = LocalClipboardManager.current
+        // 第194批：系统剪贴板复制所需 Context（Compose 剪贴板不支持敏感标记，改走系统 ClipboardManager 时用）
+        val clipboardContext = androidx.compose.ui.platform.LocalContext.current
 
         fun startCompute() {
             if (computing) return
@@ -157,7 +161,8 @@ object FileHashDialog {
             } else if (resultHex != null) {
                 Text(FileHash.resultText(source.fileName, resultHex!!, resultSize), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { clipboard.setText(AnnotatedString(resultHex!!)) }) { Text("复制") }
+                // 第194批：哈希结果经系统剪贴板复制（Compose ClipboardManager 不能写敏感标记）；保险箱来源标敏感，本地来源普通
+                Button(onClick = { clipboardManager.copyText(resultHex!!, clipboardContext, sensitive = source is HashSource.Vault) }) { Text("复制") }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = expected,

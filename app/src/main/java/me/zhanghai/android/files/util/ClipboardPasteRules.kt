@@ -50,6 +50,14 @@ object ClipboardPasteRules {
         return FileNameRules.utf8ByteCount(name) <= FileNameRules.MAX_NAME_BYTES
     }
 
+    /** 第194批：复制到系统剪贴板的内容是否敏感（API33+ 须以 ClipData EXTRA_IS_SENSITIVE 标记，
+     *  通知预览区打码且键盘不自动粘贴建议）。保险箱来源、保险箱里计算出的哈希结果均为敏感；本地路径与权限名为普通。 */
+    fun shouldMarkSensitive(fromVault: Boolean): Boolean = fromVault
+
+    /** 敏感复制在低于 API33 时无系统标记能力：返回是否应写入标记（仅 sdk>=33 且内容敏感）。纯逻辑供单测。 */
+    fun shouldWriteSensitiveExtra(sdkInt: Int, fromVault: Boolean): Boolean =
+        sdkInt >= 33 && shouldMarkSensitive(fromVault)
+
     /** 剪贴板当前文本是否可读：clip 为 null、无条目、条目文本/coerce 为 null 时为 false（空剪贴板表现）。 */
     fun hasReadableText(primaryItemPresent: Boolean, coercedTextPresent: Boolean): Boolean =
         primaryItemPresent && coercedTextPresent
