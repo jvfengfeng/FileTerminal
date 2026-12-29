@@ -361,7 +361,8 @@ private fun FileJob.postTransferSizeNotification(
     val size = transferInfo.size
     val transferredSize = transferInfo.transferredSize
     if (fileCount == 1) {
-        title = getString(titleOneRes, getFileName(currentSource), getFileName(target))
+        // 第250批：长源名经 displaySourceName 截断保扩展名，目标目录名保留标题尾段可读
+        title = getString(titleOneRes, FileJobNotificationRules.displaySourceName(getFileName(currentSource)), getFileName(target))
         val sizeString = size.asFileSize().formatHumanReadable(service)
         val transferredSizeString = transferredSize.asFileSize().formatHumanReadable(service)
         text = getString(
@@ -370,12 +371,8 @@ private fun FileJob.postTransferSizeNotification(
         )
     } else {
         title = getQuantityString(titleMultipleRes, fileCount, fileCount, getFileName(target))
-        val currentFileIndex = (transferInfo.transferredFileCount + 1)
-            .coerceAtMost(fileCount)
-        text = getString(
-            R.string.file_job_transfer_size_notification_text_multiple_format, currentFileIndex,
-            fileCount
-        )
+        // 第250批：总数只由标题承载，正文改报当前文件名（尾段名），不再与标题和进度条同数双显
+        text = FileJobNotificationRules.multiFileProgressText(getFileName(currentSource), fileCount, transferInfo.transferredFileCount)
     }
     val max: Int
     val progress: Int
@@ -411,7 +408,8 @@ private fun FileJob.postTransferCountNotification(
     val indeterminate: Boolean
     val fileCount = transferInfo.fileCount
     if (fileCount == 1) {
-        title = getString(titleOneRes, getFileName(currentPath))
+        // 第250批：单文件长名经 displaySourceName 截断保扩展名，避免标题行截去尾段不可读
+        title = getString(titleOneRes, FileJobNotificationRules.displaySourceName(getFileName(currentPath)))
         text = null
         max = 0
         progress = 0
@@ -419,11 +417,8 @@ private fun FileJob.postTransferCountNotification(
     } else {
         title = getQuantityString(titleMultipleRes, fileCount, fileCount)
         val transferredFileCount = transferInfo.transferredFileCount
-        val currentFileIndex = (transferredFileCount + 1).coerceAtMost(fileCount)
-        text = getString(
-            R.string.file_job_transfer_count_notification_text_multiple_format, currentFileIndex,
-            fileCount
-        )
+        // 第250批：总数只由标题承载，正文改报当前文件名（尾段名），不再与标题和进度条同数双显
+        text = FileJobNotificationRules.multiFileProgressText(getFileName(currentPath), fileCount, transferredFileCount)
         max = fileCount
         progress = transferredFileCount
         indeterminate = false
@@ -2561,7 +2556,8 @@ private fun FileJob.postWriteNotification(transferInfo: TransferInfo) {
         return
     }
     val target = transferInfo.target!!
-    val title = getString(R.string.file_job_write_notification_title_format, getFileName(target))
+    // 第250批：写入单文件长名同口径截断保扩展名
+    val title = getString(R.string.file_job_write_notification_title_format, FileJobNotificationRules.displaySourceName(getFileName(target)))
     val size = transferInfo.size
     val sizeString = size.asFileSize().formatHumanReadable(service)
     val transferredSize = transferInfo.transferredSize

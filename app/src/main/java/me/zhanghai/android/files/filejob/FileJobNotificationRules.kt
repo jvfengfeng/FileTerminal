@@ -49,6 +49,31 @@ object FileJobNotificationRules {
         return raw.substringAfterLast('/').ifEmpty { raw }
     }
 
+    // 第250批：多文件进度去重纯逻辑。标题 plurals 已含总数（fileCount），正文再拼当前序号与总数
+    // 与进度条 max/progress 三处同数叠床且当前文件名无处可读；此口径多文件正文只报当前文件尾段名
+    // （复用 extractProgressText）、总数只由标题一处承载，进度条仍承载完成度；单文件正文分支不走此口径。
+    fun multiFileProgressText(currentName: String?, fileCount: Int, transferredFileCount: Int): String =
+        if (fileCount <= 1) "" else extractProgressText(currentName)
+
+    // 第250批：通知标题长名纯逻辑。单文件标题同时拼源名与目标目录名，长源名全量进标题使标题行
+    // 省略截去尾段目标目录名不可分任务去向；此口径只截源名（省略号开头保留短扩展名，与第246批命中名同口径），
+    // 目标名由调用方原样保留在标题尾段；短名与恰界原样，空名回空串。
+    fun displaySourceName(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        val limit = 28
+        if (raw.length <= limit) return raw
+        val dot = raw.lastIndexOf('.')
+        val extLength = if (dot > 0) raw.length - dot - 1 else 0
+        if (extLength in 1..8) {
+            val ext = raw.substring(dot)
+            val headLength = limit - ext.length - 1
+            if (headLength >= 1) {
+                return "\u2026" + raw.substring(0, dot).takeLast(headLength) + ext
+            }
+        }
+        return "\u2026" + raw.takeLast(limit - 1)
+    }
+
     fun isStructuredFeedback(text: String?): Boolean {
         val safe = text.orEmpty()
         return safe.contains("失败")

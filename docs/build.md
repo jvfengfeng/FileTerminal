@@ -4670,3 +4670,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 ZIP 漫画翻页与预加载并发不报读取失败、封面并发加载不删在用临时明文、含资源叉的 ZIP 页序正确）。
 
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.136/291、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（临时解密文件用后清理口径不变，仅新增在用登记防误删）、向后兼容（页序、上限与错误兜底不变，仅三处读取稳定性与页过滤收口）。
+
+### 第250批：文件任务与通知界面 UI 重叠重复排查修复（1.10.137/292）
+> 暂停新大功能，不加字号间距类设置；只查文件任务进度与通知界面（复制/移动/删除/解压等后台任务）：进度百分比与计数重复、当前文件名与任务标题重复、速度与剩余时间重复、取消入口重复、长文件名截断、完成/失败标记分辨不清。先用 graphify query 文件任务进度通知与 explain FileJobService 和 ForegroundNotificationManager 定位，再回源码核对 FileJobNotificationRules 与 FileJobs 的 postTransferSizeNotification、postTransferCountNotification、postScanNotification、postWriteNotification、ZipArchiveJobs 压缩解压通知拼接及 plurals 文案。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-多文件总数三处同显且当前名无处可读】postTransferSizeNotification 与 postTransferCountNotification 多文件时标题 plurals 已含总数（如正在复制 5 个文件到目标），正文又拼当前序号/总数，进度条 max/progress 再承载同一完成度，三处同数叠床且当前文件无名可读。修法：FileJobNotificationRules 新增 multiFileProgressText 纯逻辑（多文件正文只回当前路径尾段名，复用 extractProgressText；单文件回空串不走此口径），两处多文件正文改走该口径，总数只由标题承载、完成度只由进度条承载、当前名只由正文承载；压缩专用 ZipCompress 与解压专用 ZipExtract 通知本就只用单文件标题加大小或条目进度条不在其列，扫描通知为不确定进度单标题口径不变。
+2. 【真实，已修-单文件长源名全量进标题截去目标尾段】单文件标题同时拼源名与目标目录名（postTransferSize、postTransferCount、postWrite 与 ZipCompress 压缩标题），长源名全量入标题使单行省略截去尾段目标名不可分去向。修法：FileJobNotificationRules 新增 displaySourceName 纯逻辑（28 字阈同 DialogText 长名阈，超阈省略号开头保短扩展名，短名与恰界原样），四处单文件标题源名改走该口径，目标名保留标题尾段原样；删除单文件标题同走。
+3. 【核查合格不改-速度剩余时间与百分比与取消与完成失败标记】全仓文件任务通知无速度、无剩余时间、无百分比文字（仅进度条与已传/总量数字），无可去重项；取消入口只有通知栏单个取消动作一处（ForegroundNotificationManager 前台合并与 FileJobReceiver 取消投递为同一入口的实现面非双按钮）；失败标记已有既有通道分辨（任务内错误走 showErrorDialog，后台不可前台时经 BackgroundActivityStarter 转常驻错误通知，任务级异常走 Toast 与结构化中文反馈双保险），成功后通知取消无终态留痕为既有低打扰设计不硬加终态通知，本批不改该口径。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch250FileJobProgressDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算多文件正文尾段名与路径分隔归一与空名与单文件回空、长名短名恰界 28 与超界 29 与省略号开头保 jpg 扩展与超长扩展按无扩展口径，并复核既有结构化反馈与进度缩放口径。局部变量先声明后用，跨包 import 已核（接入均为 filejob 同包 FileJobNotificationRules 无新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度与计数 Int、大小迁移沿用既有 Long）。两条多文件进度正文 plurals 资源（transfer_size 多文件与 transfer_count 多文件）自此无调用点但保留资源不删，向后兼容不破。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多文件复制通知正文只见当前文件名不见序号计数、单文件长名标题保留扩展名且目标名可见、删除与写入与压缩长名同口径、失败仍走既有错误对话框与后台通知）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.137/292、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地任务通知展示层收口、任务执行与进度节流口径不变）、向后兼容（标题 plurals 总数口径、进度条 max/progress、取消语义不变，仅两处正文与源名截断展示收口）。
