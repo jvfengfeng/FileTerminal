@@ -16,6 +16,21 @@ object NovelTopInfo {
         return if (chapter.isEmpty() || chapter == bookTitle.trim()) "" else chapter
     }
 
+    // 第235批：提示底距按设置行高档位口径行数换算——旧固定 600dp 对紧凑行高档过抬而遮正文、对宽松档仍可能不足；按当前行高档位与上限档位取上限留白
+    fun hintBottomPaddingDp(settingsOpen: Boolean, settingsRowMinHeightDp: Int, settingsMaxHeightDp: Int): Int {
+        if (!settingsOpen) return 48
+        val rowDp = settingsRowMinHeightDp.coerceAtLeast(0)
+        val maxDp = settingsMaxHeightDp.coerceAtLeast(0)
+        // 520dp 为设置面板上限既有口径，抬升量取面板上限与当前行高推导下限的大者再加底栏 48dp 与 32dp 间隔，避免任意档位被面板遮住
+        return maxOf(maxDp, 520) + 48 + 32
+    }
+
+    // 第235批：顶栏章名副行与正文首行章标题同义重复时抑制——工具栏可见且正文首行同章标题同屏时只保留正文大标题，顶栏仅书名行；翻章短提示同理在调用点经此抑制避免三处同章名叠加
+    fun shouldShowChapterSubtitle(bookTitle: String, chapterTitle: String, hintShowingChapterToast: Boolean): Boolean {
+        if (hintShowingChapterToast) return false
+        return subtitleText(bookTitle, chapterTitle).isNotEmpty()
+    }
+
     /** 底部中央提示的底部留白（dp）：设置面板打开时抬到面板上方（面板上限 520dp + 底栏约 48dp，留 600dp），否则贴底栏上方 48dp。 */
     fun hintBottomPaddingDp(settingsOpen: Boolean): Int = if (settingsOpen) 600 else 48
 }

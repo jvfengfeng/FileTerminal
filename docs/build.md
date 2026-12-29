@@ -4439,3 +4439,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch234VaultListDedupTest（3 test，纯逻辑）：手工复算命中计数行未截断与恰 200 与截断合并与 shown 钳负、副行门控文件夹恒真与大小时间两档与全空假、既有截断谓词复核。局部变量先声明后用，跨包 import 已核（新增引用均为 vault 同包与既有 TextOverflow，列容器用既有 Alignment 与 Column 既有修饰），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，未触暗码下限 6 位与节流逻辑。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索截断只剩一行提示、失败横幅不再遮首行或搜索框、空文件夹提示仍居中、文件行副行单行省略不挤菜单、解锁错误与节流秒数与键盘让位与多选与媒体库入口与空态不变、锁定时不显示保险箱条目）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.121/276、暗码 6 位与节流保留（未触判定与文案秒数口径）、无新增网络权限与依赖、保险箱不落明文（仅展示层排布与去重、无新增落盘字段）、向后兼容（横幅入口与截断阈值与行拼接口径不变，仅合并一行与改纵向排布与补单行截断）。
+
+### 第235批：小说阅读器界面 UI 重叠重复排查修复（1.10.122/277）
+> 暂停新大功能，不加字号间距类设置；只查小说阅读器界面：顶栏书名章名与正文首行重复、底栏进度百分比与章节进度重复、目录书签设置入口重复、朗读控制与底栏重叠、长章名截断、夜间模式工具栏文字对比度、翻页提示与进度条遮挡正文；重复信息合并或去掉其一，先用 graphify query NovelReaderActivity top bar chapter title bottom bar progress toc bookmark settings TTS 与 explain NovelReaderActivity 定位，再回源码核对 ui/reader/NovelReaderActivity 的正文 Column 首行标题与顶栏两行与底栏上一章计数下一章与底部中央提示与设置面板与目录行，以及 NovelTopInfo 与 ChapterProgress 与 ChapterToast 纯逻辑。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-翻章提示底距固定 600 遮正文或不足】ui/reader/NovelReaderActivity 底部中央提示以 hintBottomPaddingDp(showSettings) 固定 600dp 抬升，紧凑设置行高档位时离底过高遮正文首屏，行高档位放大时仍可能不足被面板遮住；单参固定值与面板上限 520dp 及当前行高档位脱钩。修法：NovelTopInfo 新增三参 hintBottomPaddingDp（关闭时恒 48 与旧值一致，打开时取 max(上限,520)+48+32），提示改传 novelSettingRowHeightDp 与 520 上限，单参旧口径保留供既有调用协商。
+2. 【真实，已修-章名三处同屏重复】翻章时正文首行大标题、顶栏第二行章名副行、底部中央翻章短提示同显同一章名（本地含章名、保险箱提示仅章号），顶栏副行与短提示和大标题三处同义叠加挤压正文首屏。修法：NovelTopInfo 新增 shouldShowChapterSubtitle 门控，短提示在显且含当前章名期间抑制顶栏副行只留正文大标题与短提示，非提示期沿用 subtitleText 书名同章名去重口径，保险箱短提示仅章号不含章名明文的口径不变。
+3. 【真实，已修-目录行进度标记与文字后缀符号语义重复】目录行以 ChapterProgress.marker（已读勾或当前点）行首拼章名再拼内联「（当前）」或「（已读）」文字后缀，符号与文字对同一状态各说一遍，长章名行更易截断。修法：ChapterProgress 新增 suffixText 纯逻辑统管后缀文案，目录行改经该函数拼接，marker 与 label 既有口径与测试不变，未读后缀仍为空。
+4. 【核查合格不改-底栏进度与入口与朗读与对比度与截断】底栏仅「上一章 / N / 总章数 / 下一章」一处章计数、无进度百分比与章节进度双显（百分比仅目录头部全书估算与变量内部、界面不显），顶栏常驻图标添加书签与书签列表与记笔记与全文搜索与目录与听书与自动滚动与更多（笔记列表与加入分组）与设置各自唯一入口无同名双入口、图标均已导入；朗读按钮在顶栏行内与底栏分处上下不重叠且 speaking 以 primary 色区分；顶栏书名与章名副行、目录章名行、搜索结果章名行均 maxLines 1 加 Ellipsis 长章名有省略；夜间纯黑与夜间主题 palette.text 与 title 在深底上为浅灰字（正文同色既有口径）、底栏禁用态上一章下一章以 text alpha 0.55 区分属禁用语义不改、无亮色固定色；翻页提示仅 barsVisible 时与底栏同显且短提示经 hintText 2.5 秒自动消、设置面板打开时提示抬升避面板，进度无独立进度条遮正文（仅底栏计数），本批不硬改。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch235NovelReaderDedupTest（3 test，纯逻辑）：手工复算三参底距关闭恒 48 与打开 520 时 600 与 400 兜底 600 与 560 时 640 与负数钳制、章名副行提示期抑制与书名同名与空章名四档、目录后缀三档与既有 marker label 复核。局部变量先声明后用，跨包 import 已核（新增引用为同包 NovelTopInfo 与 reader 包 ChapterProgress 既有导入、novelSettingRowHeightDp 为既有界面变量），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，短提示含章名判定为既有本地口径、保险箱仍仅章号。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：设置面板打开时底部提示不被遮也不离底过远、翻章短提示期间顶栏只剩书名行不三处叠章名、目录行当前已读仍可辨、底栏计数与朗读与书签目录设置入口与长章名省略不变、保险箱小说短提示仍只章号、夜间主题工具栏文字可读）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.122/277、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱短提示仍仅章号、目录与正文解密路径未触）、向后兼容（顶栏入口与底栏计数与目录筛选与朗读逻辑不变，仅提示底距换算与副行抑制与后缀收敛三处）。

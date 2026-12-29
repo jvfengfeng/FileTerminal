@@ -782,7 +782,9 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 val topSub = NovelTopInfo.subtitleText(current.title, current.chapterTitle(chapterIndex))
-                                if (topSub.isNotEmpty()) {
+                                // 第235批：翻章短提示在显期间底部已显示同章名章号，正文首行又是同章大标题，后者与顶栏副行同义三处叠加，故提示期间抑制顶栏副行
+                                val hintShowingChapter = hintText != null && hintText!!.startsWith("第") && current.chapterTitle(chapterIndex).isNotBlank() && hintText!!.contains(current.chapterTitle(chapterIndex))
+                                if (topSub.isNotEmpty() && NovelTopInfo.shouldShowChapterSubtitle(current.title, current.chapterTitle(chapterIndex), hintShowingChapter)) {
                                     Text(
                                         topSub, color = palette.title,
                                         fontSize = NovelTopBarFontSize.secondarySp(topBarFontSizeIndex).sp,
@@ -880,14 +882,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 hintText!!,
                                 color = palette.text.copy(alpha = 0.85f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp.value.toInt(), 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         } else if (autoScrollEnabled) {
                             Text(
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp.value.toInt(), 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -1366,7 +1368,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                             showCatalog = false
                                         }.padding(vertical = 12.dp, horizontal = 4.dp)) {
                                 Text(
-                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + if (chapterState == ChapterProgress.State.CURRENT) "（当前）" else if (chapterState == ChapterProgress.State.READ) "（已读）" else "",
+                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + ChapterProgress.suffixText(chapterState),
                                     color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,

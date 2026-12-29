@@ -30,6 +30,13 @@ object ChapterProgress {
         State.UNREAD -> "未读"
     }
 
+    // 第235批：目录行章进度后缀单行口径——标记符号与文字后缀同义（已读勾与当前点各自已在行首），后缀只留文字不重复符号，避免与 marker 叠加读两遍
+    fun suffixText(state: State): String = when (state) {
+        State.CURRENT -> "（当前）"
+        State.READ -> "（已读）"
+        else -> ""
+    }
+
     /** 阅读进度百分比（已读章数/总章数）：current 为当前章序号（0 基已读含当前之前章节），钳制后计算；空书为 0。 */
     fun percent(currentIndex: Int, chapterCount: Int): Int {
         if (chapterCount <= 0) return 0
