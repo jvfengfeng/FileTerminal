@@ -14,11 +14,21 @@ object ResumePrompt {
         return savedPositionMs < durationMs - END_MARGIN_MS
     }
 
-    /** 选择“继续播放”后实际 seek 的位置（钳制到 [0, duration]，总长未知时原样返回非负值）。 */
+    // 第205批：续播 seek 上限钳到总长-END_MARGIN_MS（而非总长本身）——钳到恰总长时 ExoPlayer 落在 POSITION_AT_END、
+    // 状态直接 ENDED 且续播被当作已播完清零；总长小于边距的短片回 0 从头，与 shouldPrompt 距结尾不提示口径一致。
+    /** 选择“继续播放”后实际 seek 的位置（钳制到 [0, duration-END_MARGIN_MS]，总长未知时原样返回非负值）。 */
     fun resumePosition(savedPositionMs: Long, durationMs: Long): Long {
         val pos = savedPositionMs.coerceAtLeast(0L)
-        return if (durationMs > 0L) pos.coerceAtMost(durationMs) else pos
+        if (durationMs <= 0L) return pos
+        if (durationMs <= END_MARGIN_MS) return 0L
+        return pos.coerceAtMost(durationMs - END_MARGIN_MS)
     }
+
+    /** 第205批：连播关/播完本集时回上一集结尾的 seek 落点——只认上一集窗口总长；
+     *  过渡后 player.duration 已是下一集总长不可再用，故由调用方先取 Timeline 中上一集窗口时长传入。
+     *  窗口总长非法（小于等于 0）时回 0（回到上一集开头暂停，等价于不越界落点）。 */
+    fun previousEpisodeEndSeekMs(previousWindowDurationMs: Long): Long =
+        if (previousWindowDurationMs > 0L) previousWindowDurationMs else 0L
 
     /** 选择“从头播放”的位置恒为 0（播放器内部直接 seek(0)，此处只精确表意）。 */
     const val RESTART_POSITION_MS = 0L

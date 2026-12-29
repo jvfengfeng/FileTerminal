@@ -45,7 +45,7 @@ class BmeBatch4Test {
 
     @Test fun resumePromptPositionsClamped() {
         assertEquals(60_000L, ResumePrompt.resumePosition(60_000L, 600_000L))
-        assertEquals(600_000L, ResumePrompt.resumePosition(700_000L, 600_000L)) // 超出总长钳到结尾
+        assertEquals(599_000L, ResumePrompt.resumePosition(700_000L, 600_000L)) // 第205批：超出/贴近结尾钳到总长-1秒边距（不再恰落总长）
         assertEquals(0L, ResumePrompt.resumePosition(-100L, 600_000L))
         assertEquals(60_000L, ResumePrompt.resumePosition(60_000L, 0L)) // 总长未知保留正值
         assertEquals(0L, ResumePrompt.RESTART_POSITION_MS)

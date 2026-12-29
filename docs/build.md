@@ -4033,3 +4033,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 reader/BmeBatch204MangaPageOrderTest（2 test，纯逻辑）：自然序手工复算（ASCII 混排全序含 page2/page02 短串先、超长数字串 20 位对 21 位按长度定序、非 ASCII 数字 U+0663 按普通字符与 page3 双向定序、嵌套路径四项全序）；预加载窗口回归锁（单页后 2 页、末页仅 1 页、条漫后 3 页与末页空、缺失过滤越界）。关书释放为 DisposableEffect 时机与 close 既有实现对账（生产代码），无 Robolectric/org.json 新面；跨包无新引用（MangaReaderActivity 同包调用 book.close 既有接口、NaturalOrder 同文件内改判定无新 import），局部变量先声明后用，未新增 produceState/java.time/图标/权限/网络，新符号无 BOM 2024.02.02 组件依赖；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 ZIP 阅读退出后临时明文即删、本地 ZIP 句柄释放、阿拉伯数字页名排序确定、零填充与嵌套页序及封面首图不变、快速翻页预加载不回填过期页）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.91/246、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批反而补齐关书清零路径、不新增写盘）、向后兼容（纯 ASCII 页序、预加载窗口、进度下标与缓存格式逐值不变，仅阅读器关书释放与非 ASCII 数字定序两处收紧）。
+
+### 第205批：视频续播与播放状态边界排查修复（1.10.92/247）
+> 暂停新大功能，不加字号间距类设置；只查视频续播、倍速、连播与睡眠定时真实边界：续播点接近片尾/超过时长钳制、倍速记忆跨条目串扰、连播下一集不存在/已删回退、睡眠定时到点与手动暂停竞态、后台切回进度回跳、保险箱视频临时解密文件退出清理与上锁即停。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（仅收紧续播片尾上限与自动回退落点时长来源，不改进度存储键与倍速记忆口径）。本批先用 graphify query 定位视频续播/倍速/连播/后台链路并 explain PlayerActivity，再回源码核对 ResumePrompt、PlaybackSpeed、VideoLoop/VideoAutoNext、SleepTimer、VideoQueue、OutroSkip、IntroSkip、LongPressSpeed、VaultDataSource 与 PlayerActivity 的 saveProgress/onMediaItemTransition/switchItem/轮询保存/上锁释放/DisposableEffect；第127、133批既有修复本批复核不回退。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-续播钳到恰总长直接落 POSITION_AT_END】player/ResumePrompt.resumePosition 原钳到 [0,duration]：保存点贴近或超过片尾（旧数据、文件被替换变短）钳到恰总长时 seek 落在结尾位置、状态直接 ENDED 并被当已播完清进度；shouldPrompt 距结尾 1 秒不提示的沉默续播路径走同一函数。修法：上限收紧为 duration-END_MARGIN_MS，总长不超边距的短片回 0；中段与未知总长逐值不变，此前手算期望 600000 改为 599000（BmeBatch4Test 同步更新）。
+2. 【真实，已修-连播关回上一集结尾用了下一集时长】player/PlayerActivity onMediaItemTransition 自动过渡分支：连播关或播完本集睡眠时执行 pause 并 seekTo(prev, player.duration)，但 AUTO 过渡发生时 player.duration 已是下一集总长——上一集结尾落点错位（下一集更长停在半空、更短被钳制），与「停在本集结尾」语义不符。修法：改取 Timeline 中上一集窗口时长落位（窗口越界或时长非法回 0），纯口径落 ResumePrompt.previousEpisodeEndSeekMs；播放器坐标与睡眼分支其余复位逻辑不变。
+3. 【核查合格不改-倍速记忆与长按加速】倍速为单全局键 __playback_speed__ 会话级恢复（1.8.0 既定记忆行为），跨集串扰属设计口径不改；长按临时加速经 LongPressSpeed.Controller 只改播放器当前倍速、从不写 PREF_KEY，松开恢复原速，菜单改档经 onBaseSpeedChanged 同步原速基底，无持久污染面。
+4. 【核查合格不改-睡眠定时竞态与后台回跳】睡眠分钟定时已由第127批冻结口径闭环：暂停瞬间 freezeRemaining 捕获剩余、恢复播放重建截止，暂停中 shouldFireOnPoll 恒 false，手动暂停与到点无竞态误触发；播完本集模式在过渡分支统一复位。后台进度：轮询每秒（4×250ms）保存＋ON_STOP 立即 saveProgress＋PiP 退出补存三路同门槛（>1 秒且距结尾 1 秒外），切回前台不重 seek，位置来自播放器原地续播无回跳面；ENDED 写 0/dur 时零时长守卫仍在。
+5. 【核查合格不改-保险箱视频上锁与明文】VaultDataSource 经 VaultManager.openReader 内存分块解密供数、无临时明文文件落盘，close 释放读块清零；上锁经 AudioPlaybackGuard.shouldReleaseWhenLocked 在 VideoUi 监听里暂停＋release＋退出，根组合 unlocked 守卫先行退出，DisposableEffect 的 release 与上锁 release 叠加由 ExoPlayer 幂等释放承接（重复 release 不崩为既有口径），本地条目不干预；下一集不存在/已删时 VideoQueue.nextIndex 回 -1、switchItem 不 seek，队列移除当前集走 pendingQueueSync 落位，均无回退新面。
+
+#### 单测与约束核对
+- 新增 player/BmeBatch205ResumeBoundaryTest（2 test，纯逻辑）：手工复算（中段原样、贴近/超过钳 599000、恰总长钳边距内、负数回 0、未知总长保留、短片回 0、总长 2000 钳 1000）；回上一集落点三例（窗口时长原样/0/负回 0）＋OutroSkip 阈值与 SleepTimer 冻结回归对账（剩余 15000<=15 秒档触发、16000 不触发、尾集不触发）。BmeBatch4Test 续播期望同步 600000->599000。局部变量先声明后用，跨包无新 import（Timeline.Window 全限定名、ResumePrompt 同包），produceState/java.time/图标未新增，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径无新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：贴近片尾旧进度不再瞬间 ENDED 清零、连播关播完停在本集结尾且长短集混排落点正确、倍速全局记忆与长按松开恢复不变、睡眠暂停冻结不误触发、保险箱上锁即停且无明文残留）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.92/247、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走内存解密、不新增写盘）、向后兼容（中段续播与未知总长逐值不变，仅片尾钳制上限收紧 1 秒与回上一集时长来源纠正两处）。
