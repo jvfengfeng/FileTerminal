@@ -726,7 +726,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        Text(
+                        // 第266批：设置面板打开时顶栏模式标签与面板内当前模式按钮同义重复显示，面板在显期抑制顶栏标签
+                        if (ReaderPageLine.shouldShowModeLabel(mode, showSettings)) Text(
                             text = ReaderPageLine.modeLabel(mode),
                             color = Color(0xFFBDBDBD),
                             fontSize = MangaTopBarFontSize.spOf(topBarFontSizeIndex).sp,
@@ -799,7 +800,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 )
                             }
                             if (MangaPageLabel.shouldShow(pageLabelEnabled)) Text(
-                                ReaderPageLine.merged(currentPage, total, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex))),
+                                ReaderPageLine.lastPageLine(currentPage, total, ReaderPageLine.merged(currentPage, total, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)))),
                                 color = Color.White,
                                 fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
                                 maxLines = 1,

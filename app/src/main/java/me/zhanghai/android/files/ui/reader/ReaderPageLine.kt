@@ -23,6 +23,17 @@ object ReaderPageLine {
         else -> "单页"
     }
 
+    // 第266批：设置面板打开时顶栏模式短标签与面板内当前模式按钮同显同义，面板在显期抑制顶栏标签；其余时候保留顶栏标签供关面板后辨认（单页双页条漫）
+    fun shouldShowModeLabel(mode: Int, settingsOpen: Boolean): Boolean = !settingsOpen
+
+    // 第266批：末页页码尾收口——末页时合并行尾巴必为剩余为空或零分钟（与页码同义的空转尾巴），直接只显页码；非末页原样返回既有合并行，total<=0 恒空串
+    fun lastPageLine(pageIndex: Int, total: Int, mergedLine: String): String {
+        if (mergedLine.isBlank()) return mergedLine
+        if (total <= 0) return mergedLine
+        val cur = pageIndex.coerceIn(0, total - 1)
+        if (cur != total - 1) return mergedLine
+        return (cur + 1).toString() + " / " + total
+    }
     /** 漫画顶栏溢出菜单项：导出本页与加入分组收进「更多」，收藏/书签列表/设置常驻。 */
     fun mangaTopOverflowKeys(): List<String> = listOf("导出本页", "加入分组")
 
