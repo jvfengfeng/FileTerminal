@@ -38,6 +38,15 @@ object LoadFeedback {
         else -> "正在解密文本…"
     }
 
+    // 第256批：备份导出进度当前名纯逻辑。进度回调条目名为相对路径长串，直接拼入忙碌文案
+    // 会撑爆对话框单行，此口径超 28 字手动截尾（与 DialogText LONG_NAME_LIMIT 同值取行），
+    // 短名与恰界原样，空回空串。完整相对路径仍由备份清单承载不变。
+    fun backupProgressNameText(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        val limit = 28
+        if (raw.length <= limit) return raw
+        return raw.take(limit - 1) + "\u2026"
+    }
     /** 批量进度文案：done/total 在文本未出现前为 0/0 时只显示动词短语，避免「已处理 0/0」。 */
     fun batchProgressLabel(verb: String, done: Int, total: Int, currentName: String): String {
         if (total <= 0) return verb

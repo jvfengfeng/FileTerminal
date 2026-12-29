@@ -601,7 +601,7 @@ private fun VaultBrowserScreen(
             val result = withContext(Dispatchers.IO) {
                 VaultManager.exportEncryptedBackup(destDir, fileName, onProgress = { prog ->
                     scope.launch(Dispatchers.Main) {
-                        backupBusyDone = prog.doneBytes; backupBusyTotal = prog.totalBytes; backupBusyText = "正在导出加密备份… ${prog.currentName}${if (prog.totalBytes > 0L) "（${prog.doneBytes}/${prog.totalBytes}）" else ""}"
+                        backupBusyDone = prog.doneBytes; backupBusyTotal = prog.totalBytes; backupBusyText = "正在导出加密备份… ${LoadFeedback.backupProgressNameText(prog.currentName)}${if (prog.totalBytes > 0L) "（${prog.doneBytes}/${prog.totalBytes}）" else ""}"
                     }
                 }) { backupCancelRequested }
             }
@@ -1926,8 +1926,9 @@ private fun VaultBrowserScreen(
             onDismissRequest = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile?.let { f -> runCatching { f.delete() } }; pendingImportFile = null },
             title = { Text("导入加密备份") },
             text = {
+                // 第256批：标题已报导入加密备份，正文不再重复校验通过与源名，只留覆盖与回滚说明
                 Text(
-                    "备份校验通过（${srcName}）。导入将覆盖当前保险箱：现有保险箱数据会先自动另存为回滚副本，导入失败会自动恢复。成功后请使用该备份对应的暗码解锁。" +
+                    VaultBackupRules.importConfirmBodyText() +
                         (manifest?.let { "\n\n备份导出时间：${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs))}，含 ${it.files.size} 个文件。" } ?: "")
                 )
             },
@@ -1947,7 +1948,7 @@ private fun VaultBrowserScreen(
                         pendingImportManifest = null
                         when (result) {
                             is VaultManager.BackupApplyResult.Success -> {
-                                snackbarHostState.showSnackbar("备份导入成功。请使用备份对应的暗码解锁保险箱。" + (result.rollbackDir?.let { "\n原保险箱回滚副本保留在应用私有目录：${it.name}，确认无误后可在保险箱内删除。" } ?: ""))
+                                snackbarHostState.showSnackbar(VaultBackupRules.importSuccessTipText(result.rollbackDir?.name))
                                 onExit()
                             }
                             is VaultManager.BackupApplyResult.Failed -> {

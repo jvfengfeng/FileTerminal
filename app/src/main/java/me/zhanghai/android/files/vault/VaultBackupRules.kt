@@ -228,6 +228,19 @@ object VaultBackupRules {
         return v.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
     }
 
+    // 第256批：保险箱备份导入确认正文纯逻辑。标题已报动作且正文首句再报校验通过，
+    // 此口径正文只留覆盖与回滚说明（校验通过与源文件名仍由上方标题区口径承载时调用方拼装），
+    // 返回正文主体，不拼导出时间文件数（该项在清单区另行展示）。
+    fun importConfirmBodyText(): String = "导入将覆盖当前保险箱：现有保险箱数据会先自动另存为回滚副本，导入失败会自动恢复。成功后请使用该备份对应的暗码解锁。"
+
+    // 第256批：保险箱备份导入完成提示纯逻辑。成功提示与回滚副本说明原同段拼接使Snackbar
+    // 过长，此口径只保留成功句与回滚副本名，删除重复的导入成功表述不在提示内二次出现时
+    // 仍保留回滚副本名以便定位。
+    fun importSuccessTipText(rollbackDirName: String?): String {
+        val name = rollbackDirName?.trim().orEmpty()
+        return if (name.isEmpty()) "备份导入成功。请使用备份对应的暗码解锁保险箱。"
+        else "备份导入成功。请使用备份对应的暗码解锁保险箱。\n原保险箱回滚副本保留在应用私有目录：" + name + "，确认无误后可在保险箱内删除。"
+    }
     fun problemText(p: Problem, detail: String): String {
         val base = p.label
         return if (detail.isBlank()) base else "$base：$detail"
