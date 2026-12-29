@@ -30,7 +30,9 @@ jobs:
           fi
           COUNT=$((CUR - BASE))
           echo "today version count: $COUNT (base $BASE -> current $CUR)"
-          if [ "$COUNT" -eq 30 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+          TODAY=$(TZ=Asia/Shanghai date +%Y%m%d)
+          # 2026-12-29 用户要求：今天额度先用来测试和修 bug，当天每次推送都测；其余日期只测第30版
+          if [ "$COUNT" -eq 30 ] || [ "$TODAY" = "20261229" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
       - name: Set up JDK 17
         if: steps.gate.outputs.run == 'true'
         uses: actions/setup-java@v4
