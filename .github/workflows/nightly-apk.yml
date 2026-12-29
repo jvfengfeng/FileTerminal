@@ -1,11 +1,12 @@
 name: Nightly APK
 
 # 每天出一个可安装的 debug APK，发布到 GitHub Release（nightly-YYYYMMDD，上海时间）。
-# 也可手动触发（workflow_dispatch）立即出一版。
+# 说明：GitHub 的 schedule 只认默认分支，而本项目代码在 BME、master 不动，
+# 所以改用 push 触发：当天每次推送都刷新当天的 nightly Release（同名覆盖），
+# 当天最后一版即当日安装包；也可手动触发（workflow_dispatch）。
 on:
-  schedule:
-    # 15:00 UTC = 23:00 Asia/Shanghai，取当天迭代的最新 BME 代码
-    - cron: '0 15 * * *'
+  push:
+    branches: [BME]
   workflow_dispatch:
 
 permissions:
