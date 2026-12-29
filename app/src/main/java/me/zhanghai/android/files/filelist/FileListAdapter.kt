@@ -179,7 +179,7 @@ class FileListAdapter(
             val nameKeyText = String(item.nameCollationKey.toByteArray(), StandardCharsets.ISO_8859_1)
             val primaryValue = when (options.by) {
                 FileSortOptions.By.NAME -> nameKeyText
-                FileSortOptions.By.TYPE -> item.extension.lowercase(Locale.ROOT)
+                FileSortOptions.By.TYPE -> FileSortOptions.typeSortKey(item.extension.lowercase(Locale.ROOT))
                 FileSortOptions.By.SIZE -> item.attributes.size().toString().padStart(20, '0')
                 FileSortOptions.By.LAST_MODIFIED -> me.zhanghai.android.files.library.DateBoundRules.sortKeyText(item.attributes.lastModifiedTime().toMillis())
             }

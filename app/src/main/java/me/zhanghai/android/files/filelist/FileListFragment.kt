@@ -9,6 +9,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -888,10 +889,20 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             .show()
     }
 
+    private var lastViewType: FileViewType? = null
+
     private fun onViewTypeChanged(viewType: FileViewType) {
+        // 第228批：切换视图前保存当前首项位置与偏移，切换后按同序位置恢复（原 spanCount 与视图类型同帧替换会重置到顶）；
+        // 同视图重复回调与无状态时不恢复，避免抖动。
+        val previous = lastViewType
+        lastViewType = viewType
+        val state = layoutManager.onSaveInstanceState()
         updateSpanCount()
         adapter.viewType = viewType
         updateViewSortMenuItems()
+        if (FileSortOptions.shouldRestoreScrollAfterViewTypeChange(previous, viewType, state != null)) {
+            layoutManager.onRestoreInstanceState(state)
+        }
     }
 
     private fun updateSpanCount() {
@@ -907,6 +918,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 (widthDp / 180).coerceAtLeast(2)
             }
         }
+    }
+
+    // 第228批：Activity 已声明 configChanges 含方向与屏幕尺寸，旋转不会重建 Fragment；
+    // 网格列数依赖 screenWidthDp，必须在配置回调中重算（原无回调，旋转后网格仍按旧宽度列数布局）。
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::layoutManager.isInitialized) updateSpanCount()
     }
 
     private fun onSortOptionsChanged(sortOptions: FileSortOptions) {

@@ -4346,3 +4346,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 storage/BmeBatch227StorageGrantTest（4 test，纯逻辑）：手工复算（入库门槛两档、保存失败文案空名与具名、删除释放两档、只读授权矩阵四档含临时授权不判只读）。局部变量先声明后用，跨包 import 已补（util.showToast、file.releasePersistablePermission 与 DocumentTreeUri、app.contentResolver、storage.StorageAccessRules 均按既有符号引入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，UriPermission.isWritePermission 为既有 API 无新符号风险。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：授权槽位耗尽时新增存储明确提示且不入库、删除存储后系统授权同步释放、仅读 SAF 目录写入口隐藏、失效提示与只弹一次引导与卷拔出刷新不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.114/269、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（未触）、向后兼容（提示与引导与卷刷新口径不变，仅补入库门槛与授权释放与只读判定三处）。
+### 第228批：文件排序与视图状态边界排查修复（1.10.115/270）
+> 暂停新大功能，不加字号间距类设置；只查文件排序与视图：自然数排序与中文拼音及大小写、目录优先在各排序下口径、网格与列表切换后滚动位置保持、每目录排序视图记忆与保险箱内记忆明文、隐藏文件开关。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（名称链 Cn 与自然数分段键、降序整链反转、目录优先默认开与隐藏开关默认口径不变）。先用 graphify query natural order 与 FileListViewModel 定位链路，再回源码核对 FileSortOptions 的比较器链、CollatorFileNameExtensions 的自然数键、FileListAdapter 大小两条排序路径、FileViewTypeLiveData 与 FileSortOptionsLiveData 的每目录记忆、FileListFragment 的视图切换与旋转回调。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-无扩展名文件在类型排序恒最前】filelist/FileSortOptions 的 TYPE 比较器以空扩展名串参与大小写不敏感比较，无扩展名文件恒排最前，与目录同为空扩展名时仅靠名称链区分，用户按类型浏览时无类型文件占据首屏。修法：FileSortOptions 新增 typeSortKey 纯逻辑（空扩展名归一为高位哨兵沉底，有扩展名与大小写不敏感口径不变），小列表比较器与大列表预计算路径共用同一键。
+2. 【真实，已修-目录优先位置随降序漂移】filelist/FileSortOptions 与 FileListAdapter 的目录优先口径注释不一：小列表整链反转后前置目录比较器、大列表目录位在反转之外，降序时目录组位置可能漂移。修法：FileSortOptions 新增 directoriesFirstComparator 纯逻辑统一定位（目录位始终在反转之外、组内序随降序反转），小列表创建比较器改用之，与大列表预计算路径口径一致。
+3. 【真实，已修-切换列表网格滚动重置到顶】filelist/FileListFragment 的 onViewTypeChanged 在 spanCount 与适配器视图类型同帧替换时不保存布局状态，切到网格或列表后滚动位置重置到顶部。修法：FileSortOptions 新增 shouldRestoreScrollAfterViewTypeChange 纯判定（真实切换且有保存状态才恢复、同视图重复回调不恢复防抖动），onViewTypeChanged 保存并恢复首项状态；Activity 已声明 configChanges 含方向与尺寸且 Fragment 无 onConfigurationChanged 回调，旋转后网格列数不刷新，一并补回调重算 spanCount。
+4. 【核查合格不改-自然数拼音大小写与每目录记忆】file/FileItem 的名称键经 Collator.getInstance 与分段自然数键（点与数字分段、前导零饱和）生成，中文拼音与大小写不敏感与既有 locale 口径一致，本批未见真实错序不硬改排序算法；每目录视图与排序经 PathSettings 按路径存 SharedPreferences 枚举与 Parcel 值，恢复越界回默认有测试锁定，保险箱为独立 Compose 界面不走文件列表该记忆、其视图状态不落明文到本地设置，本批不新增记忆面；隐藏文件开关为全局 FILE_LIST_SHOW_HIDDEN_FILES 单值且计数与空状态已按过滤后可见项口径，本批不改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch228SortViewTest（3 test，纯逻辑）：手工复算（空扩展名哨兵大于 zzz 与有扩展名键原样、滚动恢复仅真实切换且有状态四档、恢复默认视图排序口径）。局部变量先声明后用，跨包 import 已补（android.content.res.Configuration 为既有平台符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，哨兵字符经双写转义写入字符串字面量需 CI 复核编码。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：按类型时无扩展名文件沉底、降序下目录组仍在前且组内序反转、列表网格互切滚动保持、旋转后网格列数刷新、中文与自然数与大小写排序不变、保险箱视图不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.115/270、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触）、向后兼容（名称链与降序与目录优先默认与隐藏开关口径不变，仅补类型键与目录位统一定位与滚动保持三处）。

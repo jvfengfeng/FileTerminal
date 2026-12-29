@@ -9,6 +9,7 @@ import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.compat.reversedCompat
 import me.zhanghai.android.files.file.FileItem
+import java.util.Locale
 
 @Parcelize
 data class FileSortOptions(
@@ -25,7 +26,7 @@ data class FileSortOptions(
             By.NAME -> {}
             By.TYPE ->
                 comparator = compareBy<FileItem, String>(String.CASE_INSENSITIVE_ORDER) {
-                    it.extension
+                    typeSortKey(it.extension)
                 }.then(comparator)
             By.SIZE -> comparator = compareBy<FileItem> { it.attributes.size() }.then(comparator)
             By.LAST_MODIFIED ->
@@ -40,9 +41,7 @@ data class FileSortOptions(
             Order.DESCENDING -> comparator = comparator.reversedCompat()
         }
         if (isDirectoriesFirst) {
-            val isDirectoryComparator = compareBy<FileItem> { it.attributes.isDirectory }
-                .reversedCompat()
-            comparator = isDirectoryComparator.then(comparator)
+            comparator = directoriesFirstComparator().then(comparator)
         }
         return comparator
     }
@@ -50,6 +49,21 @@ data class FileSortOptions(
     companion object {
         // Same behavior as Nautilus.
         private val NAME_UNIMPORTANT_PREFIXES = listOf(".", "#")
+    // 第228批：TYPE 排序中无扩展名文件的键口径。扩展名比较器以空串最前，文件按名参与目录优先前置时
+    // 无扩展名文件恒在最前（目录扩展名亦为空，两者同段靠名称链才分开）。归一为高位哨兵使无扩展名文件
+    // 排在有扩展名之后，与 Explorer/Nautilus「无类型沉底」口径一致；有扩展名与大小写不敏感口径不变。
+    fun typeSortKey(extension: String): String = if (extension.isEmpty()) "\uFFFF" else extension
+
+    // 第228批：目录优先置于整链反转之外时降序方向的目录位取向。降序只反转主键与名称链，
+    // 目录组始终在前（与大列表预计算路径「目录位在反转之外」注释口径一致），组内序随降序反转。
+    fun directoriesFirstComparator(): Comparator<FileItem> =
+        compareBy<FileItem> { it.attributes.isDirectory }
+            .reversedCompat()
+
+    // 第228批：网格与列表切换时首项位置保持的纯判定（仅位置整数，不涉布局对象）：
+    // 视图类型不同时恢复，状态为空时不恢复；同视图类型重复回调不恢复避免抖动。
+    fun shouldRestoreScrollAfterViewTypeChange(previous: FileViewType?, next: FileViewType?, hasSavedState: Boolean): Boolean =
+        hasSavedState && previous != null && previous != next
     }
 
     enum class By {
