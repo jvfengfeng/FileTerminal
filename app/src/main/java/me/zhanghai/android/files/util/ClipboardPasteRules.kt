@@ -14,7 +14,7 @@ object ClipboardPasteRules {
         var lastWasSpace = true
         val text = raw.orEmpty()
         for (ch in text) {
-            val isSpace = ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
+            val isSpace = ch == chr(12288) || ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
             if (isSpace) {
                 if (!lastWasSpace) {
                     folded.append(' ')
@@ -26,11 +26,8 @@ object ClipboardPasteRules {
             }
         }
         val trimmedText = folded.toString().trim(' ')
-        return if (trimmedText.length > MAX_PASTED_NAME_CHARS) {
-            trimmedText.substring(0, MAX_PASTED_NAME_CHARS)
-        } else {
-            trimmedText
-        }
+        // 第220批：截断按 UTF-8 字节而非字符（255 个三字节字符原截后仍 765 字节超上限）；字符上限常量保留兼容既有断言，实际截断走 FileNameRules
+        return FileNameRules.truncateToMaxBytes(trimmedText, FileNameRules.MAX_NAME_BYTES)
     }
 
     /** 剪贴板文本是否可作为名称候选：归一后非空为 true；纯空白或控制字符残留为 false。 */

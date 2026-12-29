@@ -65,6 +65,24 @@ object VaultImportCheck {
     /** 与既有 VaultIndex.uniqueName 同口径的编号规则（纯逻辑版，不依赖索引）：
      *  desired 不在已用名集合中原样返回；冲突时在扩展名前追加 " (1)"、" (2)"…首个未用编号。
      *  扩展名以最后一个 '.'（位置>0）切分，无扩展名时整名作 base。 */
+    // 第220批：编号名按 UTF-8 字节保上限（纯逻辑）。原追加编号后可超 255 字节，后续导出到本地才失败；超限时从 base 尾部按字节截断保留编号与扩展名，截后仍冲突继续下一编号。
+    fun cappedNumberedName(base: String, ext: String, number: Int, maxBytes: Int = 255): String {
+        val suffix = " (" + number + ")" + ext
+        val suffixBytes = suffix.toByteArray(Charsets.UTF_8).size
+        val limit = maxBytes.coerceAtLeast(0)
+        if (suffixBytes >= limit) return (base + suffix).substring(0, (base + suffix).length.coerceAtMost(limit))
+        val budget = limit - suffixBytes
+        val sb = StringBuilder()
+        var used = 0
+        for (ch in base) {
+            val b = ch.toString().toByteArray(Charsets.UTF_8).size
+            if (used + b > budget) break
+            sb.append(ch)
+            used += b
+        }
+        return sb.toString() + suffix
+    }
+
     fun uniqueName(desired: String, usedNames: Set<String>): String {
         if (desired !in usedNames) return desired
         val dot = desired.lastIndexOf('.')
@@ -72,7 +90,7 @@ object VaultImportCheck {
         val ext = if (dot > 0) desired.substring(dot) else ""
         var i = 1
         while (true) {
-            val candidate = base + " (" + i + ")" + ext
+            val candidate = cappedNumberedName(base, ext, i)
             if (candidate !in usedNames) return candidate
             i++
         }

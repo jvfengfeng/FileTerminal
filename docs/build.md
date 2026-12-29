@@ -4242,3 +4242,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch219ShareDetailBoundaryTest（3 test，纯逻辑）：手工复算（分享启动失败与成功与通配收敛三档 outcome 与保留选择集判定与提示行、文件夹大小饱和累加含恰满与超限与负大小、打开缓存七天恰等与超一毫秒与未知时间与时钟回拨、既有通配与授写回归锁定）。局部变量先声明后用，跨包新增 import 仅 file.intentType 与全限定 ShareAccessRules 与 CacheUsage 引用均已核对存在，未使用 produceState 与 java.time 与新图标，未改 Manifest 计数，注释均为行注无块定界字面序列，Int 与 Long 对齐（文件数 Int、字节数 Long 分开）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无可分享应用时多选保留不丢、跨类型多选分享有含多种类型提示、归档内文件外部打开七天后副本被启动清理、超大文件夹属性页大小钳上限不回绕、保险箱哈希与导出与查看只读授写回归）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.106/261、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（分享与导出与哈希口径未动，仅本地列表侧提示与缓存清理）、向后兼容（分享成功路径与常规属性文本不变）。
+
+### 第220批：新建文件与文件夹边界排查修复（1.10.107/262）
+> 暂停新大功能，不加字号间距类设置；只查新建文件与重命名：重名与大小写不敏感冲突、非法字符与保留名、全角空格与尾随点、超长名截断口径、保险箱内新建加密与索引、创建失败半成品清理。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（常规单名判定与常规编号名逐值不变，仅补反斜杠拦截、全角归一与按字节截断三处）。先用 graphify query 与 explain FileNameConflict 定位链路，再回源码核对 FileNameDialogFragment 与 NameDialogFragment、FileNameConflict 与 FileNameRules 与 ClipboardPasteRules、VaultManager.createDirectory 与 rename 与 VaultIndex.uniqueName 与 VaultImportCheck、FileJobConflictRenameRules 与 CreateFileJob。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-本地单名漏拦反斜杠与全角纯空名放行】util/FileNameRules.isValidSingleName 原只拦斜杠与 NUL 不拦反斜杠，与保险箱 VaultBatchRename 与 VaultManager 及本地批量重命名同口径拦反斜杠不一致，反斜杠名直达 Job 才在部分系统失败；且四层判定均未归一全角空格，纯全角空格名当非空名放行成不可见名。修法：isValidSingleName 全角归一半角后 trim 判空、补拦反斜杠与 NUL 分隔，常规名与三点名逐值不变。
+2. 【真实，已修-粘贴超长名按字符截断仍超字节上限】util/ClipboardPasteRules.toSingleLineName 原按字符截 255，三字节字符 255 字达 765 字节仍超 ext4 上限，到 Job 才失败且对话框超长拦截与到达口径撕裂。修法：FileNameRules 新增 truncateToMaxBytes 按 UTF-8 字节截断不切多字节字符，粘贴归一全角计空白折叠且截断改走该口径，字符上限常量保留兼容既有 159 批断言，ASCII 恰 255 不截逐值不变。
+3. 【真实，已修-保险箱唯一名追加编号破 255 字节】vault/VaultIndex.uniqueName 与 vault/VaultImportCheck.uniqueName 原直接追加编号，近上限名加编号后超 255 字节，后续导出到本地才失败且索引与本地上限撕裂。修法：VaultImportCheck 新增 cappedNumberedName 从 base 尾部按字节截断保留编号与扩展名，唯一名两处委托之，常规名逐值不变。
+4. 【核查合格不改-重名大小写、保留名尾随点与创建失败回滚】本地重名经 hasFileWithName 大小写不敏感比较拦截对话框，保留名与控制字符与斜杠四层口径一致，尾随点按既有放行不误杀。保险箱新建与重命名经 uniqueName 自动编号且存索引失败回滚内存节点，无半成品密文残留。本地创建失败走 Job 错误流明确提示，不硬改。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch220CreateNameBoundaryTest（4 test，纯逻辑）：手工复算（反斜杠拦截、纯全角判空与内部折叠、255 三字节截至 85 字与恰上限不截与自定义上限停位、编号名保 255 字节含扩展名保留与中文 254 字节档、常规名逐值回归锁定）。局部变量先声明后用，跨包新增 import 仅测试侧 VaultImportCheck 已核对，无 Robolectric、无新符号与 produceState 与 java.time，未改 Manifest 计数，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int、字节数经 toByteArray.size Int 比较）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：含反斜杠新建被对话框拦下三字节粘贴超长名按字节截到上限内、纯全角空格名判空、保险箱近上限名重名编号不破上限导出可落盘、常规新建重命名与既有 109 与 159 批断言回归）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.107/262、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（编号仅改名不改密文与索引加密口径）、向后兼容（常规半角名判定与编号逐值不变，仅补三处边界）。

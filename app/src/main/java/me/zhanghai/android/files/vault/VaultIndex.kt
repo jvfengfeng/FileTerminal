@@ -132,13 +132,14 @@ internal class VaultIndex {
         val siblings = nodes.values
             .filter { it.parentId == parentId && it.id != excludeNodeId }
             .map { it.name }.toMutableSet()
+        // 第220批：编号保 255 字节上限与导入预检同口径（VaultImportCheck.cappedNumberedName 原生编号逐值不变）
         if (desired !in siblings) return desired
         val dot = desired.lastIndexOf('.')
         val base = if (dot > 0) desired.substring(0, dot) else desired
         val ext = if (dot > 0) desired.substring(dot) else ""
         var i = 1
         while (true) {
-            val candidate = "$base ($i)$ext"
+            val candidate = VaultImportCheck.cappedNumberedName(base, ext, i)
             if (candidate !in siblings) return candidate
             i++
         }
