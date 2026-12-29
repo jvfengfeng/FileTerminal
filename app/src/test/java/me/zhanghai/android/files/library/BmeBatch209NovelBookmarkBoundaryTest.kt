@@ -21,7 +21,10 @@ class BmeBatch209NovelBookmarkBoundaryTest {
     @Test fun anchoredFractionChapterReorderFallback() {
         // 手工复算：段落锚点 (para+0.5)/count 与原 fraction 取均值钳制；段落越界钳末段；无段落信息回落原 fraction
         val bm = NovelBookmark(1, 0.0f, 0, 100L, "摘录")
-        assertEquals(0.05f, NovelBookmarks.anchoredFraction(bm, 10))
+        // 手算：paraFrac=(0+0.5)/10=0.05 与 base 0.0 取均值 = (0.0+0.05)*0.5 = 0.025（旧断言误写 0.05=未取均值的段落分）
+        assertEquals(0.025f, NovelBookmarks.anchoredFraction(bm, 10))
+        // 真正得 0.05 的合法情形：base=0.05、paraFrac=0.05 均值仍 0.05
+        assertEquals(0.05f, NovelBookmarks.anchoredFraction(NovelBookmark(1, 0.05f, 0, 100L, "摘录"), 10))
         val bmEnd = NovelBookmark(1, 1.0f, 99, 100L, "摘录")
         assertEquals(0.975f, NovelBookmarks.anchoredFraction(bmEnd, 10))
         val bmNoPara = NovelBookmark(1, 0.3f, -1, 100L, "摘录")
