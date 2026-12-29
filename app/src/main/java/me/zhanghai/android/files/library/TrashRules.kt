@@ -80,6 +80,16 @@ object TrashRules {
     /** 跨卷复制被取消或中断时半成品副本处置口径：完整复制成功不丢弃；被中断且未完成则丢弃半成品（源文件未动，可重试）。 */
     fun shouldDiscardPartialCopy(interrupted: Boolean, completed: Boolean): Boolean = interrupted && !completed
 
+    // 第226批：恢复目标父目录被普通文件占用时原路径不可达，应在 mkdirs 与移动之前以明确文案拦截
+    //（原代码 mkdirs 返回值未检、失败后即以底层移动错误上屏，用户不知原目录被占）。
+    // payloadExists 之外由调用方查父路径存在与是否为目录后传入，本函数不做 IO。
+    fun restoreParentBlocked(parentExists: Boolean, parentIsDirectory: Boolean): Boolean =
+        parentExists && !parentIsDirectory
+
+    // 第226批：本地恢复移动失败时半成品副本处置口径：恢复未完成则丢弃目标残片（目标名经避让保证此前不存在，
+    // 删残片不碰他人文件；回收站内源 payload 未动，可重试）；恢复已完成正常路径不走这里。
+    fun shouldDiscardRestoreRemnant(copyCompleted: Boolean): Boolean = !copyCompleted
+
     fun restoreTargetName(originalName: String, occupied: Set<String>): String {
         val safe = if (originalName.isBlank()) "unnamed" else originalName
         if (safe !in occupied) return safe

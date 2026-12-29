@@ -4320,3 +4320,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 viewer/text/BmeBatch225TextEditBoundaryTest（2 test，纯逻辑）：手工复算（规范名归一含别名 UTF8 与未知名回退与空名、大小提示含实际值上限值且全串相等）。局部变量先声明后用，跨包无新 import（新符号均在 viewer.text 包内，Charset 既有 import 复用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（字节 Long、其余按原）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：GBK 与 BOM 与 UTF-16 文件打开保存编码不被改写、超大文件中文提示含数值、未保存退出确认不变、保险箱文本仍只读预览）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.112/267、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（未新增编辑路径）、向后兼容（识别顺序与上限数值与退出确认口径不变，仅补规范名归一与中文提示两处）。
+### 第226批：回收站边界排查修复（1.10.113/268）
+> 暂停新大功能，不加字号间距类设置；只查回收站：恢复时原位置冲突与父目录已删、自动清理到期判定、保险箱内删除是否进回收站留明文、回收站容量统计与清空确认、跨卷删除。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（30 天保留期与恰满过期、512MiB 容量最旧淘汰保留最新一条、清空逐项结果文案口径不变）。先用 graphify query 与 explain TrashManager 及 FileJobService trash 定位链路，再回源码核对 TrashRules 与 TrashStore、TrashFileJob 的写入与跨卷复制、TrashActivity 的恢复与清空、VaultManager 与 VaultTrash 的保险箱回收站。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-恢复父目录被占静默失败】ui/media/TrashActivity 的 restoreEntry 以未检返回值 mkdirs 重建原父目录：原父路径现被普通文件占用时 mkdirs 静默失败，随后以底层移动错误上屏，用户不知父目录被占。修法：TrashRules 新增 restoreParentBlocked 纯判定（存在且非目录拦截），恢复前明确提示先移走占用文件；mkdirs 失败同样拦截文案，未重建成功不做移动。原名冲突自动编号与恢复成功文案不变。
+2. 【真实，已修-跨卷复制完成窗口取消误删条目】filejob/FileJobs 的 TrashFileJob 以 moveAtomically 与跨卷 copyRecursivelyForTrash 校验后删源，提交点之后的中断或删源失败仍走外层丢弃条目分支，可能删掉刚完成的唯一完整副本。修法：置 committed 标记（原子移动完成或跨卷复制校验完成即提交），提交后中断与删源 IOException 均保留完整回收站条目（走 shouldDiscardPartialCopy 与 committed 守卫）；未提交时取消或失败仍删半成品条目原样。
+3. 【真实，已修-本地恢复复制半成品残留】ui/media/TrashActivity 的 moveFile 与 copyTree 跨卷复制失败或中断时目标残片滞留原目录（仅单文件删源前校验），且下次恢复目标名随残片编号偏移。修法：TrashRules 新增 shouldDiscardRestoreRemnant 纯判定（复制未完成才丢弃残片、复制完整仅清源失败不删目标；目标名为避让选出且此前不存在，删残片不碰他人文件，回收站源副本未动可重试），moveFile 成功前 finally 处置。
+4. 【核查合格不改-到期与容量与清空及保险箱】本地与保险箱到期同为恰满 30 天过期、时钟回拨不误清，deletedAt<=0 差异为既有测试锁定口径（本地孤儿元数据可清理、保险箱永不过期防误清），不强行统一；容量 512MiB 最旧淘汰保留最新一条与清空全部确认弹窗及逐项结果文案已齐，不造新入口；保险箱删除仅改索引父指针进回收站、密文 blob 留保险箱 b 目录、恢复回滚与到期自动清理名单已齐，明文不落盘，本批只补本地三处真实边界。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch226TrashBoundaryTest（3 test，纯逻辑）：手工复算（父目录拦截矩阵三档：不存在不拦、目录不拦、文件占用拦截；恢复残片仅复制未完成丢弃；已提交复制中断不丢弃、未中断不丢弃）。局部变量先声明后用，跨包无新 import（TrashRules 既有 import 复用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（时长与字节 Long、其余按原）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：父目录被占恢复明确拦截、跨卷删后取消保留已入回收站条目、恢复中断不留半成品且可重试、到期与容量与清空口径不变、保险箱删恢复不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.113/268、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触）、向后兼容（保留期与容量与确认与文案口径不变，仅补拦截文案与提交点与残片清理三处）。

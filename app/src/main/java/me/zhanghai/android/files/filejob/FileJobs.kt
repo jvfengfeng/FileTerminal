@@ -1007,22 +1007,26 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
             TrashStore.writeMeta(context, entry)
             val targetFile = TrashStore.payload(context, entry)
             val target = Paths.get(targetFile.absolutePath)
+            var committed = false
             try {
                 try {
                     moveAtomically(source, target)
+                    committed = true
                 } catch (e: InterruptedIOException) {
                     throw e
                 } catch (e: IOException) {
                     // 跨卷/不支持原子移动：复制到回收站并校验大小后删源
                     copyRecursivelyForTrash(source, targetFile)
+                    committed = true
                     deleteRecursivelyPlain(source, null)
                 }
-                throwIfInterrupted()
+                if (!committed) throwIfInterrupted()
             } catch (e: InterruptedIOException) {
-                // 用户取消：清理本次半成品条目（元数据+残缺 payload），源未删可重试。
+                if (!TrashRules.shouldDiscardPartialCopy(interrupted = true, completed = committed)) continue
                 runCatching { TrashStore.deleteEntry(context, entry) }
                 throw e
             } catch (e: IOException) {
+                if (committed) continue
                 // 空间不足/校验失败等：删半成品条目防孤儿元数据，原文件不动（删源只在复制全成才走）。
                 runCatching { TrashStore.deleteEntry(context, entry) }
                 throw e

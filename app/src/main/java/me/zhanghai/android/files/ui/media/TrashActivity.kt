@@ -233,7 +233,13 @@ private fun restoreEntry(context: Context, entry: TrashRules.Entry): String {
     val original = File(entry.originalPath)
     val parent = original.parentFile
     if (parent == null) return "恢复失败：原路径无效"
-    if (!parent.exists()) parent.mkdirs()
+    // 第226批：原父路径被普通文件占用时明确拦截（此前 mkdirs 静默失败后以移动错误上屏，用户无从得知父目录被占）。
+    if (TrashRules.restoreParentBlocked(parent.exists(), parent.isDirectory)) {
+        return "恢复失败：原父目录位置已被普通文件占用，请先移走该文件后重试"
+    }
+    if (!parent.exists() && !parent.mkdirs()) {
+        return "恢复失败：无法重建原父目录"
+    }
     val occupied = parent.listFiles()?.map { it.name }?.toSet() ?: emptySet()
     val targetName = TrashRules.restoreTargetName(entry.name, occupied)
     val target = File(parent, targetName)
@@ -247,17 +253,30 @@ private fun restoreEntry(context: Context, entry: TrashRules.Entry): String {
 }
 
 private fun moveFile(source: File, target: File, isDirectory: Boolean) {
-    if (!isDirectory) {
-        if (!source.renameTo(target)) {
-            source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-            if (target.length() != source.length()) throw IllegalStateException("恢复复制校验失败")
-            if (!source.delete()) throw IllegalStateException("恢复后删除回收站副本失败")
+    // 第226批：目标复制未完成则丢弃残片（目标名为避让选出且此前不存在，回收站源副本未动，可重试）；
+    // 复制已完整但清回收站源失败时不删目标，避免用户唯一完整副本丢失（下次恢复会因目标名已存在自动编号）。
+    var copyCompleted = false
+    try {
+        if (!isDirectory) {
+            if (!source.renameTo(target)) {
+                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                if (target.length() != source.length()) throw IllegalStateException("恢复复制校验失败")
+                copyCompleted = true
+                if (!source.delete()) throw IllegalStateException("恢复后删除回收站副本失败")
+            } else {
+                copyCompleted = true
+            }
+            return
         }
-        return
-    }
-    if (!source.renameTo(target)) {
-        copyTree(source, target)
-        if (!TrashStore.deleteRecursively(source)) throw IllegalStateException("恢复后删除回收站副本失败")
+        if (!source.renameTo(target)) {
+            copyTree(source, target)
+            copyCompleted = true
+            if (!TrashStore.deleteRecursively(source)) throw IllegalStateException("恢复后删除回收站副本失败")
+        } else {
+            copyCompleted = true
+        }
+    } finally {
+        if (TrashRules.shouldDiscardRestoreRemnant(copyCompleted)) runCatching { TrashStore.deleteRecursively(target) }
     }
 }
 
