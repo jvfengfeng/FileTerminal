@@ -4453,3 +4453,4 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/reader/BmeBatch235NovelReaderDedupTest（3 test，纯逻辑）：手工复算三参底距关闭恒 48 与打开 520 时 600 与 400 兜底 600 与 560 时 640 与负数钳制、章名副行提示期抑制与书名同名与空章名四档、目录后缀三档与既有 marker label 复核。局部变量先声明后用，跨包 import 已核（新增引用为同包 NovelTopInfo 与 reader 包 ChapterProgress 既有导入、novelSettingRowHeightDp 为既有界面变量），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，短提示含章名判定为既有本地口径、保险箱仍仅章号。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：设置面板打开时底部提示不被遮也不离底过远、翻章短提示期间顶栏只剩书名行不三处叠章名、目录行当前已读仍可辨、底栏计数与朗读与书签目录设置入口与长章名省略不变、保险箱小说短提示仍只章号、夜间主题工具栏文字可读）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.122/277、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱短提示仍仅章号、目录与正文解密路径未触）、向后兼容（顶栏入口与底栏计数与目录筛选与朗读逻辑不变，仅提示底距换算与副行抑制与后缀收敛三处）。
+- CI #380 修复：NovelReaderActivity 第885、892行底部提示底距误写 novelSettingRowHeightDp.value.toInt()，该值本身是 Int（effectiveRowHeightDp 返回值，行内以 .dp 使用），改为直接传 novelSettingRowHeightDp 与 NovelTopInfo.hintBottomPaddingDp 的 Int 形参对齐；未升版本、未做新批次。

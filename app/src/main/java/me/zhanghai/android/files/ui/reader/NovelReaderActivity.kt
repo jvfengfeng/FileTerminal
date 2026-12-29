@@ -882,14 +882,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 hintText!!,
                                 color = palette.text.copy(alpha = 0.85f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp.value.toInt(), 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         } else if (autoScrollEnabled) {
                             Text(
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp.value.toInt(), 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
