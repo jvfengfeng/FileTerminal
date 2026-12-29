@@ -131,6 +131,33 @@ object MediaLibraryQuery {
     // 此口径按钮只显「清空」动作，AND 语义由选中芯片语义（需同时包含全部）保留在说明口径外。
     fun clearTagsButtonText(selectedCount: Int): String = "清空"
 
+    // 第273批：已选标签清除残留纯逻辑——恢复集合规范化后与现存标签集求交，失效标签(条目已删或标签已改名)剔除，空规范化丢弃；筛选芯片选中态与过滤口径同源。
+    fun pruneSelectedTags(selected: Collection<String>?, availableTags: Collection<String>?): Set<String> {
+        val available = TagFilter.normalizeSelection(availableTags)
+        val picked = TagFilter.normalizeSelection(selected)
+        val out = LinkedHashSet<String>()
+        for (t in picked) {
+            if (t in available) out.add(t)
+        }
+        return out
+    }
+
+    // 第273批：标签芯片可达计数纯逻辑——计数取未应用标签筛选时的全量计数，界面计数条与实际列表条数同源于 tagStats，不另算交集。
+    fun tagChipCount(counts: Map<String, Int>, rawTag: String?): Int {
+        val n = TagFilter.normalize(rawTag)
+        if (n.isEmpty()) return 0
+        return counts[n] ?: 0
+    }
+
+    // 第273批：全局搜索标题计数纯逻辑——标题项数恒等于各段命中之和，空段已过滤，计数与列表实际条数同源。
+    fun globalSearchTitleCount(sectionSizes: List<Int>): Int {
+        var total = 0
+        for (s in sectionSizes) {
+            if (s > 0) total += s
+        }
+        return total
+    }
+
     fun restoreSortOrder(rawName: String?) : MediaSortOrder =
         enumValues<MediaSortOrder>().firstOrNull { it.name == rawName } ?: MediaSortOrder.ADDED_DESC
 

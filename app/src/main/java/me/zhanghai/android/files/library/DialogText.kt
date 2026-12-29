@@ -90,6 +90,21 @@ object DialogText {
         else -> ""
     }
 
+    // 第273批：全局搜索空结果三态纯逻辑——无内容与筛选无结果区分。totalItems 为作用域内全量可搜条数(调用方传入)，queryBlank 优先；resultEmpty 且 totalItems>0 为筛选无结果，totalItems<=0 为尚无内容。
+    fun globalSearchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean, totalItems: Int): String = when {
+        queryBlank -> searchEmptyLine(true, false)
+        resultEmpty && totalItems > 0 -> "没有匹配「" + "" + "」的条目，可换个关键词或清除筛选试试。"
+        resultEmpty -> "还没有可搜索的条目。先在媒体库添加内容后再试。"
+        else -> ""
+    }
+
+    // 第273批：未分组区空结果三态纯逻辑——有筛选且无结果、作用域无内容、两皆无。hasFilter 优先于无内容之分，文案与界面筛选结果计数同源。
+    fun ungroupedEmptyLine(hasFilter: Boolean, scopeEmpty: Boolean): String = when {
+        hasFilter -> "没有符合条件的条目。清空搜索或切换筛选项试试。"
+        scopeEmpty -> "该作用域还没有条目。先在媒体库添加内容。"
+        else -> "还没有未分组的文件。"
+    }
+
     /** 加载状态文案（已有圈时补文字，避免只有圈不知在加载什么）。 */
     fun loadingLine(what: String): String {
         val w = what.trim()

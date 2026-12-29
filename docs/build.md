@@ -4978,3 +4978,15 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch272ImportExportResultTest（3 test，纯逻辑无需 Robolectric）：手工复算 pendingAfterCancel 三档（余 2、恰完 0、溢出下限 0）、Summary 四参构造与 line 逐字、门卫标签两档、sanitizeFailureDetail 三档（空、空间类、空白压缩）与 importFailureDetail 两档、取消停止 headline 一档，期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入 TextOverflow，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，Summary 与 Checked 参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：锁定态导入结果见已上锁原因、加密中途失败见摘要、取消中途结果含取消未处理计数且不与附注重复、单项导出失败见真实原因类别、确认弹窗长文件名省略）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.159/314、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅失败摘要净化展示、加密与导出落盘路径不变）、向后兼容（IngestResult 字段不变、Summary 新字段均带默认值旧构造兼容、导入导出流程不变）。
+### 第273批：媒体库筛选组合与空结果边界修复（1.10.160/315）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查媒体库搜索、状态、标签、分组与评分筛选组合：组合条件口径不一致、清除筛选残留、空结果文案不区分无内容与筛选无结果、筛选计数与列表实际条数不一致、切换页签后筛选串扰。先用 graphify query 媒体库搜索筛选标签分组评分与 explain MediaLibrary 定位，再回源码核对全局搜索弹窗、未分组区筛选链、详情页筛选暂存、工具条标签芯片计数与标题计数。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-空结果文案不区分两态】全局搜索空结果统一回没有匹配，与作用域全空混报；未分组区有筛选与全无内容亦共用同一回退文案。修法：DialogText 新增 globalSearchEmptyLine 三态（空白请输入、筛选无结果且全量大于0、尚无可搜索条目时先添加内容）与 ungroupedEmptyLine 三态（有筛选无结果、作用域全空、常规还没有未分组）；界面全局搜索以作用域可见全量条数驱动，未分组区以 hasActiveFilter 与全量空判断驱动，文案与计数同源。
+2. 【真实，已修-清除筛选残留】已选标签经 rememberSaveable 按类型与作用域暂存，条目移出或标签改名后失效标签仍残留选中态并参与过滤，且已选集未规范化可能与实际标签大小写不一致。修法：MediaLibraryQuery 新增 pruneSelectedTags 纯逻辑（规范化去重后与现存标签集求交，失效与空白丢弃），界面在现存标签集变化时同步剪枝，选中态与过滤口径同源。搜索词与状态筛选、高亮高分均按类型与作用域键隔离重置，切页签不串扰，不另动。
+3. 【真实，已修-标签芯片计数与列表条数口径分叉】工具条标签芯片计数先尝试规范化键再回退原键，计数与实际可见过滤条数可能不一致；全局搜索标题计数直接汇总各段与全局搜索纯逻辑计数两套口径并存。修法：MediaLibraryQuery 新增 tagChipCount（恒以规范化键查计数，缺失回 0）与 globalSearchTitleCount（正段之和恒等于列表实际条条）；工具条芯片计数改走前者，标题改走后者，各段已过滤空段故标题与列表同源。智能分组计数与详情头行同走 Group.count、筛选各维度均为 AND 组合且顺序一致，不另动。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch273MediaFilterTest（6 test，纯逻辑无需 Robolectric）：手工复算全局搜索空三态与未分组空三态逐字、pruneSelectedTags 四档（存活、失效、空入参）、tagChipCount 五档、globalSearchTitleCount 四档、组合 AND 筛选一档（收藏加高分加双标签仅留一）。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，MediaItem 与 Checked 参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全局搜索作用域全空时显先添加内容、有条目搜不到时显筛选无结果、条目移出后失效标签选中态消失、标签芯片计数与过滤后列表条数一致、切类型页签筛选不串扰）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.160/315、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（锁定时全局搜索作用域隔离与详情页锁定清搜索词不变）、向后兼容（筛选与搜索流程不变，仅空文案、标签剪枝与计数口径收口）。

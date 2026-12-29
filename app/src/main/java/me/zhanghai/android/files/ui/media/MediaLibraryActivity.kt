@@ -751,7 +751,7 @@ private fun MediaLibraryRoot(
         }
         AlertDialog(
             onDismissRequest = { showGlobalSearch = false },
-            title = { Text("全局搜索 · " + LibraryGlobalSearch.totalHits(sections) + " 项") },
+            title = { Text("全局搜索 · " + MediaLibraryQuery.globalSearchTitleCount(sections.map { it.hits.size }) + " 项") },
             text = {
                 Column {
                     OutlinedTextField(
@@ -771,9 +771,9 @@ private fun MediaLibraryRoot(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (globalSearchQuery.isBlank()) {
-                        Text(DialogText.searchEmptyLine(true, false), modifier = Modifier.padding(vertical = 8.dp))
+                        Text(DialogText.globalSearchEmptyLine(true, false, 0), modifier = Modifier.padding(vertical = 8.dp))
                     } else if (sections.isEmpty()) {
-                        Text(DialogText.searchEmptyLine(false, true), modifier = Modifier.padding(vertical = 8.dp))
+                        Text(DialogText.globalSearchEmptyLine(false, true, LIB_TYPES.sumOf { tp -> MediaLibrary.libraryItems(tp.first, dataScope).count { visible(it.key) } }), modifier = Modifier.padding(vertical = 8.dp))
                     } else {
                         LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             for (sec in sections) {
@@ -1232,6 +1232,11 @@ private fun GroupsOverview(
     var favoriteFirst by remember(type, scope) { mutableStateOf(prefs.getBoolean(MediaLibraryQuery.favoriteFirstKey(scope, type), false)) }
     // 第214批：标签与仅高分与状态筛选统一走 saveable，进程重建恢复同一筛选态（切类型作用域 key 重置防串扰不变）
     var selectedTags by rememberSaveable(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
+    // 第273批：已选标签随现存标签集剪枝（条目移出或标签改名后失效标签不残留选中态与过滤口径）
+    LaunchedEffect(allTags) {
+        val pruned = MediaLibraryQuery.pruneSelectedTags(selectedTags, allTags)
+        if (pruned.size != selectedTags.size) selectedTags = pruned
+    }
     var onlyHighRating by rememberSaveable(type, scope) { mutableStateOf(false) }
     // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
     var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
@@ -1516,13 +1521,15 @@ private fun GroupsOverview(
         }
         if (filteredUngrouped.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                EmptyHint(
-                    when {
-                        hasActiveFilter -> "没有符合条件的条目。清空搜索或切换筛选项试试。"
-                        vaultScope -> "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在保险箱“加入保险箱分组”对话框里不选分组直接保存。"
-                        else -> "还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在文件管理器“加入媒体库”时不选分组直接保存。"
-                    }
-                )
+                if (hasActiveFilter) {
+                    EmptyHint(if (ungrouped.isEmpty()) DialogText.ungroupedEmptyLine(true, true) else DialogText.ungroupedEmptyLine(true, false))
+                } else if (allEntries.isEmpty()) {
+                    EmptyHint(DialogText.ungroupedEmptyLine(false, true))
+                } else if (vaultScope) {
+                    EmptyHint("还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在保险箱“加入保险箱分组”对话框里不选分组直接保存。")
+                } else {
+                    EmptyHint("还没有未分组的文件。点右上角“添加到媒体库”勾选文件，或在文件管理器“加入媒体库”时不选分组直接保存。")
+                }
             }
         } else {
             items(filteredUngrouped, key = { "u:" + it.key }) { item ->
@@ -2748,7 +2755,7 @@ private fun LibraryToolsBar(
                 FilterChip(selected = selectedTags.isEmpty(), onClick = { onClearTags() }, label = { Text("全部标签", fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp) })
                 tagFilters.forEach { t ->
                     val n = TagFilter.normalize(t)
-                    val c = tagCounts[n] ?: tagCounts[t] ?: 0
+                    val c = MediaLibraryQuery.tagChipCount(tagCounts, t)
                     FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t · $c", fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp) })
                 }
                 if (selectedTags.isNotEmpty()) {
