@@ -143,7 +143,7 @@ internal fun FileJob.postNotification(
         // 第230批：file_job 频道 importance LOW 且未设 lockscreenVisibility，默认 PUBLIC 会在锁屏显示含文件名的完整标题。
         // 设 VISIBILITY_PRIVATE 使锁屏仅示「有通知」不露文件名（无 vault 文件参与，本地文件名仍在通知栏内可见，锁屏不露）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            visibility = NotificationCompat.VISIBILITY_PRIVATE
+            setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         }
         // TODO
         //setContentIntent()
