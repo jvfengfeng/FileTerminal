@@ -680,16 +680,20 @@ object MediaLibrary {
             val hasEntry = libraryItems.containsKey(oldKey) || progress.containsKey(oldKey) ||
                 titles.containsKey(oldKey) || bookmarks.containsKey(oldKey) || mangaBookmarks.containsKey(oldKey) ||
                 pdfBookmarks.containsKey(oldKey) || videoBookmarks.containsKey(oldKey) || mangaItemPrefs.containsKey(oldKey) ||
+                dailySpent.containsKey(oldKey) || recentWatched.containsKey(oldKey) ||
                 groups.values.any { oldKey in it.itemKeys }
             if (!hasEntry) return false
             val targetTaken = libraryItems.containsKey(newKey) || progress.containsKey(newKey) ||
                 titles.containsKey(newKey) || bookmarks.containsKey(newKey) || mangaBookmarks.containsKey(newKey) ||
                 pdfBookmarks.containsKey(newKey) || videoBookmarks.containsKey(newKey) || mangaItemPrefs.containsKey(newKey) ||
+                dailySpent.containsKey(newKey) || recentWatched.containsKey(newKey) ||
                 groups.values.any { newKey in it.itemKeys }
             if (targetTaken) return false
             val oldFileName = java.io.File(oldAbsPath).name
             val newFileName = java.io.File(newAbsPath).name
             fun retitle(title: String): String = if (title == oldFileName) newFileName else title
+            recentWatched.remove(oldKey)?.let { w -> recentWatched[newKey] = w.copy(key = newKey, title = retitle(w.title)) }
+            EntryRemovalCleanup.migrateDailySpent(dailySpent, oldKey, newKey).let { returned -> dailySpent.clear(); for ((k, inner) in returned) dailySpent[k] = inner.toMutableMap() }
             libraryItems.remove(oldKey)?.let { item ->
                 oldCover = item.customCover
                 libraryItems[newKey] = item.copy(key = newKey, title = retitle(item.title))

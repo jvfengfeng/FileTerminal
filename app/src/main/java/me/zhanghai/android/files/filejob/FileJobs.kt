@@ -1206,11 +1206,14 @@ private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPa
 class MoveFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
+        // 第208批前置登记：移动成功逐项后同步媒体库 f: key（RenameFileJob 与批量改名同口径，未入库文件静默跳过）
+        val movedPairs = mutableListOf<Pair<Path, Path>>()
         val sourcesToMove = mutableListOf<Path>()
         for (source in sources) {
             val target = targetDirectory.resolveForeign(source.fileName)
             try {
                 moveAtomically(source, target)
+                movedPairs.add(source to target)
             } catch (e: InterruptedIOException) {
                 throw e
             } catch (e: IOException) {
@@ -1224,7 +1227,14 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
         for (source in sourcesToMove) {
             val target = targetDirectory.resolveForeign(source.fileName)
             moveRecursively(source, target, transferInfo, actionAllInfo)
+            movedPairs.add(source to target)
             throwIfInterrupted()
+        }
+        // 第208批：移动成功后同步媒体库 f: key（仅本地 linux 路径；targetTaken 等冲突由 migrateLocalKey 内部判重跳过）
+        for ((src, dst) in movedPairs) {
+            if (src.isLinuxPath && dst.isLinuxPath) {
+                runCatching { MediaLibrary.migrateLocalKey(src.toFile().absolutePath, dst.toFile().absolutePath) }
+            }
         }
     }
 

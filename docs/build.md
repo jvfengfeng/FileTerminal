@@ -4078,3 +4078,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch207BackupBoundaryTest（3 test，纯逻辑）：手工复算（清单恰 200002 条通过、200003 条判损坏、小清单往返一致；保留集含清单内不含清单外与临时文件、总大小 3；导出长度校验回归锁）。局部变量先声明后用，跨包无新 import（改动均同文件内），未新增 produceState/java.time/图标/权限/网络，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超大清单被快速拒绝、正常备份往返不变、导出文件断电不丢尾、恢复后无清单外残留、导入失败不覆盖现有保险箱）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.94/249、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走内存解密与密文快照、不新增明文写盘）、向后兼容（备份格式与导入导出键逐值不变，仅清单上限前置、导出 sync 与恢复收尾清理三处）。
+
+### 第208批：媒体库进度与收藏一致性排查修复（1.10.95/250）
+> 暂停新大功能，不加字号间距类设置；只查媒体库条目删除/重命名/移动后进度、收藏、评分、标签、分组、封面是否残留或丢失，保险箱条目上锁后标题与进度明文残留，同一文件重复加入与失效条目清理口径，继续观看列表与已完成状态一致性。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（library.json 格式、条目 key 口径逐值不变）。本批先用 graphify query 定位 MediaLibrary 进度收藏链路并 explain MediaLibrary，再回源码核对 migrateLocalKey 迁移范围、MoveFileJob/RenameFileJob 调用口径、removeEntriesCompletely/purgeVaultKeys 删除清理、onVaultLocked/onVaultUnlocked 上锁回填、重复加入去重与 StaleLibraryItems 失效清理、MediaEntry.readState 与 continueWatching 完成状态口径。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-改名/移动迁移遗漏两张关联表】library/MediaLibrary.migrateLocalKey 迁移范围含条目/进度/标题/四类书签/偏好/分组/封面文件，但漏了 recentWatched（视频最近观看内存表）与 dailySpent（阅读日历按日累计）：改名后最近观看仍指向旧 key（续播打开旧路径失败、日历旧 key 累计残留且新 key 归零）。修法：迁移时一并搬 recentWatched（标题按既有 retitle 口径）与 dailySpent（整体搬迁、新旧并存时按日相加钳单日上限，纯逻辑下沉 EntryRemovalCleanup.migrateDailySpent）；存在性与目标已存在判重同步纳入两表，既有命中行为逐值不变。
+2. 【真实，已修-跨目录移动不迁移媒体库 key】filejob/FileJobs.MoveFileJob 原子移动与递归移动成功后从不调用 migrateLocalKey（RenameFileJob 与批量改名均有），跨目录移动后媒体库条目、进度、收藏、分组、封面全部留在旧路径成失效条目，继续观看点开失败。修法：MoveFileJob 逐源登记成功移动对，整批结束统一按本地 linux 路径口径调用 migrateLocalKey（未入库文件静默跳过、目标已存在判重跳过，沿用既有口径），失败项不登记不迁移。
+3. 【核查合格不改-删除清理/上锁明文/重复加入/继续观看口径】removeEntriesCompletely 与 purgeVaultKeys 均完整清条目/进度/标题/分组/四类书签/偏好/最近观看/日历/封面文件，无残留；onVaultLocked 补密文后标题/进度/最近观看一律占位、备注与标签清内存明文，onVaultUnlocked 经密文回填，上锁后本地媒体库看不到保险箱明文；addToLibrary 按 key 去重只更新标题/类型不重复登记，失效条目由 StaleLibraryItems.detect 分作用域人工确认清理（保险箱上锁时跳过保险箱条目）；continueWatching 只收 hasProgress 且 READING，readOverride=true 与 percent 满 100 均判 FINISHED 排除，与统计口径一致。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch208MigrationCompletenessTest（3 test，纯逻辑）：手工复算（日历单独搬迁 1000/2000 逐日不变、并存相加 1000+2000=3000、超单日上限钳 MAX_DAY_MS、旧 key 缺失原表不动；继续观看只收 READING 条目）。局部变量先声明后用，跨包无新 import（改动均同文件与同包内），未新增 produceState/java.time/图标/权限/网络，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改名后最近观看与日历随迁、跨目录移动后媒体库条目可用、删除与上锁清理回归不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.95/250、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走既有密文标题口径、不新增明文写盘）、向后兼容（library.json 格式与 key 口径逐值不变，仅迁移补全与移动同步两处）。
