@@ -191,15 +191,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     private fun updateTitle() {
         val path = currentPath
         val fileName = path.fileName.toString()
-        // 第240批：长文件名标题单行省略，防折行挤压副标题页码与右侧菜单；短名经门控原样不处理。
-        // MaterialToolbar 无 ellipsize/maxLines 属性（首版误用致编译失败），改为手动截断标题文本。
-        requireActivity().title = if (ImageViewerRules.titleNeedsEllipsize(fileName) && fileName.length > 24) {
-            fileName.take(23) + "…"
-        } else {
-            fileName
-        }
+        // 第263批：长文件名标题截断口径收归 ImageViewerRules（门控与 24 字上限同源），防折行挤压副标题与右侧菜单；短名原样。
+        requireActivity().title = ImageViewerRules.ellipsizedTitle(fileName)
         val size = paths.size
-        binding.toolbar.subtitle = if (size > 1) {
+        // 第263批：副标题显隐同走纯逻辑（多于一张才显示页码计数，单张不设副标题）
+        binding.toolbar.subtitle = if (ImageViewerRules.shouldShowSubtitle(size)) {
             getString(
                 R.string.image_viewer_subtitle_format, binding.viewPager.currentItem + 1, size
             )

@@ -68,6 +68,22 @@ object ImageViewerRules {
         return (title?.trim()?.length ?: 0) > 4
     }
 
+    // 第263批：顶栏标题截断纯逻辑。标题门控（titleNeedsEllipsize）只决定是否处理，
+    // 截断长度与省略号统一由本函数口径，避免界面侧字面量与门控阈值漂移；
+    // 短名原样返回，长名保留前 23 字加省略号共 24 字。
+    const val TITLE_MAX_LENGTH: Int = 24
+
+    fun ellipsizedTitle(title: String?): String {
+        val text = title.orEmpty()
+        if (!titleNeedsEllipsize(text)) return text
+        if (text.length <= TITLE_MAX_LENGTH) return text
+        return text.take(TITLE_MAX_LENGTH - 1) + "…"
+    }
+
+    // 第263批：副标题页码显隐纯逻辑。仅多于一张时顶栏副标题显示当前位置与总数，
+    // 单张不设副标题（页码 1/1 与文件名标题同为单图上下文，唯一价口径在此锁定）。
+    fun shouldShowSubtitle(totalCount: Int): Boolean = totalCount > 1
+
     /**
      * 删除后当前页索引钳制：新列表为空返回 -1（调用方应关闭查看器）；
      * 否则把原索引钳到新范围。删最后一页时回退到新末页，删中间页时原索引指向下一页不变。
