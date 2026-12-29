@@ -40,6 +40,23 @@ object VaultSearch {
         return if (isTruncated(matchCount)) "找到多于 " + MAX_RESULTS + " 项，仅显示前 " + shown + " 项；请缩小关键词范围" else "找到 " + shown + " 项"
     }
 
+    // 第246批：搜索命中行长名手动截断纯逻辑。命中行名走 Compose 单行省略已安全，但命中行点击前需
+    // 人工扫读区分同前缀长名，单行省略截去尾段扩展名不可分同名文件；此口径超 28 字以省略号开头截断
+    // 并保留短扩展名（与编辑器/归档同口径），短名原样。与 DialogText 长名阈同值 28。
+    fun displayHitName(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        val cap = 28
+        if (raw.length <= cap) return raw
+        val dotIndex = raw.lastIndexOf('.')
+        val extLength = if (dotIndex > 0) raw.length - dotIndex else 0
+        val keepExt = if (extLength in 1..9) extLength else 0
+        val headBudget = cap - 1 - keepExt
+        val head = if (headBudget > 0) raw.substring(0, headBudget) else ""
+        val ext = if (keepExt > 0) raw.substring(raw.length - keepExt) else ""
+        val cut = '\u2026' + head + ext
+        return if (cut.length > cap) raw.substring(0, cap - 1) + '\u2026' else cut
+    }
+
     /** 关键词匹配：不区分大小写、包含匹配；空关键词返回空结果（界面显示为空状态）。 */
     fun matches(name: String, keyword: String): Boolean {
         val kw = normalizeKeyword(keyword)

@@ -71,6 +71,22 @@ object VaultRowInfo {
         return sizeText.trim().isNotEmpty() || timeText.trim().isNotEmpty()
     }
 
+    // 第246批：顶栏统计行与搜索命中行同数双显问题——搜索态顶栏已显当前目录标题，统计行全局计数与
+    // 命中数行语义不同但同屏叠床（文件夹数/文件数与找到 N 项读为同一计数），此口径统计行只报占用量
+    // （明文/密文已由调用方格式化传入），计数段交命中行/标题各司其职；非搜索态全量行保留既有口径另函数。
+    fun statsLineWithoutCounts(plaintextText: String?, ciphertextText: String?): String {
+        val plain = plaintextText?.trim().orEmpty()
+        val cipher = ciphertextText?.trim().orEmpty()
+        val parts = ArrayList<String>()
+        if (plain.isNotEmpty()) parts.add("明文 " + plain)
+        if (cipher.isNotEmpty()) parts.add("密文 " + cipher)
+        return parts.joinToString(" · ")
+    }
+
+    /** 置顶文字标记纯逻辑：置顶条目行内仅以小图钉图标单点位区分（文件夹图标与置顶图标同色系易混），
+     *  此口径副行尾追加置顶字与图标并行可分；未置顶空串，非置顶行逐字不变。 */
+    fun pinnedSuffix(isPinned: Boolean): String = if (isPinned) " · 已置顶" else ""
+
     /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
     fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
 }

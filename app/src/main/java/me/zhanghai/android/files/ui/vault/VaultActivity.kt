@@ -712,8 +712,10 @@ private fun VaultBrowserScreen(
                         // 容量统计只在解锁后的浏览器界面计算（VaultManager.stats 对锁定/无索引返回 null，界面不显数字）
                         val stats = remember(version) { VaultManager.stats() }
                         if (!selectionMode && currentDirId == null && stats != null) {
+                            // 第246批：搜索态统计行只报占用量（计数交命中行），非搜索态保留全量计数行
                             Text(
-                                "${stats.folderCount} 个文件夹，${stats.fileCount} 个文件 · 明文 ${formatSize(stats.plaintextBytes)} · 密文 ${formatSize(stats.ciphertextBytes)}",
+                                if (showSearch) VaultRowInfo.statsLineWithoutCounts(formatSize(stats.plaintextBytes), formatSize(stats.ciphertextBytes))
+                                else "${stats.folderCount} 个文件夹，${stats.fileCount} 个文件 · 明文 ${formatSize(stats.plaintextBytes)} · 密文 ${formatSize(stats.ciphertextBytes)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -907,7 +909,8 @@ private fun VaultBrowserScreen(
                                         searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue()
                                     }.padding(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
-                                    Text(hit.node.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    // 第246批：命中行长名手动截断保留扩展名（Compose 省略截去尾段扩展名不利同前缀区分）
+                                    Text(VaultSearch.displayHitName(hit.node.name), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         if (hit.pathLabel.isEmpty()) "保险箱根目录" else hit.pathLabel,
                                         style = MaterialTheme.typography.labelSmall,
@@ -2177,7 +2180,8 @@ private fun VaultNodeRow(
             }
             if (VaultRowInfo.hasBaseLine(node.isDirectory, formatSize(node.size), formatTime(node.lastModified))) {
                 Text(
-                    baseText,
+                    // 第246批：置顶文字标记与小图钉图标并行（仅图标与文件夹图标同色易混），未置顶逐字不变
+                    baseText + VaultRowInfo.pinnedSuffix(node.pinnedAt > 0L),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

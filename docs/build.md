@@ -4597,3 +4597,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 fileproperties/BmeBatch245DetailDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算标题去重四档与长度门 28 恰界与后缀兜底、类型行重叠三档与正常拼接三档与多段扩展尾段、摘要单条多条空三档与既有饱和大小复核。局部变量先声明后用，跨包 import 已核（基本页新增同层 DialogFragment 与 filelist.extension 扩展引用、APK 页新增 FilePropertiesText 引用，均已补），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度与计数 Int、大小沿用既有 Long）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：短名打开属性弹窗基本页不再见重复名称行、长名仍见名称行全名、未知类型类型行只显 MIME、APK 多条摘要只见首条加条数后缀且完整值仍可查）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.132/287、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地详情展示层收口、元数据读取口径不变）、向后兼容（条目行序与元数据字段、大小与时间格式口径不变，仅标题去重与类型行去重与摘要展示三处）。
+
+### 第246批：保险箱列表界面 UI 重叠重复排查修复（1.10.133/288）
+> 暂停新大功能，不加字号间距类设置；只查保险箱条目列表界面（不含解锁页）：条目数/总大小多处显示、标签与类型标记重复、进度与已读标记重叠、置顶/收藏标记分辨不清、长标题截断、导入/导出入口重复、搜索框与筛选遮挡。先用 graphify query vault entries list title size type badge pinned favorite progress read search filter import export 与 explain VaultActivity 定位，再回源码核对 VaultActivity 顶栏标题与统计行、搜索命中行、VaultNodeRow 条目行、VaultRowInfo/VaultSearch/VaultPin 纯逻辑。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-搜索态顶栏统计计数与命中行同数叠床】VaultActivity 顶栏在根目录显全局文件夹数与文件数加明文密文大小，搜索态正文又显命中行找到 N 项，两组计数同屏读为同一计数叠床遮挡。修法：VaultRowInfo 新增 statsLineWithoutCounts 纯逻辑（只报明文/密文占用量），顶栏统计行搜索态改走该口径，非搜索态保留既有全量计数行，命中数仍由命中行单处承载，解锁后统计口径不变。
+2. 【真实，已修-置顶仅靠小图标无文字区分】VaultNodeRow 置顶条目行内仅以小图钉图标（18dp、主色）单点位区分，与文件夹图标并排同色系易混，视觉上置顶态与普通文件夹难分（读屏朗读已有已置顶字面，此处补视觉文字并行）。修法：VaultRowInfo 新增 pinnedSuffix 纯逻辑（置顶副行尾追加已置顶，未置顶空串），条目行基础副行拼接该后缀与既有图标并行，未置顶行逐字不变；文件夹/file 图标与类型副行口径不变。
+3. 【真实，已修-搜索命中行长名单行省略截去扩展名】搜索命中行以 Compose 单行省略显文件名，长名同前缀时尾段扩展名被截去不可分同名文件，且命中行路径标签与名同行扫读困难。修法：VaultSearch 新增 displayHitName 纯逻辑（超 28 字省略号开头截断保留短扩展名，DialogText 长名阈同值），命中行名改走该口径再交 Compose 单行省略，短名原样，点击进详情/预览口径不变。
+4. 【核查合格不改-标签/进度/收藏/导入导出与搜索遮挡】条目行标签与备注已由 VaultRowInfo 第81批合并为单段副行不双占行；保险箱列表行无阅读进度槽（进度在阅读器与媒体库内，列表行不叠已读标记无重叠）；常用目录收藏在更多菜单对话框内与条目置顶为不同语义无同位标记；导入走文件管理器侧移入与列表内新建文件夹、导出走行内菜单与多选批量导出图标为单条/批量语义不同无同义双入口；搜索为整页切换（非浮层遮挡列表）命中行单处计数已由第234批合并，本批不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch246VaultListDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算统计去计数四档与既有副行拼接、置顶标记两档与 VaultPin 钳制复核、命中名截断无扩展与保留 jpg 扩展与短名/恰界/空三档与既有命中计数复核。局部变量先声明后用，跨包 import 已核（接入均为 VaultActivity 既有 VaultRowInfo/VaultSearch import 无新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度/计数 Int、置顶时间戳沿用既有 Long）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱搜索态顶栏只见占用量不见全局计数与命中行不叠床、置顶条目副行带已置顶文字、搜索长命中名保留扩展名可区分、非搜索态顶栏全量计数不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.133/288、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅已解锁内存列表展示层收口、索引与解密口径不变，锁定界面零改动）、向后兼容（排序与置顶判定、搜索匹配与上限、行菜单口径不变，仅三处展示去重）。
