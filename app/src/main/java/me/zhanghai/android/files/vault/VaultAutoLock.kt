@@ -16,4 +16,10 @@ object VaultAutoLock {
     }
 
     fun shouldAutoLock(rawSec: Long): Boolean = delayMsFor(rawSec) != null
+
+    // 第222批：自动上锁是否应启动倒计时（纯判定，与 VaultManager.scheduleLockLocked 同口径）：
+    // 已解锁、无导入、保险箱界面计数为零三者同时满足才计；任一界面在屏（含阅读器与媒体库保险箱作用域）
+    // 或导入进行中均不计，息屏或切后台使计数归零后才开始，选 0 档永不启动。
+    fun shouldScheduleLock(rawSec: Long, unlocked: Boolean, ingestRunning: Boolean, vaultUiCount: Int): Boolean =
+        unlocked && !ingestRunning && vaultUiCount == 0 && delayMsFor(rawSec) != null
 }

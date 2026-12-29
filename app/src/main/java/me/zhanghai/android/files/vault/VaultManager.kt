@@ -269,11 +269,31 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     var unlockHighWaterMs: Long = 0L
         private set
 
+    /** 第222批：进程内单调钟锚点（elapsedRealtime 毫秒）：记失败时置为当时单调时刻，成功或新建清零；
+     *  进程重启后归零且不落盘（单调值不可跨重启比较），此时仅靠落盘墙钟加高水位继续节流，重启不误放行也不误锁。 */
+    @Volatile
+    private var unlockMonotonicAnchorMs: Long = 0L
+
+    @Volatile
+    private var unlockMonotonicDelayMs: Long = 0L
+
     /** 节流检查的当前时刻（高水位与当前墙钟取大），供解锁与文案共用同一口径。 */
     private fun throttleNowMs(): Long = UnlockThrottle.effectiveNowMs(unlockHighWaterMs, System.currentTimeMillis())
 
+    /** 有效节流剩余（墙钟高水位与进程内单调钟取大）：回拨墙钟不能提前到期，前跳墙钟也不能跳过单调下限。 */
+    private fun effectiveThrottleRemainingLocked(): Long = synchronized(lock) {
+        UnlockThrottle.effectiveRemainingMs(
+            unlockNextAllowedAtMs,
+            System.currentTimeMillis(),
+            unlockHighWaterMs,
+            unlockMonotonicAnchorMs,
+            android.os.SystemClock.elapsedRealtime(),
+            unlockMonotonicDelayMs
+        )
+    }
+
     /** 节流剩余毫秒（高水位口径）：界面文案秒数据此向上取整，与实际等待一致。 */
-    fun unlockRemainingMs(): Long = UnlockThrottle.remainingMs(unlockNextAllowedAtMs, throttleNowMs(), 0L)
+    fun unlockRemainingMs(): Long = effectiveThrottleRemainingLocked()
 
     /** 节流剩余秒数（向上取整）：UnlockThrottle 为 internal，界面经此公开口径取文案秒数，避免跨包可见性编译失败。 */
     fun unlockRemainingSeconds(): Long = UnlockThrottle.remainingSecondsCeil(unlockRemainingMs())
@@ -319,6 +339,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         unlockHighWaterMs = UnlockThrottle.highWaterMs(unlockHighWaterMs, System.currentTimeMillis())
         val candidate = if (delay > 0) unlockHighWaterMs + delay else 0L
         unlockNextAllowedAtMs = if (delay > 0) maxOf(candidate, unlockNextAllowedAtMs) else 0L
+        // 第222批：同步记单调锚点（进程内）。退避跨档时锚点随本次失败刷新，单调剩余以本次 delay 为准。
+        if (UnlockThrottle.shouldAnchorMonotonic(delay)) {
+            unlockMonotonicAnchorMs = android.os.SystemClock.elapsedRealtime()
+            unlockMonotonicDelayMs = delay
+        } else {
+            unlockMonotonicAnchorMs = 0L
+            unlockMonotonicDelayMs = 0L
+        }
         // 第180批：到期时间已按高水位前进，但高水位本身仍只取真实历史最高墙钟（不抬到期时间），
         // 否则 effectiveNow 会追上到期时间使剩余等待归零、节流被架空；下次失败依靠到期时间取大单调前进独立保底。
         persistThrottleLocked()
@@ -328,6 +356,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         unlockFailureCount = 0
         unlockNextAllowedAtMs = 0L
         unlockHighWaterMs = 0L
+        // 第222批：清除锚点，避免成功解锁或改暗码后旧锚点继续保底锁住下一次正常解锁。
+        unlockMonotonicAnchorMs = 0L
+        unlockMonotonicDelayMs = 0L
         runCatching { throttleFile.delete() }
     }
 
@@ -413,8 +444,9 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     }
 
     private fun scheduleLockLocked() {
-        // 仅当保险箱界面都不在屏且没有导入进行中时才启动自动上锁倒计时
-        if (_unlocked.value && !ingestRunning && vaultUiCount == 0) {
+        // 仅当保险箱界面都不在屏且没有导入进行中时才启动自动上锁倒计时（判定见 VaultAutoLock.shouldScheduleLock）
+        val rawSec = autoLockDelayMs()?.let { it / 1000L } ?: 0L
+        if (VaultAutoLock.shouldScheduleLock(rawSec, _unlocked.value, ingestRunning, vaultUiCount)) {
             mainHandler.removeCallbacks(lockRunnable)
             autoLockDelayMs()?.let { mainHandler.postDelayed(lockRunnable, it) }
         }
@@ -494,7 +526,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         val currentHeader = header ?: return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
         val mk = masterKey ?: return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
         if (!_unlocked.value) return VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT
-        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis(), unlockHighWaterMs) > 0) {
+        if (effectiveThrottleRemainingLocked() > 0) {
             return VaultChangePasscodeResult.TOO_MANY_ATTEMPTS
         }
         if (!PasscodeChange.isValidNew(newPasscode)) return VaultChangePasscodeResult.NEW_TOO_SHORT
@@ -545,7 +577,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     /** 尝试用暗码解锁；暗码错误返回 false（不改变状态）。节流期内直接拒绝并设置 TOO_MANY_ATTEMPTS。 */
     fun unlock(passcode: String): Boolean = synchronized(lock) {
         lastUnlockError = VaultUnlockError.NONE
-        if (UnlockThrottle.remainingMs(unlockNextAllowedAtMs, System.currentTimeMillis(), unlockHighWaterMs) > 0) {
+        if (effectiveThrottleRemainingLocked() > 0) {
             lastUnlockError = VaultUnlockError.TOO_MANY_ATTEMPTS
             recordUnlockAttemptLocked(UnlockAuditLog.RESULT_TOO_MANY_ATTEMPTS, unlockFailureCount)
             return false
@@ -2150,6 +2182,10 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 _hasVault.value = headerFile.exists()
                 header = null; masterKey = null; index = null; _unlocked.value = false
                 loadThrottleLocked()
+                // 第222批：导入重载节流文件后清单调锚点（旧锚点属导入前进程内失败记录，
+                // 与新保险箱的落盘计数不再对应；落盘墙钟加高水位继续生效，不因清单调误放行）。
+                unlockMonotonicAnchorMs = 0L
+                unlockMonotonicDelayMs = 0L
                 bump()
             }
             // 第207批：恢复成功后清理新目录里不在备份清单内的孤儿与遗留临时文件（解包只写清单内条目，

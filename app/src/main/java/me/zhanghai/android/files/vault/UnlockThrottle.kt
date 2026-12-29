@@ -38,4 +38,30 @@ internal object UnlockThrottle {
     /** 文案算秒口径：向上取整到整秒（剩余 1ms 显示 1 秒、整秒不虚增），与实际等待一致。 */
     fun remainingSecondsCeil(remainingMs: Long): Long =
         if (remainingMs <= 0L) 0L else (remainingMs + 999L) / 1000L
+
+    // 第222批：单调钟剩余兜底。墙钟口径之外再以进程内单调钟（elapsedRealtime 差值）保底：
+    // 记失败时单调时刻锚点，重启锚点归零（进程内单调钟随重启重置、不可跨进程比较）时单调剩余为 0，
+    // 此时靠落盘墙钟加高水位持久化继续生效，不因重启归零误放行；进程内回拨墙钟时单调差仍前进取大者。
+    fun monotonicRemainingMs(anchorElapsedMs: Long, nowElapsedMs: Long, delayMs: Long): Long {
+        if (anchorElapsedMs <= 0L || delayMs <= 0L) return 0L
+        val elapsed = (nowElapsedMs - anchorElapsedMs).coerceAtLeast(0L)
+        return (delayMs - elapsed).coerceAtLeast(0L)
+    }
+
+    /** 有效剩余 = 墙钟口径与单调口径取大者（纯逻辑，供 VaultManager 节流检查与文案共用同一口径）。 */
+    fun effectiveRemainingMs(
+        nextAllowedAtMs: Long,
+        nowMs: Long,
+        highWaterMs: Long,
+        anchorElapsedMs: Long,
+        nowElapsedMs: Long,
+        delayMs: Long
+    ): Long {
+        val wallRemaining = remainingMs(nextAllowedAtMs, nowMs, highWaterMs)
+        val monoRemaining = monotonicRemainingMs(anchorElapsedMs, nowElapsedMs, delayMs)
+        return maxOf(wallRemaining, monoRemaining)
+    }
+
+    /** 失败后单调锚点是否应记录：仅有实际退避（delay 大于 0）时记，自由试错期锚点清零避免误保底。 */
+    fun shouldAnchorMonotonic(delayMs: Long): Boolean = delayMs > 0L
 }
