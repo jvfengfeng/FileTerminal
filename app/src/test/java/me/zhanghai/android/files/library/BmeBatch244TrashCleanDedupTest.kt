@@ -10,7 +10,8 @@ class BmeBatch244TrashCleanDedupTest {
     @Test fun displayParentPathDedup() {
         // 只显父目录去尾段重名；根/无分隔回退本身；空回空串；反斜杠归一
         assertEquals("/storage/emulated/0/DCIM", TrashRules.displayParentPath("/storage/emulated/0/DCIM/photo.jpg"))
-        assertEquals("/storage/emulated/0/DCIM", TrashRules.displayParentPath("/storage/emulated/0/DCIM/"))
+        // 尾斜杠先去除再删尾段（目录名 DCIM 已在标题行）：父目录为上一级，与下一行文件父目录口径一致
+        assertEquals("/storage/emulated/0", TrashRules.displayParentPath("/storage/emulated/0/DCIM/"))
         assertEquals("photo.jpg", TrashRules.displayParentPath("photo.jpg"))
         assertEquals("/photo.jpg", TrashRules.displayParentPath("/photo.jpg"))
         assertEquals("", TrashRules.displayParentPath(null))
