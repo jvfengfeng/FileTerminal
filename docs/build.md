@@ -4454,3 +4454,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：设置面板打开时底部提示不被遮也不离底过远、翻章短提示期间顶栏只剩书名行不三处叠章名、目录行当前已读仍可辨、底栏计数与朗读与书签目录设置入口与长章名省略不变、保险箱小说短提示仍只章号、夜间主题工具栏文字可读）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.122/277、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱短提示仍仅章号、目录与正文解密路径未触）、向后兼容（顶栏入口与底栏计数与目录筛选与朗读逻辑不变，仅提示底距换算与副行抑制与后缀收敛三处）。
 - CI #380 修复：NovelReaderActivity 第885、892行底部提示底距误写 novelSettingRowHeightDp.value.toInt()，该值本身是 Int（effectiveRowHeightDp 返回值，行内以 .dp 使用），改为直接传 novelSettingRowHeightDp 与 NovelTopInfo.hintBottomPaddingDp 的 Int 形参对齐；未升版本、未做新批次。
+
+### 第236批：漫画阅读器界面 UI 重叠重复排查修复（1.10.123/278）
+> 暂停新大功能，不加字号间距类设置；只查漫画阅读器界面：顶栏书名话名重复、页码与进度百分比重复、底栏按钮与页码重叠、目录书签入口重复、长话名截断、工具栏深色页面对比度、加载错误遮挡、双页单页模式标记分辨不清；重复信息合并或去掉其一，先用 graphify query MangaReaderActivity top bar bottom bar page progress double page bookmark toc 与 explain MangaReaderActivity 定位，再回源码核对 ui/reader/MangaReaderActivity 的顶栏行与底栏滑条行与设置面板翻页模式行与页面加载失败行，以及 ReaderPageLine 与 MangaPageSpeed 与 RemainingPages 与 MangaReadingTime 纯逻辑。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-底栏预计剩余两处并显】底栏第一处页码行经 ReaderPageLine.merged 显示固定秒每页估算的剩余分钟，第二处 MangaPageSpeed.summaryLine 又显示按实际平均页速估算的预计剩余分钟，两处同义重复且口径不同（固定 20 秒/页与实际页速），窄屏还会与上下页按钮争夺宽度。修法：MangaPageSpeed 新增 barSummaryLine 底栏专用口径，页码行在显时省略预计剩余只留已读时长与平均页速，页码行关闭时补回预计剩余；既有 summaryLine 口径不变供卡片等调用。
+2. 【真实，已修-底栏两段长文无权重挤压上下页按钮】底栏行内页码行 Text 无 maxLines 无省略、页速行虽单行省略但两段均无权重分配，SpaceBetween 下长文可挤占上一页下一页图标按钮点击区。修法：页码行补单行省略并与页速行同加 weight(1f, fill=false) 分摊宽度，两个箭头按钮不变。
+3. 【真实，已修-顶栏无当前模式标记】顶栏只有书名与收藏书签列表更多设置图标，翻页模式仅在设置面板打开时可见选中，面板关闭后无法分辨当前是单页双页还是条漫。修法：ReaderPageLine 新增 modeLabel 纯逻辑（0 单页、1 双页、2 条漫、越界钳回单页），顶栏书名行右侧加短模式标签，不与书名重复。
+4. 【核查合格不改-书名长话名对比度加载错误与入口】顶栏书名仅书名一处（无话名第二行）、长书名 maxLines 1 加 Ellipsis 且 weight 占位；目录入口漫画无独立目录面板（书签列表与设置在顶栏常驻、导出本页与加入分组收进更多菜单，无同名双入口）；工具栏黑底 0.6 半透明白字加灰禁态属深色页面对比既有口径；整本加载与空页为居中整屏分支、单页加载失败为页面框内居中加重试且与成功图互斥不遮其他页，双页同框两页各有独立失败行；底栏百分比仅 RemainingPages 内部计算（remainingLine 在有剩余时间时被 merged 抑制、无独立百分比行），本批不硬改。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch236MangaReaderDedupTest（2 test，纯逻辑）：手工复算已读 120 秒 10 页总 110 页平均 12 秒每页剩余 100 页 20 分钟两档底栏行、无样本零总页空串、已读完累计 10 分钟两档、模式标签三档与越界钳制、既有 merged 口径复核。局部变量先声明后用，跨包 import 已核（MangaPageSpeed 既有 library 导入、ReaderPageLine 同包），未用 produceState 新 key 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（页速入参 Long、页码入参 Int 不混）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：页码行在显时底栏只剩一处预计剩余、关页码显示补回预计剩余、底栏长文不再挤压上下页按钮、顶栏单页双页条漫标签随模式切换、书签与设置与更多入口及保险箱漫画打开不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.123/278、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层去重与标签、保险箱漫画路径未触）、向后兼容（翻页模式取值与页速统计口径不变，仅底栏预计剩余收敛与权重省略与顶栏模式短标签三处）。

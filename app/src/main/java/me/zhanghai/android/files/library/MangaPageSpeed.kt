@@ -105,6 +105,23 @@ object MangaPageSpeed {
         return parts.joinToString(" · ")
     }
 
+    // 第236批：阅读器底栏专用口径——页码行已显示固定秒每页估算的剩余时间时，本行不再重复预计剩余，只留已读时长与平均页速，避免同一底栏两处预计剩余分钟打架
+    fun barSummaryLine(stats: Stats, hasPageLabelLine: Boolean): String {
+        if (stats.totalPages <= 0L) return ""
+        if (stats.finished) {
+            val spent = spentLine(stats.spentMs)
+            return if (spent.isNotEmpty()) "已读完 · 累计 " + spent else "已读完"
+        }
+        val sec = stats.secPerPage ?: return ""
+        val remSec = stats.remainingSeconds ?: return ""
+        val spent = spentLine(stats.spentMs)
+        val parts = ArrayList<String>()
+        if (spent.isNotEmpty()) parts.add("已读 " + spent)
+        parts.add(speedLine(sec))
+        if (!hasPageLabelLine) parts.add("预计剩余 " + ReadingTimeEstimate.formatMinutes(ceil(remSec.toDouble() / 60.0).roundToLong()))
+        return parts.joinToString(" · ")
+    }
+
     // 第233批：卡片专用口径——已有进度条百分比行时已读完不再重复整行（百分比行已显示已读完 100%，累计时长改由卡片底部行承接）
     fun cardSummaryLine(stats: Stats, hasProgressPercent: Boolean): String {
         if (stats.finished && hasProgressPercent) return ""

@@ -16,6 +16,13 @@ object ReaderPageLine {
         return if (tail.isEmpty()) current.toString() + " / " + total else current.toString() + " / " + total + " · " + tail
     }
 
+    // 第236批：顶栏模式标记——单页双页条漫在顶栏以短标签区分，关掉设置面板后仍可辨认当前模式；模式值钳到 0..2（0 单页、1 双页、2 条漫，与界面 mode 取值一致）
+    fun modeLabel(mode: Int): String = when (mode.coerceIn(0, 2)) {
+        1 -> "双页"
+        2 -> "条漫"
+        else -> "单页"
+    }
+
     /** 漫画顶栏溢出菜单项：导出本页与加入分组收进「更多」，收藏/书签列表/设置常驻。 */
     fun mangaTopOverflowKeys(): List<String> = listOf("导出本页", "加入分组")
 

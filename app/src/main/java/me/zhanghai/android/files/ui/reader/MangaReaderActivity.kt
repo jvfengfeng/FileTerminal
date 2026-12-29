@@ -726,6 +726,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        Text(
+                            text = ReaderPageLine.modeLabel(mode),
+                            color = Color(0xFFBDBDBD),
+                            fontSize = MangaTopBarFontSize.spOf(topBarFontSizeIndex).sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
                         val currentHighlight = MangaHighlightPages.clampPage(currentPage, pageCount)
                         val isHighlightedNow = remember(bookmarkSeq, currentHighlight, pageCount) { MangaHighlightPages.containsPage(MediaLibrary.mangaBookmarksOf(key), currentHighlight, pageCount) }
                         IconButton(onClick = {
@@ -795,12 +802,14 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 ReaderPageLine.merged(currentPage, total, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex))),
                                 color = Color.White,
                                 fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.clickable { if (total > 0) showPageJump = true }
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).clickable { if (total > 0) showPageJump = true }
                             )
                             val mangaSpeedStats = remember(key, currentPage, total, bookmarkSeq) { MangaPageSpeed.statsOf(MediaLibrary.spentMsOf(key), currentPage.toLong(), total.toLong()) }
-                            val mangaSpeedLine = MangaPageSpeed.summaryLine(mangaSpeedStats)
+                            val mangaSpeedLine = MangaPageSpeed.barSummaryLine(mangaSpeedStats, MangaPageLabel.shouldShow(pageLabelEnabled))
                             if (mangaSpeedLine.isNotEmpty()) {
-                                Text(mangaSpeedLine, color = Color.White, fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(mangaSpeedLine, color = Color.White, fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             }
                             IconButton(
                                 enabled = currentPage < total - 1,
