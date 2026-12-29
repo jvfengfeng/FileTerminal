@@ -4296,3 +4296,15 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 viewer/image/BmeBatch223ImageViewerBoundaryTest（2 test，纯逻辑）：手工复算（EXIF 八值变换计划与横竖翻分量、动图单帧恰满 5120 与超限 5121 与溢出尺寸、GIF 恒不走大图的回归锁定）。局部变量先声明后用，跨包仅用既有 reader 映射与 coil.size.Size，size 双参数重载已核 Coil 2.6.0 源码存在，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（尺寸 Int、字节 Long 分开）。Triple 用于计划返回值且调用方三元解构，不涉及数据类参数表误构。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：镜像朝向的保险箱图方向正确、超大动图不再 OOM 且仍能动播、离开保险箱预览后位图立即回收且上锁后无残留明文、既有第150批口径回归不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.110/265、暗码 6 位与节流保留（未触）、无新增网络权限与依赖（仅用既有 Coil 尺寸 API）、保险箱不落明文（矩阵变换与回收均仅内存）、向后兼容（旋转角与普通图与动图播放与删除钳制口径不变，仅补镜像、动图限尺寸与位图回收三处）。
+### 第224批：音频播放边界排查修复（1.10.111/266）
+> 暂停新大功能，不加字号间距类设置；只查音频播放：续播位置与完成判定、倍速与音调、后台播放与通知控制、来电与耳机拔出暂停、保险箱音频解密明文与上锁立即停、播放列表上下首与随机循环。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（倍速档位与记忆、续播 1 秒门槛与结尾边距、上锁释放与拔出暂停口径不变）。先用 graphify query 与 explain PlayerActivity 定位播放器链路，再回源码核对 PlayerActivity 的续播保存与 ENDED 写盘、倍速菜单与长按控制器、音频焦点与拔出广播、同目录连播与循环互斥、保险箱上锁释放与通知现状。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-长按倍速控制器原速可滞后】ui/player/PlayerActivity 的长按加速以 LongPressSpeed.Controller 保存按下前原速，但控制器在 remember 中仅以初始 speed 创建，后续倍速菜单虽已调用 onBaseSpeedChanged 同步，长按入口未再以当前档位校准，组合重建或外部改档后原速可能滞后导致松开恢复错档。修法：长按按下前先以当前 speed 调 onBaseSpeedChanged 校准再提速，菜单改档路径不变，松开恢复口径不变。注：菜单仍开着时改档走既有 onBaseSpeedChanged 加 setPlaybackSpeed 同一路径，显示与实际一致。
+2. 【真实，已修-完成判定两段口径未收口】ui/player/PlayerActivity 的 saveProgress 以未结束且非结尾内为续存条件、STATE_ENDED 以非零时长为已播完写盘，两段判据分散且名称不一，后续易漂移（如时长未知时前者仍存进度后者不标完成）。修法：AudioPlaybackGuard 新增 isCompletedForProgress 纯判定统一（ENDED 或结尾 1 秒内为完成、时长未知非 ENDED 不完成），saveProgress 与 ENDED 写盘两处共用，从头不存与结尾边距数值不变。
+3. 【核查合格不改-焦点通知与列队循环】来电与他应用抢焦点由 Media3 setAudioAttributes 的 handleAudioFocus=true 处理，耳机拔出经 ACTION_AUDIO_BECOMING_NOISY 广播且本判定收口在 AudioPlaybackGuard、销毁注销齐全；本播放器无 MediaSession 通知为既有口径（后台靠 PiP 与进程存活，不硬造通知控制面）；上下首经 VideoQueue.nextIndex 单步与钳制、自动连播与单曲循环经 VideoAutoNext 三态互斥与既有测试锁定，无随机档属既有设计不硬加；保险箱音频上锁经 pause 加 release 加退出三保险、解密明文不落盘，本批未见真实残留不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch224AudioPlaybackBoundaryTest（2 test，纯逻辑）：手工复算（完成判定五档：结尾内、恰边距、未知时长、ENDED、1ms 短时长；长按控制器原速同步：3.0 按住不降、菜单改 1.25 松开恢复 1.25）。局部变量先声明后用，跨包无新 import（新符号均在 ui.player 包内），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（位置时长 Long、倍速 Float 分开）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长按后松开恢复当前档位、播完后进度清零且不再写回中间位置、保险箱上锁立即停并释放、来电暂停后恢复与耳机拔出暂停不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.111/266、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（完成判定与倍速同步均不触明文）、向后兼容（档位门槛与边距与焦点拔出与上锁口径不变，仅补控制器校准与判定收口两处）。

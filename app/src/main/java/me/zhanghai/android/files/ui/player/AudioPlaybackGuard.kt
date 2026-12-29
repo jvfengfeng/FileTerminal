@@ -33,6 +33,15 @@ object AudioPlaybackGuard {
     fun shouldReleaseWhenLocked(isVault: Boolean, unlocked: Boolean): Boolean =
         shouldPauseWhenLocked(isVault, unlocked)
 
+    // 第224批：播完写「已播完」进度前的完成判定（纯逻辑）。收口 saveProgress 与 STATE_ENDED
+    // 两段口径：时长未知或零时长损坏不写（避免未知总长误标已读完）；位置在结尾 1 秒内或已 ENDED
+    // 视为完成（saveProgress 不再把已播完条目写回中间进度）。从头不存门槛仍在 saveProgress 处保留。
+    fun isCompletedForProgress(positionMs: Long, durationMs: Long, playbackStateEnded: Boolean): Boolean {
+        if (playbackStateEnded) return true
+        if (durationMs <= 0L) return false
+        return positionMs >= durationMs - 1000L
+    }
+
     // 拔出暂停判定（纯判定）：拔出事件到达且正在播放时暂停；未播放不干预（与无播时无异）。
     fun shouldPauseOnBecomingNoisy(isPlaying: Boolean, becameNoisy: Boolean): Boolean =
         becameNoisy && isPlaying

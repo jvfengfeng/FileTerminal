@@ -409,9 +409,8 @@ private fun PlayerRoot(
         val dur = player.duration
         val hasDuration = dur > 0L && dur != C.TIME_UNSET
         val key = item.mediaId ?: return
-        if (pos > 1000L && player.playbackState != Player.STATE_ENDED &&
-            (!hasDuration || pos < dur - 1000L)
-        ) {
+        // 第224批：完成判定走 AudioPlaybackGuard 纯逻辑（ENDED 或结尾内视为完成、不续存中间进度）
+        if (pos > 1000L && !AudioPlaybackGuard.isCompletedForProgress(pos, if (hasDuration) dur else 0L, player.playbackState == Player.STATE_ENDED)) {
             progressStore.put(key, pos)
             // 同步到媒体库“最近播放”
             MediaLibrary.setProgress(
@@ -870,7 +869,7 @@ private fun PlayerRoot(
                     player.currentMediaItem?.mediaId?.let { key ->
                         val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
                         // 零时长（损坏/空文件已就绪即结束）：不写 0/0「已播完」进度，避免误标已读完
-                        if (!ReaderBounds.videoZeroDuration(dur)) {
+                        if (dur > 0L && !ReaderBounds.videoZeroDuration(dur) && AudioPlaybackGuard.isCompletedForProgress(dur, dur, true)) {
                             progressStore.put(key, 0L)
                             MediaLibrary.setProgress(
                                 key, MediaLibrary.TYPE_VIDEO,
@@ -1141,6 +1140,7 @@ private fun PlayerRoot(
                         onDoubleTap = { togglePlay() },
                         onLongPress = {
                             // 长按加速：系统长按时长到达后临时 2 倍速（状态逻辑见 LongPressSpeed）；松开由 onPress 的等待协程恢复
+                            longPressController.onBaseSpeedChanged(speed)
                             longPressController.onPress()
                             longPressBoosting = true
                             hint = "加速中 " + speedLabel(longPressController.effectiveSpeed) + "x"

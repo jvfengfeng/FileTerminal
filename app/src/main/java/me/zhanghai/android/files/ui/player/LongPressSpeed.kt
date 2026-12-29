@@ -41,6 +41,8 @@ object LongPressSpeed {
             return effectiveSpeed
         }
 
+        // 第224批：菜单改档须同步控制器原速并由调用方立即按 effectiveSpeed 套用（长按中不降回 1.0）；
+        // 未按住时 effectiveSpeed 即新原速，行为不变。调用方单写套用点，见 PlayerActivity。
         fun onBaseSpeedChanged(newBaseSpeed: Float): Float {
             baseSpeed = speedAfterRelease(newBaseSpeed)
             return effectiveSpeed
