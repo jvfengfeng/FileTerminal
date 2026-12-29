@@ -2718,7 +2718,8 @@ private fun LibraryToolsBar(
                 DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenuChange(false) }) {
                     MediaSortOrder.values().forEach { order ->
                         DropdownMenuItem(
-                            text = { Text(sortLabel(order) + if (order == sortOrder) "  ✓" else "") },
+                            // 第254批：当前排序已由工具栏按钮名承载，菜单项不再尾拼勾号双显
+                            text = { Text(sortLabel(order) + if (order == sortOrder && MediaLibraryQuery.sortMenuShowsCurrentMark()) "  ✓" else "") },
                             onClick = { onShowSortMenuChange(false); onSortChange(order) }
                         )
                     }
@@ -2743,7 +2744,7 @@ private fun LibraryToolsBar(
                     FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t · $c", fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp) })
                 }
                 if (selectedTags.isNotEmpty()) {
-                    TextButton(onClick = { onClearTags() }) { Text("清空（已选 " + selectedTags.size + " 个标签，需同时包含全部）", style = MaterialTheme.typography.labelMedium) }
+                    TextButton(onClick = { onClearTags() }) { Text(MediaLibraryQuery.clearTagsButtonText(selectedTags.size), style = MaterialTheme.typography.labelMedium) }
                 }
             }
         }

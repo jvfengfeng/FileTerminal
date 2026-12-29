@@ -957,6 +957,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         checkedSortByItem.isChecked = true
         menuBinding.sortOrderAscendingItem.isChecked = sortOptions.order == Order.ASCENDING
+        // 第254批：方向行直报当前方向，降序时不再只靠未勾选反推
+        menuBinding.sortOrderAscendingItem.title = FileSortOptions.sortOrderMenuLabel(sortOptions.order)
         menuBinding.sortDirectoriesFirstItem.isChecked = sortOptions.isDirectoriesFirst
         menuBinding.viewSortPathSpecificItem.isChecked = viewModel.isViewSortPathSpecific
     }

@@ -62,6 +62,14 @@ data class FileSortOptions(
 
     // 第228批：网格与列表切换时首项位置保持的纯判定（仅位置整数，不涉布局对象）：
     // 视图类型不同时恢复，状态为空时不恢复；同视图类型重复回调不恢复避免抖动。
+    // 第254批：排序方向菜单行文案纯逻辑。菜单只有「升序」一项带勾选，降序时该行未勾选读不出
+    // 当前实为降序；此口径行文案直报当前方向（升序时「升序（当前）」、降序时「降序（当前）」），
+    // 仍保留勾选态，方向切换口径（点击在升降序间翻转）不变。
+    fun sortOrderMenuLabel(order: Order): String = when (order) {
+        Order.ASCENDING -> "升序（当前）"
+        Order.DESCENDING -> "降序（当前）"
+    }
+
     fun shouldRestoreScrollAfterViewTypeChange(previous: FileViewType?, next: FileViewType?, hasSavedState: Boolean): Boolean =
         hasSavedState && previous != null && previous != next
     }

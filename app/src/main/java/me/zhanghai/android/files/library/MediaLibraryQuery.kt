@@ -121,7 +121,17 @@ object MediaLibraryQuery {
      *  旧版本存的非法名/null/空串一律回退默认 ADDED_DESC 不崩；恢复结果与界面选中态同源（调用方以返回值驱动勾选）。 */
     fun sortPrefKey(scope: String, type: String): String = "sort_" + scope + "_" + type
 
-    fun restoreSortOrder(rawName: String?): MediaSortOrder =
+    // 第254批：媒体库排序菜单当前项标记纯逻辑。工具栏排序按钮已显示当前排序名，菜单打开时当前项
+    // 再拼勾号属同一「当前排序」标记双显；此口径菜单项恒不拼勾号（当前项靠按钮名与点击即切换识别），
+    // 排序名本身与偏好恢复口径不变。返回是否应在菜单项尾拼当前勾号（恒 false）。
+    fun sortMenuShowsCurrentMark(): Boolean = false
+
+    // 第254批：标签筛选清空按钮文案纯逻辑。已选标签芯片本身已高亮选中态，已选个数无需在清空按钮再报一遍，
+    // 原「清空（已选 N 个标签，需同时包含全部）」把计数与 AND 说明塞进按钮与芯片选中态同义叠床；
+    // 此口径按钮只显「清空」动作，AND 语义由选中芯片语义（需同时包含全部）保留在说明口径外。
+    fun clearTagsButtonText(selectedCount: Int): String = "清空"
+
+    fun restoreSortOrder(rawName: String?) : MediaSortOrder =
         enumValues<MediaSortOrder>().firstOrNull { it.name == rawName } ?: MediaSortOrder.ADDED_DESC
 
     // 第214批：详情页筛选状态恢复口径（进程重建后与旋转一致）——状态筛选非法名回 ALL；已选标签经 TagFilter 规范化去重丢空白；高亮仅高分开关原样布尔恢复
