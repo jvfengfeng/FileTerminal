@@ -5083,3 +5083,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch280SubtitleTrackTest（4 test，纯逻辑无需 Robolectric）：手工复算多语言优先级三档（首选优先、无后缀占首位、保险箱恒空）、区域变体互含三档、关闭内嵌模式三档与互斥两档、延迟可调双档与延迟钳制回归四档，期望逐字对账新增口径；旧 BmeBatch9Test 字母序断言经 candidatesFor 不变保持兼容。局部变量先声明后用，跨包 import 已核（接入均为既有符号与同包对象，未新增导入；首选语言取 Locale 默认语言不引新依赖），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（MediaTracks 对象新增函数不改变文件数与架构计数），注释无块定界字面序列，Int 与 Long 对齐，参数表经 TrackInfo 与 SubtitleConfiguration 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同目录多语言同名字幕按系统语言排序且仅首位为默认轨、关闭内嵌后外挂仍在且模式提示正确、未加载外挂时延迟按钮置灰、保险箱视频不外挂字幕）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.167/322、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱字幕恒空不变）、向后兼容（旧 candidatesFor 字母序与延迟钳制与开关流程不变，仅默认标志、关闭模式与延迟门禁收口）。
+
+### 第281批：媒体库封面缩略图缓存失效边界修复（1.10.168/323）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查媒体库封面/缩略图缓存：文件替换后旧封面残留、保险箱上锁后封面缓存清理、生成失败反复重试耗电、超大图片解码内存、封面与条目错位。先用 graphify query 媒体库封面缩略图缓存失效与 explain MediaThumbnails 定位，再回源码核对 CoverCacheKeys 指纹键、MediaThumbnails 缓存读取与失败重试、decodeImageThumb 采样与保险箱锁定时不回填口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-文件替换后裸键回退串旧图】MediaThumbnails.cached 在指纹键未命中时无条件回退裸键，源文件同尺寸替换或源短暂缺失时旧裸键图会被当作当前图返回，与指纹防串图口径矛盾。修法：CoverCacheKeys 新增 shouldUseBareAutoKey 纯逻辑——仅指纹为空（源缺失回退）且指纹键未命中时才允许裸键；指纹非空未命中禁止回退，强制走 load 按新指纹重新生成。
+2. 【真实，已修-超大宽高比图片解封面仍可解出巨幅位图】decodeImageThumb 仅以最长边 420 采样，极端宽高比长图（如窄长条）采样后总像素仍巨大，内存峰值不受控。修法：ImageDecodeRules 新增 sampleSizeForThumb 纯逻辑——采样须同时满足最长边与总像素预算（200000 像素），取两者较大者；decodeImageThumb 改走该口径。漫画整页与条漫既有采样不变。
+3. 【真实，已修-生成失败固定 60 秒重试反复耗电】MediaThumbnails 失败标记为固定 FAILED_RETRY_MS 60 秒，损坏条目在书架滚动中每分钟反复触发解码。修法：CoverCacheKeys 新增 failureRetryMs 纯逻辑——首次 60 秒、连续失败指数退避上限 15 分钟；新增连续失败计数 failedCount 与 failedAt 同键记账，成功清零，失效/刷新/清保险箱/全清同步清计数；重试间隔由连败次数决定。
+4. 【核查合格不改-保险箱上锁清理与封面错位】clearVault 按条目键段判保险箱清缓存与失败标记，locked 态 cached 恒不对外返回且生成期间上锁不回填（第202批锁定不复活口径成立）；键含 type 与条目 key 与指纹，跨条目不串图，自定义封面按内容哈希键同图命中。保险箱封面内存解密不落盘不变。不硬改。
+
+#### 单测与约束核对
+- 新增 ui/media/BmeBatch281CoverCacheBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算裸键门禁四档、失败退避七档（0 次 60 秒、1 次 120 秒、2 次 240 秒、3 次 480 秒、4 次封顶 900 秒、30 次封顶、负值钳首次）、采样双约束五档（8000x6000 边 32 与双约束 32、420x20000 边 64 与双约束 64、小图 1、损坏尺寸回退 1），期望逐字对账新增口径；旧 BmeBatch112 与 BmeBatch202 指纹与保险箱判定断言经未改函数保持兼容。局部变量先声明后用，跨包 import 已核（接入均为既有符号与同包/reader 对象，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经 TrackInfo 无关、CoverCacheKeys 与 ImageDecodeRules 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同尺寸替换文件后封面换新图不串旧图、窄长条大图封面内存受控、损坏条目连败后重试间隔拉长且刷新封面可立即重试、保险箱上锁后封面不显且不落明文）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.168/323、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅内存缓存门禁与退避、解密与不回填路径不变）、向后兼容（指纹键与自定义哈希键与保险箱判定流程不变，仅裸键回退、采样预算与失败退避收口）。

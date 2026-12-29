@@ -67,6 +67,8 @@ object MediaThumbnails {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val failedAt: MutableMap<String, Long> = Collections.synchronizedMap(HashMap())
+    // 第281批：连续失败计数与失败时间同键记账，退避间隔随连败增长，成功或手动失效时清零
+    private val failedCount: MutableMap<String, Int> = Collections.synchronizedMap(HashMap())
 
     /** 封面版本号：刷新/恢复自动封面后递增，使已显示的 [MediaThumbnail] 重新加载。 */
     var coverVersion by mutableStateOf(0)
@@ -99,8 +101,11 @@ object MediaThumbnails {
             val hk = CoverCacheKeys.customKey(key, type, CoverCacheKeys.shortHash(customBytes))
             cache.get(hk)?.let { return it }
         }
-        return cache.get(fingerprintedKey(key, type))
-            ?: cache.get(cacheKey(key, type))
+        val fp = currentFingerprint(key)
+        val fpHit = cache.get(CoverCacheKeys.autoKey(key, type, fp))
+        if (fpHit != null) return fpHit
+        // 第281批：指纹非空未命中时禁止回退裸键，防文件替换后旧图串回
+        return if (CoverCacheKeys.shouldUseBareAutoKey(fp, false)) cache.get(cacheKey(key, type)) else null
     }
 
     fun invalidate(key: String, type: String) {
@@ -110,6 +115,7 @@ object MediaThumbnails {
         val fpKey = fingerprintedKey(key, type)
         cache.snapshot().keys.filter { it == fpKey || (it.startsWith(base + "|") && it != CoverCacheKeys.customKey(key, type)) }.forEach { cache.remove(it) }
         synchronized(failedAt) { failedAt.keys.filter { it.startsWith(base) }.toList().forEach { failedAt.remove(it) } }
+        synchronized(failedCount) { failedCount.keys.filter { it.startsWith(base) }.toList().forEach { failedCount.remove(it) } }
         coverVersion++
     }
 
@@ -119,9 +125,11 @@ object MediaThumbnails {
         for (ck in CoverCacheKeys.keysToInvalidateOnRefresh(key, type)) {
             cache.remove(ck)
             failedAt.remove(ck)
+            synchronized(failedCount) { failedCount.remove(ck) }
             // 第215批：刷新只清自动封面，自定义哈希变体键须一并保留（旧口径只排除裸键，哈希变体会被误清后静默回退自动图）
             cache.snapshot().keys.filter { it.startsWith(ck + "|") && !CoverCacheKeys.isCustomKey(it, key, type) }.forEach { cache.remove(it) }
             synchronized(failedAt) { failedAt.keys.filter { it.startsWith(ck) }.toList().forEach { failedAt.remove(it) } }
+            synchronized(failedCount) { failedCount.keys.filter { it.startsWith(ck) }.toList().forEach { failedCount.remove(it) } }
         }
         coverVersion++
     }
@@ -130,6 +138,7 @@ object MediaThumbnails {
     fun clearAll() {
         cache.evictAll()
         synchronized(failedAt) { failedAt.clear() }
+        synchronized(failedCount) { failedCount.clear() }
         coverVersion++
     }
 
@@ -145,6 +154,9 @@ object MediaThumbnails {
         synchronized(failedAt) {
             failedAt.keys.filter { belongs(it) }.toList().forEach { failedAt.remove(it) }
         }
+        synchronized(failedCount) {
+            failedCount.keys.filter { belongs(it) }.toList().forEach { failedCount.remove(it) }
+        }
     }
 
     /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
@@ -154,6 +166,9 @@ object MediaThumbnails {
         keys.forEach { cache.remove(it) }
         synchronized(failedAt) {
             failedAt.keys.filter { CoverCacheKeys.isVaultCacheKey(it) }.forEach { failedAt.remove(it) }
+        }
+        synchronized(failedCount) {
+            failedCount.keys.filter { CoverCacheKeys.isVaultCacheKey(it) }.forEach { failedCount.remove(it) }
         }
     }
 
@@ -186,7 +201,9 @@ object MediaThumbnails {
         cache.get(ck)?.let { return it }
         val failedTime = failedAt[ck]
         if (failedTime != null) {
-            if (System.currentTimeMillis() - failedTime < FAILED_RETRY_MS) return null
+            val prevCount = failedCount[ck] ?: 0
+            val retryMs = CoverCacheKeys.failureRetryMs(prevCount)
+            if (System.currentTimeMillis() - failedTime < retryMs) return null
             failedAt.remove(ck)
         }
         if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return null
@@ -206,8 +223,10 @@ object MediaThumbnails {
                 cache.put(ck, bitmap)
             }
             failedAt.remove(ck)
+            synchronized(failedCount) { failedCount.remove(ck) }
         } else {
             failedAt[ck] = System.currentTimeMillis()
+            synchronized(failedCount) { failedCount[ck] = (failedCount[ck] ?: 0) + 1 }
         }
         return bitmap
     }
@@ -262,7 +281,8 @@ object MediaThumbnails {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, maxDimen)
+        // 第281批：封面采样同时受最长边与总像素预算约束，防极端宽高比长图解出巨幅位图
+        val sample = ImageDecodeRules.sampleSizeForThumb(bounds.outWidth, bounds.outHeight, maxDimen)
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }

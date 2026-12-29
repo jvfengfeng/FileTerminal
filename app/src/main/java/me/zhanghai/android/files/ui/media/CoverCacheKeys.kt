@@ -61,4 +61,19 @@ object CoverCacheKeys {
 
     /** 保险箱条目（v: 前缀）与本地条目（f: 前缀）生成不同的缓存键，不会串。 */
     fun isVaultKey(key: String): Boolean = key.startsWith("v:")
+    /** 第281批：自动封面缓存命中口径——指纹键命中优先；仅当指纹为空（源缺失回退裸键）时才允许裸键作图源；指纹非空但未命中时禁止回退裸键防文件替换后旧图串回。 */
+    fun shouldUseBareAutoKey(fingerprint: String, fingerprintedHit: Boolean): Boolean =
+        !fingerprintedHit && fingerprint.isEmpty()
+
+    /** 第281批：封面生成连续失败的重试间隔——首次 60 秒，连续失败指数退避上限 15 分钟；成功后调用方清零计数回首次档。 */
+    const val FAILED_BASE_RETRY_MS = 60_000L
+    const val FAILED_MAX_RETRY_MS = 900_000L
+    fun failureRetryMs(consecutiveFailures: Int): Long {
+        val n = consecutiveFailures.coerceIn(0, 30)
+        if (n <= 0) return FAILED_BASE_RETRY_MS
+        var ms = FAILED_BASE_RETRY_MS
+        repeat(n) { ms = (ms * 2L).coerceAtMost(FAILED_MAX_RETRY_MS) }
+        return ms
+    }
+    fun failureRetryMs(prevFailures: Int, lastFailureAtMs: Long, nowMs: Long): Long = failureRetryMs(prevFailures)
 }

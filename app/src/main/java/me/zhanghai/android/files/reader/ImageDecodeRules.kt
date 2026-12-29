@@ -101,4 +101,12 @@ object ImageDecodeRules {
         val (w, h) = sampledSize(widthPx, heightPx, sample)
         return maxOf(w, h) <= maxEdgePx.coerceAtLeast(1)
     }
+    /** 第281批：封面缩略图总像素预算（420 边内约 176400 整数预算取 200000，约 0.8MB ARGB）：采样须同时满足最长边与像素预算，防极端宽高比长图仍解出巨幅位图。 */
+    const val MAX_THUMB_PIXELS: Long = 200_000L
+    fun sampleSizeForThumb(widthPx: Int, heightPx: Int, maxEdgePx: Int, maxPixels: Long = MAX_THUMB_PIXELS): Int {
+        if (widthPx <= 0 || heightPx <= 0) return MIN_SAMPLE
+        val byEdge = sampleSize(widthPx, heightPx, maxEdgePx)
+        val byPixels = sampleSizeForStripPixels(widthPx, heightPx, maxPixels.coerceAtLeast(1L))
+        return maxOf(byEdge, byPixels)
+    }
 }
