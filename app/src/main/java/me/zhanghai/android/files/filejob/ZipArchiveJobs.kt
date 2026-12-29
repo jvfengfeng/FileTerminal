@@ -209,7 +209,7 @@ class ZipExtractFileJob(
                         lastExtractNotifyMillis = nowMillis158
                         postNotification(
                             getString(R.string.file_job_extract_notification_title_one_format, archiveFile.fileName.toString(), targetDirectory.fileName.toString()),
-                            idx.toString() + "/" + totalEntries.toString() + " " + rel,
+                            FileJobNotificationRules.extractProgressText(rel),
                             null, null, totalEntries, idx, false, true
                         )
                     }

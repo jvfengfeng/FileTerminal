@@ -50,6 +50,46 @@ object ArchiveLimits {
     fun entryNameStaysUnderRoot(rawName: String): Boolean =
         staysUnderRoot(rawName.replace('\\', '/').split('/'))
 
+    // 第243批：归档浏览条目展示纯逻辑。条目名只显示末段（归档内相对路径全量在行内截断不可读）；
+    // 加密条目在描述行追加标记字使与普通条目可分（此前仅小锁图标一角，加密与否仅靠图标分辨）；
+    // 文件条目描述为时间加大小、目录条目为子项计数口径由调用方传入已算计数，本对象只定文案拼接。
+    fun displayEntryName(entryName: String?): String {
+        val raw = entryName.orEmpty().replace('\\', '/').trimEnd('/')
+        if (raw.isEmpty()) return ""
+        val last = raw.substringAfterLast('/')
+        return last.ifEmpty { raw }
+    }
+
+    /** 条目名手动截断（行内单行）：超上限时以省略号开头截断并保留短扩展名，与编辑器标题口径同源。 */
+    fun truncateEntryName(displayName: String?, maxChars: Int): String {
+        val name = displayName?.trim().orEmpty()
+        val cap = maxChars.coerceAtLeast(6)
+        if (name.length <= cap) return name
+        val dotIndex = name.lastIndexOf('.')
+        val extLength = if (dotIndex > 0) name.length - dotIndex else 0
+        val keepExt = if (extLength in 1..9) extLength else 0
+        val headBudget = cap - 1 - keepExt
+        val head = if (headBudget > 0) name.substring(0, headBudget) else ""
+        val ext = if (keepExt > 0) name.substring(name.length - keepExt) else ""
+        val cut = '\u2026' + head + ext
+        return if (cut.length > cap) (name.substring(0, cap - 1) + '\u2026') else cut
+    }
+
+    /** 描述行尾加密标记文本：加密条目返回标记字（含既有锁形图标并行），普通条目为空串。 */
+    fun encryptedSuffix(isEncrypted: Boolean): String = if (isEncrypted) " · 加密" else ""
+
+    /** 文件条目描述拼接纯逻辑：时间与大小以既有分隔符连接，加密时追加标记；两者皆空时为空串。 */
+    fun fileDescription(lastModifiedText: String?, sizeText: String?, separator: String, isEncrypted: Boolean): String {
+        val parts = listOfNotNull(
+            lastModifiedText?.trim()?.ifEmpty { null },
+            sizeText?.trim()?.ifEmpty { null }
+        )
+        val base = parts.joinToString(separator)
+        return if (isEncrypted) {
+            if (base.isEmpty()) "加密" else base + encryptedSuffix(true)
+        } else base
+    }
+
     /** 超限错误文案中的上限展示（Locale.ROOT 固定格式，防区域设置改数字分隔）。 */
     fun limitDescription(): String = String.format(Locale.ROOT, "条目数上限 %d", MAX_ENTRY_COUNT)
 }

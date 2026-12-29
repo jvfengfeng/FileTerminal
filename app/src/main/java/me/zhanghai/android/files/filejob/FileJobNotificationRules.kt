@@ -40,6 +40,15 @@ object FileJobNotificationRules {
     fun shouldPostZipNotificationMonotonic(lastElapsedMs: Long, nowElapsedMs: Long, intervalMillis: Long): Boolean =
         BackgroundPowerRules.shouldPostNotification(lastElapsedMs, nowElapsedMs, intervalMillis)
 
+    // 第243批：本地解压进度通知文本纯逻辑。原以「idx/总数 + 相对路径全量」拼文本，标题已含归档名与目标目录名，
+    // 长相对路径使单行通知不可见且与标题目录信息重复；此口径文本仅保留当前条目末段名（相对路径尾段），
+    // 计数仍由通知进度条的 max/progress 承载不另拼文本避免同数双显，空名回退空串不悬空分隔。
+    fun extractProgressText(relativePath: String?): String {
+        val raw = relativePath.orEmpty().replace('\\', '/').trim('/')
+        if (raw.isEmpty()) return ""
+        return raw.substringAfterLast('/').ifEmpty { raw }
+    }
+
     fun isStructuredFeedback(text: String?): Boolean {
         val safe = text.orEmpty()
         return safe.contains("失败")

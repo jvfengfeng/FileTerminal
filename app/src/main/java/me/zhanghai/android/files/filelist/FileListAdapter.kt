@@ -31,6 +31,7 @@ import me.zhanghai.android.files.file.fileSize
 import me.zhanghai.android.files.file.formatShort
 import me.zhanghai.android.files.file.iconRes
 import me.zhanghai.android.files.file.isApk
+import me.zhanghai.android.files.provider.archive.ArchiveLimits
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.isEncrypted
 import me.zhanghai.android.files.library.mediaLibraryTypeOf
@@ -373,8 +374,11 @@ class FileListAdapter(
                 setImageDrawable(null)
             }
         }
-        holder.nameText.text = file.name
+        // 第243批：归档条目名只显末段（全相对路径行内截断不可读），普通路径原名不变
+        holder.nameText.text = if (path.isArchivePath) ArchiveLimits.displayEntryName(file.name) else file.name
         holder.descriptionText?.text = if (isDirectory) {
+            // 第243批：目录条目（归档内目录同口径）显子项计数文本由调用方计数口径传入时才有内容，
+            // 本行无计数缓存时保持原空描述（AutoGoneTextView 自动隐藏），不以 0 项冒充未知
             null
         } else {
             val context = holder.descriptionText!!.context
@@ -382,15 +386,25 @@ class FileListAdapter(
                 .formatShort(context)
             val size = attributes.fileSize.formatHumanReadable(context)
             val descriptionSeparator = context.getString(R.string.file_item_description_separator)
-            // 第 106 批：过滤空段再拼接，时间/大小为空时不留悬空分隔符
-            FileItemDescription.join(listOf(lastModificationTime, size), descriptionSeparator)
+            // 第243批：归档加密条目描述追加加密标记与锁图标并行可分，普通条目与非归档口径不变
+            if (path.isArchivePath) {
+                ArchiveLimits.fileDescription(lastModificationTime, size, descriptionSeparator, attributes.isEncrypted())
+            } else {
+                // 第 106 批：过滤空段再拼接，时间/大小为空时不留悬空分隔符
+                FileItemDescription.join(listOf(lastModificationTime, size), descriptionSeparator)
+            }
         }
         val isArchivePath = path.isArchivePath
+        // 第243批：归档内条目的 action_copy 已改题为提取，与 action_extract 同走复制粘贴解压路径双入口重复，
+        // 归档内隐藏 action_copy 只留 action_extract 一处提取入口；归档外文件本体 action_extract 仍是解压本归档的入口，两者不冲突
+        menu.findItem(R.id.action_copy).isVisible = !isArchivePath
         menu.findItem(R.id.action_copy)
-            .setTitle(if (isArchivePath) R.string.file_item_action_extract else R.string.copy)
+            .setTitle(R.string.copy)
         menu.findItem(R.id.action_delete).isVisible = !isReadOnly
         menu.findItem(R.id.action_rename).isVisible = !isReadOnly
-        menu.findItem(R.id.action_extract).isVisible = file.isArchiveFile
+        // 第243批：归档内条目（含嵌套归档条目）一律可见提取入口（提取到当前归档目录/上级粘贴路径），
+        // 隐藏同义的 action_copy 提取替题后，只留此一处提取入口（原仅归档文件本体显示，归档内普通条目靠改题复制达成提取易混）
+        menu.findItem(R.id.action_extract).isVisible = isArchivePath || file.isArchiveFile
         menu.findItem(R.id.action_archive).isVisible = !isArchivePath
         menu.findItem(R.id.action_zip).isVisible = !isReadOnly && !isArchivePath && path.isLinuxPath
         menu.findItem(R.id.action_add_bookmark).isVisible = isDirectory

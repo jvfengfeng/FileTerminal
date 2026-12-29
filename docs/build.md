@@ -4555,3 +4555,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch242PlayerDedupTest（3 test，纯逻辑）：手工复算顶栏计数多集五档与越界钳制与单集空两档、倍速格式六档与按钮原速/1.0/非有限三档与控制器按住松开、模式提示三态与既有 label/counter/buttonText 口径复核。局部变量先声明后用，跨包 import 已核（新增引用均为同包 VideoQueue/PlaybackSpeed/VideoAutoNext 与既有 LongPressSpeed、java.util.Locale 已在目标文件补 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数 Int、时长沿用既有 Long 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多集顶栏总数只出现一次且两入口仍可达、长按加速时倍速仅提示一处且松开恢复原速文案、循环/连播切换提示为完整模式、保险箱音频播放与上锁暂停不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.129/284、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅共用播放器展示层文案收口、播放与续播口径不变）、向后兼容（倍速档位与记忆、队列索引与弹窗、循环互斥三态语义不变，仅顶栏计数去重与倍速双显去重与模式提示统一三处）。
+
+### 第243批：归档浏览界面 UI 重叠重复排查修复（1.10.130/285）
+> 暂停新大功能，不加字号间距类设置；只查归档（ZIP/RAR/7z 等）浏览与解压界面：顶栏归档名与路径重复、条目数多处显示、条目大小/压缩后大小重复、解压进度与条目列表遮挡、长条目名截断、加密标记分辨不清、解压入口重复；重复信息合并或去掉其一。归档浏览经 provider/archive 虚拟文件系统进入 FileListFragment（TrailData 展开上级链到归档文件父级，BreadcrumbLiveData 显上级名加归档名），解压经 FileJobService/ZipExtractFileJob 与复制粘贴路径。先用 graphify query archive browser zip rar 7z entries title path extract progress encrypted 与 explain ZipArchiveJobs 定位，再回源码核对 FileListAdapter 条目行与菜单、BreadcrumbLiveData 与 TrailData、ArchiveLimits 与 ZipArchiveRules、FileJobNotificationRules 与 ZipExtractFileJob 通知。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-归档内条目提取双入口与长相对路径名行内全显】FileListAdapter 条目菜单在归档路径内把复制项改题为提取，与提取项 action_extract 同走复制粘贴解压路径形成双入口，且归档内普通条目仅靠改题复制达成提取易混；条目行名以 file.name（Path.name）全相对路径显示，长嵌套路径行内被单行省略截去尾段文件名不可读。修法：ArchiveLimits 新增 displayEntryName 与 truncateEntryName 纯逻辑（末段显示、超限省略号开头保留短扩展名），Adapter 归档路径行改显末段名并隐藏改题复制项、归档内条目（含嵌套归档）一律显 action_extract 一处提取入口，归档外文件本体提取入口与复制口径不变，多选 overlay 与底部粘贴提取口径不变。
+2. 【真实，已修-加密条目仅靠小锁图标分辨与描述行无文字标记】ArchiveFileAttributes 已带 isEncrypted，Adapter 仅以 encrypted_badge_icon 小图标单点位区分加密条目，描述行仍为时间加大小与普通条目同形；条目大小以解压后 size 唯一显示（归档内无压缩后大小字段，ReadArchive.Entry 无 compressedSize），无双显问题但加密态文字不可见。修法：ArchiveLimits 新增 encryptedSuffix 与 fileDescription 纯逻辑（加密时描述尾加加密标记，两者皆空仅显加密），Adapter 归档文件条目描述改走该口径与既有锁图标并行，普通条目走既有 FileItemDescription.join 口径逐字不变。
+3. 【真实，已修-本地解压进度通知计数与标题及全路径文本三重重复】ZipExtractFileJob 通知标题已含归档名与目标目录名，文本又拼 idx/总数加相对路径全量，通知进度条 max/progress 同样承载 idx/总数，长相对路径使单行通知文本不可见且与标题目录信息叠床。修法：FileJobNotificationRules 新增 extractProgressText 纯逻辑（文本仅当前条目末段名，空回退空串），解压通知文本改走该口径，计数仅由进度条承载，不改节流与冲突/防穿越/清理口径。
+4. 【核查合格不改-归档名路径条目数大小与进度遮挡】面包屑经 TrailData 展开后显上级目录名加归档名各一层（TrailData.createTrail 先建归档文件父级链再追加归档内层级，BreadcrumbLiveData 经 NavigationRootMap 折叠根段），与工具栏副标题条目计数（第156批目录/文件计数单行）各司其职非同名双显；条目数仅副标题一处（选择态文件数标题为多选语义非浏览计数）；条目大小仅解压后 size 一处（格式经 FileSize.formatHumanReadable 与列表同源），无压缩后大小可同显；解压进度为系统通知栏（FLAG 非应用内浮层，不遮列表），冲突对话框为模态既有口径，本批不硬改。
+
+#### 单测与约束核对
+- 新增 provider/archive/BmeBatch243ArchiveDedupTest（3 test，纯逻辑）：手工复算末段显示正常/目录尾斜杠/空三档与反斜杠路径、截断无扩展与保留 txt 后缀与下限钳制、加密后缀与描述拼接五档、解压通知末段三档与既有节流缩放复核。局部变量先声明后用，跨包 import 已核（Adapter 新增同层 ArchiveLimits import、单测跨包引 FileJobNotificationRules），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，字符串反斜杠按 Kotlin 字面双写，Int 与 Long 对齐（cap/计数 Int、大小沿用既有 Long 不混）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：归档内条目行只见末段名可读、加密条目描述带加密标记、归档内菜单只留一处提取且提取到此处/粘贴路径仍可用、解压通知只见条目末段名、嵌套归档浏览不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.130/285、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地归档浏览展示层收口、解压防穿越/冲突/清理与虚拟文件系统口径不变）、向后兼容（条目索引与上级链、大小与时间口径、归档格式支持集不变，仅提取入口去重与条目名末段与加密文字标记与解压通知文本四处）。
