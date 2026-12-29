@@ -39,14 +39,17 @@ jobs:
             ${{ runner.os }}-gradle-robo-
       - name: Build APK (release-signed if secrets configured, else debug)
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "${KEYSTORE_BASE64:-}" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          if [ -n "${STORE_PASSWORD:-}" ]; then
+            # 固定签名密钥以 AES-256 加密形式存仓库（.github/nightly.keystore.enc），
+            # 解密密码只在 Secrets 里；长 base64 经网页粘贴易损坏，故不用 KEYSTORE_BASE64。
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+              -in .github/nightly.keystore.enc -out "$RUNNER_TEMP/release.keystore" \
+              -pass env:STORE_PASSWORD
             export STORE_FILE="$RUNNER_TEMP/release.keystore"
             ./gradlew :app:assembleRelease --console=plain
             cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/nightly.apk"
