@@ -4497,3 +4497,5 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch238PlayerDedupTest（2 test，纯逻辑）：手工复算三参留白关闭画中画恒 0 与三档行高 100/108/116 与零负钳制、中央播控钮门控四档、既有双参留白复核。局部变量先声明后用，跨包 import 已核（PlayerControlLayout 同包、TextOverflow 为文件既有导入、playerSettingRowHeightDp 为既有界面变量），未用 produceState 新 key 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（时长毫秒 Long、留白 dp Int 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：字幕三档行高下不被底栏压住也不离底过远、长按加速与亮度音量提示期间中央不叠播控钮、底栏时间行不再挤压倍速字幕轨道键、小窗隐藏中央提示行为不变、保险箱视频上锁退出不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.125/280、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层留白与门控与省略、保险箱视频解密路径未触）、向后兼容（倍速字幕轨道入口与时间行口径与字幕切换逻辑不变，仅留白换算与同位门控与省略三处）。
+
+- 每日 APK：BME 每次推送由 nightly-apk 工作流构建并发布到 GitHub Release（nightly-日期，每天留档）；签名用仓库 Secrets 中的固定 nightly 密钥（fileterminal-nightly），可覆盖同签名旧版，与正式签名版互不覆盖。
