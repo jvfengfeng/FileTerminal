@@ -4172,3 +4172,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch214SearchFilterRestoreTest（2 test，纯逻辑）：手工复算（状态筛选合法名原样、旧名空与 null 回 ALL、标签恢复规范化去重丢空白、空集不过滤）。局部变量先声明后用，跨包无新 import（MediaLibraryQuery 为同包 library，筛选 saveable 复用既有 rememberSaveable import），produceState 未新增，java.time 与图标与权限与网络未新增，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索中切目录旧词与筛选一并清除、快速切换查询旧结果不再闪回、进程重建后标签与高分筛选与状态筛选一同恢复、上锁后保险箱搜索词仍清零）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.101/256、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批不新增落盘、搜索词仍不入历史）、向后兼容（library.json 与筛选文案口径逐值不变，仅导航重置、竞态守卫与筛选恢复三处）。
+
+### 第215批：视频截图与封面生成边界排查修复（1.10.102/257）
+> 暂停新大功能，不加字号间距类设置；只查视频截图与媒体库封面：保险箱视频截图是否明文落盘或进系统相册、自定义封面与自动封面缓存失效一致性、截图文件命名冲突与覆盖、封面生成失败回退、条目删除后封面残留。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（无序号截图名与自动封面键口径逐值不变，自定义封面旧文件名经记录内旧名一并清理）。先用 graphify query 与 explain VideoScreenshot 和 CoverCacheKeys 定位截图导出与封面缓存链路，再回源码核对 PlayerActivity 的 MediaStore 两段式写图、MediaThumbnails 的加载与刷新、MediaLibrary 的自定义封面落盘与删除入口。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-截图同名覆盖与编码失败假成功】ui/player/PlayerActivity 的 captureScreenshot 原文件名仅为净化标题加播放毫秒戳，同标题同位置二次截图在系统相册同名覆盖上一张图；且 Bitmap.compress 返回值被丢弃，编码失败也走成功分支把空图当已保存。修法：进程内递增序号入文件名，纯逻辑 VideoScreenshot.displayName 三参重载备同调用方序号，同名不再覆盖；compress 返回假时经 isEncodeSuccess 判定抛错，走既有 catch 删半成品并报错。无序号重载保留旧名口径逐值不变。
+2. 【真实，已修-自定义封面文件名净化碰撞互相覆盖】library/MediaLibrary.coverFileName 原仅净化键名，两个原始键净化后同名时共用同一封面文件，后设者覆盖先设者，删除任一键又误删另一键图。修法：新增纯逻辑 CoverFileNames，文件名追加原始键 FNV-1a 短哈希后缀，净化同名不再碰撞；删除路径统一 deleteCoverFilesLocked，同时删当前派生名与记录内存旧名，第215批改名后旧图文件不残留串图；条目改名迁移旧封面时仍按新旧派生名搬运，口径不变。
+3. 【真实，已修-刷新封面误删自定义哈希变体内存图】ui/media/MediaThumbnails.refresh 原以裸自定义键是否相等排除，内容哈希变体键不等于裸键被当作自动封面子键一并清掉，手动刷新后自定义封面内存图丢失静默回退自动图，与刷新只清自动封面的承诺不一致。修法：CoverCacheKeys.isCustomKey 改为认裸键与哈希变体，refresh 改用该判定排除，哈希变体与裸键在刷新时一并保留，自动指纹键照常清除。
+4. 【核查合格不改-保险箱截图门禁与封面失败回退、删除残留】保险箱视频截图经 VideoScreenshot.canScreenshot 门禁在 PlayerActivity 截图按钮与执行入口双处拦截，只弹提示不取帧不写盘，不进系统相册；本地截图走 MediaStore 两段式 pending 标记，失败删 uri。自定义封面保险箱条目走密文落盘且上锁不回填内存、cached 锁定态恒不对外返回；自动封面失败经 failedAt 六十秒重试与指纹键隔离，解码失败落自动图流程口径正确。条目删除四入口（单条与批量移出、完整移除、保险箱 purge）均已删封面文件并经本批统一助手补齐旧名清理，内存失效经 invalidate 与节点删除钩子 invalidateVaultKey 闭环，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch215ScreenshotCoverTest（3 test，纯逻辑）：手工复算（截图序号入名与无序号旧口径不变、编码成功判定、两净化同名键短哈希各异且保险箱密文后缀不变、自定义裸键与哈希变体在刷新保留而自动指纹键清除）。局部变量先声明后用，跨包补 import（测试引用 ui.media 与 ui.player 纯逻辑对象），未使用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同标题同位置连拍两张相册中并存不覆盖、编码失败时删半成品且提示失败、两键净化同名各自封面互不覆盖、删除条目后新旧封面文件均消失、刷新后自定义封面不回退自动图、保险箱视频截图仍只弹提示）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.102/257、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（截图门禁不放宽、保险箱封面仍密文）、向后兼容（无序号截图名与既有键口径不变，仅截图命名、封面文件名与刷新保留三处）。

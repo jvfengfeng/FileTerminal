@@ -119,8 +119,8 @@ object MediaThumbnails {
         for (ck in CoverCacheKeys.keysToInvalidateOnRefresh(key, type)) {
             cache.remove(ck)
             failedAt.remove(ck)
-            val customCk = CoverCacheKeys.customKey(key, type)
-            cache.snapshot().keys.filter { it.startsWith(ck + "|") && it != customCk }.forEach { cache.remove(it) }
+            // 第215批：刷新只清自动封面，自定义哈希变体键须一并保留（旧口径只排除裸键，哈希变体会被误清后静默回退自动图）
+            cache.snapshot().keys.filter { it.startsWith(ck + "|") && !CoverCacheKeys.isCustomKey(it, key, type) }.forEach { cache.remove(it) }
             synchronized(failedAt) { failedAt.keys.filter { it.startsWith(ck) }.toList().forEach { failedAt.remove(it) } }
         }
         coverVersion++

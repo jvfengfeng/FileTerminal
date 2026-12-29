@@ -566,6 +566,8 @@ private fun PlayerRoot(
     fun refreshSubtitleDelayHint() { hint = SubtitleDelay.label(subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })) }
     var showScreenshotVaultTip by remember { mutableStateOf(false) }
     var screenshotBusy by remember { mutableStateOf(false) }
+    // 第215批：截图序号（进程内递增，入文件名防同标题同位置二次截图同名覆盖相册旧图）
+    var screenshotSeq by remember { mutableStateOf(0) }
     var showVideoBookmarks by remember { mutableStateOf(false) }
     var showSubtitleSearch by remember { mutableStateOf(false) }
     var subtitleSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -608,7 +610,8 @@ private fun PlayerRoot(
                     val frame = retriever.getFrameAtTime(posMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: retriever.getFrameAtTime(0L)
                         ?: return@withContext ErrorMessageRules.describeFailure("截图保存", null, java.io.IOException("无法取得当前帧"))
-                    val display = VideoScreenshot.displayName(title, posMs)
+                    screenshotSeq++
+                    val display = VideoScreenshot.displayName(title, posMs, screenshotSeq)
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, display)
                         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -618,9 +621,11 @@ private fun PlayerRoot(
                     val uri = activity.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                         ?: return@withContext ErrorMessageRules.describeFailure("截图保存", display, java.io.IOException("无法创建相册文件"))
                     try {
-                        activity.contentResolver.openOutputStream(uri)?.use { out ->
+                        val encoded = activity.contentResolver.openOutputStream(uri)?.use { out ->
                             frame.compress(Bitmap.CompressFormat.JPEG, 92, out)
                         } ?: throw IllegalStateException("无法打开输出流")
+                        // 第215批：编码返回假视为失败，走下方 catch 删半成品并报错，不假装已保存空图
+                        if (!VideoScreenshot.isEncodeSuccess(encoded)) throw IllegalStateException("无法编码截图")
                         values.clear()
                         values.put(MediaStore.Images.Media.IS_PENDING, 0)
                         activity.contentResolver.update(uri, values, null, null)

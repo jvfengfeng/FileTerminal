@@ -7,11 +7,17 @@ object VideoScreenshot {
     /** 是否允许对该播放键截图。 */
     fun canScreenshot(key: String?): Boolean = !key.isNullOrEmpty() && !key.startsWith("v:")
 
-    /** 相册文件名：净化标题 + 毫秒时间戳，避免特殊字符与重名。 */
-    fun displayName(title: String?, positionMs: Long): String {
+    /** 第215批：是否应视为编码成功 - 流写入返回真才算成功，假视为失败须删半成品并报错。 */
+    fun isEncodeSuccess(compressResult: Boolean): Boolean = compressResult
+
+    /** 相册文件名：净化标题 + 播放毫秒戳 + 调用方序号，序号入名防同标题同位置二次截图同名覆盖相册旧图。 */
+    fun displayName(title: String?, positionMs: Long): String = displayName(title, positionMs, 0)
+
+    fun displayName(title: String?, positionMs: Long, sequence: Int): String {
         val base = sanitizeBase(title).ifBlank { "视频截图" }
         val stamp = if (positionMs < 0L) 0L else positionMs
-        return base + "_" + stamp + ".jpg"
+        val seq = if (sequence <= 0) "" else "_" + sequence
+        return base + "_" + stamp + seq + ".jpg"
     }
 
     fun sanitizeBase(title: String?): String {

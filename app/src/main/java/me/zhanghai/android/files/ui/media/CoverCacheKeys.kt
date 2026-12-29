@@ -57,7 +57,7 @@ object CoverCacheKeys {
 
     /** 判断某缓存键是否属于该条目的自定义封面（刷新时必须保留）。 */
     fun isCustomKey(cacheKey: String, key: String, type: String): Boolean =
-        cacheKey == customKey(key, type)
+        isCustomCoverKey(cacheKey, key, type)
 
     /** 保险箱条目（v: 前缀）与本地条目（f: 前缀）生成不同的缓存键，不会串。 */
     fun isVaultKey(key: String): Boolean = key.startsWith("v:")

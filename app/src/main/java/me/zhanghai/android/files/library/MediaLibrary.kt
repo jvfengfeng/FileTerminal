@@ -206,10 +206,15 @@ object MediaLibrary {
     /** 封面目录：filesDir/library_covers/（自定义封面以文件落盘，保险箱条目加密）。 */
     fun coversDir(): File? = appContext?.let { File(it.filesDir, "library_covers").apply { if (!exists()) mkdirs() } }
 
-    fun coverFileName(key: String): String {
-        val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val vault = key.startsWith("v:")
-        return "cover_$safe" + if (vault) ".enc" else ".jpg"
+    fun coverFileName(key: String): String = CoverFileNames.coverFileName(key)
+
+    // 第215批：删除该键自定义封面文件（当前名 + 记录内旧名），防第215批改名后旧图残留
+    private fun deleteCoverFilesLocked(key: String) {
+        runCatching {
+            val dir = coversDir() ?: return
+            File(dir, coverFileName(key)).delete()
+            libraryItems[key]?.customCover?.let { File(dir, it.substringAfterLast('/')).delete() }
+        }
     }
 
     /**
@@ -222,6 +227,9 @@ object MediaLibrary {
         val target = File(dir, name)
         if (bytes == null) {
             runCatching { target.delete() }
+            // 第215批：清除时一并删记录内旧文件名文件（改名后新旧名不一致防残留）
+            val oldName = synchronized(lock) { libraryItems[key]?.customCover }
+            if (oldName != null) runCatching { File(dir, oldName.substringAfterLast('/')).delete() }
             return synchronized(lock) {
                 val old = libraryItems[key] ?: return false
                 if (old.customCover == null) return true
@@ -241,12 +249,16 @@ object MediaLibrary {
             }
             if (!tmp.renameTo(target)) { tmp.delete(); return false }
         } catch (e: Exception) { runCatching { tmp.delete() }; return false }
-        return synchronized(lock) {
+        val previousName = synchronized(lock) { libraryItems[key]?.customCover }
+        val saved = synchronized(lock) {
             val old = libraryItems[key] ?: run { target.delete(); return false }
             if (old.customCover == name) return true
             libraryItems[key] = old.copy(customCover = name)
             scheduleSaveLocked(); bump(); true
         }
+        // 第215批：换图成功后删旧文件名文件（新旧名不同时防旧图孤儿残留）
+        if (saved && previousName != null && previousName != name) runCatching { File(dir, previousName.substringAfterLast('/')).delete() }
+        return saved
     }
 
     /** 第132批：自定义封面字节可解码校验（bounds-first 只读头，损坏/零字节回 false）。 */
@@ -513,7 +525,7 @@ object MediaLibrary {
         vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
         val progressRemoved = progress.remove(key) != null
         val titleRemoved = titles.remove(key) != null
-        runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
+        deleteCoverFilesLocked(key)
         var changed = libraryItems.remove(key) != null || progressRemoved || titleRemoved || bookmarkRemoved || dailyRemoved
         for (record in groups.values) {
             if (record.itemKeys.remove(key)) {
@@ -944,7 +956,7 @@ object MediaLibrary {
             vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
             bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             if (dailySpent.remove(key) != null) { hit = true; changed = true }
-            runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
+            deleteCoverFilesLocked(key)
             if (hit) purged++
         }
         if (changed) { scheduleSaveLocked(); bump() }
@@ -961,7 +973,7 @@ object MediaLibrary {
             if (dailySpent.remove(key) != null) changed = true
             if (progress.remove(key) != null) changed = true
             if (titles.remove(key) != null) changed = true
-            runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
+            deleteCoverFilesLocked(key)
             if (libraryItems.remove(key) != null) { removed++; changed = true }
             for (record in groups.values) {
                 if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); changed = true }
@@ -980,7 +992,7 @@ object MediaLibrary {
             bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
             if (dailySpent.remove(key) != null) changed = true
-            runCatching { coversDir()?.let { File(it, coverFileName(key)).delete() } }
+            deleteCoverFilesLocked(key)
             if (progress.remove(key) != null) changed = true
             if (titles.remove(key) != null) changed = true
             if (libraryItems.remove(key) != null) { removed++; changed = true }
