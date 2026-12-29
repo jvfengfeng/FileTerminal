@@ -2644,7 +2644,7 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
                             if (res.issues.isNotEmpty()) {
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                                     res.issues.forEach { issue ->
-                                        Text("· ${issue.fileName}：${VaultIntegrity.kindLabel(issue.kind)}", style = MaterialTheme.typography.bodySmall)
+                                        Text(VaultIntegrity.issueLine(issue), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -2654,7 +2654,7 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
                             if (res.issues.isNotEmpty()) {
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                                     res.issues.forEach { issue ->
-                                        Text("· ${issue.fileName}：${VaultIntegrity.kindLabel(issue.kind)}", style = MaterialTheme.typography.bodySmall)
+                                        Text(VaultIntegrity.issueLine(issue), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }

@@ -61,6 +61,9 @@ object VaultIntegrity {
     /** 全部完好时的肯定文案口径：检查了多少个文件、发现 0 个问题。 */
     fun completeSummary(checkedFiles: Int): String = "全部完好：已校验 $checkedFiles 个文件，未发现问题"
 
+    // 第271批：问题行单行展示口径——文件名+标签拼行后长名截断须带省略号，与界面 maxLines 1 加 Ellipsis 同源
+    fun issueLine(issue: Issue): String = "· " + issue.fileName + "：" + kindLabel(issue.kind)
+
     /** 问题类型中文标签（与界面列表展示一致）。 */
     fun kindLabel(kind: Kind): String = when (kind) {
         Kind.BLOB_MISSING -> "加密数据缺失"

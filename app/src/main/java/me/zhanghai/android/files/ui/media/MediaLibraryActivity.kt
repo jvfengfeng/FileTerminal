@@ -908,7 +908,8 @@ private fun MediaLibraryRoot(
                                     if (DateBoundRules.shouldShowTime(w.updatedAt)) RecentWatched.lineOf(w) + " · " + formatTime(w.updatedAt) else RecentWatched.lineOf(w),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Row {
                                     TextButton(onClick = {
@@ -1989,7 +1990,7 @@ private fun RatingStars(rating: Int, subtitleFontSizeIndex: Int = SubtitleFontSi
 private fun RecentOpenedText(atMs: Long, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     val text = RecentOpenedFormat.format(atMs, System.currentTimeMillis())
     if (text.isNotEmpty()) {
-        Text(text, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(text, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

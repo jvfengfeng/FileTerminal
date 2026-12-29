@@ -1709,7 +1709,7 @@ private fun PlayerRoot(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = VideoBookmarkRowHeight.dpOf(videoBookmarkRowHeightIndex).dp).fillMaxWidth().padding(vertical = 8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(VideoBookmarks.formatTime(b.positionMs), style = MaterialTheme.typography.labelLarge, fontSize = VideoBookmarkFontSize.spOf(videoBookmarkFontSizeIndex).sp, modifier = Modifier.clickable { player.seekTo(b.positionMs.coerceAtLeast(0L)); showVideoBookmarks = false; touch() })
-                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), fontSize = VideoBookmarkFontSize.secondarySp(videoBookmarkFontSizeIndex).sp, color = Color(0xFFE0E0E0))
+                            if (VideoBookmarkNote.summary(b.note).isNotEmpty()) Text(VideoBookmarkNote.summary(b.note), fontSize = VideoBookmarkFontSize.secondarySp(videoBookmarkFontSizeIndex).sp, color = Color(0xFFE0E0E0), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (VideoBookmarkNote.canEdit(bmKey)) TextButton(onClick = { editingVideoBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeVideoBookmark(bmKey, b); videoBookmarkSeq++ }) { Text("删除", color = Color.Red) }
