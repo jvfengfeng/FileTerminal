@@ -4625,3 +4625,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch247DialogMenuDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算正文取消恒隐两态、标题同文短形五档与不等/空/表外原样与既有危险/去重复核、标题截断 28 恰界与 29 超界与空修剪与既有 ellipsize 复核。局部变量先声明后用，跨包 import 已核（接入均为 VaultActivity 既有 DialogText import 无新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int、计数沿用既有口径）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：完整性校验运行中只见底部一处取消、移入确认按钮只见短形移入、预览长标题截断保留可读、清空确认正文仍为确定继续吗？口径不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.134/289、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅已解锁弹窗展示层收口、校验与导入口径不变）、向后兼容（确认动作与取消语义、危险判定与去重口径不变，仅三处展示去重）。
+
+### 第248批：导航抽屉与主页界面 UI 重叠重复排查修复（1.10.135/290）
+> 暂停新大功能，不加字号间距类设置；只查导航抽屉与主页/书签/最近界面：存储空间信息多处显示、书签名与路径重复、同一入口在抽屉与主页双显易混、长路径截断、选中态标记分辨不清、容量条与百分比重复。先用 graphify query navigation drawer bookmarks recent storage capacity percent home entry selected 与 explain NavigationItems 定位，再回源码核对 NavigationItems/NavigationItem/NavigationListAdapter、BookmarkEntryRules 与书签设置行、StorageVolumeRules、媒体库统计弹窗的最近打开与今日阅读行。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-抽屉存储区同卷双入口同标题同副行】NavigationItems 抽屉存储区设备存储项（主存储卷路径根）与存储卷项在同卷（SAF 文档树与主卷同根、或用户可见行与卷行同根）时两入口标题与容量副行逐字相同双显易混，且同卷存储卷项已由第179批 distinctBy 去重但跨来源未去重。修法：StorageVolumeRules 新增 dedupKeepFlags 纯逻辑（按规范化卷路径保留首次、null 与空恒保留），NavigationItem 新增 volumePathForDedup 去重键（路径型存储项取 linuxPath 或路径、卷项取卷路径、意图型恒 null），导航列表组合口径在存储区过滤同卷二次入口，标准/书签/菜单区与各入口点击与容量副行口径不变。
+2. 【真实，已修-书签设置行名字与路径尾段逐字重复且长路径截尾不可读】BookmarkDirectoryListAdapter 书签名行显自定义名或路径尾段，路径副行又显全路径，二者尾段逐字重复且长路径单行省略截去尾段不可分同名异目录。修法：BookmarkEntryRules 新增 displayPathText 纯逻辑（名字等于尾段只显父目录，与第244批回收站同口径；异名保留全路径；相等回空；超 40 字省略号开头保留尾段），书签行路径副行改走该口径，抽屉内书签标题本身不带路径无此重复不动。
+3. 【真实，已修-标准目录第二起地址标题同名尾段重复与硬截无省略号】StandardDirectoryItem 第二地址起标题拼「目录名 · 尾段」并 take(16) 硬截无省略号，尾段与目录名同名时同词重复（如相片 · 相片）、长尾段截去尾段不可分。修法：BookmarkEntryRules 新增 standardAddressTitle 纯逻辑（首地址原样、同名不区分大小写或空尾段只显目录名一份、异名超 12 字截尾 11 字加省略号），标准目录标题改走该口径，地址点击与多地址展开口径不变。
+4. 【核查合格不改-容量百分比与选中态与菜单双入口与最近统计】抽屉存储副行只有可用/总量一份数字无百分比或容量条第二份，无叠显；选中态已有背景填充加标题与副行双色区分（navigation item 选中背景与 state_checked 颜色选择器），非仅颜色单点位；抽屉菜单项回收站/大文件清理/重复文件/设置/关于主页工具栏无同义双入口（主页仅媒体库入口）语义不同；媒体库统计弹窗最近打开行（今日打开与近 7 天）与今日阅读时长行（今日累计时长、连续天数）一为打开项数一为阅读时长口径不同非同数叠床，本批不硬改。
+
+#### 单测与约束核对
+- 新增 navigation/BmeBatch248NavDrawerDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算书签路径父目录/异名/相等/根/空/归一与长路径截尾、标准标题首址/同名/异名/超长截尾、卷去重标记六档含 null 恒保留，并复核第161批同书签与第179批归一钳制口径。局部变量先声明后用，跨包 import 已核（接入均为既有 BookmarkEntryRules 与 StorageVolumeRules 同包或已导入，无新增跨包符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int、容量字节沿用既有 Long）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：抽屉同卷存储只留首次入口、书签行路径只显父目录且长路径保留尾段、标准目录第二地址同名不重复、媒体库统计弹窗最近行与今日时长行口径不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.135/290、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅抽屉与媒体库已解锁展示层收口、导航与统计口径不变）、向后兼容（点击目标与长按编辑、容量副行与勾选判定不变，仅三处展示去重）。

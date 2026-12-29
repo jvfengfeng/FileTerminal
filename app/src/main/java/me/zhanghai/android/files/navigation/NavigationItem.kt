@@ -24,6 +24,9 @@ abstract class NavigationItem {
 
     open fun getSubtitle(context: Context): String? = null
 
+    // 第248批：抽屉存储区同卷去重键（无本地卷路径的入口恒保留，见 NavigationItems 组合口径）。
+    open fun volumePathForDedup(): String? = null
+
     open fun isChecked(listener: Listener): Boolean = false
 
     abstract fun onClick(listener: Listener)

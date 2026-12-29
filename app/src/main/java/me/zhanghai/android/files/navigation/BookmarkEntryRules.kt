@@ -34,6 +34,44 @@ object BookmarkEntryRules {
     // 不支持时系统静默无操作且 O 以上不弹已建提示，用户不知失败）。不支持时明确提示而非静默。
     fun shouldRequestPinShortcut(supported: Boolean): Boolean = supported
 
+    // 第248批：书签设置行路径副行纯逻辑。行内名字段已显书签名（自定义名或路径尾段），
+    // 路径副行再显全路径时尾段与名字逐字重复且长路径被单行省略截尾不可读；此口径名字与
+    // 路径尾段一致时只显父目录（与回收站第244批同口径），名字为自定义异名时保留全路径区分
+    // 同名异目录，超 40 字保留尾段以省略号开头截断；路径与名字严格相等（无分隔相对名）回空串。
+    fun displayPathText(pathText: String?, displayName: String?): String {
+        val bs = 92.toChar()
+        val raw = pathText.orEmpty().replace(bs, '/').trim().trimEnd('/')
+        if (raw.isEmpty()) return ""
+        val name = displayName?.trim().orEmpty()
+        if (name.isNotEmpty() && raw == name) return ""
+        val base = if (name.isNotEmpty()) {
+            val tail = raw.substringAfterLast('/')
+            if (tail == name) {
+                val idx = raw.lastIndexOf('/')
+                when {
+                    idx > 0 -> raw.substring(0, idx)
+                    idx == 0 -> "/"
+                    else -> ""
+                }
+            } else raw
+        } else raw
+        if (base.length <= 40) return base
+        return '\u2026' + base.takeLast(39)
+    }
+
+    // 第248批：标准目录第二起地址标题纯逻辑。首地址标题为目录名（如相片），第二起地址标题
+    // 拼「目录名 · 地址尾段」，地址尾段与目录名同名时（如自定义地址尾段与标准名一致）同词重复
+    // 且长尾段无省略号硬截 16 字不可分；此口径首地址与同名尾段只显目录名一份，异名尾段
+    // 超 12 字以省略号截尾保留可读前缀，空尾段回目录名本身。
+    fun standardAddressTitle(baseTitle: String?, fileName: String?, addressIndex: Int): String {
+        val base = baseTitle?.trim().orEmpty()
+        if (addressIndex == 0) return base
+        val fn = fileName?.trim().orEmpty()
+        if (fn.isEmpty() || fn.equals(base, ignoreCase = true)) return base
+        val short = if (fn.length > 12) fn.take(11) + '\u2026' else fn
+        return base + " \u00b7 " + short
+    }
+
     // 快捷方式改名更新口径：旧路径未变化或新路径非本地路径时不更新。
     fun shouldUpdateShortcutOnRename(oldPathText: String, newPathText: String, newIsLinuxPath: Boolean): Boolean {
         if (!newIsLinuxPath) return false

@@ -39,15 +39,23 @@ import me.zhanghai.android.files.util.supportsExternalStorageManager
 import me.zhanghai.android.files.util.valueCompat
 
 val navigationItems: List<NavigationItem?>
-    get() =
-        mutableListOf<NavigationItem?>().apply {
-            addAll(storageItems)
+    get() {
+        // 第248批：抽屉存储区同卷入口去重：设备存储来源（linuxPath 或 SAF 路径）与存储卷来源
+        // 同卷根各一入口同标题同容量副行双显，此口径按卷路径保留首次出现的存储区入口，
+        // 意图型入口（无卷路径）恒保留；过滤仅作用于存储区，标准/书签/菜单区不动。
+        val storagePaths = storageItems.map { it.volumePathForDedup() } + storageVolumeItems.map { it.volumePathForDedup() }
+        val keepFlags = StorageVolumeRules.dedupKeepFlags(storagePaths)
+        var zoneIndex = 0
+        val keptStorageItems = storageItems.filter { keepFlags[zoneIndex++] }
+        val keptVolumeItems = storageVolumeItems.filter { keepFlags[zoneIndex++] }
+        return mutableListOf<NavigationItem?>().apply {
+            addAll(keptStorageItems)
             if (Environment::class.supportsExternalStorageManager()) {
                 // Starting with R, we can get read/write access to non-primary storage volumes with
                 // MANAGE_EXTERNAL_STORAGE. However before R, we only have read-only access to them
                 // and need to use the Storage Access Framework instead, so hide them in this case
                 // to avoid confusion.
-                addAll(storageVolumeItems)
+                addAll(keptVolumeItems)
             }
             val standardDirectoryItems = standardDirectoryItems
             if (standardDirectoryItems.isNotEmpty()) {
@@ -62,6 +70,7 @@ val navigationItems: List<NavigationItem?>
             add(null)
             addAll(menuItems)
         }
+    }
 
 private val storageItems: List<NavigationItem>
     @Size(min = 0)
@@ -108,6 +117,8 @@ private class PathStorageItem(
     }
 
     override fun getName(context: Context): String = getTitle(context)
+
+    override fun volumePathForDedup(): String? = storage.linuxPath ?: storage.path?.toString()
 }
 
 private class IntentStorageItem(
@@ -135,6 +146,8 @@ private class IntentStorageItem(
         listener.launchIntent(storage.createEditIntent())
         return true
     }
+
+    override fun volumePathForDedup(): String? = null
 }
 
 private val storageVolumeItems: List<NavigationItem>
@@ -165,6 +178,8 @@ private class StorageVolumeItem(
         getStorageSubtitle(storageVolume.pathCompat, context)
 
     override fun getName(context: Context): String = getTitle(context)
+
+    override fun volumePathForDedup(): String? = storageVolume.pathCompat
 }
 
 private fun getStorageSubtitle(linuxPath: String, context: Context): String? {
@@ -225,12 +240,9 @@ private class StandardDirectoryItem(
         get() = standardDirectory.iconRes
 
     override fun getTitle(context: Context): String {
-        val base = standardDirectory.getTitle(context)
-        if (addressIndex == 0) {
-            return base
-        }
+        // 第248批：同名尾段只显目录名一份、异名长尾段截尾（纯逻辑见 BookmarkEntryRules）
         val name = path.fileName?.toString()?.ifEmpty { null } ?: path.toString()
-        return "$base · ${name.take(16)}"
+        return BookmarkEntryRules.standardAddressTitle(standardDirectory.getTitle(context), name, addressIndex)
     }
 
     override fun onLongClick(listener: Listener): Boolean {

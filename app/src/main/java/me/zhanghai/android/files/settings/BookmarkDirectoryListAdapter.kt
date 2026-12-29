@@ -14,6 +14,7 @@ import me.zhanghai.android.files.compat.isTransformedTouchPointInViewCompat
 import me.zhanghai.android.files.databinding.BookmarkDirectoryItemBinding
 import me.zhanghai.android.files.filelist.toUserFriendlyString
 import me.zhanghai.android.files.navigation.BookmarkDirectory
+import me.zhanghai.android.files.navigation.BookmarkEntryRules
 import me.zhanghai.android.files.ui.SimpleAdapter
 import me.zhanghai.android.files.util.layoutInflater
 
@@ -38,7 +39,8 @@ class BookmarkDirectoryListAdapter(
         binding.root.foregroundCompat!!.mutate().setVisible(!holder.dragState.isActive, false)
         binding.root.setOnClickListener { listener.editBookmarkDirectory(bookmarkDirectory) }
         binding.nameText.text = bookmarkDirectory.name
-        binding.pathText.text = bookmarkDirectory.path.toUserFriendlyString()
+        // 第248批：路径副行与名字尾段去重（名字为路径尾段时只显父目录，长路径手动截尾保留尾段）
+        binding.pathText.text = BookmarkEntryRules.displayPathText(bookmarkDirectory.path.toUserFriendlyString(), bookmarkDirectory.name)
     }
 
     override fun onCheckCanStartDrag(holder: ViewHolder, position: Int, x: Int, y: Int): Boolean =

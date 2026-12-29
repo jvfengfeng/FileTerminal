@@ -63,6 +63,20 @@ object StorageVolumeRules {
         return target == root || target.startsWith(root.trimEnd('/') + "/")
     }
 
+    // 第248批：导航抽屉存储区同卷入口去重保留标记纯逻辑。抽屉内设备存储项与存储卷项
+    // 指向同一卷根时（如 SAF 文档树与主存储卷同卷）同标题同容量副行双入口易混；此口径按
+    // 规范化卷路径保留首次出现，null（意图型入口无本地卷路径）与空路径恒保留不误杀，
+    // 返回与入参同长同序的保留标记供调用方过滤。此判定不触 Android 便于单测。
+    fun dedupKeepFlags(paths: List<String?>): List<Boolean> {
+        val seen = LinkedHashSet<String>()
+        val out = ArrayList<Boolean>(paths.size)
+        for (p in paths) {
+            if (p.isNullOrBlank()) { out.add(true); continue }
+            out.add(seen.add(normalizePath(p)))
+        }
+        return out
+    }
+
     // 卷是否在给定卷根之下（工具，供上层把书签与媒体库条目按卷分组计数时复用）。
     fun volumeRootOf(path: String, mountedRoots: List<String>): String? {
         val target = normalizePath(path)
