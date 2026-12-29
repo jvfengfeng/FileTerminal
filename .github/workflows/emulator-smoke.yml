@@ -1,7 +1,8 @@
 name: Emulator Smoke
 
 # 真模拟器冒烟测试：GitHub runner 有虚拟化，装 APK 实际启动检验（云电脑无 KVM 跑不了）。
-# BME 推送触发；与 Android CI 并行，失败不阻断出包，但会在 Actions 里标红提醒。
+# BME 推送触发，但只在当天第 30 版（上海时间当天 versionCode 第 30 次递增）真正跑模拟器，
+# 其余推送直接跳过（用户 2026-12-29 要求：每天第30版去测试，测完直接修 bug 和优化）。
 on:
   push:
     branches: [BME]
@@ -15,12 +16,29 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: BME
+          fetch-depth: 0
+      - name: Gate - only the 30th version of the day
+        id: gate
+        run: |
+          CUR=$(grep -m1 versionCode app/build.gradle | grep -oE '[0-9]+' | head -1)
+          MIDNIGHT=$(TZ=Asia/Shanghai date -d 'today 00:00' --iso-8601=seconds)
+          BASE_COMMIT=$(git log -1 --before="$MIDNIGHT" --format=%H -- app/build.gradle || true)
+          if [ -n "$BASE_COMMIT" ]; then
+            BASE=$(git show "$BASE_COMMIT:app/build.gradle" | grep -m1 versionCode | grep -oE '[0-9]+' | head -1)
+          else
+            BASE=$CUR
+          fi
+          COUNT=$((CUR - BASE))
+          echo "today version count: $COUNT (base $BASE -> current $CUR)"
+          if [ "$COUNT" -eq 30 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
       - name: Set up JDK 17
+        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
       - name: Cache Gradle dependencies
+        if: steps.gate.outputs.run == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -31,13 +49,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-robo-
       - name: Build debug APK
+        if: steps.gate.outputs.run == 'true'
         run: ./gradlew :app:assembleDebug --console=plain
       - name: Enable KVM
+        if: steps.gate.outputs.run == 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run emulator smoke test
+        if: steps.gate.outputs.run == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -46,7 +67,7 @@ jobs:
           disable-animations: true
           script: bash scripts/emulator-smoke.sh
       - name: Upload smoke screenshot
-        if: always()
+        if: always() && steps.gate.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: emulator-smoke-screenshot
