@@ -78,7 +78,7 @@ class TextEditorViewModel(file: Path) : ViewModel() {
             val bytes = runInterruptible(Dispatchers.IO) {
                 val size = file.size()
                 if (size > MAX_FILE_SIZE) {
-                    throw IOException("File size $size is too large")
+                    throw IOException(TextEncodingRules.tooLargeMessage(size, MAX_FILE_SIZE))
                 }
                 file.readAllBytes()
             }

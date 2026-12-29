@@ -4308,3 +4308,15 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch224AudioPlaybackBoundaryTest（2 test，纯逻辑）：手工复算（完成判定五档：结尾内、恰边距、未知时长、ENDED、1ms 短时长；长按控制器原速同步：3.0 按住不降、菜单改 1.25 松开恢复 1.25）。局部变量先声明后用，跨包无新 import（新符号均在 ui.player 包内），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（位置时长 Long、倍速 Float 分开）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长按后松开恢复当前档位、播完后进度清零且不再写回中间位置、保险箱上锁立即停并释放、来电暂停后恢复与耳机拔出暂停不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.111/266、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（完成判定与倍速同步均不触明文）、向后兼容（档位门槛与边距与焦点拔出与上锁口径不变，仅补控制器校准与判定收口两处）。
+### 第225批：文本编辑边界排查修复（1.10.112/267）
+> 暂停新大功能，不加字号间距类设置；只查文本编辑：编码识别与保存回写（GBK 与 BOM 与换行符）、未保存修改退出确认、大文件打开截断提示、保险箱内文本编辑明文落盘与上锁、撤销重做边界、查找替换。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（打开识别顺序与保存按所选编码口径、1 MiB 上限数值不变）。先用 graphify query 与 explain TextEditorActivity 定位编辑链路，再回源码核对 TextEditorFragment 的退出与编码菜单、TextEditorViewModel 的加载大小门槛与写盘、TextEncodingRules 的识别与剥 BOM、保险箱内无编辑入口仅只读预览的现状。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-编码菜单强拆崩溃与别名错勾】viewer/text/TextEditorFragment 的 updateEncodingMenuItems 以强拆查找规范名菜单项，Charset 别名情形（打开识别名与菜单规范名不完全一致时）找不到即崩溃；且菜单选编码一侧直接 Charset.forName 无回退。修法：TextEncodingRules 新增 canonicalCharsetName 规范名归一（未知回退 UTF-8），菜单选侧经 charsetOrDefault 归一，勾选侧找不到仅不勾选不强拆；打开识别与保存按所选编码口径不变。
+2. 【真实，已修-大文件拒绝文案不可读】viewer/text/TextEditorViewModel 超 1 MiB 仅抛英文 IOException 上屏，用户不知文件大小与上限。修法：TextEncodingRules 新增 tooLargeMessage 中文含实际与上限数值（数值同既有 1 MiB 门槛，仍拒绝打开不截断），ViewModel 改用之。
+3. 【核查合格不改-退出确认与保险箱编辑】未保存退出已有 ConfirmCloseDialogFragment（回到继续编辑、丢弃才 finish）且回调使能随 isTextChanged 同步，导航栏返回同走该确认，无漏路；保险箱内无文本编辑入口、VaultActivity 的 PreviewScreen 仅只读预览（2 MiB 上限与截断提示、FLAG_SECURE 加界面计数上锁卸载），明文仅内存不落盘，无编辑回写路径故无上锁残留问题，本批不动；换行符保存往返由 EditText 文本原样编码、无独立归一属既有口径且未见真实损坏不硬改；程序无撤销重做与查找替换菜单属既有功能面，不在本批造新大功能。
+
+#### 单测与约束核对
+- 新增 viewer/text/BmeBatch225TextEditBoundaryTest（2 test，纯逻辑）：手工复算（规范名归一含别名 UTF8 与未知名回退与空名、大小提示含实际值上限值且全串相等）。局部变量先声明后用，跨包无新 import（新符号均在 viewer.text 包内，Charset 既有 import 复用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（字节 Long、其余按原）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：GBK 与 BOM 与 UTF-16 文件打开保存编码不被改写、超大文件中文提示含数值、未保存退出确认不变、保险箱文本仍只读预览）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.112/267、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（未新增编辑路径）、向后兼容（识别顺序与上限数值与退出确认口径不变，仅补规范名归一与中文提示两处）。

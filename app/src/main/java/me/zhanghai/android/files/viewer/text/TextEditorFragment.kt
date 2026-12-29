@@ -158,7 +158,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 true
             }
             Menu.FIRST -> {
-                viewModel.encoding.value = Charset.forName(item.titleCondensed!!.toString())
+                viewModel.encoding.value = TextEncodingRules.charsetOrDefault(TextEncodingRules.canonicalCharsetName(item.titleCondensed!!.toString()))
                 true
             }
             else -> super.onOptionsItemSelected(item)
@@ -185,9 +185,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             return
         }
         val charsetName = viewModel.encoding.value.name()
+        // 第225批：编码菜单项按规范名查找别名情形下可能不在表内；找不到仅不勾选（不强拆崩溃）
         val charsetItem = menuBinding.encodingSubMenu.children
-            .find { it.titleCondensed == charsetName }!!
-        charsetItem.isChecked = true
+            .find { it.titleCondensed == charsetName }
+        charsetItem?.isChecked = true
     }
 
     private fun onTextStateChanged(state: DataState<String>) {

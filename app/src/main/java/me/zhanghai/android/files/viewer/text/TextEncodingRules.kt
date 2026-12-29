@@ -18,6 +18,16 @@ object TextEncodingRules {
     const val UTF16BE_NAME: String = "UTF-16BE"
     const val GBK_NAME: String = "GBK"
 
+    // 第225批：保存回写编码名须与菜单项标题同口径。Charset.forName 的规范名各实现大体一致，
+    // 但个别别名（如 cp932 的规范名）与打开识别名可能不一致；菜单勾选按规范名查找，
+    // 故保存侧统一经 canonicalCharsetName 归一（规范名），避免勾选找不到而崩溃或错勾。
+    fun canonicalCharsetName(charsetName: String): String = charsetOrDefault(charsetName).name()
+
+    // 第225批：大文件拒绝打开的提示文案（纯逻辑）。原仅以英文 IOException 上屏，
+    // 用户看不懂且不知上限；统一给出中文含上限数值，与既有 1 MiB 门槛同口径（不截断打开，仍拒绝）。
+    fun tooLargeMessage(sizeBytes: Long, maxBytes: Long): String =
+        "文件过大（" + sizeBytes + " 字节），超过编辑上限 " + maxBytes + " 字节，无法打开编辑"
+
     /** 识别字节应使用的编码名（回退 GBK，与阅读器口径一致）。 */
     fun detectCharsetName(bytes: ByteArray): String {
         if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
