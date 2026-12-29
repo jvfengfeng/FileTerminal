@@ -75,6 +75,40 @@ object MangaBooks {
     /** zip 内是否包含图片条目（供点击 .zip 时判断是漫画包还是普通压缩包）。 */
     fun zipContainsImages(file: File): Boolean = MediaFileInspector.zipContainsImages(file)
 
+    // 第277批：漫画分页条目归类纯逻辑（与打开链路同口径）。
+    // 页序由打开时 NaturalOrder 排序决定，首图即封面，不在读取时重选；
+    // 空条目（零字节）不是可显示图片，混入页列表会解码失败占页，按损坏条目跳过不整本失败；
+    // 全部条目皆为空/资源叉时整本无可读页，走无图片失败文案。
+    enum class PageReject(val label: String) { EMPTY("空条目"), RESOURCE_FORK("资源叉条目") }
+
+    fun pageRejectReason(entryName: String, entrySize: Long): PageReject? = when {
+        entrySize <= 0L -> PageReject.EMPTY
+        else -> if (isMangaPageEntryName(entryName)) null else PageReject.RESOURCE_FORK
+    }
+
+    fun isUsablePageEntry(entryName: String, entrySize: Long): Boolean = pageRejectReason(entryName, entrySize) == null
+
+    fun noUsablePagesMessage(rejectedEmpty: Int, rejectedFork: Int, totalImageEntries: Int): String = when {
+        totalImageEntries <= 0 -> "压缩包内没有图片"
+        rejectedFork > 0 && rejectedFork + rejectedEmpty >= totalImageEntries -> "压缩包内仅有资源叉条目，没有可读图片页"
+        rejectedEmpty >= totalImageEntries -> "压缩包内的图片条目皆为空，没有可读图片页"
+        else -> "压缩包内没有图片"
+    }
+
+    // 第277批：损坏归档分类纯逻辑——ZIP 损坏抛出的裸异常类名透出真实类别，不再笼统一句。
+    fun archiveDamageLabel(error: Throwable?): String {
+        var cursor: Throwable? = error
+        var depth = 0
+        while (cursor != null && depth < 6) {
+            val simple = cursor.javaClass.simpleName
+            if (simple == "ZipException" || simple == "EOFException") return "归档损坏"
+            if (simple.contains("Zip") && simple.contains("Exception")) return "归档损坏"
+            cursor = cursor.cause
+            depth++
+        }
+        return "无法读取"
+    }
+
     /** 任何可作为漫画打开的归档（含 zip，用于行内菜单与保险箱内）。 */
     fun isMangaFile(name: String): Boolean = MediaFileClassifier.isMangaFile(name)
 
@@ -182,19 +216,38 @@ object MangaBooks {
         // 任何异常（页数超限、损坏归档等）都会先关闭 ZipFile 再抛出
         private val entries: List<ZipEntry> = try {
             val collected = ArrayList<ZipEntry>()
+            var rejectedEmpty = 0
+            var rejectedFork = 0
+            var totalImageEntries = 0
             val enumeration = zip.entries()
             while (enumeration.hasMoreElements()) {
                 val entry = enumeration.nextElement()
-                if (entry.isDirectory || !isMangaPageEntryName(entry.name)) continue
+                if (entry.isDirectory) continue
+                if (!isImageName(entry.name)) continue
+                val entrySize = entry.size
+                if (isMangaPageEntryName(entry.name)) totalImageEntries++
+                // 第277批：零字节图片条目不是可显示页，跳过不整本失败；资源叉沿用第249批过滤口径。
+                when (pageRejectReason(entry.name, entrySize)) {
+                    PageReject.EMPTY -> rejectedEmpty++
+                    PageReject.RESOURCE_FORK -> rejectedFork++
+                    null -> Unit
+                }
+                if (!isUsablePageEntry(entry.name, entrySize)) continue
                 if (collected.size >= MAX_ENTRY_COUNT) {
                     throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                 }
                 collected.add(entry)
             }
+            if (collected.isEmpty()) {
+                throw IOException(noUsablePagesMessage(rejectedEmpty, rejectedFork, totalImageEntries))
+            }
             collected.sortWith(compareBy(NaturalOrder) { it.name })
             collected
         } catch (t: Throwable) {
             runCatching { zip.close() }
+            // 第277批：损坏归档透出真实类别（页数上限等既有 IOException 原样透出，不改写）。
+            if (t is IOException && t.message != null && (t.message!!.contains("图片页数过多") || t.message!!.contains("没有可读") || t.message!!.contains("没有图片"))) throw t
+            if (t is IOException) throw IOException(archiveDamageLabel(t) + "：" + (t.message ?: t.javaClass.simpleName), t)
             throw t
         }
 
@@ -657,10 +710,21 @@ object MangaBooks {
             var totalBytes = 0L
             var index = 0
             Archive(file).use { archive ->
+                var rejectedEmpty = 0
+                var rejectedFork = 0
+                var totalImageEntries = 0
                 for (header in archive.fileHeaders) {
                     if (header.isDirectory) continue
                     val name = header.fileNameW ?: header.fileNameString ?: continue
                     if (!isImageName(name)) continue
+                    totalImageEntries++
+                    // 第277批：与 ZIP 同口径——资源叉排除、零字节跳过，不写缓存不占页。
+                    when (pageRejectReason(name, header.unpaddedSize)) {
+                        PageReject.EMPTY -> rejectedEmpty++
+                        PageReject.RESOURCE_FORK -> rejectedFork++
+                        null -> Unit
+                    }
+                    if (!isUsablePageEntry(name, header.unpaddedSize)) continue
                     if (index >= MAX_ENTRY_COUNT) {
                         throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                     }
@@ -669,9 +733,13 @@ object MangaBooks {
                     val limit = minOf(MAX_PAGE_BYTES.toLong(), remaining)
                     val limited = LimitedOutputStream(FileOutputStream(out), limit, pageLimitError(totalBytes))
                     limited.use { stream -> archive.extractFile(header, stream) }
+                    if (out.length() <= 0L) { rejectedEmpty++; runCatching { out.delete() }; continue }
                     totalBytes += out.length()
                     index++
                     extracted.add(name to out)
+                }
+                if (extracted.isEmpty()) {
+                    throw IOException(noUsablePagesMessage(rejectedEmpty, rejectedFork, totalImageEntries))
                 }
             }
             if (extracted.isEmpty()) throw IOException("压缩包内没有图片")
@@ -708,14 +776,25 @@ object MangaBooks {
             val extracted = ArrayList<Pair<String, File>>()
             var totalBytes = 0L
             var index = 0
+            var rejectedEmpty = 0
+            var rejectedFork = 0
+            var totalImageEntries = 0
             SevenZFile(file).use { sz ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
                     val entry = sz.nextEntry ?: break
                     if (entry.isDirectory || !isImageName(entry.name)) continue
-                    if (index >= MAX_ENTRY_COUNT) {
+                    // 第277批：与 ZIP 同口径——资源叉排除、零字节跳过，不写缓存不占页。
+                    if (isMangaPageEntryName(entry.name) && entry.size > 0L && index >= MAX_ENTRY_COUNT) {
                         throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                     }
+                    totalImageEntries++
+                    when (pageRejectReason(entry.name, entry.size)) {
+                        PageReject.EMPTY -> rejectedEmpty++
+                        PageReject.RESOURCE_FORK -> rejectedFork++
+                        null -> Unit
+                    }
+                    if (!isUsablePageEntry(entry.name, entry.size)) continue
                     val out = File(dir, String.format(Locale.ROOT, "p_%05d.img", index))
                     val remaining = (CACHE_MAX_BYTES - totalBytes).coerceAtLeast(0L)
                     val limit = minOf(MAX_PAGE_BYTES.toLong(), remaining)
@@ -727,9 +806,13 @@ object MangaBooks {
                             stream.write(buffer, 0, n)
                         }
                     }
+                    if (out.length() <= 0L) { rejectedEmpty++; runCatching { out.delete() }; continue }
                     totalBytes += out.length()
                     index++
                     extracted.add(entry.name to out)
+                }
+                if (extracted.isEmpty()) {
+                    throw IOException(noUsablePagesMessage(rejectedEmpty, rejectedFork, totalImageEntries))
                 }
             }
             if (extracted.isEmpty()) throw IOException("压缩包内没有图片")

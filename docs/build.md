@@ -5028,3 +5028,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filejob/BmeBatch276ConflictRollbackTest（3 test，纯逻辑无需 Robolectric）：手工复算标题长名三档（短名原样、恰界原样、无扩展名与带扩展名超限截断后长度 28）、重命名编号八档（空闲直用、首占 (1)、次占 (2)、已带 (1) 续号 (2) 与 (3)、无扩展名、穿越名归一、空名回退后编号）、子树跳过计数九档（含钳零与负字节钳制），期望逐字对账 displaySourceName 与既有编号拼法。局部变量先声明后用，跨包 import 已核（接入均为既有符号，Path.exists 扩展已在 FileJobs 导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长名冲突标题见省略号保扩展名、批量复制跳过整目录后进度分母正确、冲突重命名为已占用名自动顺延不二次弹窗、失败跳过后源文件保留）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.163/318、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅文件任务计数与命名纯逻辑）、向后兼容（冲突三按钮与解压编号流程不变，仅标题截断、计数扣除与重命名顺延收口）。
+
+### 第277批：漫画归档页序与损坏条目边界修复（1.10.164/319）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查漫画 ZIP/CBZ/RAR/7z 页序与损坏条目：自然排序与封面页识别、损坏/零字节图片条目跳过还是整本失败、嵌套目录页序、重复条目名、超大单页与页数上限提示文案。失败透出真实原因类别。先用 graphify query 漫画归档页序与损坏与 explain MangaBooks 定位，再回源码核对 ZipFileMangaBook 条目收集、RAR/7z 解包循环、NaturalOrder 与限额文案。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-ZIP 零字节条目混入页列表整本失败】ZipFileMangaBook 仅按图片扩展名与资源叉过滤收集，零字节图片条目计入页数，翻到该页解码失败占页且可能让封面为空。修法：MangaBooks 新增 pageRejectReason 与 isUsablePageEntry 纯逻辑（零字节归为空条目、资源叉归资源叉条目），ZIP 收集时跳过不可用条目不整本失败，全部不可用时走 noUsablePagesMessage 分类文案；页序仍由打开时 NaturalOrder 排序、首图即封面不变。
+2. 【真实，已修-RAR/7z 未排除资源叉且零字节写缓存占页】extractRarBook 与 extract7zBook 仅按 isImageName 过滤，未排除第249批 ZIP 已排除的 __MACOSX 与 ._* 资源叉，零字节条目还会写出空缓存页计入页数，与 ZIP 口径不一致。修法：两处解包循环改走同一 pageRejectReason/isUsablePageEntry 过滤，并对实际解出零字节的条目删缓存不计数，全部不可用时同 ZIP 分类文案；单页与总量上限、页数上限检查顺序不变（仅对可用页计数）。
+3. 【真实，已修-ZIP 损坏异常笼统无类别】ZipFile 构造与 entries 遍历抛 ZipException 等损坏异常时原样上抛裸英文类名，界面只见笼统读取失败。修法：新增 archiveDamageLabel 纯逻辑沿 cause 链识别 ZipException 与 EOFException 归为归档损坏，其余归为无法读取，ZIP 收集 catch 对损坏类 IOException 统一加类别前缀再透出原 message；页数上限等既有中文 IOException 原样透出不改写。
+4. 【核查合格不改-自然排序/封面/重复名/嵌套】NaturalOrder 已由第204批与第135批单测锁定 ASCII 数值段、前导零决胜与嵌套路径目录段定序，封面即排序首图（缩略图与阅读器同用页序首图）；同名重复条目在 ZIP 中保留两页是归档原样呈现，不擅自去重丢页。不硬改排序与去重。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch277MangaArchiveBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算条目归类八档（可用、零字节、负大小、两类资源叉、嵌套可用）、无可用页文案五档（无图、仅资源叉、皆空、混合皆拒、未全拒回退）、损坏分类五档（ZipException、EOFException、cause 链包装、其它异常、空异常），期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为单行注释无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：含零字节与资源叉的 ZIP/CBZ 可正常翻页、RAR/7z 同类包不混入资源叉页、截断 ZIP 见归档损坏类别、5000 页与 48MB 上限提示不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.164/319、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅条目过滤纯逻辑与 ZIP 明文临时文件清理路径不变）、向后兼容（页序与限额流程不变，仅损坏条目跳过与分类透出收口）。
