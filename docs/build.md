@@ -4118,3 +4118,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch210MangaBookmarkBoundaryTest（5 test纯逻辑）：手工复算（按已存书签删页19/共20剩页5、不同总页时间仅按页删、restoreList当前10页钳19为9且去重保留首条与总页改写10、未知总页钳自有20合并99，removePage删页9当前10不删越界19）。局部变量先声明、跨包 MangaNextChapter 既有 import未新增、produceState未新增、java.time图标权限未新增、Manifest未改、注释行注无块定界字面、Int/Long 未新增跨型比较。
 - 沙箱无Gradle未跑单测，需CI复核（重点：换版漫画顶栏取消收藏生效而越界旧书签列表仍可删、解锁与重载后钳后同页不双书签、下一话目录暂时不可读时不空弹且复试）。
 - 硬约束：master未动、未 commit push、版本1.10.97/252、暗码6位节流未动、无网络权限依赖、保险箱不落明文（漫画书签恒数字、note 保险箱恒空口径不变）、向后兼容（字段与恢复位置口径不变，仅删口径与恢复归一与下一话失败复试三处）。
+
+### 第211批：文件复制移动冲突与取消边界排查修复（1.10.98/253）
+> 暂停新大功能，不加字号间距设置；只查同名冲突覆盖自动改名、取消失败半成品清理、跨卷原子性、空间不足预检、自引用、操作后媒体库同步。暗码下限6位节流保留、不新增网络权限依赖、保险箱不落明文、向后兼容（冲突弹窗与通知口径不变）。先用 graphify query/explain 查 CopyMove/MoveFileJob/copyOrMove 链路，再回源码核对 FileJobs 与 provider 两条拷贝实现。
+
+#### 问题清单与核查结论
+1. 【真实，已修-冲突重命名名可带路径】FileJobs.copyOrMove 的 RENAME 分支原直接 target.resolveSibling(result.name)，result.name 来自冲突弹窗可编辑文本，未净化时输入 ../ 或绝对路径可把目标带出同级目录。新增 FileJobConflictRenameRules.normalizeRenameName（斜杠、反斜杠与控制符折空白、折叠连续空白并裁剪、空回退原名），调用点改为归一后 resolveSibling，合法单级名与弹窗文案不变。
+2. 【真实，已修-跨卷移动无空间预检】CopyFileJob 第173批已有普通复制预检，但 MoveFileJob 回退拷贝路径（原子移动失败后 sourcesToMove 逐项 moveRecursively）在同一目标卷空间不足时无预检，写满才失败留半成品并已逐项删源风险。原子同卷成功项不查，剩余跨卷拷贝前统一 scan 后 checkDestinationSpace（已有目标卷未知可用不判、不足整批不写并经既有错误对话框中止，源完整保留）。FileJobSpaceRules 另补 needsCrossVolumeSpacePrecheck 纯判定备口径一致。
+3. 【真实，已修-移动部分失败仍整源迁移媒体库】MoveFileJob 原在每源 moveRecursively 返回后无条件 movedPairs.add(source to target)，源内单文件被跳过或失败时源仍存在、目标只是部分副本，末尾仍 migrateLocalKey 把整源 f: key 迁到部分目标，媒体库指向不完整目标。改为仅源不存在且目标存在（合并到既有目录亦算成功）才登记；末尾再经 FileJobSpaceRules.moveShouldSync 守卫（路径不同且已移动）。
+4. 【核查合格不改-覆盖自动改名/取消半成品/自引用/原子性】CopyFileJob 同目录复制走 getTargetPathForDuplicate 自动 (1)(2) 递增不弹冲突，不同目录冲突走弹窗三选（合并/替换/改名/跳过/取消）；LinuxCopyMove.copy 在 sendfile 失败 finally 删目标（successful 标记），ForeignCopyMove.copy 同口径删目标不留半成品，move 删源失败删目标回滚；copyOrMove 入口 targetParent.startsWith(source) 禁拷入自身、source.startsWith(target) 禁覆自身，弹窗跳过或取消抛中断；同卷 moveAtomically ATOMIC_MOVE 失败回退拷贝后删源，删源失败删目标，取消经 throwIfInterrupted 逐项检查。
+
+#### 单测与约束核查
+- 新增 filejob/BmeBatch211CopyMoveBoundaryTest（3 test纯逻辑）：手工复算（移动同步仅不同路径且已移动、跨卷预检同卷不判跨卷足不判不足判未知不判、重命名归一 ../b 折为 .. b、反斜杠段 b、纯路径回退原名、空格裁剪、控制符折空白、冒号保留）。局部变量先声明、跨包符号 FileJobSpaceRules 同包、produceState 未新增、java.time 图标权限未新增、Manifest 未改、注释行注无块定界字面、Int/Long 对齐（卷标识 Int、字节 Long）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：跨卷移动空间不足时整批不写源保留、同名冲突输入带路径新名只落同级、部分跳过移动不迁媒体库）。
+- 硬约束：master 未动、未 commit push、版本 1.10.98/253、暗码 6 位节流未动、无网络权限依赖、保险箱不落明文（本批不涉保险箱明文）、向后兼容（弹窗、通知与原子移动口径不变，仅补归一、预检与成功登记三处）。

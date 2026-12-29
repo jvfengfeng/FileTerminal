@@ -24,6 +24,14 @@ object FileJobSpaceRules {
     fun isSpaceInsufficient(neededBytes: Long, availableBytes: Long): Boolean =
         availableBytes >= 0L && neededBytes.coerceAtLeast(0L) > availableBytes
 
+    // 第211批：移动成功登记与媒体库迁移同口径——仅源与目标不同路径且实测已移动成功才同步；跳过或失败不迁移（上限防误迁回退字节）。
+    fun moveShouldSync(sourcePath: String, targetPath: String, moved: Boolean): Boolean =
+        moved && sourcePath != targetPath
+
+    // 第211批：跨卷移动是否需要空间预检——同卷原子移动不需要；跨卷且两卷标识不同、所需明确大于可用才需要；未知可用不判。
+    fun needsCrossVolumeSpacePrecheck(sameVolumeAtomic: Boolean, sourceVolumeId: Int, targetVolumeId: Int, neededBytes: Long, availableBytes: Long): Boolean =
+        !sameVolumeAtomic && sourceVolumeId != targetVolumeId && isSpaceInsufficient(neededBytes, availableBytes)
+
     /** 空间不足预检文案（字节数直显，与保险箱导入预检同口径，非空保证调用方不显空白）。 */
     fun insufficientSpaceMessage(neededBytes: Long, availableBytes: Long): String =
         "磁盘空间不足：需要约 " + neededBytes.coerceAtLeast(0L) + " 字节，可用 " + availableBytes.coerceAtLeast(0L) + " 字节，目标文件未写入"

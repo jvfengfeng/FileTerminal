@@ -1221,18 +1221,28 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
             }
             throwIfInterrupted()
         }
+        // 第211批：跨卷回退拷贝前先做空间预检（原子同卷已成功的不需；目标卷可用未知不判）——不足时整批不写半成品，源不受影响。
+        if (sourcesToMove.isNotEmpty()) {
+            val moveScanInfo = scan(sourcesToMove, R.plurals.file_job_move_scan_notification_title_format)
+            checkDestinationSpace(targetDirectory, moveScanInfo.size)
+        }
         val scanInfo = scan(sourcesToMove, R.plurals.file_job_move_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, targetDirectory)
         val actionAllInfo = ActionAllInfo()
         for (source in sourcesToMove) {
             val target = targetDirectory.resolveForeign(source.fileName)
+            // 第211批：仅整源实测移动成功才登记媒体库同步；moveRecursively 内单文件跳过或失败保留源，目标只是本源的部分副本，不能整源迁移 f: key。
+            val targetExistedBefore = target.exists(LinkOption.NOFOLLOW_LINKS)
             moveRecursively(source, target, transferInfo, actionAllInfo)
-            movedPairs.add(source to target)
+            // 成功口径：源已不存在且目标存在（合并到既有目录时目标原已存在亦算成功）；源仍在说明有跳过或失败，不整源迁移媒体库。
+            if (!source.exists(LinkOption.NOFOLLOW_LINKS) && (targetExistedBefore || target.exists(LinkOption.NOFOLLOW_LINKS))) {
+                movedPairs.add(source to target)
+            }
             throwIfInterrupted()
         }
         // 第208批：移动成功后同步媒体库 f: key（仅本地 linux 路径；targetTaken 等冲突由 migrateLocalKey 内部判重跳过）
         for ((src, dst) in movedPairs) {
-            if (src.isLinuxPath && dst.isLinuxPath) {
+            if (src.isLinuxPath && dst.isLinuxPath && FileJobSpaceRules.moveShouldSync(src.toFile().absolutePath, dst.toFile().absolutePath, true)) {
                 runCatching { MediaLibrary.migrateLocalKey(src.toFile().absolutePath, dst.toFile().absolutePath) }
             }
         }
@@ -1536,7 +1546,8 @@ private fun FileJob.copyOrMove(
                     }
                 }
                 FileJobConflictAction.RENAME -> {
-                    target = target.resolveSibling(result.name)
+                    // 第211批：重命名冲突新名先归一为单级文件名（分隔符与控制符折空白，空回退原名），防 ../ 或绝对路径把目标带出同级目录。
+                    target = target.resolveSibling(FileJobConflictRenameRules.normalizeRenameName(result.name, getFileName(target)))
                     retry = true
                     continue
                 }
