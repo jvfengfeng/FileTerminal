@@ -286,7 +286,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             } else {
                 R.string.file_job_replace_title_format
             }
-            return context.getString(titleRes, targetFile.path.fileName)
+            // 第276批：标题长名经同一截断口径（省略号开头保尾段与短扩展名），完整名在正文文件行可辨。
+            return context.getString(titleRes, FileJobConflictRenameRules.conflictTitleName(targetFile.path.fileName.toString()))
         }
 
         fun getMessage(

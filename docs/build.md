@@ -5014,3 +5014,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch275AutoLockThrottleTest（4 test，纯逻辑无需 Robolectric）：手工复算代次门禁五档（一致火、旧代不火、未解锁不火、导入中不火、在屏不火）、代次单调四档、改暗码节流文案三档（含负值钳零）、既有排程门禁三档不变，期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：快速进出保险箱界面不提前上锁、设置变更后按新延迟上锁、改暗码节流中见剩余秒数、导入中与阅读保险箱文件时不误上锁、上锁后保险箱标题不残留）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.162/317、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅计时代次与文案秒数、解密与缓存清理路径不变）、向后兼容（自动上锁档位与解锁流程不变，仅竞态门禁与文案口径收口）。
+
+### 第276批：文件操作同名冲突与失败回滚边界修复（1.10.163/318）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查文件复制/移动/重命名/新建的同名冲突与失败回滚：冲突提示与实际处理不一致、批量操作部分失败计数口径、失败后源文件状态、覆盖与保留两者命名规则不一致、长文件名冲突弹窗截断。先用 graphify query 复制移动冲突重命名跳过计数与 explain FileJobConflictRenameRules 定位，再回源码核对冲突弹窗标题、copyOrMove 重命名重试、TransferInfo 跳过计数与递归跳过语义。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-长文件名冲突弹窗截断无省略号】FileJobConflictDialogFragment.getTitle 将目标全名原样拼标题，超长名在标题单行被系统硬截去尾段且无省略号不可辨；通知标题已走 displaySourceName 截断保扩展名。修法：FileJobConflictRenameRules 新增 conflictTitleName 纯逻辑委托 displaySourceName（28 字、省略号开头保尾段与短扩展名），getTitle 改走该口径；完整名仍在正文源/目标文件行与改名输入框内保留。
+2. 【真实，已修-目录跳过批量计数虚高】TransferInfo.skipFile 只扣目录自身一个节点与自身字节，copyRecursively 与 moveRecursively 对被跳过目录返回 SKIP_SUBTREE 后不再遍历后代，扫描已计入的后代节点数与字节仍留在分母，进度长期不到全量且总数与实际待传不符。修法：TransferInfo 新增 skipSubtree 一次遍历扣除后代节点与字节（目录自身仍由原 skipFile 扣除），新增纯逻辑 descendantNodeCount 与 fileCountAfterSubtreeSkip 与 sizeAfterSubtreeSkip 钳底为零；复制与移动两处目录跳过后调用。源文件在跳过/失败时仍保留的既有语义不变。
+3. 【真实，已修-冲突重命名后再次冲突无自动编号】copyOrMove 的 RENAME 分支仅归一新名后直接重试，若用户输入的新名仍被占用会再次弹冲突框询问，与解压路径冲突改名后自动取首个空闲名的口径不一致。修法：FileJobConflictRenameRules 新增 renamedTargetName 纯逻辑——归一名空闲直接用，被占用则按保留两者口径顺延编号（基名 (1).ext、(2).ext；已带 (n) 后缀从基名续号不累积），copyOrMove 改走该口径并以目标目录实际存在性判定；解压与打包既有编号不变。
+4. 【核查合格不改-取消与源文件状态】冲突弹窗取消按钮走 CANCEL 抛中断结束整批，点外关闭与 Activity 销毁走 CANCELED 仅跳过当前文件继续其余，与错误对话框取消整批口径一致且源文件保留；重命名与新建失败均走错误对话框重试/取消不静默吞错，覆盖与合并的全部应用标记只在实际冲突时沿用。不硬改取消语义。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch276ConflictRollbackTest（3 test，纯逻辑无需 Robolectric）：手工复算标题长名三档（短名原样、恰界原样、无扩展名与带扩展名超限截断后长度 28）、重命名编号八档（空闲直用、首占 (1)、次占 (2)、已带 (1) 续号 (2) 与 (3)、无扩展名、穿越名归一、空名回退后编号）、子树跳过计数九档（含钳零与负字节钳制），期望逐字对账 displaySourceName 与既有编号拼法。局部变量先声明后用，跨包 import 已核（接入均为既有符号，Path.exists 扩展已在 FileJobs 导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长名冲突标题见省略号保扩展名、批量复制跳过整目录后进度分母正确、冲突重命名为已占用名自动顺延不二次弹窗、失败跳过后源文件保留）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.163/318、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅文件任务计数与命名纯逻辑）、向后兼容（冲突三按钮与解压编号流程不变，仅标题截断、计数扣除与重命名顺延收口）。

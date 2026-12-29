@@ -464,6 +464,36 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
         }
     }
 
+    // 第276批：整棵子树跳过计数——扫描已按每个后代节点计入总数与总字节，
+    // 目录被跳过时 SKIP_SUBTREE 不再遍历后代，一次扣完后代计数与字节，避免进度分母虚高。
+    fun skipSubtree(path: Path) {
+        var nodeCount = 0
+        var totalSize = 0L
+        try {
+            Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+                @Throws(IOException::class)
+                override fun preVisitDirectory(directory: Path, attributes: BasicFileAttributes): FileVisitResult {
+                    nodeCount++
+                    totalSize += attributes.size()
+                    return FileVisitResult.CONTINUE
+                }
+                @Throws(IOException::class)
+                override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                    nodeCount++
+                    totalSize += attributes.size()
+                    return FileVisitResult.CONTINUE
+                }
+                @Throws(IOException::class)
+                override fun visitFileFailed(file: Path, exception: IOException): FileVisitResult = FileVisitResult.CONTINUE
+            })
+        } catch (e: IOException) {
+            e.printStackTrace()
+        }
+        val descendantCount = FileJobConflictRenameRules.descendantNodeCount(nodeCount)
+        fileCount = FileJobConflictRenameRules.fileCountAfterSubtreeSkip(fileCount, descendantCount)
+        size = FileJobConflictRenameRules.sizeAfterSubtreeSkip(size, totalSize - try { path.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).size() } catch (e: IOException) { 0L })
+    }
+
     fun skipFileIgnoringSize() {
         --fileCount
     }
@@ -810,6 +840,8 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
                     directory, directoryInTarget, isExtract, transferInfo, actionAllInfo
                 )
                 throwIfInterrupted()
+                // 第276批：目录被跳过时 SKIP_SUBTREE 不遍历后代，须一次扣完后代计数与字节（目录自身已由 skipFile 扣除）。
+                if (!copied) transferInfo.skipSubtree(directory)
                 return if (copied) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
             }
 
@@ -1287,6 +1319,8 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 }
                 val copied = copyForMove(directory, directoryInTarget, transferInfo, actionAllInfo)
                 throwIfInterrupted()
+                // 第276批：移动回退拷贝跳过目录时同样一次扣完后代计数与字节（目录自身已由 skipFile 扣除）。
+                if (!copied) transferInfo.skipSubtree(directory)
                 return if (copied) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
             }
 
@@ -1561,7 +1595,12 @@ private fun FileJob.copyOrMove(
                 }
                 FileJobConflictAction.RENAME -> {
                     // 第211批：重命名冲突新名先归一为单级文件名（分隔符与控制符折空白，空回退原名），防 ../ 或绝对路径把目标带出同级目录。
-                    target = target.resolveSibling(FileJobConflictRenameRules.normalizeRenameName(result.name, getFileName(target)))
+                    // 第276批：归一名仍被占用时顺延编号，与解压冲突改名后的首个空闲名同口径，不再二次弹窗。
+                    val parentPath = target.parent
+                    val chosenName = FileJobConflictRenameRules.renamedTargetName(result.name, getFileName(target)) { candidate ->
+                        parentPath != null && parentPath.resolveSibling(candidate).exists(LinkOption.NOFOLLOW_LINKS)
+                    }
+                    target = target.resolveSibling(chosenName)
                     retry = true
                     continue
                 }
