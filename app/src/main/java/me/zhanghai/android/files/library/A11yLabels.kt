@@ -71,6 +71,20 @@ object A11yLabels {
         return minutes.toString() + "分" + seconds.toString() + "秒"
     }
 
+    /** 第199批：开关状态朗读——checked 为真读「已开启」、为假读「已关闭」；标签为空时只读状态，避免读屏只听见开关声。 */
+    fun switchStateLabel(label: String, checked: Boolean): String {
+        val state = if (checked) "已开启" else "已关闭"
+        val t = label.trim()
+        return if (t.isEmpty()) state else t + "，" + state
+    }
+
+    /** 第199批：进度条状态朗读——确定型读百分比（整数向下取整并钳 0..100），不确定型读进行中文案。 */
+    fun progressStateLabel(fraction: Float?, indeterminateLabel: String): String {
+        if (fraction == null) return indeterminateLabel.trim()
+        val pct = (fraction.coerceIn(0f, 1f) * 100f).toInt()
+        return "已完成 " + pct + "%"
+    }
+
     /** 第154批：触控目标是否达标（纯判定）——边长小于 48dp 且间距小于 8dp 时需放大或加间距。 */
     fun touchTargetOk(sizeDp: Int, spacingDp: Int): Boolean = sizeDp >= 48 || spacingDp >= 8
 }

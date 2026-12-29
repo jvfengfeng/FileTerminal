@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +44,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.core.ui.AppTheme
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.filelist.name
+import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.library.BatchRename
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.provider.common.newDirectoryStream
@@ -166,7 +169,7 @@ object BatchRenameDialog {
                     OutlinedTextField(value = replacementText, onValueChange = { replacementText = it }, label = { Text("替换为") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(checked = includeExtension, onCheckedChange = { includeExtension = it })
+                        Switch(checked = includeExtension, onCheckedChange = { includeExtension = it }, modifier = Modifier.semantics { stateDescription = A11yLabels.switchStateLabel("包含扩展名参与替换", includeExtension) })
                         Spacer(Modifier.width(8.dp))
                         Text("包含扩展名参与替换")
                     }

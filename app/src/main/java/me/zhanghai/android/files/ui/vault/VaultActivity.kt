@@ -143,6 +143,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -379,7 +380,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
             modifier = Modifier.fillMaxWidth()
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = visible, onCheckedChange = { visible = it }, enabled = !busy)
+            Switch(checked = visible, onCheckedChange = { visible = it }, enabled = !busy, modifier = Modifier.semantics { stateDescription = A11yLabels.switchStateLabel("显示暗码", visible) })
             Spacer(Modifier.width(12.dp))
             Text("显示暗码")
         }
@@ -1898,9 +1899,9 @@ private fun VaultBrowserScreen(
                     Text(busy)
                     val frac = LoadFeedback.fraction(backupBusyDone, backupBusyTotal)
                     if (frac != null) {
-                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(frac, "不确定进度") })
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(null, "不确定进度") })
                     }
                 }
             },
@@ -1985,9 +1986,9 @@ private fun VaultBrowserScreen(
                     Text(busy)
                     val frac = LoadFeedback.fraction(batchBusyDone.toLong(), batchBusyTotal.toLong())
                     if (frac != null) {
-                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(frac, "不确定进度") })
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(null, "不确定进度") })
                     }
                 }
             },

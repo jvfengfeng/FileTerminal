@@ -3936,3 +3936,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 file/BmeBatch198LocaleTest（2 test，纯逻辑无需 Robolectric）：土耳其语默认地区下 ROOT 折叠手工复算（I 转 i、ZIP 转 zip、pdf 转 PDF、i 转 I）；公历口径手工复算（1705320000000L 在 UTC 下为 2024 年 1 月 15 日、ROOT 日历年份不偏移、civil 往返 dayKey 为 2024-01-15）。新增单测与三处大小写、三处日历及 FileSize 复数钳制同源逻辑对账；MimeTypeConversionExtensions 与 MimeTypeNameExtensions 同文件补 java.util.Locale 标准导入，FileListFragment 跨包补 java.util.Locale 标准导入且 mime 局部变量在调用前声明，SpentDaySplit 补 java.util.Locale 标准导入，RecentOpenedFormat 与 ReadingCalendar 同文件已导入 Locale 直接调用；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，Int 与 Long 比较走 Long 字面量与显式钳制。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：土耳其语系统下大写扩展名文件类型识别、泰语系统下最近打开与阅读日历日期键为公历、超大文件字节数复数文案、常规大小与日期与排序行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.85/240、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（非土耳其语与非泰语系统下行为逐字不变，新增 ROOT 口径仅在上述地区消除漂移）。
+
+### 第199批：无障碍与读屏边界排查修复（1.10.86/241）
+
+> 暂停新大功能，不加字号间距类设置；只查无障碍与读屏的真实边界：图标按钮缺读屏标签、保险箱条目读屏泄露文件名口径、进度条与开关状态播报、触控目标小于 48dp 的可点元素、仅靠颜色区分的状态、弹窗焦点顺序。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 contentDescription 与语义链路并 explain VaultActivity，再回源码核对 VaultActivity 与 MediaLibraryActivity 与 PlayerActivity 与三阅读器的 IconButton、A11yLabels 既有纯逻辑（第90与第154批）、VaultNodeRow 行语义、播放器 Slider 状态描述、两处 Switch 与保险箱进度弹窗及 DisplayScaleRules 触控口径。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【核查合格不改-图标按钮读屏标签】全仓 IconButton 内的图标均带非空 contentDescription：顶栏返回与搜索与新建与锁、卡片与行级更多按钮（经 A11yLabels.itemMoreLabel 与 groupMoreLabel 与 vaultNodeMoreLabel 带对象名）、评分星（ratingStarLabel）、播放器队列上下移与移除（带序号与标题）、三阅读器顶栏收藏与书签与设置、目录清空搜索等均已点明对象；仅菜单项 leadingIcon 与装饰性文件夹与置顶小图标为 null，属正确装饰省略（菜单项文案已朗读、置顶另有行语义「已置顶」与图标描述双点）。本批复核无可达的无标签图标按钮，不硬改。
+2. 【真实，已修-两处 Switch 开关状态无文字播报】ui/vault/VaultActivity 设置暗码页「显示暗码」Switch 与 ui/media/BatchRenameDialog「包含扩展名参与替换」Switch 均无 semantics 状态描述：Switch 标准朗读虽报开闭，但标签为相邻独立 Text，读屏在开关上只听见开关声不知开关对象，且与播放器「仅靠颜色或图标区分」的既有补强（第154批 Slider 状态描述）口径不一致。修法：library/A11yLabels 新增 switchStateLabel 纯逻辑（标签加「，已开启/已关闭」、空标签只读状态），两处 Switch 经 Modifier.semantics 的 stateDescription 接线带对象名与状态；VaultActivity 同文件补 stateDescription 标准导入，BatchRenameDialog 跨包补 A11yLabels 与 semantics 与 stateDescription 标准导入。
+3. 【真实，已修-保险箱备份与批量进度条无百分比播报】ui/vault/VaultActivity 备份导出与批量处理两处「处理中」AlertDialog 的 LinearProgressIndicator 均无状态描述：确定型时读屏只报不知进度的进度条、不确定型读屏无响应，文案行（busy 短语）不含已完成比例。修法：A11yLabels 新增 progressStateLabel 纯逻辑（fraction 非空读「已完成 N%」整数向下取整并钳 0..100、为空读传入的不确定文案），两弹窗确定与不确定型进度条经 semantics 的 stateDescription 接线同源；导入进度条（Dialog 全屏面）与完整性校验进度条已有文案行计数，本批不动以免同类改动扩散。
+4. 【核查合格不改-保险箱条目读屏泄露口径】VaultNodeRow 名称文本经 A11yLabels.vaultNodeLabel 朗读点明「文件夹：」与「已置顶」，更多按钮经 vaultNodeMoreLabel 带节点名，锁定页文案已写未解锁不显示条目名称，节点不存在时列表为空。读屏口径与视觉口径一致：保险箱已解锁时读屏用户与视觉用户见同一文件名，未解锁时均无泄露。本批不另设保险箱行读屏脱敏开关（属新功能且会与视觉分离）。
+5. 【核查合格不改-触控目标与仅靠颜色区分】MediaLibraryActivity 卡片与分组更多按钮均显式 Modifier.size(48.dp) 达标，IconButton 默认 48dp 触控区且图标声明 24dp 不改变可点区；播放器中央播放钮 72dp、工具栏 IconButton 均默认达标，未发现小于 48dp 的可点元素（size 16dp 与 24dp 命中均为图标自身或进度圈，非可点区）；档位选中、置顶、收藏、评分、暂停态均有（当前）后缀或状态文案或语义 selected，非仅靠颜色。保险箱导入全屏 Dialog 拦截穿透且有取消按钮，弹窗焦点走系统默认顺序（标题与文案与按钮），本批不改焦点序。
+6. 【核查合格不改-播放进度与队列播报】播放器 Slider 已以 stateDescription 报已播与总时长（第154批 A11yLabels.playbackProgressLabel）、中央钮描述随播放态切换、队列行经 episodeLine 带「正在播放：」前缀，均已落地，本批复核仍在。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch199A11yTest（2 test，纯逻辑无需 Robolectric）：开关状态六组合手工复算（显示暗码开为「显示暗码，已开启」关为「显示暗码，已关闭」、空标签只读「已开启」、空白标签只读「已关闭」、包含扩展名关为「包含扩展名参与替换，已关闭」）；进度状态九组合手工复算（0f 为 0%、0.5f 为 50%、0.999f 向下取整 99%、1f 为 100%、1.2f 钳 100%、负数钳 0%、null 读传入文案且空白归空）。新增 A11yLabels.switchStateLabel 与 progressStateLabel 纯逻辑供两 Switch 与两进度弹窗及单测同源；VaultActivity 同文件补 stateDescription 导入、frac 局部变量在两弹窗内均调用前声明，BatchRenameDialog 跨包补 A11yLabels 与 semantics 与 stateDescription 标准导入；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，Int 与 Long 比较走既有口径未新增数值比较，Box 的 align 未涉及（未新增 Box 代码）、Column 的水平对齐参数未涉及。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读屏下显示暗码开关朗读带对象与开闭、批量重命名包含扩展名开关朗读、保险箱备份与批量处理进度条朗读百分比、保险箱锁定页读屏不泄露条目名、其余图标按钮与触控行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.86/241、暗码 6 位与节流保留（未动解锁链，仅显示暗码开关补状态朗读）、无新增网络权限与依赖、保险箱不落明文（状态文案只含开关对象名与百分比，不含条目名、不落盘）、向后兼容（视觉与交互逐字不变，仅读屏状态描述增加）。
