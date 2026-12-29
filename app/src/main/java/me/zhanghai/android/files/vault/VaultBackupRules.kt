@@ -363,7 +363,11 @@ object VaultBackupRules {
             ws()
             if (expect(']')) return out
             var guard = 0
-            while (i < len && guard++ < 10000) {
+            var closed = false
+            while (i < len) {
+                // 第343修：条目计数上限与导出侧 MAX_BLOBS 口径一致（清单含 vault.json 与 index.bin 共 +2）；
+                // 超限直接判损坏返回 null。旧 guard 10000 只截断到 10000 条静默返回半截清单，会误杀合法大备份并放过截断清单。
+                if (++guard > MAX_BLOBS + 2) return null
                 ws()
                 if (!expect('{')) return null
                 var path: String? = null; var size: Long? = null; var sha: String? = null
@@ -397,10 +401,10 @@ object VaultBackupRules {
                 out.add(EntryInfo(p, sz.coerceAtLeast(0L), h))
                 ws()
                 if (expect(',')) continue
-                if (expect(']')) break
+                if (expect(']')) { closed = true; break }
                 return null
             }
-            return out
+            return if (closed) out else null
         }
         companion object { operator fun invoke(s: String): JsonLite? = JsonLite(s) }
     }
