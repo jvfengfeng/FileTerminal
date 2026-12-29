@@ -881,6 +881,8 @@ object MediaLibrary {
         if (!ProgressRemovalLogic.contains(progress, key)) return false
         val next = ProgressRemovalLogic.removed(progress, key)
         progress.clear(); progress.putAll(next)
+        // 第216批：清除进度同步回滚条目累计时长为0，保持条目累计与进度累计同源（日历按日累计不回滚，已发生时间不可抹）
+        libraryItems[key]?.let { libraryItems[key] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked()
         bump()
         true
@@ -891,7 +893,12 @@ object MediaLibrary {
     fun clearProgressForKeys(keys: Collection<String>): Int = synchronized(lock) {
         val cleared = BatchClearProgress.cleared(progress, keys)
         val changed = progress.size - cleared.size
-        if (changed > 0) { progress.clear(); progress.putAll(cleared); scheduleSaveLocked(); bump() }
+        if (changed > 0) {
+            progress.clear(); progress.putAll(cleared)
+            // 第216批：批量清进度同步回滚被清条目累计时长（日历按日累计不回滚）
+            for (k2 in keys) libraryItems[k2]?.let { libraryItems[k2] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
+            scheduleSaveLocked(); bump()
+        }
         changed
     }
 
@@ -1058,6 +1065,8 @@ object MediaLibrary {
             .map { it.key }
         if (keys.isEmpty()) return 0
         keys.forEach { progress.remove(it) }
+        // 第216批：清最近记录与清进度同口径，被清条目累计时长同清为0（日历按日不回滚）
+        for (k3 in keys) libraryItems[k3]?.let { libraryItems[k3] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked()
         bump()
         keys.size

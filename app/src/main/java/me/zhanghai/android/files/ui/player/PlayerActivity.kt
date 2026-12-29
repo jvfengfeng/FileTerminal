@@ -125,6 +125,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.DisplayScaleRules
 import me.zhanghai.android.files.library.ErrorMessageRules
@@ -957,8 +958,11 @@ private fun PlayerRoot(
             val curPos = player.currentPosition.coerceAtLeast(0L)
             if (playing && curKey != null) {
                 if (curKey == lastKey) {
-                    val delta = curPos - lastPos
-                    if (delta in 1..2000) MediaLibrary.addSpentMs(curKey, delta)
+                    // 第216批：观看时长按真实墙钟口径记账——位置增量除以倍速（倍速下位置前进快于墙钟，
+                    // 原口径把2倍速的10分钟内容记成20分钟壁钟，与阅读前台同为墙钟不一致）
+                    val posDelta = curPos - lastPos
+                    val wallDelta = MediaLibraryQuery.wallClockSpentMs(posDelta, player.playbackParameters.speed)
+                    if (wallDelta in 1..2000) MediaLibrary.addSpentMs(curKey, wallDelta)
                 }
             }
             lastKey = curKey; lastPos = curPos

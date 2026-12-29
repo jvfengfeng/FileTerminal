@@ -72,6 +72,17 @@ object MediaLibraryQuery {
     /** 单次时长增量钳制：负数→0，超过上限按上限计（防止挂机/切后台未暂停刷爆）。 */
     fun clampSpentDelta(deltaMs: Long, maxMs: Long = 60_000L): Long = deltaMs.coerceIn(0L, maxMs.coerceAtLeast(0L))
 
+    // 第216批：视频观看墙钟增量纯逻辑——位置增量除以倍速得真实观看秒数；倍速非法（小于等于0、无穷）按1倍速；位置回拖或未前进归0
+    fun wallClockSpentMs(positionDeltaMs: Long, speed: Float): Long {
+        if (positionDeltaMs <= 0L) return 0L
+        val s = if (speed.isNaN() || speed.isInfinite() || speed <= 0f) 1f else speed
+        val wall = (positionDeltaMs.toDouble() / s.toDouble()).toLong()
+        return wall.coerceAtLeast(0L)
+    }
+
+    // 第216批：清除进度回滚累计的纯逻辑——进度清除后条目累计同清为0，日历按日累计不回滚（已发生的时间不可抹）
+    fun spentAfterProgressClear(): Long = 0L
+
     /** 批量组装条目与对应进度（按 key 关联），保持条目原顺序。 */
     fun entries(items: List<MediaItem>, progresses: List<MediaProgress>): List<MediaEntry> {
         val byKey = progresses.associateBy { it.key }
