@@ -20,8 +20,17 @@ object GestureLevels {
     fun restoreVolume(storedPercent: Int, hasValue: Boolean): Float =
         if (!hasValue) DEFAULT_VOLUME else clampVolume(storedPercent / 100f)
 
+    // 第192批：亮度无记录时恢复跟随系统(-1)，不再强制 0.5 覆盖系统自动亮度，与三个阅读器口径一致；
+    // 有记录按百分比换算并钳制（用户在播放器竖滑过的亮度记忆不变）。
     fun restoreBrightness(storedPercent: Int, hasValue: Boolean): Float =
-        if (!hasValue) DEFAULT_BRIGHTNESS else clampBrightness(storedPercent / 100f)
+        if (!hasValue) exitValue() else clampBrightness(storedPercent / 100f)
+
+    /** 退出播放器时恢复跟随系统的窗口亮度（-1），与阅读器 exitValue 同口径。 */
+    fun exitValue(): Float = -1f
+
+    /** 竖滑起点当前亮度：窗口已设值(>=0)取该值并钳制；跟随系统(-1)时从默认 0.5 起滑。 */
+    fun dragStartBrightness(currentValue: Float): Float =
+        if (currentValue >= 0f) clampBrightness(currentValue) else DEFAULT_BRIGHTNESS
 
     fun toPercent(level: Float, isBrightness: Boolean): Int {
         val v = if (isBrightness) clampBrightness(level) else clampVolume(level)

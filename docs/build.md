@@ -3826,3 +3826,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 file/BmeBatch191OpenRouteTest（2 test，纯逻辑无需 Robolectric/Paths）：弱 MIME 五组合手工复算（通用二进制大小写不敏感为真，text/video/image 为假）、ts 与 pdf 扩展名六组合手工复算（ts+typescript 为真、ts+视频 MIME 为假、tsx 为假、pdf 大小写为真、pd 为假）。新增 file/OpenRouteRules191 纯逻辑供 FileListFragment 与单测同源；FileListFragment 跨包补 OpenRouteRules191 标准导入，mime 与 extension 局部变量均在门控前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无扩展名二进制文件回系统打开方式而非文本编辑器、真 ts 视频回系统选择而代码 ts 进文本编辑器、正常强 MIME 文件内置打开行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.78/233、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链）、向后兼容（强 MIME 内置打开路径逐字不变，仅弱 MIME 与视频 ts 由强制内置改为回系统打开方式）。
+
+### 第192批：屏幕方向与传感器边界排查修复（1.10.79/234）
+
+> 暂停新大功能，不加字号间距类设置；只查方向锁定与旋转、传感器与亮度的真实边界：视频方向与系统旋转开关、旋转后进度字幕保留、漫画横屏双页、方向锁退出恢复、折叠姿态布局、亮度自动调节冲突。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位 screenOrientation 与亮度传感器与折叠姿态与漫画双页链路，并 explain PlayerActivity，再回源码逐项确认（第97批已核旋转不重建保进度、第155批已修横竖分屏布局重叠，本批在其上补播放器亮度与系统自动亮度的冲突口径）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-播放器亮度与系统自动亮度冲突及退出不恢复】ui/player/PlayerActivity 经 GestureLevels.restoreBrightness 在启动时无条件写死窗口亮度：无记录时强制 0.5，覆盖系统自动亮度，夜间或强光下播放器画面与系统亮度策略脱节；且 PlayerRoot 无任何 onDispose 恢复，退出播放器后窗口亮度仍停在最后的手势档位，而三个阅读器（Novel、Manga、Pdf）均在 onDispose 恢复 exitValue 跟随系统。修法：GestureLevels 新增 exitValue（-1）与 dragStartBrightness 纯逻辑，无记录恢复改为跟随系统（-1），竖滑起点跟随系统时从默认 0.5 起滑（内部钳制不变），PlayerRoot 的 player 级 DisposableEffect onDispose 补写恢复 -1 与阅读器对账；有记录的用户竖滑记忆（百分比换算与钳制）逐字不变。同步旧单测 BmeBatch14Test 中 restoreBrightness 无记录期望由 0.5 改为 -1。
+2. 【核查合格不改-视频方向与旋转开关、旋转后进度字幕保留】全仓无 requestedOrientation 运行时设置，方向仅由 Manifest 决定：Player 无 screenOrientation 可随系统旋转（含竖横互转与画中画），三阅读器与主界面等锁定 portrait；Player 与三阅读器均声明 configChanges orientation 与 screenSize 等，旋转不重建组合，播放位置靠约 1 秒轮询加 ON_STOP 与 onDispose 存档、字幕开关与字幕大小等靠 prefs 恢复（第97批已核），旋转切换保留既有状态不改。
+3. 【核查合格不改-漫画横屏双页与折叠姿态布局】漫画双页由用户显示模式驱动（perSpread 为 2 或 1，封面单独一页由 MangaPaging 纯逻辑换算，预加载同口径），不按横竖屏自动切换，既有模式设置即预期口径；全仓无传感器监听与折叠姿态 API 依赖，布局只随可用宽高经 ResponsiveLayout 纯逻辑（列数、对白最大高、正文宽）自然重组，分屏与折叠展开收起时窗口尺寸变化触发重排（第155批已修横竖分屏重叠），不引入 WindowInfo 类新符号。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch192OrientationTest（2 test，纯逻辑无需 Robolectric）：恢复四组合手工复算（无记录跟随系统 -1，有记录 40 为 0.4、0 钳 0.01、150 钳 1.0）、退出与竖滑起点六组合手工复算（退出恒 -1、已设值 0.8 与超界 2 钳 1.0、跟随系统 -1 与 -0.5 回默认 0.5）。GestureLevels 为纯逻辑供 PlayerActivity 与单测同源，PlayerActivity 同包无新增跨包导入，exitAttrs 局部变量在 onDispose 内先声明后用；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步除第 1 项口径变更外）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串无反斜杠。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：首次播放未竖滑过亮度时跟随系统自动亮度、竖滑过的亮度记忆不变、退出播放器后系统亮度恢复跟随、旋转时播放进度与字幕状态保留）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.79/234、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批未触保险箱文件链，保险箱视频亮度同样在窗口层恢复）、向后兼容（有亮度记录的播放会话行为逐字不变，仅无记录默认与退出恢复对齐阅读器口径）。

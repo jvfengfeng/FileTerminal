@@ -435,6 +435,10 @@ private fun PlayerRoot(
     DisposableEffect(player) {
         onDispose {
             segAms = VideoSegmentLoop.UNSET; segBms = VideoSegmentLoop.UNSET
+            // 第192批：退出播放器恢复窗口亮度跟随系统(-1)，与三个阅读器口径一致（纯判定见 GestureLevels.exitValue）
+            val exitAttrs = activity.window.attributes
+            exitAttrs.screenBrightness = GestureLevels.exitValue()
+            activity.window.attributes = exitAttrs
             (activity as? PlayerActivity)?.pipPlayer = null
             saveProgress()
             player.release()
@@ -1180,7 +1184,8 @@ private fun PlayerRoot(
                             isLeft = offset.x < size.width / 2f
                             startValue = if (isLeft) {
                                 val attrs = activity.window.attributes
-                                if (attrs.screenBrightness >= 0f) attrs.screenBrightness else 0.5f
+                                // 第192批：竖滑起点跟随系统时从默认档起滑（纯判定见 GestureLevels.dragStartBrightness）
+                                GestureLevels.dragStartBrightness(attrs.screenBrightness)
                             } else {
                                 player.volume
                             }

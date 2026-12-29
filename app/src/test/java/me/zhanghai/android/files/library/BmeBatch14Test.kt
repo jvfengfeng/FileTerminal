@@ -21,7 +21,7 @@ class BmeBatch14Test {
         assertEquals(0.7f, GestureLevels.restoreVolume(-1, false), 0.0001f)
         assertEquals(0.4f, GestureLevels.restoreVolume(40, true), 0.0001f)
         assertEquals(1f, GestureLevels.restoreVolume(999, true), 0.0001f)
-        assertEquals(0.5f, GestureLevels.restoreBrightness(-1, false), 0.0001f)
+        assertEquals(-1f, GestureLevels.restoreBrightness(-1, false), 0.0001f)
         assertEquals(0.01f, GestureLevels.restoreBrightness(0, true), 0.0001f)
         // 百分比互转与拖动增量
         assertEquals(70, GestureLevels.toPercent(0.7f, false))
