@@ -203,6 +203,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private lateinit var navigationFragment: NavigationFragment
 
     private lateinit var menuBinding: MenuBinding
+    // 第261批：搜索展开前工具栏标题暂存（展开时标题行收口、收起恢复）
+    private var toolbarTitleBeforeSearch: String? = null
 
     private lateinit var overlayActionMode: ToolbarActionMode
 
@@ -680,6 +682,18 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onSearchViewExpandedChanged(expanded: Boolean) {
         updateViewSortMenuItems()
+        // 第261批：搜索展开时工具栏固定标题与搜索框同屏只留搜索框，收起恢复标题（标题原文由 onPickOptionsChanged 写入，此处随展开态收口）
+        if (SearchFilter.shouldShowToolbarTitle(expanded)) {
+            if (toolbarTitleBeforeSearch.isNullOrEmpty()) {
+                toolbarTitleBeforeSearch = requireActivity().title?.toString()
+            }
+            requireActivity().title = toolbarTitleBeforeSearch
+        } else {
+            if (toolbarTitleBeforeSearch.isNullOrEmpty()) {
+                toolbarTitleBeforeSearch = requireActivity().title?.toString()
+            }
+            requireActivity().title = ""
+        }
     }
 
     private fun onFileListChanged(stateful: Stateful<List<FileItem>>) {
@@ -690,7 +704,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             // 第255批：无文件失败时错误区已显详细错误，副标题不再重复泛化错误标记
             stateful is Failure -> binding.toolbar.subtitle = if (StorageAccessRules.shouldShowGenericFailureSubtitle(hasFilesEarly)) getString(R.string.error) else null
             stateful is Loading && !isSearching -> binding.toolbar.setSubtitle(R.string.loading)
-            else -> binding.toolbar.subtitle = getSubtitleAndSearchCount(files!!)
+            else -> binding.toolbar.subtitle = if (SearchFilter.searchedEmptyShouldClearSubtitle(isSearching, shownCountForSubtitle(files), stateful is Success)) null else getSubtitleAndSearchCount(files!!)
         }
         val hasFiles = !files.isNullOrEmpty()
         // 第 156 批：空状态与计数以隐藏过滤后的实际显示项为准（全隐藏文件夹不再误报加载完仍无件却计数非空）
@@ -768,7 +782,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         updateAdapterFileList()
         val files = viewModel.fileListStateful.value
         if (files != null && viewModel.searchState.isSearching) {
-            binding.toolbar.subtitle = getSubtitleAndSearchCount(files)
+            // 第261批：筛选后无命中时副标题清空，只留空状态单行提示，与搜索无命中同口径
+            binding.toolbar.subtitle = if (SearchFilter.searchedEmptyShouldClearSubtitle(true, shownCountForSubtitle(files), true)) null else getSubtitleAndSearchCount(files)
         }
     }
 
@@ -803,6 +818,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
         }
         return result
+    }
+
+    // 第261批：副标题计数口径辅助（与 getSubtitleAndSearchCount 的 shown 同源：可见数或筛选后数）
+    private fun shownCountForSubtitle(files: List<FileItem>?): Int {
+        if (!viewModel.searchState.isSearching) return 1
+        val visible = visibleFilesAfterHiddenFilter(files ?: emptyList())
+        return if (viewModel.searchFilter.isEmpty) visible.size else applySearchFilterToAdapter(visible).size
     }
 
     private fun getSubtitleAndSearchCount(files: List<FileItem>): String {

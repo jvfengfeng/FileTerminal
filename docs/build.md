@@ -4823,3 +4823,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filelist/BmeBatch260BreadcrumbDedupTest（2 test，纯逻辑无需 Robolectric）：手工复算根名同名去重（原样与去空白）、异名保留、空轨迹与空根名保留、返回上级菜单显隐两档。局部变量先声明后用，跨包 import 已核（接入均为既有符号，FileListDisplayRules 同包无需新导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，MenuBinding 参数表已核。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：子目录溢出菜单不再显返回上级且面包屑上级项仍可返回、回到顶层后菜单返回上级项恢复显隐、面包屑选中与滚动不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.147/302、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示收口、轨迹与导航口径不变）、向后兼容（面包屑跳转、长按复制路径与打开新任务不变，仅菜单一入口收口）。
+
+### 第261批：搜索界面 UI 重叠重复排查修复（1.10.148/303）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查文件搜索界面：搜索框与标题及返回入口重复、搜索历史与建议重复显示、结果计数与空状态文案重复、长文件名截断无省略、清除按钮与输入内容遮挡、搜索中状态与结果列表重叠。先用 graphify query 搜索视图筛选历史与 explain SearchFilter 定位，再回源码核对 setUpSearchView 与展开态、副标题计数与空状态、筛选对话框、SearchView 布局修正类与结果列表项的省略。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-搜索展开时标题与搜索框双上下文】展开态工具栏仍显固定标题（经 activity title 写入）且搜索框展开占同一工具栏，两处当前上下文同屏。修法：SearchFilter 新增 shouldShowToolbarTitle 纯逻辑（展开隐藏、收起恢复），FileListFragment 在展开回调中暂存原标题并随展开态收口，收起恢复；标题原文口径与 onPickOptionsChanged 写入不变。
+2. 【真实，已修-搜索无命中时副标题与空状态双报】搜索无命中且成功加载时，工具栏副标题仍报基础计数（含子集与筛选摘要），空状态区又报没有找到某词的单行提示，同一无命中结果上下双报。修法：SearchFilter 新增 searchedEmptyShouldClearSubtitle 纯逻辑（搜索中且显示数为零且成功时清空副标题），FileListFragment 的 onFileListChanged 与 onSearchFilterChanged 两处副标题写入口改走同口径；有命中、非搜索、加载或失败态不误清。附带 shouldShowSubtitleWhileSearching 纯逻辑判定（展开态不显搜索副标题），口径记录在案但当前副标题在展开态的显隐仍由既有 when 分支决定，故不另改该路径渲染，避免与第239批副标题口径冲突。
+3. 【核查合格不改-历史建议、清除按钮、长文件名与加载重叠】本项目搜索无历史与建议数据源（SearchView 未接建议适配器），不存在历史与建议双显；清除按钮由 FixLayoutSearchView 对 search_close_btn 加水平内边距并清空编辑框与关闭按钮间距（leftMargin 归零），输入内容不被清除按钮遮挡；结果项文件名走列表项既有省略截断；搜索中进度仅以刷新指示（isRefreshing 在搜索中且有文件时显示）呈现、列表区不另叠进度条，与结果列表不重叠。不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch261SearchDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算展开态标题两档、展开与收起副标题四档、无命中清副标题五档（含计数为一与失败态不误清）。局部变量先声明后用，跨包 import 已核（接入均为既有符号：SearchFilter 与 FileListDisplayRules 同包、ViewModel 既有引用，shownCountForSubtitle 为页内既有函数组新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，Filter 与 Entry 参数表已核。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：展开搜索时工具栏标题消失只留搜索框、收起恢复标题、搜索无命中时副标题清空只剩空状态一行、有命中与筛选恢复时副标题不变、暗码提交与错误词当搜索口径不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.148/303、暗码 6 位与节流保留（未触，展开收口不触暗码判定）、无新增网络权限与依赖、保险箱不落明文（仅展示收口、搜索与筛选口径不变）、向后兼容（搜索进入退出、筛选与计数口径不变，仅两处同屏双显收口）。

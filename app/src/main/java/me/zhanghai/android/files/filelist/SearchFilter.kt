@@ -158,6 +158,13 @@ object SearchFilter {
         return parts.joinToString(" · ")
     }
 
+    // 第261批：搜索展开态显隐纯逻辑——展开时工具栏标题与搜索框同为当前输入上下文，只留搜索框；收起时标题恢复。筛选摘要与副标题计数在展开态同屏时仍由副标题承载，不另设第二处计数。
+    fun shouldShowToolbarTitle(searchExpanded: Boolean): Boolean = !searchExpanded
+
+    fun shouldShowSubtitleWhileSearching(searchExpanded: Boolean, isSearching: Boolean): Boolean = isSearching && !searchExpanded
+
+    fun searchedEmptyShouldClearSubtitle(isSearching: Boolean, shownCount: Int, isSuccess: Boolean): Boolean = isSearching && shownCount <= 0 && isSuccess
+
     /** 清空筛选结果：永远回到空筛选。 */
     fun cleared(): Filter = Filter()
 }
