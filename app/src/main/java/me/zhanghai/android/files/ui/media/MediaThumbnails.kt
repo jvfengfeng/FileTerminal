@@ -93,8 +93,13 @@ object MediaThumbnails {
     /** 第132批：保险箱条目上锁期间任何封面（含自定义）缓存不对外返回，防锁定态旧 Bitmap 经 cached() 泄露。 */
     fun cached(key: String, type: String): Bitmap? {
         if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return null
-        return cache.get(CoverCacheKeys.customKey(key, type))
-            ?: cache.get(fingerprintedKey(key, type))
+        // 第202批：自定义封面只认内容哈希键（load 以哈希键入缓存），旧裸键不再作图源，防换图后旧裸键串图
+        val customBytes = loadCustomCoverBytes(key)
+        if (customBytes != null) {
+            val hk = CoverCacheKeys.customKey(key, type, CoverCacheKeys.shortHash(customBytes))
+            cache.get(hk)?.let { return it }
+        }
+        return cache.get(fingerprintedKey(key, type))
             ?: cache.get(cacheKey(key, type))
     }
 
@@ -128,12 +133,27 @@ object MediaThumbnails {
         coverVersion++
     }
 
+    /** 第202批：节点删改或内容替换后失效该保险箱条目的全部封面键（含自定义变体与失败标记），不落盘。 */
+    fun invalidateVaultKey(key: String) {
+        fun belongs(cacheKey: String): Boolean {
+            val sep = cacheKey.indexOf('|')
+            if (sep < 0) return false
+            val afterType = cacheKey.substring(sep + 1)
+            return afterType == key || afterType.startsWith(key + "|")
+        }
+        cache.snapshot().keys.filter { belongs(it) }.forEach { cache.remove(it) }
+        synchronized(failedAt) {
+            failedAt.keys.filter { belongs(it) }.toList().forEach { failedAt.remove(it) }
+        }
+    }
+
     /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
     fun clearVault() {
-        val keys = cache.snapshot().keys.filter { it.contains("|v:") }
+        // 第202批：按首竖线后条目键判保险箱（CoverCacheKeys.isVaultCacheKey），本地路径含该子串不再误清
+        val keys = cache.snapshot().keys.filter { CoverCacheKeys.isVaultCacheKey(it) }
         keys.forEach { cache.remove(it) }
         synchronized(failedAt) {
-            failedAt.keys.filter { it.contains("|v:") }.forEach { failedAt.remove(it) }
+            failedAt.keys.filter { CoverCacheKeys.isVaultCacheKey(it) }.forEach { failedAt.remove(it) }
         }
     }
 
@@ -150,6 +170,8 @@ object MediaThumbnails {
             cache.get(hk)?.let { return it }
             val bmp = decodeImageThumb(customBytes, MAX_DIMEN)
             if (bmp != null) {
+                // 第202批：解码期间若保险箱已上锁则不回填缓存（返回值仍交调用方当次展示，cached 在锁定态恒不对外返回）
+                if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return bmp
                 cache.snapshot().keys.filter { CoverCacheKeys.isCustomCoverKey(it, key, type) && it != hk }.forEach { cache.remove(it) }
                 cache.put(hk, bmp)
                 return bmp
@@ -179,7 +201,10 @@ object MediaThumbnails {
             null
         }
         if (bitmap != null) {
-            cache.put(ck, bitmap)
+            // 第202批：生成期间已上锁则不回填自动封面缓存，防 clearVault 后迟到写入复活锁定态图
+            if (!(key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true)) {
+                cache.put(ck, bitmap)
+            }
             failedAt.remove(ck)
         } else {
             failedAt[ck] = System.currentTimeMillis()

@@ -59,6 +59,8 @@ private fun initializeVault() {
 
         override fun onVaultNodeDeleted(context: Context, nodeId: String) {
             MangaBooks.evictCache(context, "v:$nodeId")
+            // 第202批：节点删除同步失效其媒体库封面（含自定义变体），防同 id 重建或恢复后串旧图
+            runCatching { MediaThumbnails.invalidateVaultKey("v:$nodeId") }
         }
 
         override fun onExpiredTrashPurged(context: Context) {

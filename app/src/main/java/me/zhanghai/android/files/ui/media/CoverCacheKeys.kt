@@ -37,6 +37,17 @@ object CoverCacheKeys {
     fun fingerprint(size: Long, mtimeMillis: Long): String =
         FINGERPRINT_PREFIX + size.coerceAtLeast(-1L).toString() + ":" + mtimeMillis.coerceAtLeast(-1L).toString()
 
+    /** 第202批：自定义封面键的全部键段（无哈希裸键 与 哈希键）：cached 同图命中须按内容哈希取键，裸键不直接作图源防同名串图。 */
+    fun customKeyVariants(key: String, type: String): List<String> = listOf(customKey(key, type))
+
+    /** 第202批：该缓存键是否属保险箱条目（上锁清理与锁定门禁共用）：首个竖线后即为条目键，v: 前缀判保险箱，本地 f: 路径含该子串不被误判。 */
+    fun isVaultCacheKey(cacheKey: String): Boolean {
+        val sep = cacheKey.indexOf('|')
+        if (sep < 0) return false
+        val afterType = cacheKey.substring(sep + 1)
+        return afterType.startsWith("v:")
+    }
+
     /** 第132批：指纹段是否合法（旧裸段/空段均视为无指纹）。 */
     fun isFingerprinted(body: String): Boolean = body.startsWith(FINGERPRINT_PREFIX)
     fun customKey(key: String, type: String): String = autoKey(key, type) + CUSTOM_SUFFIX

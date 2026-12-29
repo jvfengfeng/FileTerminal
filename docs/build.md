@@ -3986,3 +3986,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch201NaturalSortTest（2 test，纯逻辑无需 Robolectric/Paths/org.json）：次级键手工复算（A 码点 65 小于 a 的 97、大写在前双向、完全同名 0、置顶同组目录优先不变）；饱和界手工复算（300 与 256 钳 254、大于 44 与 1 与 0 原样、钳后序大于 44）。Collator 键字节串与大目录预计算同源由生产代码对账（toByteArray 逐字节映射），前导零饱和单测以 minOf 界对账。未新增 produceState、java.time、图标、权限或网络；跨包补 import 仅 FileListAdapter 同包文件新增 java.nio.charset.StandardCharsets 标准导入（同文件 Locale 既有，局部变量 nameKeyText 调用前声明），VaultPin 与其单测同包 vault 无跨包引用；注释均为行注释无块定界符字面序列（VaultPin 两处块注释为既有标准渲染，新增行均行注释），Int 与 Long 比较均走 compareTo 既有口径未新增跨型减法。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超 2000 项目录名称排序与小目录下同名次序一致、大小写与重音名次序不再随阈值漂移、长前导零数值段次序单调、保险箱大小写双生名行序稳定、其余排序与分组及置顶行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.88/243、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（VaultPin 仅比较节点名字符串不触密文与内容）、向后兼容（常规长度数字段与小目录、媒体库六排序逐值不变，超阈值目录名键由源字符串序改为与小列表一致的 Collator 键序、超长前导零由回绕碰撞改饱和、双生名由插入序改原文序）。
+
+### 第202批：缩略图与封面缓存一致性排查修复（1.10.89/244）
+
+> 暂停新大功能，不加字号间距类设置；只查缩略图与封面缓存一致性真实边界：源改名/覆盖/删除后旧图残留串图、缓存键是否含修改时间与大小、保险箱缩略图是否明文落盘或上锁残留、超大图采样与内存上限、容量淘汰是否误删在显图、自定义封面与自动封面优先级。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（仅收紧缓存键与失效时机，不改封面存储格式）。本批先用 graphify query 定位 MediaThumbnails 与 CoverCacheKeys 并 explain MediaThumbnails，再回源码核对 MediaThumbnails 的 cached/load/clearVault、AppInitializers 的 VaultCacheHooks 接线、VaultManager 的节点删除钩子、文件列表 Coil 缩略图入口与 ImageDecodeRules 采样；第112、132批既有修复本批复核不回退。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-自定义封面裸键可作图源串图】ui/media/MediaThumbnails.cached 原先查无内容哈希的自定义裸键，而 load 路径自第132批起只以内容哈希键入缓存：同键换图后旧裸键（其他路径入缓存的旧图）在新图就绪前仍被 cached 当自定义封面返回，与换图必换键口径矛盾。修法：cached 改先读自定义字节算哈希，只认对应哈希键；无自定义字节时裸键不再作图源（回落到指纹自动键）。自定义优先于自动的既有次序不变。
+2. 【真实，已修-上锁与生成竞态使已清图回填】MediaThumbnails.load 在生成前判保险箱解锁态，而 clearVault 在 AppInitializers.onBeforeLock 同步执行：IO 线程在生成期间被上锁后，迟到的 cache.put 把保险箱封面重新写回缓存，锁定态 cached 的锁门禁虽挡对外返回，但图仍在内存留驻至下次淘汰、与上锁即清口径矛盾。修法：自定义与自动两条回填前复判解锁态，生成期间已上锁则不入缓存（当次返回值仍交调用方，cached 锁定态恒不返回）；clearVault 改按首竖线后条目键判保险箱（CoverCacheKeys.isVaultCacheKey 纯逻辑），本地路径含该子串不再误清。
+3. 【真实，已修-保险箱节点删除钩子未失效封面缓存】core VaultCacheHooks.onVaultNodeDeleted 在组合根原只清漫画阅读缓存（MangaBooks.evictCache），节点删除或恢复重建后媒体库封面（含自定义变体与失败标记）在内存中残留，同 id 后续条目可串旧图（指纹段虽会变，自定义哈希键在同图字节恢复时仍命中旧图且与新节点无关）。修法：新增 MediaThumbnails.invalidateVaultKey 按条目键段清除全部变体，钩子在清漫画缓存后同步调用；仅内存失效不删自定义封面密文文件，向后兼容。
+4. 【核查合格不改-自动封面指纹与改名覆盖口径】自动封面键含源指纹（本地 size 加 mtime、保险箱节点 size 加 lastModified），覆盖写同大小异时亦换键（第112与132批）；媒体库条目以绝对路径或节点 id 为键，源改名后登记键随媒体库 rename 同步迁移（节点 id 不随保险箱内改名变化，既有不变量），文件列表缩略图走 Coil 以 Path 加 attributes 为请求键且 dispose 后重绑，无跨文件串图面。删除后指纹查询无源回落空指纹但 load 在源不存在时生成失败并记失败标记，无旧图复活。
+5. 【核查合格不改-采样内存与容量淘汰】MediaThumbnails 解码先 bounds 读尺寸再按 ImageDecodeRules.sampleSize 采样（最长边 420、2 的幂），漫画归档超 256MiB 不做封面、自定义字节超 16MiB 不解码、视频首帧超 420 等比缩放，解码峰值受采样后尺寸约束；LRU 以 Bitmap.byteCount 计 24MiB 上限，淘汰的是最久未用条目，在显图由 Compose remember 持引用不依赖缓存命中，淘汰后重入走 cached 与 load 重新生成，不删正在显示的图源文件。
+
+#### 单测与约束核对
+- 新增 ui/media/BmeBatch202CoverConsistencyTest（2 test，纯逻辑无需 Robolectric/Paths）：保险箱键判定手工复算（自动与指纹与自定义哈希三形命中、本地路径含竖线段与 v: 子串三形不命中、无竖线与空键不命中）；自定义变体手工复算（裸键逐字、本地与保险箱各一条、裸键属自定义键）。新增 CoverCacheKeys.isVaultCacheKey 与 customKeyVariants 纯逻辑供 cached 与 clearVault 与单测同源，MediaThumbnails 跨包调用同属 ui.media 包无需新 import（AppInitializers 既有 MediaThumbnails import 上调用新增方法无需新 import）；局部变量先声明后用（hk 与 belongs 调用前声明）；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，Int 与 Long 比较均走既有口径未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：自定义封面换图后界面先显自动封面而非旧图、保险箱生成中上锁后缓存不回填且解锁重进正常生成、节点删除后同 id 重建不串旧封面、本地路径含竖线文件上锁不清其封面、常规封面与刷新行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.89/244、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（封面仍为内存 Bitmap 与既有密文自定义文件，本批仅改内存键与失效时机）、向后兼容（同图命中与自动指纹键逐字不变，仅裸键图源、上锁回填与删除残留三处收紧）。
