@@ -1315,8 +1315,8 @@ private fun PlayerRoot(
                 }
             }
 
-            // 第238批：中央提示在显期间隐藏中央播放钮，避免同位叠放（长按加速/亮度音量/倍速反馈提示期间）
-            if (PlayerControlLayout.shouldShowCenterPlayButton(hint != null, showSeekPreview != null)) IconButton(
+            // 第238批：中央提示在显期间隐藏中央播放钮，避免同位叠放（长按加速/亮度音量/倍速反馈提示期间）；第264批：缓冲期间同样隐藏（缓冲指示与播控钮同居中央）
+            if (PlayerControlLayout.shouldShowCenterPlayButton(hint != null, showSeekPreview != null, playbackState == Player.STATE_BUFFERING)) IconButton(
                 onClick = { togglePlay() },
                 modifier = Modifier
                     .align(Alignment.Center)

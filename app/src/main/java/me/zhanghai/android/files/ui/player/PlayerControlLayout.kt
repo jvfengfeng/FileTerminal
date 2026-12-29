@@ -14,6 +14,10 @@ object PlayerControlLayout {
     // 第238批：中央提示与中央播放钮同位叠放门控——提示在显期间播放钮隐藏（提示本身即当前反馈），避免加速中/亮度音量提示与播控钮同位读两遍
     fun shouldShowCenterPlayButton(hintShowing: Boolean, seekPreviewShowing: Boolean): Boolean = !hintShowing && !seekPreviewShowing
 
+    // 第264批：中央播控钮显隐纯逻辑（缓冲接入）。缓冲指示（PlayerView 的 SHOW_BUFFERING_WHEN_PLAYING）
+    // 与中央播控钮同居中央：缓冲期间播控钮须隐藏（缓冲指示即当前反馈），且缓冲为播放中态与暂停双显冲突时只保留缓冲一处。
+    fun shouldShowCenterPlayButton(hintShowing: Boolean, seekPreviewShowing: Boolean, buffering: Boolean): Boolean =
+        !hintShowing && !seekPreviewShowing && !buffering
     /** 字幕底部留白（dp）：控制栏可见且非画中画时把字幕抬到底栏上方，避免被控制栏遮挡；其余情况 0。 */
     fun subtitleBottomPaddingDp(controlsVisible: Boolean, inPip: Boolean): Int =
         if (controlsVisible && !inPip) 96 else 0
