@@ -56,8 +56,16 @@ class BmeBatch159ClipboardPasteTest {
         assertFalse(ClipboardPasteRules.isVaultNameAcceptable("a\\b"))
         assertFalse(ClipboardPasteRules.isVaultNameAcceptable(""))
         assertFalse(ClipboardPasteRules.isVaultNameAcceptable("a\u0007b"))
-        // 三字节中文 86 字 = 258 字节超 255 上限不可接受；85 字 = 255 字节可接受
-        assertFalse(ClipboardPasteRules.isVaultNameAcceptable("中".repeat(86)))
+        // 第220批归一与后端口径核对：本函数判定的是剪贴板归一后的候选名（调用方仍以 VaultManager 为准），
+        // 后端真实口径为 VaultBatchRename.isValidName / VaultManager.rename 对归一名再判（非空、非 "."/"..",
+        // 无 '/' 与 '\\'、无 <0x20 控制字符、UTF-8 ≤255 字节）。全角空格折半角后：纯全角归一为空不可接受，
+        // 内部全角折为单个半角可接受；首尾全角 trim 后为 "." 属保留名不可接受，均与后端对归一名的判定一致。
+        assertFalse(ClipboardPasteRules.isVaultNameAcceptable("\u3000\u3000"))
+        assertTrue(ClipboardPasteRules.isVaultNameAcceptable("a\u3000b.txt"))
+        assertFalse(ClipboardPasteRules.isVaultNameAcceptable("\u3000.\u3000"))
+        // 第220批同步旧断言：截断改为按 UTF-8 字节（原按字符截 255），三字节中文 86 字归一截为 85 字 = 255 字节，
+        // 归一名通过后端 ≤255 字节判定故可接受（原字符截断时候选仍 258 字节不可接受，旧断言已过时）；85 字本即达限可接受。
+        assertTrue(ClipboardPasteRules.isVaultNameAcceptable("中".repeat(86)))
         assertTrue(ClipboardPasteRules.isVaultNameAcceptable("中".repeat(85)))
     }
 
