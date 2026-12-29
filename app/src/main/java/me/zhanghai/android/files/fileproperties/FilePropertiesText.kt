@@ -36,4 +36,13 @@ object FilePropertiesText {
     fun isZeroDurationMillis(durationMs: Long): Boolean = durationMs <= 0L
 
     fun isZeroDimension(width: Int, height: Int): Boolean = width <= 0 || height <= 0
+
+    // 第219批：文件夹遍历大小饱和累加（纯逻辑）。原基本页无界累加异常属性值时回绕为负被误显零，负大小按零求和钳上限。
+    fun saturatingAdd(acc: Long, size: Long): Long {
+        val cur = acc.coerceAtLeast(0L)
+        val addv = size.coerceAtLeast(0L)
+        return if (cur > Long.MAX_VALUE - addv) Long.MAX_VALUE else cur + addv
+    }
+
+    fun sumFolderSizes(sizes: Collection<Long>): Long = sizes.fold(0L) { acc, s -> saturatingAdd(acc, s) }
 }

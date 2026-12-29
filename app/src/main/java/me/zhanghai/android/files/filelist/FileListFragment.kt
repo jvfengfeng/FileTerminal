@@ -76,6 +76,7 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.OpenRouteRules191
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.file.intentType
 import me.zhanghai.android.files.file.isApk
 import me.zhanghai.android.files.file.isAudio
 import me.zhanghai.android.files.file.isImage
@@ -1321,8 +1322,23 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun shareFiles(files: FileItemSet) {
-        shareFiles(files.map { it.path }, files.map { it.mimeType })
-        viewModel.selectFiles(files, false)
+        // 第219批：分享启动失败（无应用）保留选择集供重试并提示，不提前清选假成功；成功清选。跨大类类型收敛通配时附加提示。
+        val paths = files.map { it.path }
+        val mimeTypes = files.map { it.mimeType }
+        val started = try {
+            shareFiles(paths, mimeTypes)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            showToast(me.zhanghai.android.files.util.ShareAccessRules.shareResultLine(me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.FAILED, paths.size))
+            false
+        }
+        if (started) {
+            viewModel.selectFiles(files, false)
+            val outcome = me.zhanghai.android.files.util.ShareAccessRules.outcomeOf(true, mimeTypes.intentType)
+            if (outcome == me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.WILDCARD_SUCCESS) {
+                showToast(me.zhanghai.android.files.util.ShareAccessRules.shareResultLine(outcome, paths.size))
+            }
+        }
     }
 
     private fun selectAllFiles() {

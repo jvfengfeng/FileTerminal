@@ -160,7 +160,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                         return FileVisitResult.CONTINUE
                     }
                     path?.let { ++count }
-                    attributes?.let { size += it.size() }
+                    attributes?.let { size = FilePropertiesText.saturatingAdd(size, it.size()) }
                     exception?.printStackTrace()
                     val currentTimeMillis = System.currentTimeMillis()
                     if (currentTimeMillis >= lastTimeMillis + intervalMillis) {

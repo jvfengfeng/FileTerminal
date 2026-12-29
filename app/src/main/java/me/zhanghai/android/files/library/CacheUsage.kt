@@ -39,6 +39,15 @@ object CacheUsage {
     }
 
     /** 把 cacheDir 下各子目录的 (名称, 字节, 文件数) 归入分类并汇总（纯逻辑，IO 在调用方）。 */
+    // 第219批：打开文件缓存过期判定（纯逻辑）。归档外部打开的临时副本落在 open_cache 且无生产侧清理，长期只增；按最近修改时间超期才删，避免误删正被外部查看器持有的副本。
+    const val OPEN_CACHE_MAX_AGE_MS: Long = 7L * 24L * 60L * 60L * 1000L
+
+    fun isOpenCacheExpired(lastModified: Long, now: Long): Boolean {
+        if (lastModified <= 0L) return false
+        if (now < lastModified) return false
+        return now - lastModified > OPEN_CACHE_MAX_AGE_MS
+    }
+
     fun summarize(entries: List<Triple<String, Long, Int>>): List<Stat> {
         val byCat = LinkedHashMap<Category, Pair<Long, Int>>()
         for ((name, bytes, count) in entries) {

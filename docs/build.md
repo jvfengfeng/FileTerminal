@@ -4228,3 +4228,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch218BatchConsistencyTest（4 test，纯逻辑）：手工复算（BatchEditReport 部分生效与全未生效与全生效三档文案、移出与清进度实际数口径、BatchClearProgress 无进度不计数、TransientSelection 筛选后全选并集与剪枝后判定、评分钳制备注空清标签上限回归锁定）。局部变量先声明后用，Toast 调用复用文件已导入的 BatchEditReport 与既有 Toast 写法无新 import，未使用新图标与 java.time 与 produceState，未改 Manifest 计数，注释均为行注无块定界字面序列，Int 与 Long 未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量条收藏已含项提示未生效数、移出已失效项提示部分未生效、加入分组全部已存在时新增零项有提示、筛选后全选不误并筛选外条目、评分备注标签上限空值回归）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.105/260、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（批量条与保险箱作用域仍只改数字与密文标签口径，未动）、向后兼容（批量函数签名与返回实际变更数不变，仅提示补齐三处）。
+
+### 第219批：文件详情与分享外部打开边界排查修复（1.10.106/261）
+> 暂停新大功能，不加字号间距类设置；只查文件详情与分享外部打开：保险箱文件分享临时明文清理与URI授权范围、多文件分享部分失败提示、详情页大小时间哈希信息口径与刷新、外部打开回退与默认应用记忆。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（分享意图构造与查看只读授写口径不变，属性页半角常规大小文本不变）。先用 graphify query 与 explain FilePropertiesBasicTabFragment 与 shareFiles 定位链路，再回源码核对 FileListFragment 分享与打开、ShareAccessRules 与 IntentExtensions、FileProvider 授权、VaultManager 导出与 VaultActivity 入口、FileProperties 基本页与 FileLiveData 刷新、FileHashDialog 本地与保险箱哈希、FileJobs 归档后台打开与 AppInitializers 启动清理。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-多文件分享启动失败仍清选且跨类型收敛无提示】filelist/FileListFragment.shareFiles(FileItemSet) 原在调 shareFiles(paths,mimeTypes) 后无条件清选，而 paths 版经 startActivitySafe 吞 ActivityNotFoundException 只弹通用未找到应用，无应用时已选全丢无法重试；跨大类混合类型分享 intentType 收敛通配后选择器按通配匹配全应用也无提示，与 ShareAccessRules 既有 isWildcardMimeType 信号已备但无人消费不一致。修法：paths 版分享失败向上抛未找到应用异常由 FileItemSet 版接住并保留选择集加明确失败行，改成功版清选，通配收敛成功经 ShareAccessRules.outcomeOf 与 shareResultLine 附加含多种类型提示，单文件分享与普通成功分享提示不变。
+2. 【真实，已修-归档外部打开缓存副本无生产侧清理】filejob/FileJobs.FileJob.open 把归档内部文件展开到 open_cache 后以只读授权交给外部应用，副本此后无任何生产清理（仅手动清缓存入口能删），两段式拷贝失败与长期打开累积都会只增不减。修法：library/CacheUsage 新增 open_cache 七天过期纯判定（未知时间与时钟回拨不删、恰等于不删），app/AppInitializers 既有启动后台线程在漫画与回收站清理后顺带删过期副本，正被外部查看器持有的近期副本不误删。
+3. 【真实，已修-属性页文件夹内容大小无界累加回绕】fileproperties/basic/FilePropertiesBasicTabFragment.getDirectoryContents 原 size += it.size() 无界累加，属性异常或超大树时 Long 回绕为负再被 folderSizeText 判 <=0 误显 0 B，与占用分析及保险箱空间分析已统一的 SaturatingMath 饱和口径不一致。修法：fileproperties/FilePropertiesText 新增 saturatingAdd 与 sumFolderSizes 纯逻辑（负大小按 0、超上限钳到 Long.MAX_VALUE），基本页遍历改走该口径，常规大小文本逐值不变。
+4. 【核查合格不改-保险箱分享、详情刷新、哈希与外部打开回退】保险箱文件在 VaultActivity 无直接分享入口，不支持类型只提示先导出，未知导出走用户主动导出到下载目录并有长度校验与半成品删除，临时备份快照为密文流写入，不存在保险箱分享临时明文残留路径。详情页经 FileLiveData 与 PathObserver 观察文件变化自动重载、下拉刷新走 reload，大小与时间每次按当前 FileItem 属性重算，哈希对话框本地以 Linux 路径绝对路径流式计算、保险箱以解密流中途上锁安全中止且结果大小为实际读取字节，口径一致。本地打开内置优先失败回退外部查看意图且只读授权、打开方式带选择器与编辑入口，APK 默认动作走既有设置记忆，无需新增记忆层，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch219ShareDetailBoundaryTest（3 test，纯逻辑）：手工复算（分享启动失败与成功与通配收敛三档 outcome 与保留选择集判定与提示行、文件夹大小饱和累加含恰满与超限与负大小、打开缓存七天恰等与超一毫秒与未知时间与时钟回拨、既有通配与授写回归锁定）。局部变量先声明后用，跨包新增 import 仅 file.intentType 与全限定 ShareAccessRules 与 CacheUsage 引用均已核对存在，未使用 produceState 与 java.time 与新图标，未改 Manifest 计数，注释均为行注无块定界字面序列，Int 与 Long 对齐（文件数 Int、字节数 Long 分开）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无可分享应用时多选保留不丢、跨类型多选分享有含多种类型提示、归档内文件外部打开七天后副本被启动清理、超大文件夹属性页大小钳上限不回绕、保险箱哈希与导出与查看只读授写回归）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.106/261、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（分享与导出与哈希口径未动，仅本地列表侧提示与缓存清理）、向后兼容（分享成功路径与常规属性文本不变）。

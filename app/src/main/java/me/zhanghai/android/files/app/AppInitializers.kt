@@ -81,6 +81,14 @@ private fun initializeVault() {
         pendingVaultStaleDirs.forEach { dir -> runCatching { dir.deleteRecursively() } }
         pendingVaultStaleDirs = emptyList()
         runCatching { MangaBooks.pruneCache(application) }
+        // 第219批：启动后台清理过期打开缓存副本（归档外部打开临时文件此前无生产侧清理，只靠手动清缓存）
+        runCatching {
+            val openCacheDir = java.io.File(application.cacheDir, me.zhanghai.android.files.library.CacheUsage.Category.OPEN_CACHE.dirName)
+            val nowMs = System.currentTimeMillis()
+            openCacheDir.walkBottomUp().forEach { f ->
+                if (f.isFile && me.zhanghai.android.files.library.CacheUsage.isOpenCacheExpired(f.lastModified(), nowMs)) runCatching { f.delete() }
+            }
+        }
         // 第196批：启动后台清理本地回收站过期条目与容量超限最旧条目（此前仅打开回收站页时清理，长期不用页面会无上限累积）
         runCatching { TrashStore.purgeExpired(application) }
         runCatching { TrashStore.enforceCapacity(application) }

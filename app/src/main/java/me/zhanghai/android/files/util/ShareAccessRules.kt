@@ -30,4 +30,21 @@ object ShareAccessRules {
     // 拾取回传是否应授前缀权限（第178批纯判定）：前缀授权把目录下全部子项一并授予，仅目录拾取需要；
     // 文件拾取不授前缀，避免单文件授权外溢为整目录可读。
     fun shouldGrantPrefixOnPick(pickDirectory: Boolean): Boolean = pickDirectory
+
+    // 第219批：多文件分享结果判定（纯逻辑）。选择器启动成功为真成功；未找到应用为全失败，调用方保留选择集并提示。
+    enum class ShareOutcome { SUCCESS, WILDCARD_SUCCESS, FAILED }
+
+    fun outcomeOf(started: Boolean, intentMimeType: String): ShareOutcome = when {
+        !started -> ShareOutcome.FAILED
+        isWildcardMimeType(intentMimeType) -> ShareOutcome.WILDCARD_SUCCESS
+        else -> ShareOutcome.SUCCESS
+    }
+
+    fun shareResultLine(outcome: ShareOutcome, fileCount: Int): String = when (outcome) {
+        ShareOutcome.SUCCESS -> "已打开分享（" + fileCount.coerceAtLeast(0) + " 个文件）"
+        ShareOutcome.WILDCARD_SUCCESS -> "已打开分享（" + fileCount.coerceAtLeast(0) + " 个文件，含多种类型）"
+        ShareOutcome.FAILED -> "分享失败，未找到可打开的应用"
+    }
+
+    fun shouldKeepSelection(outcome: ShareOutcome): Boolean = outcome == ShareOutcome.FAILED
 }
