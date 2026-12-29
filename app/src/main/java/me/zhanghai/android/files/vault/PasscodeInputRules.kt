@@ -12,6 +12,12 @@ object PasscodeInputRules {
         return newValue.length - oldValue.length == 1
     }
 
+    // 第268批：节流提示行去重纯逻辑——等待秒数才是继续操作所需信息，括号内失败次数与错误主句同义并列双显，故提示只留秒数（计数仍照常记录与审计，仅不展示）
+    fun tooManyAttemptsLine(remainingSeconds: Long): String =
+        "尝试次数过多，请 " + remainingSeconds.coerceAtLeast(0L) + " 秒后再试"
+
+    // 第268批：新暗码标签去重纯逻辑——标签不再内嵌长度提示（长度以错误行唯一口径呈现），其余标签原样
+    fun newPasscodeLabel(secret: String): String = secret
     /** 节流文件解析失败回退：保留内存计数与高水位（不静默清零绕过节流）。返回三元组（failures, nextAllowedAtMs, highWaterAtMs）。 */
     fun throttleFallbackOnParseFailure(currentFailures: Int, currentNextAllowedAtMs: Long, currentHighWaterAtMs: Long): Triple<Int, Long, Long> =
         Triple(currentFailures.coerceAtLeast(0), currentNextAllowedAtMs.coerceAtLeast(0L), currentHighWaterAtMs.coerceAtLeast(0L))

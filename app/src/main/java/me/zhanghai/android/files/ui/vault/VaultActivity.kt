@@ -305,8 +305,8 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
                                     VaultUnlockError.OUT_OF_MEMORY -> "设备可用内存不足，无法解锁保险箱"
                                     VaultUnlockError.CORRUPTED -> "保险箱数据损坏或版本不支持"
                                     VaultUnlockError.TOO_MANY_ATTEMPTS ->
-                                        // 第 116 批：文案秒数与实际等待一致（高水位剩余向上取整到整秒），此前只显示失败次数、无秒数，快速连点每次都重新走一遍且看不到到期时间
-                                        "尝试次数过多，请 ${VaultManager.unlockRemainingSeconds()} 秒后再试（连续失败 ${VaultManager.unlockFailureCount} 次）"
+                                        // 第 116 批：文案秒数与实际等待一致；第268批：括号内失败次数与主句同义双显故去掉（节流计数与审计不变）
+                                        me.zhanghai.android.files.vault.PasscodeInputRules.tooManyAttemptsLine(VaultManager.unlockRemainingSeconds())
                                     else -> "暗码不正确"
                                 }
                             }
@@ -352,7 +352,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         )
         Text("设置保险箱暗码", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置至少 6 位、只有你知道的字符；纯数字暗码容易被快速破解，尽量混入字母或符号。",
+            "暗码同时用于在文件管理器搜索框里进入保险箱，请设置只有你知道的字符；纯数字暗码容易被快速破解，尽量混入字母或符号。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -379,6 +379,10 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
             else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
+        // 第268批：长度提示单一口径——不足 6 位时在字段下方以错误色单行提示（与创建按钮禁用态同义但不复述说明段）
+        if (!VaultManager.isValidPasscode(passcode) && passcode.isNotEmpty()) {
+            Text("暗码至少 6 位", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = visible, onCheckedChange = { visible = it }, enabled = !busy, modifier = Modifier.semantics { stateDescription = A11yLabels.switchStateLabel("显示暗码", visible) })
             Spacer(Modifier.width(12.dp))
@@ -1244,7 +1248,7 @@ private fun VaultBrowserScreen(
                     VaultChangePasscodeResult.NEW_TOO_SHORT -> "新暗码至少 6 位"
                     VaultChangePasscodeResult.SAME_AS_OLD -> "新暗码不能与旧暗码相同"
                     VaultChangePasscodeResult.NOT_UNLOCKED_OR_NO_VAULT -> "保险箱未解锁或不存在"
-                    VaultChangePasscodeResult.TOO_MANY_ATTEMPTS -> "尝试次数过多，请稍后再试（连续失败 ${VaultManager.unlockFailureCount} 次）"
+                    VaultChangePasscodeResult.TOO_MANY_ATTEMPTS -> "尝试次数过多，请稍后再试"
                     VaultChangePasscodeResult.WRITE_FAILED -> "修改失败：头部保存失败，旧暗码仍然有效"
                 }
                 scope.launch { snackbarHostState.showSnackbar(message) }
@@ -2552,7 +2556,7 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = newPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(newPass, it)) newPass = it }, label = { Text("新暗码（至少 6 位）") },
+                    value = newPass, onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(newPass, it)) newPass = it }, label = { Text(me.zhanghai.android.files.vault.PasscodeInputRules.newPasscodeLabel("新暗码")) },
                     singleLine = true, enabled = !busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { confirmPassRequester.requestFocus() }),
