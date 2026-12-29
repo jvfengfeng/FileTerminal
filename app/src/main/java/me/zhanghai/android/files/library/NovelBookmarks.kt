@@ -38,6 +38,17 @@ object NovelBookmarks {
         val ch = bookmark.chapterIndex.coerceIn(0, last)
         return ch to bookmark.scrollFraction.coerceIn(0f, 1f)
     }
+    /** 第203批：段落锚点恢复分数：优先按段落 index/count 估分数（与字号无关），无段落信息回落原 fraction。
+     *  段落序估算 frac=(para+0.5)/count 与原 fraction 取均值钳制，改字号后不整章漂移；count<=0 或 para<0 回落。 */
+    fun anchoredFraction(bookmark: NovelBookmark, paragraphCount: Int): Float {
+        val base = bookmark.scrollFraction.coerceIn(0f, 1f)
+        if (paragraphCount <= 0 || bookmark.paragraphIndex < 0) return base
+        val para = bookmark.paragraphIndex.coerceIn(0, paragraphCount - 1)
+        val paraFrac = (para.toFloat() + 0.5f) / paragraphCount.toFloat()
+        val mixed = (base + paraFrac.coerceIn(0f, 1f)) * 0.5f
+        return mixed.coerceIn(0f, 1f)
+    }
+
     fun contains(list: List<NovelBookmark>, b: NovelBookmark): Boolean = list.any { it.positionKey == b.positionKey }
     fun add(list: List<NovelBookmark>, b: NovelBookmark): List<NovelBookmark> {
         if (contains(list, b)) return list

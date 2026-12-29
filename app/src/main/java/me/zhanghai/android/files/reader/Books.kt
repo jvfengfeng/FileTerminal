@@ -343,7 +343,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                     ?.let { unescapeHtml(stripTags(it)).trim() }
                 val src = Regex("src\\s*=\\s*\"([^\"#]+)").find(block)?.groupValues?.get(1)
                 if (!label.isNullOrBlank() && src != null) {
-                    ncxTitles[src.substringAfterLast('/')] = label
+                    ncxTitles[EpubTitleRules.resolveRef(EpubTitleRules.dirOf(ncxEntry.key), src)] = label
                 }
             }
         }
@@ -411,7 +411,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             // 改为保留为空章（标题照常登记、正文空串），目录与正文由同一计数推进；纯空白文档（含仅图片/封面页）以空正文占位，不再吞掉。
             if (text.isBlank()) {
                 chapterNo++
-                val emptyHeading = ncxTitles[href.substringAfterLast('/')]
+                val emptyHeading = EpubTitleRules.titleFor(ncxTitles, EpubTitleRules.spineKey(opfDir, href), href)
                     ?: Regex("<h[1-3][^>]*>([\\s\\S]*?)</h[1-3]>").find(html)?.groupValues?.get(1)
                         ?.let { unescapeHtml(stripTags(it)).trim() }?.take(40)?.ifBlank { null }
                 titles.add(emptyHeading ?: "第 $chapterNo 章")
@@ -419,7 +419,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                 continue
             }
             chapterNo++
-            val heading = ncxTitles[href.substringAfterLast('/')]
+            val heading = EpubTitleRules.titleFor(ncxTitles, EpubTitleRules.spineKey(opfDir, href), href)
                 ?: Regex("<h[1-3][^>]*>([\\s\\S]*?)</h[1-3]>").find(html)?.groupValues?.get(1)
                     ?.let { unescapeHtml(stripTags(it)).trim() }?.take(40)?.ifBlank { null }
             val chapterTitle = heading ?: "第 $chapterNo 章"
@@ -461,18 +461,8 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
         return false
     }
 
-    private fun resolvePath(dir: String, href: String): String {
-        val parts = ArrayList<String>()
-        if (dir.isNotEmpty()) parts.addAll(dir.split('/').filter { it.isNotEmpty() })
-        for (segment in href.split('/')) {
-            when (segment) {
-                "", "." -> {}
-                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
-                else -> parts.add(segment)
-            }
-        }
-        return parts.joinToString("/")
-    }
+    // 第203批：委托 EpubTitleRules 统一解码与规范化（百分号解码、去 fragment、.. 钳制），与 NCX 键同口径
+    private fun resolvePath(dir: String, href: String): String = EpubTitleRules.resolveRef(dir, href)
 
     private fun attr(tag: String, name: String): String? =
         Regex("$name\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)

@@ -17,8 +17,17 @@ object ChapterSplitGuard {
      * 章节标题行判定：非括号注释行、长度在可读标题范围内（与 TxtBook 既有 <=40 口径一致）。
      * 调用方先以正则命中候选行，再经本守卫过滤括号行，顺序不变。
      */
+    /** 第203批：正文句行判定：以句末标点收尾或含句号者视为正文句（章节标题不以句号/逗号收尾），防正文句行误切成章。 */
+    fun isProseSentenceLine(rawLine: String): Boolean {
+        val t = rawLine.trim()
+        if (t.isEmpty()) return false
+        if (t.contains('。')) return true
+        val last = t[t.length - 1]
+        return last == '！' || last == '？' || last == '；' || last == '，' || last == '、' || last == '…' || last == '.'
+    }
+
     fun isChapterHeadingLine(rawLine: String, maxLength: Int = 40): Boolean {
         val t = rawLine.trim()
-        return t.isNotEmpty() && t.length <= maxLength && !isParenthesizedLine(t)
+        return t.isNotEmpty() && t.length <= maxLength && !isParenthesizedLine(t) && !isProseSentenceLine(t)
     }
 }
