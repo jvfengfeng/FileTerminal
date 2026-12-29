@@ -4385,3 +4385,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filejob/BmeBatch230NotificationBoundaryTest（4 test，纯逻辑）：手工复算前台启动 SDK 闸（21 与 25 false、26 与 31 与 34 true）、无权限降级两档、单调节流首发与 499 不发与 500 发与时钟回绕必发与同源等值、结构化反馈既有口径。局部变量先声明后用，跨包 import 已补（android.os.SystemClock 与 androidx.core.app.NotificationCompat 均为既有平台与依赖符号，VISIBILITY_PRIVATE 为 NotificationCompat 常量），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增判定均在既有纯逻辑对象内。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：后台触发复制或压缩能拉起前台服务并显示进度、通知权限拒绝时任务照跑且失败有提示、锁屏不露文件名、ZIP 进度节流在改系统时间后仍稳、取消按钮可停任务、完成与失败状态与既有无差、保险箱无通知泄露）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.117/272、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱界面未触通知）、向后兼容（频道与 id 与取消动作与间隔不变，仅补启动路径与锁屏可见性与单调钟三处）。
+### 第231批：剪贴板与粘贴边界复查修复（1.10.118/273）
+> 暂停新大功能，不加字号间距类设置；只查剪贴板复制剪切粘贴复查：敏感内容标记、保险箱内复制粘贴不落明文、剪切后源已删或改名、粘贴到只读目录、重复粘贴冲突口径。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（系统剪贴板通道与敏感标记口径、粘贴 Job 冲突流、pasteState 清理口径不变，仅补粘贴入口复检与剪切缺失文案与哈希敏感判定复用三处）。先用 graphify query clipboard copy cut paste 与 query vault clipboard 与 explain ClipboardPasteRules 定位链路，再回源码核对 ClipboardManagerExtensions 的敏感通道、ClipboardPasteRules 的标记判定、PasteState 与 pasteFiles 预检、底部工具栏 paste 菜单项只读禁用、保险箱与小说与哈希三处复制调用。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-粘贴到只读目录入口可绕过】filelist/FileListFragment 的 pasteFiles 入口不复检目标文件系统只读，仅底部工具栏 paste 菜单项做了 isEnabled 禁用，键盘或按钮直达 pasteFiles 时可绕过直达 Job 并以底层失败收场无明确提示。修法：PastePrecheck 新增 isPasteTargetReadOnlyBlocked 纯判定（目标只读布尔入参），pasteFiles 入口先以 file_list_paste_target_readonly 提示并返回，菜单项口径不变。
+2. 【真实，已修-剪切源已删或改名与复制缺失混述】pasteFiles 预检对剪切与复制共用同一缺失文案 file_list_paste_source_missing_format，剪切后源被外部删除或改名时用户无法区分是复制源失效还是剪切目标需重选，且有效源隔离后 pasteState 清理口径在全部失效时统一清空。修法：PastePrecheck 新增 isStaleCutSource 纯判定（仅剪切本地缺失），调用点按此选 file_list_paste_cut_source_missing_format 区分文案，其余源隔离入队与全失效清状态口径不变。
+3. 【真实，已修-保险箱哈希复制敏感判定未复用统一口径】ui/media/FileHashDialog 的复制按钮直接以内联 source is Vault 布尔传入 copyText sensitive，而非经 ClipboardPasteRules.shouldMarkSensitive 判定，后续口径收敛时此处易漂移且无单测锁定。修法：ClipboardPasteRules 新增 shouldMarkHashSensitive 委托 shouldMarkSensitive，调用点改经该判定，系统通道与 API33 标记不变。
+4. 【核查合格不改-敏感标记与保险箱明文与重复粘贴冲突】ClipboardManagerExtensions.buildClipboardData 仅在 sdk>=33 且敏感时写 ClipDescription.EXTRA_IS_SENSITIVE 低版本静默跳过，小说笔记与哈希均走系统通道而非 Compose 无标记 setText，保险箱段落经 ParagraphCopy.canCopy 恒拒绝写剪贴板且保险箱界面无文件复制入口故不落明文；重复粘贴走既有 Job 冲突自动编号与剪切同目录短路（146 批已修），本批不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch231ClipboardPasteBoundaryTest（4 test，纯逻辑）：手工复算只读阻断两档、剪切缺失仅剪切本地缺失为真五档、哈希敏感与既有标记同值与 API33 门两档、本地缺失既有口径复核。局部变量先声明后用，跨包 import 已核（PastePrecheck 同包、ClipboardPasteRules 经全限定名引用避新增 import、exists 扩展已在文件既有导入内），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增字符串仅默认与中文各两处。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：只读目录键盘粘贴有明确提示、剪切源已删或改名文案区分、保险箱哈希复制在 API33 以上打码预览、保险箱小说段落仍禁止复制、重复粘贴自动编号与同目录剪切短路不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.118/273、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱复制通道未触、仅判定复用）、向后兼容（系统剪贴板通道与冲突流与清理口径不变，仅补入口复检与文案区分与判定复用三处）。

@@ -14,4 +14,16 @@ object PastePrecheck {
      *  复制到同目录不走此路（复制走既有自动编号「副本」名）。仅本地 Linux 路径且父路径字符串与目标路径字符串精确相等才短路。 */
     fun isCutPasteIntoSameDirectory(sourceParentPath: String?, parentIsLinux: Boolean, targetDirectoryPath: String): Boolean =
         sourceParentPath != null && parentIsLinux && sourceParentPath == targetDirectoryPath
+
+    /** 第231批：粘贴入口（onPaste 键盘/按钮/菜单）可用性纯判定，与底部工具栏 paste 菜单项同口径：
+     *  目标目录只读文件系统时不可粘贴（原仅菜单项禁用、pasteFiles 入口不复检，键盘粘贴可绕过直达 Job 失败）。
+     *  归档路径目标不在只读判定内（解压落点由 Job 冲突流处理），本判定仅以只读布尔入参收敛。 */
+    fun isPasteTargetReadOnlyBlocked(targetIsReadOnly: Boolean): Boolean = targetIsReadOnly
+
+    /** 第231批：剪切后源在粘贴前被外部改名（原路径不存在但同名在父目录以异名存在）与已删的区分口径：
+     *  exists=false 且同名新名同逻辑文件无法廉价确认，故一律按已删提示并保留 pasteState 不清除（已在预检中隔离，
+     *  其余有效源照常入队）；本函数显式标注「缺失」语义供调用点文案与测试共用，避免剪切与复制混述。
+     *  仅本地 Linux 路径参与（归档内同 146 批放行）。 */
+    fun isStaleCutSource(isCut: Boolean, isLinuxPath: Boolean, exists: Boolean): Boolean =
+        isCut && isLocalSourceMissing(isLinuxPath, exists)
 }

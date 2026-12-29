@@ -282,6 +282,8 @@
     <string name="file_list_paste_extract_title_format">提取 %1$,d</string>
     <string name="file_list_paste_action_extract_here">提取到此处</string>
     <string name="file_list_paste_source_missing_format">源文件已不存在：%1$s</string>
+    <string name="file_list_paste_target_readonly">目标目录为只读，无法粘贴</string>
+    <string name="file_list_paste_cut_source_missing_format">剪切源已不存在（已删除或已改名）：%1$s</string>
     <string name="file_list_empty">无文件</string>
     <string name="file_list_action_create_file">文件</string>
     <string name="file_list_action_create_directory">文件夹</string>

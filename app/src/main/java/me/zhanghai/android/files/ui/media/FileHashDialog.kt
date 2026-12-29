@@ -162,7 +162,7 @@ object FileHashDialog {
                 Text(FileHash.resultText(source.fileName, resultHex!!, resultSize), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 // 第194批：哈希结果经系统剪贴板复制（Compose ClipboardManager 不能写敏感标记）；保险箱来源标敏感，本地来源普通
-                Button(onClick = { clipboardManager.copyText(resultHex!!, clipboardContext, sensitive = source is HashSource.Vault) }) { Text("复制") }
+                Button(onClick = { clipboardManager.copyText(resultHex!!, clipboardContext, sensitive = me.zhanghai.android.files.util.ClipboardPasteRules.shouldMarkHashSensitive(source is HashSource.Vault)) }) { Text("复制") }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = expected,

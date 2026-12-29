@@ -1452,6 +1452,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun pasteFiles(targetDirectory: Path) {
+        // 第231批：入口复检目标只读（与底部工具栏 paste 菜单项同口径）：原仅菜单项禁用，键盘/按钮直达本函数可绕过而 Job 失败无明确提示。
+        if (PastePrecheck.isPasteTargetReadOnlyBlocked(targetDirectory.fileSystem.isReadOnly)) {
+            showToast(getString(R.string.file_list_paste_target_readonly), android.widget.Toast.LENGTH_LONG)
+            return
+        }
         val pasteState = viewModel.pasteState
         // 第146批：粘贴前一致性预检：同目录剪切短路 + 源失效隔离（其余源照常入队），避免外部删除/改名后
         // scan 首源即抛 NoSuchFileException 整批中止且提示不指明源。剪切同目录移动目标即源本身无操作，
@@ -1462,7 +1467,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             val looped = isCut && PastePrecheck.isCutPasteIntoSameDirectory(src.parent?.toString(), src.parent?.isLinuxPath == true, targetDirectory.toString())
             val stale = PastePrecheck.isLocalSourceMissing(src.isLinuxPath, src.exists())
             if (stale) {
-                showToast(getString(R.string.file_list_paste_source_missing_format, src.name), android.widget.Toast.LENGTH_LONG)
+                // 第231批：剪切源缺失（已删或已改名）文案区分复制缺失，调用点与 PastePrecheck.isStaleCutSource 同口径。
+                val staleRes = if (PastePrecheck.isStaleCutSource(isCut, src.isLinuxPath, src.exists())) R.string.file_list_paste_cut_source_missing_format else R.string.file_list_paste_source_missing_format
+                showToast(getString(staleRes, src.name), android.widget.Toast.LENGTH_LONG)
             }
             looped || stale
         }

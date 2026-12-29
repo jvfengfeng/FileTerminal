@@ -51,6 +51,10 @@ object ClipboardPasteRules {
      *  通知预览区打码且键盘不自动粘贴建议）。保险箱来源、保险箱里计算出的哈希结果均为敏感；本地路径与权限名为普通。 */
     fun shouldMarkSensitive(fromVault: Boolean): Boolean = fromVault
 
+    /** 第231批：哈希结果复制的敏感口径复用 shouldMarkSensitive（保险箱来源标敏感、本地普通）；
+     *  历史调用点曾经 Compose 剪贴板无标记通道，现统一走系统 copyText 的敏感参数，本函数仅供调用点与单测共判不新增面。 */
+    fun shouldMarkHashSensitive(fromVault: Boolean): Boolean = shouldMarkSensitive(fromVault)
+
     /** 敏感复制在低于 API33 时无系统标记能力：返回是否应写入标记（仅 sdk>=33 且内容敏感）。纯逻辑供单测。 */
     fun shouldWriteSensitiveExtra(sdkInt: Int, fromVault: Boolean): Boolean =
         sdkInt >= 33 && shouldMarkSensitive(fromVault)
