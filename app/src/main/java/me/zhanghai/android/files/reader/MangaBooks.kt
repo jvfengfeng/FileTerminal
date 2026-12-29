@@ -719,12 +719,12 @@ object MangaBooks {
                     if (!isImageName(name)) continue
                     totalImageEntries++
                     // 第277批：与 ZIP 同口径——资源叉排除、零字节跳过，不写缓存不占页。
-                    when (pageRejectReason(name, header.unpaddedSize)) {
+                    when (pageRejectReason(name, header.fullUnpackSize)) {
                         PageReject.EMPTY -> rejectedEmpty++
                         PageReject.RESOURCE_FORK -> rejectedFork++
                         null -> Unit
                     }
-                    if (!isUsablePageEntry(name, header.unpaddedSize)) continue
+                    if (!isUsablePageEntry(name, header.fullUnpackSize)) continue
                     if (index >= MAX_ENTRY_COUNT) {
                         throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                     }
