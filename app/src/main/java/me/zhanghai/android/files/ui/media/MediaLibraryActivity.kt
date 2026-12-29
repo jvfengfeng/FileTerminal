@@ -1204,6 +1204,8 @@ private fun GroupsOverview(
     var librarySearchFontSizeIndex by remember(type, scope) { mutableStateOf(LibrarySearchFontSize.restoreIndex(prefs.getInt(LibrarySearchFontSize.PREF_KEY, LibrarySearchFontSize.DEFAULT_INDEX))) }
     var listSpacingIndex by remember(type, scope) { mutableStateOf(ListSpacing.restoreIndex(prefs.getInt(ListSpacing.PREF_KEY, ListSpacing.DEFAULT_INDEX))) }
     val continuing = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.continueWatching(allEntries, ContinueLimit.limitOf(continueLimitIndex)) }
+    // 第257批：同屏去重——继续专区已显示的在读条目不进下方最近专区，避免同一条目同屏两张卡双显（纯口径走 MediaLibraryQuery.recentExcludingContinuing）
+    val recentShown = remember(recent, continuing) { MediaLibraryQuery.recentExcludingContinuing(recent, continuing.map { it.item.key }.toSet()) }
     val recentAdded = remember(allEntries, continueLimitIndex) { MediaLibraryQuery.recentAddedExcluding(allEntries, ContinueLimit.limitOf(continueLimitIndex), continuing.map { it.item.key }.toSet()) }
     val smartGroups = remember(allEntries, scope) { SmartGroups.groups(allEntries, scope, System.currentTimeMillis()) }
     val allTags = remember(allEntries) { MediaLibraryQuery.allTags(allEntries).map { it.first } }
@@ -1457,14 +1459,16 @@ private fun GroupsOverview(
                 SmartGroupCard(group = sg, onClick = { onOpenSmartGroup(sg) })
             }
         }
+        // 第257批：筛选态下继续与最近添加专区已整体隐藏，最近专区改为同口径隐藏——原筛选时最近区仍显未过滤全量最近列表，与筛选结果区同屏构成同批条目双显且内容不随筛选变化
+        if (!hasActiveFilter) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionTitle(if (recentCollapsed) "最近（${recent.size}）" else "最近")
+                SectionTitle(if (recentCollapsed) "最近（${recentShown.size}）" else "最近")
                 Spacer(Modifier.weight(1f))
-                if (recent.isNotEmpty()) {
+                if (recentShown.isNotEmpty()) {
                     TextButton(onClick = { showClearDialog = true }) {
                         Text("清除", style = MaterialTheme.typography.labelMedium)
                     }
@@ -1485,7 +1489,7 @@ private fun GroupsOverview(
             }
         }
         if (!recentCollapsed) {
-            if (recent.isEmpty()) {
+            if (recentShown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyHint(
                         if (vaultScope) "还没有记录。在保险箱内阅读小说、漫画或观看视频后会自动出现在这里。"
@@ -1493,9 +1497,10 @@ private fun GroupsOverview(
                     )
                 }
             }
-            items(recent, key = { "r:" + it.key }) { progress ->
+            items(recentShown, key = { "r:" + it.key }) { progress ->
                 RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
             }
+        }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Spacer(Modifier.height(4.dp))

@@ -186,6 +186,12 @@ object MediaLibraryQuery {
         }.thenBy { it.item.title.lowercase(Locale.ROOT) }.thenBy { it.item.key })
     }
 
+    // 第257批：继续专区与最近专区同屏时按 key 去重——在读条目既是最近进度又是继续观看，会以两张同封面卡在同屏双显，优先保留靠前的继续观看卡；最近列表传入其 key 集后整表剔除重叠，顺序不变。空排除集原样返回，调用方无需判空。
+    fun recentExcludingContinuing(recent: List<MediaProgress>, continuingKeys: Set<String>): List<MediaProgress> {
+        if (continuingKeys.isEmpty()) return recent
+        return recent.filter { it.key !in continuingKeys }
+    }
+
     /** 「最近添加」专区：按加入媒体库时间（addedAt）倒序取前 [limit]。 */
     fun recentAdded(entries: List<MediaEntry>, limit: Int = 12): List<MediaEntry> =
         entries.sortedByDescending { it.item.addedAt }.take(limit.coerceAtLeast(0))
