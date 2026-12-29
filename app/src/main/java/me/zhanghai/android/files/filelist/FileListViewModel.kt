@@ -31,9 +31,16 @@ class FileListViewModel : ViewModel() {
     val pendingState: Parcelable?
         get() = trailLiveData.valueCompat.pendingState
 
-    fun navigateTo(lastState: Parcelable, path: Path) = trailLiveData.navigateTo(lastState, path)
+    fun navigateTo(lastState: Parcelable, path: Path) {
+        // 第214批：切目录重置搜索与筛选，筛选只对当前目录搜索结果有语境
+        resetSearchAndFilter()
+        trailLiveData.navigateTo(lastState, path)
+    }
 
-    fun resetTo(path: Path) = trailLiveData.resetTo(path)
+    fun resetTo(path: Path) {
+        resetSearchAndFilter()
+        trailLiveData.resetTo(path)
+    }
 
     fun navigateUp(): Boolean = trailLiveData.navigateUp()
 
@@ -79,10 +86,19 @@ class FileListViewModel : ViewModel() {
 
     fun stopSearching() {
         val searchState = _searchStateLiveData.valueCompat
+        // 第214批：无搜索时亦同步清残留查询文本（收起搜索框重展开后 searchView.setQuery 会把旧词灌回）
+        _searchViewQueryLiveData.value = ""
         if (!searchState.isSearching) {
             return
         }
         _searchStateLiveData.value = SearchState(false, "")
+    }
+
+    /** 第214批：导航重置搜索与筛选——切目录后筛选语境已变，继续带着旧筛选过滤新目录结果与计数行不一致。 */
+    fun resetSearchAndFilter() {
+        stopSearching()
+        clearSearchFilter()
+        searchViewExpandedLiveData.value = false
     }
 
     private val _fileListLiveData =

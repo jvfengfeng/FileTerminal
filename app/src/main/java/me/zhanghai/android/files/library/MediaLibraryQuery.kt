@@ -113,6 +113,12 @@ object MediaLibraryQuery {
     fun restoreSortOrder(rawName: String?): MediaSortOrder =
         enumValues<MediaSortOrder>().firstOrNull { it.name == rawName } ?: MediaSortOrder.ADDED_DESC
 
+    // 第214批：详情页筛选状态恢复口径（进程重建后与旋转一致）——状态筛选非法名回 ALL；已选标签经 TagFilter 规范化去重丢空白；高亮仅高分开关原样布尔恢复
+    fun restoreStateFilter(rawName: String?): MediaStateFilter =
+        enumValues<MediaStateFilter>().firstOrNull { it.name == rawName } ?: MediaStateFilter.ALL
+
+    fun filterStatePrefName(filter: MediaStateFilter): String = filter.name
+
     /** 收藏置顶排序：先收藏组，再按原排序规则；开关关时与原 sort 完全一致。稳定排序保证同组内次序不变。 */
     fun sortFavoriteFirst(entries: List<MediaEntry>, order: MediaSortOrder, favoriteFirst: Boolean): List<MediaEntry> {
         val sorted = sort(entries, order)

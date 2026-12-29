@@ -4158,3 +4158,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 settings/BmeBatch213SettingValueRulesTest（2 test，纯逻辑）：手工复算（序数 0 与 4 原样、空与非数字回默认 2、5 与负数回默认 1、默认 9 越界钳 0、count 0 回 0；编码 UTF-8 与 GBK 命中、空白名回 UTF-8、未知名回 UTF-8）。局部变量先声明后用，跨包 SettingValueRules 两处调用均已补 import，produceState 未新增，java.time 与图标与权限与网络未新增，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改归档编码为 GBK 后浏览中文名仍正常、持久化写坏编码名或主题色序数后不再崩、其余设置页默认值与开关初始状态不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.100/255、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批不新增写盘）、向后兼容（设置键、默认值与合法值口径逐值不变，仅坏值回退两处）。
+
+### 第214批：搜索历史与筛选状态恢复排查修复（1.10.101/256）
+> 暂停新大功能，不加字号间距类设置；只查文件与媒体库搜索历史与筛选状态：保险箱内搜索词是否落明文历史、上锁后搜索状态残留、筛选条件进程重启恢复与清除口径一致、空结果与加载中状态区分、搜索取消后结果竞态。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（library.json 字段与搜索筛选文案口径逐值不变）。先用 graphify query 与 explain SearchKeywordGuard 与 SearchFilter 定位三处搜索入口，再回源码核对文件列表 SearchFileListLiveData 与 ViewModel、VaultActivity 与 MediaLibraryActivity 的 saveable 与锁定清零链路。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-文件搜索筛选切目录不清除且收起残留旧词】filelist/FileListViewModel 的 navigateTo 与 resetTo 原只切 TrailData 不动搜索态与筛选，切到新目录后旧关键词继续在新目录搜索、旧筛选继续过滤新结果且计数行文案与当前目录不一致；stopSearching 只清搜索态不清 searchViewQuery，收起搜索框后重展开经 setQuery 把旧词灌回。修法：导航两入口统一 resetSearchAndFilter（停搜索、清空筛选、收起搜索框），stopSearching 无搜索时亦清查询文本残留。
+2. 【真实，已修-取消搜索后旧代次结果可回写】filelist/SearchFileListLiveData 原以 future.cancel 加 removeSource 防竞态，但已在执行中的后台任务取消不保证立即停，取消后 Loading 与 Success 与 Failure 仍可 postValue，把旧查询结果写回已切换的新列表。修法：递增代次守卫，每次 loadValue 与 close 都推进代次，后台三路回调先核代次一致才发，同代次正常结果与失败口径不变。
+3. 【真实，已修-媒体库详情筛选进程重建恢复不一致】ui/media/MediaLibraryActivity 详情区搜索词与状态筛选走 rememberSaveable（第118批），但已选标签与仅高分走普通 remember：旋转保留、进程重建被杀后标签与高分筛选静默丢失，仅剩状态与词恢复，同一筛选面板出现半恢复态。修法：两项改走同口径 rememberSaveable（切类型与作用域 key 重置防串扰不变），新增纯逻辑 MediaLibraryQuery.restoreStateFilter 备恢复名非法回 ALL 与既有 restoreSortOrder 同口径。
+4. 【核查合格不改-保险箱搜索词落盘与上锁残留、空态与加载态】全仓无搜索历史存储（第123批已确认），保险箱搜索词经 SearchKeywordGuard.clearedOnLock 在 VaultActivity 与媒体库 vault 作用域（全局词与详情词两处）锁定时清零，本地作用域不受影响；文件列表搜索仅本地路径不进 VaultManager 内存搜索态。上锁后状态残留以第122批选择清零与第123批词清零为闭环，本批筛选 saveable 化不改变锁定清零口径（详情筛选在 vault 作用域锁定后根已切锁定屏，恢复时经存活条目与根态过滤自然失效）。空结果与加载中已由 SearchFilter.emptyHint（搜不到、筛不到、真空三文案）与 Loading/Success/Failure 分离，本批未发现混淆新缺口，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch214SearchFilterRestoreTest（2 test，纯逻辑）：手工复算（状态筛选合法名原样、旧名空与 null 回 ALL、标签恢复规范化去重丢空白、空集不过滤）。局部变量先声明后用，跨包无新 import（MediaLibraryQuery 为同包 library，筛选 saveable 复用既有 rememberSaveable import），produceState 未新增，java.time 与图标与权限与网络未新增，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索中切目录旧词与筛选一并清除、快速切换查询旧结果不再闪回、进程重建后标签与高分筛选与状态筛选一同恢复、上锁后保险箱搜索词仍清零）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.101/256、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批不新增落盘、搜索词仍不入历史）、向后兼容（library.json 与筛选文案口径逐值不变，仅导航重置、竞态守卫与筛选恢复三处）。

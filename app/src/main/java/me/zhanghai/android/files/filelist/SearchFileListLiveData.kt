@@ -25,12 +25,16 @@ class SearchFileListLiveData(
     private val query: String
 ) : CloseableLiveData<Stateful<List<FileItem>>>() {
     private var future: Future<Unit>? = null
+    // 第214批：取消后旧任务的 postValue 竞态守卫——每次 loadValue 或 close 递增代次，后台回调先核代次再发
+    @Volatile private var generation = 0
 
     init {
         loadValue()
     }
 
     fun loadValue() {
+        generation++
+        val myGeneration = generation
         future?.cancel(true)
         value = Loading(emptyList())
         future = (AsyncTask.THREAD_POOL_EXECUTOR as ExecutorService).submit<Unit> {
@@ -47,17 +51,18 @@ class SearchFileListLiveData(
                         }
                         fileList.add(fileItem)
                     }
-                    postValue(Loading(fileList.toList()))
+                    if (generation == myGeneration) postValue(Loading(fileList.toList()))
                 }
-                postValue(Success(fileList))
+                if (generation == myGeneration) postValue(Success(fileList))
             } catch (e: Exception) {
-                // TODO: Retrieval of previous value is racy.
-                postValue(Failure(valueCompat.value, e))
+                // 第214批：已取消代次的失败不再回写（恢复时序与现口径不变，同代次失败照常 Failure）
+                if (generation == myGeneration) postValue(Failure(valueCompat.value, e))
             }
         }
     }
 
     override fun close() {
+        generation++
         future?.cancel(true)
     }
 

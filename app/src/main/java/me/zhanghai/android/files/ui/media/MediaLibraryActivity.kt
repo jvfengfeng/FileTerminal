@@ -1228,8 +1228,9 @@ private fun GroupsOverview(
     var gridColumns by remember(type, scope) { mutableStateOf(prefs.getInt("cols_${scope}_$type", 3).coerceIn(2, 4)) }
     var showSortMenu by remember { mutableStateOf(false) }
     var favoriteFirst by remember(type, scope) { mutableStateOf(prefs.getBoolean(MediaLibraryQuery.favoriteFirstKey(scope, type), false)) }
-    var selectedTags by remember(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
-    var onlyHighRating by remember(type, scope) { mutableStateOf(false) }
+    // 第214批：标签与仅高分与状态筛选统一走 saveable，进程重建恢复同一筛选态（切类型作用域 key 重置防串扰不变）
+    var selectedTags by rememberSaveable(type, scope) { mutableStateOf<Set<String>>(emptySet()) }
+    var onlyHighRating by rememberSaveable(type, scope) { mutableStateOf(false) }
     // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
     var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
     LaunchedEffect(groupFilterId) { groupFilterIdState = groupFilterId }
