@@ -7,19 +7,25 @@ package me.zhanghai.android.files.settings
 
 import android.os.Build
 import android.os.Bundle
+import androidx.preference.Preference
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.theme.custom.CustomThemeHelper
 import me.zhanghai.android.files.theme.custom.ThemeColor
 import me.zhanghai.android.files.theme.night.NightMode
 import me.zhanghai.android.files.theme.night.NightModeHelper
 import me.zhanghai.android.files.ui.PreferenceFragmentCompat
+import me.zhanghai.android.files.util.valueCompat
 
 class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private lateinit var localePreference: LocalePreference
+    private lateinit var blackNightPreference: Preference
 
     override fun onCreatePreferencesFix(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.settings)
 
+        blackNightPreference = preferenceScreen.findPreference(getString(R.string.pref_key_black_night_mode))!!
+        // 第239批：按当前夜间模式先同步黑色夜间开关可用性，观察者回调后持续跟随
+        blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(Settings.NIGHT_MODE.valueCompat.name)
         localePreference = preferenceScreen.findPreference(getString(R.string.pref_key_locale))!!
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             localePreference.setApplicationLocalesPre33 = { locales ->
@@ -58,6 +64,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     private fun onNightModeChanged(nightMode: NightMode) {
         NightModeHelper.sync()
+        // 第239批：夜间模式关闭时黑色夜间不生效，禁用开关避免误以为切换无效
+        blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(nightMode.name)
     }
 
     private fun onBlackNightModeChanged(blackNightMode: Boolean) {

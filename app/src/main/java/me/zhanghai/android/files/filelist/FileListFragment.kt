@@ -807,13 +807,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val visible = visibleFilesAfterHiddenFilter(files)
         val filter = viewModel.searchFilter
         val shown = if (filter.isEmpty) visible.size else applySearchFilterToAdapter(visible).size
-        val countText = SearchFilter.countLine(shown, visible.size, filter)
-        val summary = SearchFilter.summaryLine(filter)
-        return if (summary.isEmpty()) {
-            base + " · " + countText
-        } else {
-            base + " · " + countText + " · " + summary
-        }
+        // 第239批：基础计数已含总数，副标题改走 subtitleLine 仅补符合数与筛选摘要，不再重复「共 Y 项」
+        return SearchFilter.subtitleLine(base, shown, visible.size, filter)
     }
 
     private fun showSearchFilterDialog() {
@@ -942,6 +937,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val searchViewExpanded = viewModel.isSearchViewExpanded
         menuBinding.viewSortItem.isVisible = !searchViewExpanded
+        // 第239批：搜索筛选仅搜索时生效（筛选对话框 tip 同口径），不在搜索态时隐藏入口避免无效进入
+        menuBinding.searchFilterItem.isVisible = searchViewExpanded
         if (searchViewExpanded) {
             return
         }
@@ -2244,7 +2241,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val sortDirectoriesFirstItem: MenuItem,
         val viewSortPathSpecificItem: MenuItem,
         val selectAllItem: MenuItem,
-        val showHiddenFilesItem: MenuItem
+        val showHiddenFilesItem: MenuItem,
+        val searchFilterItem: MenuItem
     ) {
         companion object {
             fun inflate(menu: Menu, inflater: MenuInflater): MenuBinding {
@@ -2260,8 +2258,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     menu.findItem(R.id.action_sort_directories_first),
                     menu.findItem(R.id.action_view_sort_path_specific),
                     menu.findItem(R.id.action_select_all),
-                    menu.findItem(R.id.action_show_hidden_files)
-                )
+                    menu.findItem(R.id.action_show_hidden_files),
+                    menu.findItem(R.id.action_search_filter)
+                ).also { binding ->
+                    // 第239批：搜索筛选入口初次创建默认隐藏，进入搜索展开态后由 updateViewSortMenuItems 显示
+                    binding.searchFilterItem.isVisible = false
+                }
             }
         }
     }

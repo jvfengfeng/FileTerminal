@@ -4499,3 +4499,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.125/280、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层留白与门控与省略、保险箱视频解密路径未触）、向后兼容（倍速字幕轨道入口与时间行口径与字幕切换逻辑不变，仅留白换算与同位门控与省略三处）。
 
 - 每日 APK：BME 每次推送由 nightly-apk 工作流构建并发布到 GitHub Release（nightly-日期，每天留档）；签名用仓库 Secrets 中的固定 nightly 密钥（fileterminal-nightly），可覆盖同签名旧版，与正式签名版互不覆盖。
+
+### 第239批：设置与搜索界面 UI 重叠重复排查修复（1.10.126/281）
+> 暂停新大功能，不加字号间距类设置；只查设置页与搜索界面：设置项标题与摘要重复、同一设置多入口、搜索框与筛选标签重叠、搜索结果类型/路径/大小信息重复显示、长路径截断无省略、开关与文字遮挡、深浅色下次要文字对比度、空结果提示与筛选区重复；重复信息合并或去掉其一。先用 graphify query 设置界面 SettingsActivity 搜索界面 Search 设置项标题摘要与搜索框筛选标签搜索结果路径大小空结果定位，再回源码核对 settings.xml 与 SettingsPreferenceFragment 与 SettingValueRules，以及 FileListFragment 的搜索副标题与筛选菜单与空状态、SearchFilter 与 FileItemDescription 纯逻辑。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-搜索副标题总数重复两遍】FileListFragment.getSubtitleAndSearchCount 先取基础计数行（目录数加文件数已含总数），搜索时再拼 SearchFilter.countLine 的「共 Y 项」（未筛选）或「符合 X / 共 Y 项」（筛选时），总数在同一副标题行重复出现且追加摘要后更长挤压工具栏。修法：SearchFilter 新增 subtitleLine 纯逻辑（无筛选只留基础行，有筛选只补「符合 X 项」与筛选摘要，空段过滤防悬空分隔），界面改走新口径；countLine 与 summaryLine 既有口径与测试不变。
+2. 【真实，已修-搜索筛选入口不在搜索态常驻可达】file_list.xml 中 action_search_filter 为 showAsAction never 常驻溢出菜单，「仅搜索时生效」（筛选对话框 tip 同口径），但不在搜索展开态时仍可进入设置筛选，设置后无搜索结果承载（updateAdapterFileList 仅搜索时应用筛选），属无效入口与搜索框筛选区重叠。修法：MenuBinding 增加 searchFilterItem 字段记录该菜单项，创建时默认隐藏，updateViewSortMenuItems 中仅搜索展开时显示（与 viewSortItem 互斥口径同处），筛选对话框与 onOptionsItemSelected 处理不变。
+3. 【真实，已修-黑色夜间开关与夜间模式关闭态重叠失效】settings.xml 中黑色夜间模式开关无 dependency，夜间模式为关闭（OFF）时摘要自述「仅夜间模式开启时生效」，但开关仍可切换且 CustomThemeHelper 在非夜间时忽略 Black 主题差分，界面无任何变化误以为开关失效。修法：SettingValueRules 新增 blackNightSwitchEnabled 纯逻辑（仅 OFF 禁用，其余与空未知保持可用），SettingsPreferenceFragment 创建时按当前夜间模式同步并在 onNightModeChanged 回调后跟随，开关值与持久化口径不变。
+4. 【核查合格不改-其余设置摘要与多入口与对比度与空结果】设置项标题与摘要逐项核对（主题色摘要不显当前值但色板小方块即当前色、语言/夜间模式/默认文件夹/根策略/编码/APK动作/自动上锁延迟均 useSimpleSummaryProvider 显当前值、标准文件夹与书签与存储为动态摘要加空态摘要单分支切换、PDF 缩略图开关有 isPreferenceVisible 版本门控），无标题与摘要同义重复；同一设置多入口核对：显示隐藏文件仅文件列表溢出菜单一处、文件列表动画与长文件名与主题色与夜间模式仅设置页一处、黑色夜间开关除设置页外无第二入口，无同名双入口需合并；开关与文字遮挡核对 SwitchPreferenceCompat 由框架布局保证触控区与文字不重叠、summary 由框架单行省略；搜索结果行类型仅图标区分、路径不逐行重复显示（仅面包屑与详情）、大小与时间在 descriptionText 单行省略且空段由 FileItemDescription.join 过滤、长文件名由 nameEllipsize 设置控制省略或滚动；次要文字 descriptionText 用 textColorSecondary 主题色深浅色自适应、设置摘要用框架次要色无固定低对比色；空结果 emptyHint 与工具栏副标题计数分处上下（空状态居中整屏与副标题单行不叠加）、筛选仅有命中非空时副标题摘要与空筛选口径各单分支渲染，本批不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch239SettingsSearchDedupTest（2 test，纯逻辑）：手工复算副标题无筛选只留基础行与有筛选补符合数与摘要与零命中与大小摘要与空基础与负数钳制、既有 countLine 与 summaryLine 复核，黑色开关 OFF 禁用与 off 小写与四档启用与空未知不禁。局部变量先声明后用，跨包 import 已核（新增引用为同包 SearchFilter 与既有 settings 包 SettingValueRules、界面 Preference 全限定名），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（大小入参 Long、计数入参 Int 不混）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索副标题只报一次总数、筛选入口仅搜索展开时可见退出搜索后隐藏、夜间模式关闭时黑色夜间开关灰置切回其他模式恢复可用、设置页其余摘要与开关与搜索结果行与空状态不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.126/281、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层去重与菜单可见性与开关可用性、无新增落盘字段）、向后兼容（筛选口径与计数行口径与开关持久化不变，仅副标题拼接收敛与筛选入口可见性与黑色开关门控三处）。

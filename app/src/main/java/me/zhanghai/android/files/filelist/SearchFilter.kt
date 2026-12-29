@@ -145,6 +145,19 @@ object SearchFilter {
         return parts.joinToString(" · ")
     }
 
+    // 第239批：搜索副标题单行拼接纯逻辑。基础计数行 getSubtitle 已含总数（目录加文件数），
+    // 旧口径再拼 countLine 的「共 Y 项」使总数同行重复；此口径仅在有筛选时补「符合 X 项」加筛选摘要，
+    // 无筛选时只留基础计数行，空段过滤避免悬空分隔符。countLine 与 summaryLine 既有口径不变。
+    fun subtitleLine(base: String, shown: Int, total: Int, filter: Filter): String {
+        val parts = ArrayList<String>()
+        val baseText = base.trim()
+        if (baseText.isNotEmpty()) parts.add(baseText)
+        if (!filter.isEmpty) parts.add("符合 " + shown.coerceAtLeast(0) + " 项")
+        val summary = summaryLine(filter)
+        if (summary.isNotEmpty()) parts.add(summary)
+        return parts.joinToString(" · ")
+    }
+
     /** 清空筛选结果：永远回到空筛选。 */
     fun cleared(): Filter = Filter()
 }
