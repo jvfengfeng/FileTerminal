@@ -116,6 +116,7 @@
                                     android:layout_marginStart="@dimen/content_start_from_screen_edge_margin_minus_24dp"
                                     android:ellipsize="end"
                                     android:maxLines="1"
+                                    android:id="@+id/versionTitleText"
                                     android:text="@string/about_version_title"
                                     android:textAppearance="?textAppearanceListItem" />
 

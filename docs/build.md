@@ -4784,3 +4784,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch257RecentDedupTest（1 test，纯逻辑无需 Robolectric）：手工复算重叠剔除、空排除集与未命中原样、全排除为空、空最近列表保持空五档。局部变量先声明后用，跨包 import 已核（接入均为既有符号，MediaLibraryQuery 与 MediaProgress 均已导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，MediaProgress 参数表已核。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：在读条目只在继续专区出现而最近专区不再重复、筛选态最近区隐藏且清空筛选后恢复、最近清除与折叠计数不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.144/299、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示去重、进度与收藏落盘口径不变）、向后兼容（继续/最近/筛选语义与清除动作不变，仅两处同屏双显收口）。
+
+### 第258批：关于与版本界面 UI 重叠重复排查修复（1.10.145/300）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查关于、版本信息与开源许可界面：应用名与版本重复、版本号多处显示、许可条目重复、长链接截断、入口双显。先用 graphify query 关于版本许可与 explain AboutActivity 定位，再回源码核对 AboutFragment 与 about_fragment.xml 的应用名与版本行、GitHub 与许可行、作者区三行、隐私政策行、LicensesDialogFragment 与 licenses.xml 条目，及导航抽屉的关于入口。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-版本行标题与版本号同框双显】应用卡版本行为标题版本在上、副行版本号在下同框同屏：副行 app_version 已是版本号加括号内构建号（如 1.10.144 (299)），标题版本只是同义词标签，两行同义叠床。修法：新增 AboutInfoDedup.shouldShowVersionTitle 纯逻辑（副行非空隐藏标题只留数值一行，副行空白才回退标题行防整段空白），AboutFragment 按口径设版本标题 TextView (id versionTitleText) 显隐；版本号口径不变。
+2. 【真实，已修-双 GitHub 入口双显】应用卡 GitHub 行（github.com/zhanghai/MaterialFiles）与作者区第一行（同址，文案在 GitHub 上关注）同屏双显同一仓库链接，去其一。修法：AboutInfoDedup.shouldShowAuthorRepoRow 纯逻辑（应用仓库行可见时隐藏作者区该行），保留应用行（产品归属）且作者名与 Twitter 行按原样保留；两链接点击口径分别为查看应用仓库与作者主页，隐藏的仅为同址重复行。
+3. 【核查合格不改-应用名与许可入口与长链接截断】顶部应用名为产品名大标题与工具栏标题关于分工不同（工具栏是界面名、大标题是应用名），不属应用名与版本重复；许可行为单一入口打开 LicensesDialogFragment，弹窗标题与入口同为许可证属对话框常规命名非同屏双显；隐私政策行在布局中恒 gone 且 Fragment 无绑定点击，不渲染不改。licenses.xml 共 32 条目（名称、链接、版权、许可各一行）为第三方声明的完整清单、条目间无同源重复行，弹窗内长链接由库组件滚动承载不压入口行，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch258AboutDedupTest（2 test，纯逻辑无需 Robolectric）：手工复算副行有值隐藏标题与空值回退、应用仓库可见隐藏作者行与不可见保留两档。局部变量先声明后用，跨包 import 已核（AboutFragment 新增一行 library 包 import、R 全限定引用无新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：版本行只剩版本号一行且构建号不变、作者区不再显第二条 GitHub 行但作者名与 Twitter 行不变、许可弹窗入口不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.145/300、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示去重、链接口径不变）、向后兼容（关于页入口与许可弹窗不变，仅两处同屏双显收口）。

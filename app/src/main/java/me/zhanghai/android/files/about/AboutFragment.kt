@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import me.zhanghai.android.files.databinding.AboutFragmentBinding
+import me.zhanghai.android.files.library.AboutInfoDedup
 import me.zhanghai.android.files.ui.LicensesDialogFragment
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.startActivitySafe
@@ -35,6 +36,11 @@ class AboutFragment : Fragment() {
         val activity = requireActivity() as AppCompatActivity
         activity.setSupportActionBar(binding.toolbar)
         activity.supportActionBar!!.setDisplayHomeAsUpEnabled(true)
+        // 第258批：版本行标题与副行版本号同框同义——副行非空时隐藏标题只留版本号；仓库行与作者区仓库行同指上游仓库，二选一保留应用行
+        val versionTitle: View = binding.versionTitleText
+        val versionValue: String = getString(me.zhanghai.android.files.R.string.app_version)
+        versionTitle.visibility = if (AboutInfoDedup.shouldShowVersionTitle(versionValue)) View.VISIBLE else View.GONE
+        binding.authorGitHubLayout.visibility = if (AboutInfoDedup.shouldShowAuthorRepoRow(true)) View.VISIBLE else View.GONE
         binding.gitHubLayout.setOnClickListener { startActivitySafe(GITHUB_URI.createViewIntent()) }
         binding.licensesLayout.setOnClickListener { LicensesDialogFragment.show(this) }
         binding.authorNameLayout.setOnClickListener {
