@@ -5055,3 +5055,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 #### 单测与约束核对
 - 新增 reader/BmeBatch278NovelEncodingProgressTest（5 test，纯逻辑无需 Robolectric）：手工复算分块换行优先四档、硬上限钳制、无标题分块落在段界两章、声明编码归一十档、EPUB 声明 GBK 解码与 BOM 剥离三档，期望逐字对账 chunkEnd 与 normalize 口径。局部变量先声明后用，跨包 import 已核（mutableIntStateOf 已补文件内 import，未用新图标与 java.time，produceState 未触），未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数均经 NovelBookmark 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：GBK 声明 EPUB 内页可读、无标题长文在段界切章、同章点书签确实滚动到锚点、异章跳转与初始恢复不变）。
+
+### 第279批：PDF 损坏加密与页码恢复边界修复（1.10.166/321）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查 PDF 阅读器损坏/加密/零页文件打开失败文案是否透真实原因类别、页码恢复越界钳制、缩略图生成失败降级、保险箱 PDF 解密失败处理、长文件名顶栏截断。先用 graphify query PDF 阅读器损坏加密页码恢复缩略图与 explain PdfReaderActivity 定位，再回源码核对 PdfReaderActivity 打开与渲染回调、PdfThumbnails 窗口占位、ReaderBounds 与 PdfPageFetcher 钳制口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-打开失败文案透裸异常无类别】PdfReaderActivity 三处失败文案（保险箱解密与本地缺失读取、PDFView onError、本机加载 catch）均直拼异常 message，底层英文类名或包裹串会原样透给用户，加密/损坏/零页三类原因不可辨；保险箱解密失败亦无类别收口。修法：ReaderBounds 新增 pdfOpenErrorLine 纯逻辑沿 cause 链（上限 8 跳）优先识别密码/加密类、其次损坏类、其余归无法读取，detail 内置同口径截断（60 字、空白压平）保留可读原文；三处文案接入，零页既有专门文案保留不变。
+2. 【真实，已修-页码恢复负值与溢出未钳】初始当前页由已存 Long 进度 toInt 直转，负值或超 Int 值会恢复到负页或回绕页并喂给 defaultPage；底层 loadComplete 才钳制但恢复瞬间页码展示与滑条值已越界。修法：ReaderBounds 新增 pdfRestorePageIndex 纯逻辑——Long 先钳到 Int 合法域再按已存总量（total 转 Int 钳制）走 pageIndexClamped，总量未知只钳下界；初始页改走该口径。书签与大纲跳转既有钳制不变。
+3. 【真实，已修-缩略图失败无限转圈】renderPdfThumb 失败返回 null 时 ensureThumb 直接返回、网格该格永久转圈，既不给降级提示也无失败记账，重开窗口会反复触发重渲染。修法：ReaderBounds 新增 pdfThumbPlaceholderLine 与 pdfThumbFailedWith 与 pdfThumbShouldShowFailure 纯逻辑，新增会话失败集 thumbFailedPages：渲染失败记账后格显页码加暂不可用、已失败页不再重试，重开缩略图窗口时仅清本窗口失败集允许重试。
+4. 【核查合格不改-长文件名顶栏与保险箱解密落盘口径】顶栏文件名既有 maxLines 一行加 Ellipsis 且 weight 限宽，超长名截断保省略号不撑栏；保险箱 PDF 正文与缩略图均走内存解密字节（fromBytes 与 PdfiumCore.newDocument）不落明文，renderPdfThumb 失败降级不改变该口径；PdfPageFetcher 取数越界与零页由第206批 PdfPageBounds 锁定。不硬改顶栏与解密路径。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch279PdfOpenBoundaryTest（5 test，纯逻辑无需 Robolectric）：手工复算恢复页钳制六档（负值首 页、超 Int 末 页、临界、总量未知、空值、零总）、密码类优先两档、cause 链损坏两档、未知与空异常与保险箱无法解密三档、缩略图占位三档与失败集追加去重四档与失败展示判定三档，期望逐字对账 pdfOpenErrorLine 与恢复口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号 ReaderBounds 与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，MediaProgress 参数表已先核再构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：损坏 PDF 见损坏类别、加密 PDF 见加密类别、旧进度负值恢复到首 页且不崩、缩略图失败格显暂不可用且重开可重试、保险箱 PDF 解密失败见通用读取失败类别）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.166/321、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅文案分类与失败记账、内存解密路径不变）、向后兼容（PDF 打开与恢复与缩略图流程不变，仅错误类别、恢复钳制与失败占位收口）。

@@ -233,7 +233,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
     var pageCount by remember { mutableStateOf(0) }
     var currentPage by remember { mutableStateOf(
-        MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
+        ReaderBounds.pdfRestorePageIndex(MediaLibrary.getProgress(key)?.value, MediaLibrary.getProgress(key)?.total?.toInt() ?: 0)
     ) }
     var lastSavedPage by remember { mutableStateOf(currentPage) }
     var lastPdfSaveAtMs by remember { mutableStateOf(0L) }
@@ -248,6 +248,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val thumbCache = remember { PdfThumbnails.LruSim(PdfThumbnails.MAX_CACHED_PAGES) }
     var thumbSeq by remember { mutableStateOf(0) }
     val thumbBitmaps = remember { mutableStateMapOf<Int, Bitmap>() }
+    // 第279批：缩略图渲染失败页会话内记账——失败页显降级占位不再无限转圈，重开窗口再试
+    var thumbFailedPages by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var showPageJump by remember { mutableStateOf(false) }
     var pdfTopMoreMenu by remember { mutableStateOf(false) }
     var bookmarkSeq by remember { mutableStateOf(0) }
@@ -285,7 +287,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             }
             dataReady = true
         } catch (e: Exception) {
-            errorText = "无法打开：${e.message ?: "读取失败"}"
+            errorText = ReaderBounds.pdfOpenErrorLine(e)
         }
     }
 
@@ -347,12 +349,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 })
                 .onError(object : OnErrorListener {
                     override fun onError(t: Throwable?) {
-                        errorText = "无法打开 PDF：${t?.message ?: "解析失败"}"
+                        errorText = ReaderBounds.pdfOpenErrorLine(t)
                     }
                 })
             configurator.load()
         } catch (e: Exception) {
-            errorText = "无法打开 PDF：${e.message ?: "解析失败"}"
+            errorText = ReaderBounds.pdfOpenErrorLine(e)
         }
     }
 
@@ -442,8 +444,16 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
     fun ensureThumb(page: Int) {
         if (thumbCache.contains(page)) { thumbCache.get(page); return }
+        if (ReaderBounds.pdfThumbShouldShowFailure(false, thumbFailedPages, page)) return
         scope.launch(Dispatchers.IO) {
-            val bmp = renderPdfThumb(page) ?: return@launch
+            val bmp = renderPdfThumb(page)
+            if (bmp == null) {
+                withContext(Dispatchers.Main) {
+                    thumbFailedPages = ReaderBounds.pdfThumbFailedWith(thumbFailedPages, page)
+                    thumbSeq++
+                }
+                return@launch
+            }
             withContext(Dispatchers.Main) {
                 val evicted = thumbCache.put(page)
                 evicted.forEach { thumbBitmaps.remove(it)?.recycle() }
@@ -716,8 +726,13 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 AlertDialog(onDismissRequest = { showPdfThumbs = false }, title = { Text("页面缩略图 · " + PdfThumbnails.batchLabel(thumbBatch, pageCount)) }, text = {
                     Column {
                         // 窗口变化时为窗口内页触发懒加载（produceState 不在此对话框使用）
-                        LaunchedEffect(thumbBatch) {
-                            if (showPdfThumbs) window.forEach { pg -> ensureThumb(pg) }
+                        LaunchedEffect(thumbBatch, showPdfThumbs) {
+                            if (showPdfThumbs) {
+                                // 第279批：重开缩略图窗口时清掉本窗口失败记账允许重试，他处不扩大重试面
+                                val windowFailed = window.filter { thumbFailedPages.contains(it) }
+                                if (windowFailed.isNotEmpty()) thumbFailedPages = thumbFailedPages - windowFailed.toSet()
+                                window.forEach { pg -> ensureThumb(pg) }
+                            }
                         }
                         val windowPages: List<Int> = window.toList()
                         if (windowPages.isEmpty()) Text("暂无页面。", color = MaterialTheme.colorScheme.onSurface) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
@@ -732,6 +747,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (bmp != null) {
                                         Image(bitmap = bmp.asImageBitmap(), contentDescription = PdfThumbnails.pageLabel(pg), modifier = Modifier.fillMaxWidth().height(140.dp))
+                                    } else if (ReaderBounds.pdfThumbShouldShowFailure(false, thumbFailedPages, pg)) {
+                                        Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { Text(ReaderBounds.pdfThumbPlaceholderLine(pg), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     } else {
                                         Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
                                     }

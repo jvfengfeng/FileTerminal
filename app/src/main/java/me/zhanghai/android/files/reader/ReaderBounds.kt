@@ -41,4 +41,52 @@ object ReaderBounds {
         val pos = savedMs.coerceAtLeast(0L)
         return if (durationMs > 0L) pos.coerceAtMost(durationMs) else pos
     }
+    /** 第279批：从已存进度值恢复 PDF 0 基页码——值域为 Long 且可能为负或超过 Int，先钳到 Int 合法域，
+     *  再按已知总页钳制；总页未知时只钳下界。污染的旧进度口径收口在此，避免恢复负页直接喂给底层渲染。 */
+    fun pdfRestorePageIndex(savedValue: Long?, totalPages: Int): Int =
+        pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), totalPages)
+
+    /** 第279批：PDF 打开失败文案——优先沿 cause 链识别加密/密码类，其次损坏类，最后归一为读取失败，
+     *  不把底层英文裸串或类名透给用户；detail 保留截断后的可读原文供辨识。 */
+    fun pdfOpenErrorLine(error: Throwable?): String {
+        var cursor: Throwable? = error
+        var sawPassword = false
+        var sawCorrupt = false
+        var hops = 0
+        while (cursor != null && hops < 8) {
+            val msg = (cursor.message ?: "").lowercase(java.util.Locale.ROOT)
+            val typeName = cursor.javaClass.simpleName.lowercase(java.util.Locale.ROOT)
+            if (msg.contains("password") || msg.contains("encrypt") || msg.contains("密码") || msg.contains("加密")
+                || msg.contains("correct password") || typeName.contains("password")) {
+                sawPassword = true
+            }
+            if (msg.contains("corrupt") || msg.contains("invalid") || msg.contains("损坏") || msg.contains("格式")
+                || typeName.contains("zip") || typeName.contains("invalid") || typeName.contains("corrupt")) {
+                sawCorrupt = true
+            }
+            cursor = cursor.cause
+            hops++
+        }
+        val category = when {
+            sawPassword -> "文件可能已加密或需要密码，无法直接打开"
+            sawCorrupt -> "文件可能已损坏或格式不支持，无法读取页面"
+            else -> "无法读取文件，请确认文件完整后重试"
+        }
+        val rawDetail = (error?.message ?: "").replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
+        val detail = if (rawDetail.isBlank()) "" else if (rawDetail.length <= 60) rawDetail else rawDetail.substring(0, 60) + "…"
+        return if (detail.isEmpty()) "无法打开 PDF：" + category else "无法打开 PDF：" + category + "。(" + detail + ")"
+    }
+
+    /** 第279批：缩略图失败降级占位文案——无图时显页码加不可用说明，不再永久转圈。 */
+    fun pdfThumbPlaceholderLine(pageIndex: Int): String =
+        (pageIndex + 1).coerceAtLeast(1).toString() + " 页 · 暂不可用"
+
+    /** 第279批：本次会话内缩略图失败页集合的追加口径——已失败页不再纳入重试，已在集合内原样返回新集合。 */
+    fun pdfThumbFailedWith(failed: Set<Int>, page: Int): Set<Int> =
+        if (page < 0 || failed.contains(page)) failed else failed + page
+
+    /** 第279批：某页是否应展示失败占位——不在缓存且已标记失败时为真，可用页与未试页走既有占位。 */
+    fun pdfThumbShouldShowFailure(hasBitmap: Boolean, failed: Set<Int>, page: Int): Boolean =
+        !hasBitmap && failed.contains(page)
+
 }
