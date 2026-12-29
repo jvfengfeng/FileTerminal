@@ -901,7 +901,7 @@ private fun PlayerRoot(
                     // 第205批：自动过渡后 player.duration 已是下一集总长，用它 seek 上一集结尾会落错位置（长短集不一致时越界钳制或停在半空）
                     // 改取 Timeline 中上一集窗口时长（窗口不存在/总长非法回 0）落位；口径见 ResumePrompt.previousEpisodeEndSeekMs
                     val prevWindow = androidx.media3.common.Timeline.Window()
-                    val prevWindowDuration = if (prev >= 0 && prev < player.timeline.windowCount) player.timeline.getWindow(prev, prevWindow).durationMs else 0L
+                    val prevWindowDuration = if (prev >= 0 && prev < player.currentTimeline.windowCount) player.currentTimeline.getWindow(prev, prevWindow).durationMs else 0L
                     player.seekTo(prev, ResumePrompt.previousEpisodeEndSeekMs(prevWindowDuration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L))
                     currentIndex = prev
                     if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; sleepFrozenRemainingMs = -1L; hint = "播完本集，睡眠定时到时已暂停" }
