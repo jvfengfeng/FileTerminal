@@ -1888,6 +1888,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 )
             )
             .build()
+        // 第229批：先查启动器是否支持固定快捷，不支持时明确提示而非静默无操作。
+        if (!BookmarkEntryRules.shouldRequestPinShortcut(ShortcutManagerCompat.isRequestPinShortcutSupported(context))) {
+            showToast(getString(R.string.file_create_shortcut_unsupported_launcher), android.widget.Toast.LENGTH_LONG)
+            return
+        }
         ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             showToast(R.string.shortcut_created)

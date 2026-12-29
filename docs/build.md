@@ -4359,3 +4359,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filelist/BmeBatch228SortViewTest（3 test，纯逻辑）：手工复算（空扩展名哨兵大于 zzz 与有扩展名键原样、滚动恢复仅真实切换且有状态四档、恢复默认视图排序口径）。局部变量先声明后用，跨包 import 已补（android.content.res.Configuration 为既有平台符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，哨兵字符经双写转义写入字符串字面量需 CI 复核编码。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：按类型时无扩展名文件沉底、降序下目录组仍在前且组内序反转、列表网格互切滚动保持、旋转后网格列数刷新、中文与自然数与大小写排序不变、保险箱视图不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.115/270、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触）、向后兼容（名称链与降序与目录优先默认与隐藏开关口径不变，仅补类型键与目录位统一定位与滚动保持三处）。
+### 第229批：桌面快捷方式边界排查修复（1.10.116/271）
+> 暂停新大功能，不加字号间距类设置；只查桌面快捷方式与小部件：目标文件或目录已删或改名后打开降级、保险箱内文件建快捷方式是否泄露名称或封面、快捷方式图标缓存失效、动态快捷方式数量上限。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（固定快捷 id 仍为原路径文本、图标仍为资源图标、动态快捷与小部件未新增）。先用 graphify query shortcut widget launcher 与 query ShortcutManager dynamic shortcut 及 explain ShortcutHelper 定位链路，再回源码核对 ShortcutEntryRules 与 OpenFileActivity 的目标存活闸、FileListFragment.createShortcut 的固定快捷创建、FileJobs 改名与删除作业的快捷更新与禁用、BookmarkEntryRules 入口闸、res/xml/shortcuts.xml 与全仓小部件与动态快捷检索。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-删除后桌面快捷不禁用】filejob/FileJobs 的 DeleteFileJob 与 TrashFileJob 在删除及移入回收站成功后未禁用对应固定快捷，桌面图标仍指向已删原路径，点击仅得应用内失效提示而非启动器失效态，且恢复回收站后快捷与文件状态不一致。修法：navigation/BookmarkEntryRules 新增 shouldDisableShortcutOnDelete 纯逻辑（仅本地非空白路径），两作业成功后以原路径文本 id 调用 disableShortcuts（best-effort 静默），移入回收站须 committed 才禁用。
+2. 【真实，已修-改名后固定快捷更新走错 id】filejob/FileJobs 的 updatePinnedShortcutAfterRename 原以新路径文本为新 id 调用 updateShortcuts，系统仅对已固定且 id 仍在集合中的快捷生效，新 id 无操作，固定快捷仍指向旧路径只能靠禁用兜底，改名后桌面名称与目标不更新。修法：BookmarkEntryRules 新增 shortcutIdForUpdate 保留原 id（创建 id 本即原路径文本，向后兼容），更新标签与意图不再禁用旧 id。
+3. 【真实，已修-创建快捷不查启动器支持】filelist/FileListFragment 的 createShortcut 直接 requestPinShortcut 不查 isRequestPinShortcutSupported，启动器不支持时系统静默无操作且 O 以上不弹已建提示，用户不知失败。修法：BookmarkEntryRules 新增 shouldRequestPinShortcut 纯判定，创建前先查支持，不支持时以 file_create_shortcut_unsupported_launcher 明确提示（values 与 values-zh-rCN 各一串，其余 locale 回退默认）。
+4. 【核查合格不改-保险箱泄露与图标缓存与数量上限】全仓无 AppWidgetProvider 与小部件接收器，res/xml/shortcuts.xml 仅静态下载项，无动态快捷调用（setDynamicShortcuts 与 addDynamicShortcuts 与 getMaxShortcutCount 均未用），故无动态数量上限面可修；固定快捷仅本地 Linux 路径可建（isCreatableShortcutPath 闸），保险箱文件无建快捷入口，ShortcutEntryRules.displayName 未解锁时以占位名展示、OpenFileActivity 已对已删目标做存在闸降级提示，图标为固定资源图标无缓存失效面，本批不硬改。
+
+#### 单测与约束核对
+- 新增 navigation/BmeBatch229ShortcutBoundaryTest（4 test，纯逻辑）：手工复算禁用闸矩阵（本地非空白 true、非本地 false、空白 false）、更新 id 恒等、固定请求支持闸两档、改名闸既有口径复核。局部变量先声明后用，跨包 import 已在调用文件既有导入内（ShortcutManagerCompat 与 BookmarkEntryRules 均已导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，新增字符串仅默认与中文各一处。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：删除与移入回收站后桌面快捷呈失效、改名后固定快捷名称与目标同步更新、启动器不支持时有明确提示、保险箱文件仍无快捷入口且未解锁标题占位、静态下载快捷与文件打开不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.116/271、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（保险箱路径未触、快捷闸仍仅本地路径）、向后兼容（创建 id 与图标资源与静态快捷不变，仅补删除禁用与改名原 id 更新与支持检查三处）。

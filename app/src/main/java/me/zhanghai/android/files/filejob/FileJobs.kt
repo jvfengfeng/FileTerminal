@@ -1021,6 +1021,11 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
                     deleteRecursivelyPlain(source, null)
                 }
                 if (!committed) throwIfInterrupted()
+                // 第229批：移入回收站成功后以原路径文本 id 禁用桌面快捷（原路径已不存在，点击应呈失效态；
+                // 恢复时原路径回来，但快捷已禁用，与「删除后禁用」一致，需用户重建；彻底删除亦已禁用）。
+                if (committed && BookmarkEntryRules.shouldDisableShortcutOnDelete(source.toString(), source.isLinuxPath)) {
+                    runCatching { ShortcutManagerCompat.disableShortcuts(service, listOf(source.toString()), null) }
+                }
             } catch (e: InterruptedIOException) {
                 if (!TrashRules.shouldDiscardPartialCopy(interrupted = true, completed = committed)) continue
                 runCatching { TrashStore.deleteEntry(context, entry) }
@@ -1090,6 +1095,10 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
         val actionAllInfo = ActionAllInfo()
         for (path in paths) {
             deleteRecursively(path, transferInfo, actionAllInfo)
+            // 第229批：彻底删除成功后以原路径文本 id 禁用桌面快捷（启动器显示失效而非打开已删路径）。
+            if (BookmarkEntryRules.shouldDisableShortcutOnDelete(path.toString(), path.isLinuxPath)) {
+                runCatching { ShortcutManagerCompat.disableShortcuts(service, listOf(path.toString()), null) }
+            }
             throwIfInterrupted()
         }
     }
@@ -1802,14 +1811,15 @@ private fun FileJob.rename(path: Path, newPath: Path) {
     } while (retry)
 }
 
-// 第 161 批：以新路径为 id 重建 ShortcutInfo 并 updateShortcuts；原 id 的固定快捷不会被自动改名，
-// 故同时把旧 id 的快捷禁用（启动器显示失效提示而非打开旧路径）。全部 best-effort，失败静默。
+// 第 161 批起：改名后更新固定快捷标签。原以新路径文本为新 id 调用 updateShortcuts，系统无此 id 为无操作。
+// 第229批：改为保留原 id 更新标签与意图（updateShortcuts 仅对已固定且 id 仍在集合中的快捷生效），
+// 不再以新 id 建快捷、不再 disable 旧 id（保留 id 即保留桌面项）。全部 best-effort，失败静默。
 private fun FileJob.updatePinnedShortcutAfterRename(oldPath: Path, newPath: Path) {
     val context = service
     val isDirectory = try { newPath.isDirectory() } catch (e: Exception) { false }
     // 改名不改变扩展名，故沿用通用类型兜底；点击时 OpenFileActivity 按路径重新判定打开方式
     val newMimeType: MimeType = MimeType.GENERIC
-    val shortcutInfo = ShortcutInfoCompat.Builder(context, newPath.toString())
+    val shortcutInfo = ShortcutInfoCompat.Builder(context, BookmarkEntryRules.shortcutIdForUpdate(oldPath.toString()))
         .setShortLabel(newPath.fileName?.toString() ?: newPath.toString())
         .setIntent(
             if (isDirectory) {
@@ -1830,7 +1840,6 @@ private fun FileJob.updatePinnedShortcutAfterRename(oldPath: Path, newPath: Path
         )
         .build()
     ShortcutManagerCompat.updateShortcuts(context, listOf(shortcutInfo))
-    ShortcutManagerCompat.disableShortcuts(context, listOf(oldPath.toString()), null)
 }
 
 class RestoreFileSeLinuxContextJob(

@@ -236,6 +236,7 @@
     <string name="file_add_bookmark_already_exists">该书签已存在</string>
     <string name="file_add_bookmark_unsupported">压缩包内内容无法添加书签</string>
     <string name="file_create_shortcut_unsupported">压缩包内内容无法创建桌面快捷方式</string>
+    <string name="file_create_shortcut_unsupported_launcher">当前启动器不支持创建桌面快捷方式</string>
     <string name="file_create_file_title">新建文件</string>
     <string name="file_create_directory_title">新建文件夹</string>
 
