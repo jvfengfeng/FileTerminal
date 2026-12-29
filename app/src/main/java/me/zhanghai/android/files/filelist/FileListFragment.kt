@@ -681,8 +681,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private fun onFileListChanged(stateful: Stateful<List<FileItem>>) {
         val files = stateful.value
         val isSearching = viewModel.searchState.isSearching
+        val hasFilesEarly = !files.isNullOrEmpty()
         when {
-            stateful is Failure -> binding.toolbar.setSubtitle(R.string.error)
+            // 第255批：无文件失败时错误区已显详细错误，副标题不再重复泛化错误标记
+            stateful is Failure -> binding.toolbar.subtitle = if (StorageAccessRules.shouldShowGenericFailureSubtitle(hasFilesEarly)) getString(R.string.error) else null
             stateful is Loading && !isSearching -> binding.toolbar.setSubtitle(R.string.loading)
             else -> binding.toolbar.subtitle = getSubtitleAndSearchCount(files!!)
         }

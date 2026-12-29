@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.storage
 
+import android.view.View
 import android.view.ViewGroup
 import com.h6ah4i.android.widget.advrecyclerview.draggable.DraggableItemAdapter
 import com.h6ah4i.android.widget.advrecyclerview.draggable.ItemDraggableRange
@@ -37,8 +38,12 @@ class StorageListAdapter(
         binding.root.setOnClickListener { listener.editStorage(storage) }
         binding.iconImage.setImageResource(storage.iconRes)
         binding.nameText.isActivated = storage.isVisible
-        binding.nameText.text = storage.getName(binding.nameText.context)
-        binding.descriptionText.text = storage.description
+        val displayName = storage.getName(binding.nameText.context)
+        binding.nameText.text = displayName
+        // 第255批：名称与描述逐字相同时第二行同显同一址，隐藏第二行去重
+        val rowDescription = StorageAccessRules.storageRowDescription(displayName, storage.description)
+        binding.descriptionText.text = rowDescription
+        binding.descriptionText.visibility = if (rowDescription.isEmpty()) View.GONE else View.VISIBLE
     }
 
     override fun onCheckCanStartDrag(holder: ViewHolder, position: Int, x: Int, y: Int): Boolean =

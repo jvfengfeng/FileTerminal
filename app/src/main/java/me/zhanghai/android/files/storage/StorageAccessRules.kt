@@ -73,6 +73,19 @@ object StorageAccessRules {
     fun isReadOnlyGrant(persistedPresent: Boolean, writePermission: Boolean): Boolean =
         persistedPresent && !writePermission
 
+    // 第255批：文件列表失败时工具栏副标题是否保留泛化错误标记纯逻辑。无文件失败时内容区
+    // 错误区已显详细错误，副标题再显泛化错误属同义双显，故仅已有文件时保留副标题，
+    // 已有文件时详细错误以 Toast 呈现，副标题作持久标记保留。
+    fun shouldShowGenericFailureSubtitle(hasFiles: Boolean): Boolean = hasFiles
+
+    // 第255批：存储列表行第二行描述纯逻辑。名称回退为完整地址且与描述逐字相同时
+    // 两行同显同一长地址，返回空串供调用方隐藏第二行；异名时保留描述原样。
+    fun storageRowDescription(name: String?, description: String?): String {
+        val desc = description?.trim().orEmpty()
+        if (desc.isEmpty()) return ""
+        return if (name?.trim().orEmpty() == desc) "" else desc
+    }
+
     fun isPartialMedia(grantedCount: Int, totalKnownCount: Int): Boolean {
         val granted = grantedCount.coerceAtLeast(0)
         val total = totalKnownCount.coerceAtLeast(0)

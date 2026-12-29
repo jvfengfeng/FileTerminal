@@ -4739,3 +4739,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch254SortFilterDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算菜单当前勾号恒不显与既有排序恢复偏好键口径、清空按钮三档计数恒只显清空、文件方向行升降序文案两档。局部变量先声明后用，跨包 import 已核（接入均为既有符号，单测新增 filelist 包 FileSortOptions 一行已补），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，枚举参数已核参数表。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：媒体库排序菜单当前项不再带勾号但按钮名不变、文件列表方向行直报当前方向且点击仍翻转、标签清空按钮只显清空且清空生效）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.141/296、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示文案收口、排序筛选状态与偏好键不变）、向后兼容（排序枚举、筛选条件、清空动作不变，仅三处展示去重）。
+
+### 第255批：权限与存储访问界面 UI 重叠重复排查修复（1.10.142/297）
+> 暂停新大功能，不加字号间距类设置，不新增网络权限；只查权限请求、存储访问授权、空状态与无权限提示界面：标题与正文重复说明、授权入口双显、路径与卷名重复、长路径截断、空状态图标与文案重复、重试入口重复。先用 graphify query 权限存储访问空状态与 explain StorageVolumeRules 与 restrictedHint 与 ErrorMessageRules 定位，再回源码核对 onFileListChanged 失败空态接线、各权限理由弹窗、NavigationItems 卷行、StorageListFragment 与 StorageListAdapter 行文案。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-文件列表失败副标题与错误区双显泛化错误】onFileListChanged 失败时工具栏副标题恒显字符串错误，无文件时内容区错误区已显详细错误（受限提示或读取列表失败明细），同一错误概念上下双显。修法：StorageAccessRules 新增 shouldShowGenericFailureSubtitle 纯逻辑，仅已有文件时保留副标题泛化标记（此时详细错误以 Toast 呈现），无文件时副标题置空只留错误区详细错误；Loading 与成功计数副标题口径不变。
+2. 【真实，已修-存储列表行名称与描述逐字重复】StorageListAdapter 行内名称取 getName、第二行取 description；DocumentTree 与 DocumentManagerShortcut 在无卷描述无展示名时名称回退完整地址且 description 同为该完整地址，一行内两行同显同一长址。修法：StorageAccessRules 新增 storageRowDescription 纯逻辑，名称与描述去空白后逐字相等时第二行返回空串并隐藏（GONE），异名或描述为空保留原口径；编辑入口与拖拽排序不变。
+3. 【核查合格不改-权限理由弹窗无标题正文同义重复】所有文件访问、存储权限、通知权限理由弹窗均只 setMessage 正文加确定取消两钮无标题，不存在标题与正文重复说明；各理由弹窗互斥出现不属授权入口双显；系统设置页为系统界面且引导链为应用理由到系统页单向，无第二应用内授权入口同屏。
+4. 【核查合格不改-抽屉卷行标题副行分工与同卷去重】NavigationItems 卷行标题为卷名、副行为容量（剩余与总量）分工不同不重复路径与卷名；同卷双入口已由 StorageVolumeRules.dedupKeepFlags 按规范化卷路径去重（第248批）；存储行与抽屉行路径过长均走单行省略截断不另设截断行。
+5. 【核查合格不改-空状态图标文案与重试入口】file_list_fragment_content_include 错误区图标为错误图、空状态图标为文件图且文案经 SearchFilter.emptyHint 跟随搜索筛选口径，不属图标与文案同义重复；存储列表空状态只有存储列表空文案一行且同屏 FAB 新增入口为不同动作非重试双入口；文件列表失败无独立重试按钮，恢复靠下拉刷新单一入口，不存在重试双显。
+
+#### 单测与约束核对
+- 新增 storage/BmeBatch255StorageAccessDedupTest（2 test，纯逻辑无需 Robolectric）：手工复算失败副标题保留判定两档加受限提示与节流既有口径、存储行描述逐字相等去重与异名保留与空值空白四档。局部变量先声明后用，跨包未新增符号（View 为行内既有包已补 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，枚举参数已核参数表。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无文件失败时副标题不再显错误而错误区详细错误不变、已有文件失败 Toast 与副标题不变、存储行名称回退长址时第二行隐藏且编辑拖拽不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.142/297、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示文案收口、授权判定与提示口径不变）、向后兼容（失败语义、空状态、编辑入口与拖拽不变，仅两处展示去重）。
