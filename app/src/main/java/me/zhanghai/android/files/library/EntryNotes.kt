@@ -13,6 +13,22 @@ object EntryNotes {
         return n.take(limit.coerceAtLeast(0)).trimEnd() + "…"
     }
 
+    /** 书签/笔记导出文件名归一（第209批）：书名可能含路径分隔符或控制符（外部文件可控），只留裸文件名片段：路径分隔符与控制符替换为空格，折叠多余空白并 trim，长度上限 60；结果为空返回兜底名。 */
+    fun normalizeExportFileName(raw: String?, fallback: String): String {
+        val sb = StringBuilder()
+        var pendingSpace = false
+        for (ch in raw.orEmpty()) {
+            if (ch == '/' || ch == '\\' || ch.code < 32) { pendingSpace = true; continue }
+            if (ch.isWhitespace()) { pendingSpace = true; continue }
+            if (pendingSpace && sb.isNotEmpty()) sb.append(' ')
+            pendingSpace = false
+            sb.append(ch)
+            if (sb.length >= 60) break
+        }
+        val out = sb.toString().trim()
+        return out.ifEmpty { fallback }
+    }
+
     // 第169批：备份导入的自定义封面文件名归一——只接受裸文件名（无路径分隔、非空、长度有限），
     // 防止备份携带路径穿越值污染 coversDir 引用；不符合一律视为无自定义封面。
     fun normalizeCoverName(raw: String?): String? {

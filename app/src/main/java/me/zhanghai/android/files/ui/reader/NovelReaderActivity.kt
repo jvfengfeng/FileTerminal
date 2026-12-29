@@ -123,6 +123,7 @@ import me.zhanghai.android.files.library.ChapterCatalogExport
 import me.zhanghai.android.files.library.ReadingTimeEstimate
 import me.zhanghai.android.files.library.ChapterWordCount
 import me.zhanghai.android.files.ui.reader.ReadingSpeed
+import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.NovelBookmarks
 import me.zhanghai.android.files.library.NovelBookmarkNote
 import me.zhanghai.android.files.library.NovelHighlightNotes
@@ -1180,7 +1181,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 OutlinedTextField(value = notesFilterKeyword, onValueChange = { notesFilterKeyword = it }, label = { Text("关键词（摘录/批注）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = notesFilterFrom, onValueChange = { notesFilterFrom = it }, label = { Text("起始时间戳毫秒（可选，留空不限）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (notes.isNotEmpty()) TextButton(onClick = { notesExportLauncher.launch("小说笔记.txt") }) { Text(if (key.startsWith("v:")) "导出笔记（仅位置）" else "导出笔记为 txt") }
+                    if (notes.isNotEmpty()) TextButton(onClick = { notesExportLauncher.launch(EntryNotes.normalizeExportFileName(book?.title, "小说笔记") + ".txt") }) { Text(if (key.startsWith("v:")) "导出笔记（仅位置）" else "导出笔记为 txt") }
                     if (visibleNotes.isNotEmpty()) TextButton(onClick = {
                                         // 第194批：筛选结果经系统剪贴板复制；保险箱来源标敏感（API33+ 打码预览），本地普通。Compose 剪贴板无法写敏感标记，故走系统 ClipboardManager。
                                         systemClipboardManager.copyText(filteredExportText, systemClipboardContext, sensitive = key.startsWith("v:"))
@@ -1215,7 +1216,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${filteredBookmarks.size}/${list.size}）") }, text = {
             Column {
                 OutlinedTextField(value = bookmarkQuery, onValueChange = { bookmarkQuery = it }, label = { Text("按摘录搜索书签") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (list.isNotEmpty()) TextButton(onClick = { bookmarkExportLauncher.launch("书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出书签（仅位置）" else "导出书签文本") }
+                if (list.isNotEmpty()) TextButton(onClick = { bookmarkExportLauncher.launch(EntryNotes.normalizeExportFileName(book?.title, "书签导出") + ".txt") }) { Text(if (key.startsWith("v:")) "导出书签（仅位置）" else "导出书签文本") }
                 Spacer(Modifier.height(8.dp))
                 if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->

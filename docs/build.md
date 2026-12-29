@@ -4091,3 +4091,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch208MigrationCompletenessTest（3 test，纯逻辑）：手工复算（日历单独搬迁 1000/2000 逐日不变、并存相加 1000+2000=3000、超单日上限钳 MAX_DAY_MS、旧 key 缺失原表不动；继续观看只收 READING 条目）。局部变量先声明后用，跨包无新 import（改动均同文件与同包内），未新增 produceState/java.time/图标/权限/网络，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改名后最近观看与日历随迁、跨目录移动后媒体库条目可用、删除与上锁清理回归不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.95/250、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走既有密文标题口径、不新增明文写盘）、向后兼容（library.json 格式与 key 口径逐值不变，仅迁移补全与移动同步两处）。
+
+### 第209批：小说书签与划线笔记边界排查修复（1.10.96/251）
+> 暂停新大功能，不加字号间距类设置；只查小说书签与划线笔记的定位漂移与回退、同位置重复去重、保险箱小说摘录加密与上锁清理、书签/笔记导出完整性与文件名净化、删除条目后书签残留。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（bookmarks 落盘格式 excerptEnc/noteEnc 字段与口径逐值不变）。本批先用 graphify query 定位 NovelBookmark/NovelBookmarks/NovelHighlightNotes/BookmarkExport 链路并 explain NovelBookmark，再回源码核对 NovelReaderActivity 当前段落与恢复口径、MediaLibrary 小说书签落盘/解析/上锁清理/解锁回填、删除与迁移清理口径。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-保险箱书签摘录/备注上锁后落盘必丢】library/MediaLibrary 的 buildJsonLocked(vault) 分支每次都用内存明文重新密封摘录与备注，无密文缓存；onVaultLocked 把内存摘录/注清零后，下一次任意落盘（本地条目改动触发全量落盘即可）就把 excerptEnc/noteEnc 整体写丢，解锁从磁盘恢复也救不回来（标题/备注/标签均有密文缓存，唯独小说书签没有）。修法：上锁前与每次新增/改注时先密封进 vaultBookmarkExcerptCipher 与 vaultBookmarkNoteCipher2 密文缓存，解析时把磁盘 excerptEnc/noteEnc 留进缓存，落盘优先新鲜密封、无内存明文时复用缓存密文，解锁经 open 回填摘录/备注；删单条/清空/整条删除/迁移同步清理对应密文防复活。
+2. 【真实，已修-导出文件名未净化】ui/reader/NovelReaderActivity 导出书签/笔记固定传「书签导出.txt」简单文件，不含书名尚无穿越（系统选择器自选位置）；但后续若以书名为文件名前缀或系统出口改名，书名可控文本含路径分隔符/控制符可拼错路径。修法：导出文件名改走 EntryNotes.normalizeExportFileName（分隔符与控制符折空白、折叠连续空白、trim、上限 60、空回退兜底名）拼书名，保险箱书不拼书名只用固定名口径不变（CreateDocument 选择器自选落点，无新增写盘）。
+3. 【核查合格不改-定位回退/去重/删除残留/加密落盘】restoreTarget 章越界钳末章、fraction 钳 0..1；anchoredFraction 段落锚点 (para+0.5)/count 与原 fraction 取均值，段落越界钳末段、无段落信息回落原 fraction，章节重排/改版后落钳制位置不漂移错章；positionKey=章节:段落 同位置去重保留首条（add 直接返回原列表、withNote 按位置改注不新增）；删除条目四入口（单条/批量/removeEntriesCompletely/purgeVaultKeys）与 migrateLocalKey 均清 bookmarks，本批另同步清密文缓存；摘录落盘只 excerptEnc、备注只 noteEnc、保险箱导出恒占位不写明文，本地导出摘录截断 80 撞白口径一致。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch209NovelBookmarkBoundaryTest（4 test，纯逻辑）：手工复算（导出文件名净化：分隔符/控制符折空、空白折叠、上限 60、纯符号回退；段落锚点 0+0.5/10 与 0 取均值 0.05、末段 9.5/10 与 1.0 取均值 0.975、无段落回落 0.3；恢复钳制 9 章在 3 章书钳第 2 章、负章钳 0、fraction 越界钳端点；同位置去重保留首条、保险箱行恒占位、本地行摘录截 80 加批注）。局部变量先声明后用，NovelReaderActivity 新增 EntryNotes import，produceState 本批未新增，java.time/图标/权限/网络未新增，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱书签上锁后本地改动触发落盘摘录/备注不丢、解锁恢复完整、改名迁移书签可用、导出文件名净化后选择器可保存）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.96/251、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走 excerptEnc/noteEnc 密文口径、只加密落盘、不新增明文写盘）、向后兼容（落盘格式与导出文案逐值不变，仅补密文缓存与文件名净化两处）。
