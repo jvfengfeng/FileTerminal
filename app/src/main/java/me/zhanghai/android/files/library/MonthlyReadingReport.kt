@@ -98,6 +98,13 @@ object MonthlyReadingReport {
             " · 活跃 " + stats.activeDays + " 天 · 最长连续 " + stats.longestStreak + " 天 · 最高单日 " + best
     }
 
+    // 第251批：统计弹窗同屏去重纯逻辑。弹窗已连显汇总行与本月、上月明细行三行，汇总行里的本月总时长
+    // 与两月活跃天数在明细行逐字重复且差值可由两行总时长相减得到；此口径弹窗只连显两条明细行，汇总行
+    // 仅在明细行不展示时单显（空数据口径由调用方在两月皆空时只显暂无行）。本函数判定是否还需汇总行：
+    // 双月均无数据时汇总行即空态文案需显（true），任一月有数据时明细行已承载全部数字不另显汇总（false）。
+    fun shouldShowSummaryLine(report: Report): Boolean =
+        report.current.totalMs <= 0L && report.previous.totalMs <= 0L
+
     /** 对比汇总行：本月总时长、较上月差值与活跃天数变化。空数据（双月均为 0）返回「暂无月度阅读数据。」 */
     fun summaryLine(report: Report): String {
         if (report.current.totalMs <= 0L && report.previous.totalMs <= 0L) return "暂无月度阅读数据。"

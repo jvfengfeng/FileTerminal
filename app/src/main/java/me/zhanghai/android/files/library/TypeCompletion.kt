@@ -27,6 +27,11 @@ object TypeCompletion {
     fun lineOf(stats: MediaTypeStats): String =
         if (stats.total <= 0) "" else " · 完成率 " + String.format(Locale.ROOT, "%d%%", percentOf(stats))
 
+    // 第251批：类型行同行去重纯逻辑。同行已并排写明总数与已读完数，完成率百分号可由二者直接算得，
+    // 再附「· 完成率 N%」属同行第二份完成度数字；此口径统计总览每类型行不再附完成率徽标，只保留
+    // 总数与已读完两个原始计数。分组与收藏等其他场景的完成率徽标不走此口径不受影响。返回恒空串。
+    fun overviewTypeLineSuffix(stats: MediaTypeStats): String = ""
+
     /** 条目口径徽标文案：总数为 0 时空串，否则「· 完成率 N%」。 */
     fun lineOf(total: Int, finished: Int): String =
         if (total <= 0) "" else " · 完成率 " + String.format(Locale.ROOT, "%d%%", percentOf(total, finished))

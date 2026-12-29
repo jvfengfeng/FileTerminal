@@ -1493,8 +1493,9 @@ private fun VaultBrowserScreen(
                             "总占用 " + formatSize(report.totalBytes) + "（明文）",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        // 第251批：汇总行只报活跃计数，回收站文件数交下方回收站专行单处承载
                         Text(
-                            VaultSpaceAnalysis.summaryLine(report),
+                            VaultSpaceAnalysis.summaryLineWithoutTrash(report),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )

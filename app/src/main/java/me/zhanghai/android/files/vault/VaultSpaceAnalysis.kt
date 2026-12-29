@@ -79,6 +79,12 @@ object VaultSpaceAnalysis {
         "共 " + report.fileCount.toString() + " 个文件 · " + report.folderCount.toString() +
             " 个文件夹 · 回收站 " + report.trashFileCount.toString() + " 个文件"
 
+    // 第251批：空间分析弹窗汇总行去重纯逻辑。弹窗正文下方另有回收站专行写明回收站文件数与占用，
+    // 汇总行末段「回收站 N 个文件」与该专行同数双显；此口径汇总行只报活跃文件数与文件夹数，
+    // 回收站计数交专行单处承载。空保险箱分支仍用 summaryLine 全量口径（无专行同屏），导出与外部调用不受影响。
+    fun summaryLineWithoutTrash(report: Report): String =
+        "共 " + report.fileCount.toString() + " 个文件 · " + report.folderCount.toString() + " 个文件夹"
+
     fun kindLine(stat: KindStat): String =
         stat.kind.label + "：" + stat.count.toString() + " 个"
 

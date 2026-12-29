@@ -840,9 +840,13 @@ private fun MediaLibraryRoot(
                         }
                         Text("阅读周目标：" + ReadingWeekGoal.summaryLine(weekGoalProgress), style = MaterialTheme.typography.bodyMedium)
                         val monthlyReport = remember(version, dataScope, unlocked) { MonthlyReadingReport.reportOf(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.todayEpochDay()) }
-                        Text(MonthlyReadingReport.summaryLine(monthlyReport), style = MaterialTheme.typography.bodyMedium)
-                        Text(MonthlyReadingReport.lineOf(monthlyReport.current), style = MaterialTheme.typography.bodyMedium)
-                        Text(MonthlyReadingReport.lineOf(monthlyReport.previous), style = MaterialTheme.typography.bodyMedium)
+                        // 第251批：有数据时明细两行已承载本月与上月全部数字，只在双月皆空时单显汇总空态行
+                        if (MonthlyReadingReport.shouldShowSummaryLine(monthlyReport)) {
+                            Text(MonthlyReadingReport.summaryLine(monthlyReport), style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text(MonthlyReadingReport.lineOf(monthlyReport.current), style = MaterialTheme.typography.bodyMedium)
+                            Text(MonthlyReadingReport.lineOf(monthlyReport.previous), style = MaterialTheme.typography.bodyMedium)
+                        }
                         val milestoneProgress = remember(version, dataScope, unlocked, overview, calendarSummary) { ReadingMilestones.progress(overview.spentMs, calendarSummary.streakDays) }
                         Text(ReadingMilestones.summaryLine(milestoneProgress), style = MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = {
@@ -871,7 +875,8 @@ private fun MediaLibraryRoot(
                         Text("近12周阅读热力图（按日累计，本地/保险箱分开统计）", style = MaterialTheme.typography.labelSmall)
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
-                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.lineOf(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
+                            // 第251批：同行已有总数与已读完原始计数，完成率可直接算得不再附第二份百分比
+                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.overviewTypeLineSuffix(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
