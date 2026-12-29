@@ -65,6 +65,8 @@ object BookmarkEntryRules {
     // 超 12 字以省略号截尾保留可读前缀，空尾段回目录名本身。
     fun standardAddressTitle(baseTitle: String?, fileName: String?, addressIndex: Int): String {
         val base = baseTitle?.trim().orEmpty()
+        // CI #406：标题空时不拼尾段，避免前导分隔符（单测期望空串与此口径一致，实现补空标题守卫）
+        if (base.isEmpty()) return ""
         if (addressIndex == 0) return base
         val fn = fileName?.trim().orEmpty()
         if (fn.isEmpty() || fn.equals(base, ignoreCase = true)) return base
