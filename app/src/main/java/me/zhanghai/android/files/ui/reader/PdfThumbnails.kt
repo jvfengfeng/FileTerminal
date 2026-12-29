@@ -82,6 +82,8 @@ object PdfThumbnails {
         return String.format(Locale.ROOT, "第 %d/%d 批 · 共 %d 页", batch + 1, total, pageCount)
     }
 
+    // 第267批：缩略图当前页标签收口——当前页已由选中底色与蓝色文字双通道标识，不再追加对勾后缀三重标记；非当前页原样页码标签
+    fun thumbLabel(pageIndex: Int, isCurrent: Boolean): String = pageLabel(pageIndex)
     /** 简单 LRU 模拟：与生产 LruCache 同口径（按页数上限淘汰最久未用）。 */
     class LruSim(private val maxPages: Int) {
         private val order = ArrayList<Int>()

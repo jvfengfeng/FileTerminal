@@ -515,7 +515,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 )
                 if (pageCount > 0 && PdfBarVisible.shouldShow(barVisible)) {
                     Text(
-                        ReaderPageLine.merged(currentPage, pageCount, RemainingPages.remainingLine(currentPage, pageCount), PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex))),
+                        ReaderPageLine.lastPageLine(currentPage, pageCount, ReaderPageLine.merged(currentPage, pageCount, RemainingPages.remainingLine(currentPage, pageCount), PdfReadingTime.remainingLine(currentPage, pageCount, PdfReadingTime.secondsPerPageOf(readingTimeIndex)))),
                         color = Color.White,
                         fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
                         maxLines = 1,
@@ -536,7 +536,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = Color.White)
                 }
                 IconButton(onClick = { showPdfBookmarks = true }) {
-                    Icon(Icons.Filled.List, contentDescription = "书签列表", tint = Color.White)
+                    Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
                 }
                 Box {
                     IconButton(onClick = { pdfTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }
@@ -735,7 +735,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
                                     }
                                     // 第121批：弹窗面（主题 surface）上页码标签改主题文字色（当前页保留选中蓝并加 ✓），原白色在浅色模式下与弹窗面融为一体
-                                    Text(PdfThumbnails.pageLabel(pg) + if (isCurrent) " ✓" else "", color = if (isCurrent) Color(0xFF8AB4F8) else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                                    Text(PdfThumbnails.thumbLabel(pg, isCurrent), color = if (isCurrent) Color(0xFF8AB4F8) else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                                 }
                             }
                         }
