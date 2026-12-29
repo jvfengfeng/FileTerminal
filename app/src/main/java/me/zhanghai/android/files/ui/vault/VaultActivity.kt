@@ -1218,7 +1218,7 @@ private fun VaultBrowserScreen(
                             snackbarHostState.showSnackbar(message)
                         }
                     }
-                ) { Text("移入保险箱") }
+                ) { Text(DialogText.buttonLabelWhenTitleEquals("移入保险箱", "移入保险箱")) }
             },
             dismissButton = {
                 TextButton(
@@ -2334,7 +2334,8 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(node.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // 第247批：预览标题长名手动截断（完整名在正文区仍可读，标题不再单行截尾丢扩展名）
+                title = { Text(DialogText.dialogTitleText(node.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
@@ -2620,7 +2621,10 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    TextButton(onClick = { cancelRequested = true }) { Text("取消校验") }
+                    // 第247批：运行中正文区不再另设同文取消按钮（底部 dismissButton 为唯一取消入口防双显混淆）
+                    if (DialogText.shouldShowBodyCancelButton(running)) {
+                        TextButton(onClick = { cancelRequested = true }) { Text("取消校验") }
+                    }
                 } else {
                     when (val res = result) {
                         is VaultIntegrity.Result.Complete -> {

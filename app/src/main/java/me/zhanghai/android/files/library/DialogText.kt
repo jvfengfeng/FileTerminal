@@ -43,6 +43,29 @@ object DialogText {
     /** 危险确认按钮文案与正文不对调口径：按钮只报动作，永久性写在正文，本函数保证三处一致返回。 */
     fun dangerConfirmLabel(action: String): String = action.trim()
 
+    // 第247批：同文双按钮纯逻辑。完整性校验弹窗运行中正文区与底部 dismissButton 同显「取消校验」双按钮
+    // 同做同一取消动作（双入口易混），此口径运行中只显底部一处、正文区不另设同文按钮；确认/关闭按钮与
+    // 取消异文不属同文双显不受影响。返回是否应在正文区再显取消（恒 false 时正文区隐藏，底部保留）。
+    fun shouldShowBodyCancelButton(running: Boolean): Boolean = false
+
+    /** 标题与按钮同文纯逻辑：确认按钮文案等于标题时（如移入保险箱弹窗标题与确认按钮同题），
+     *  按钮改短动作「移入」避免同词三显（标题加正文首句加按钮），此口径仅标题与按钮严格相等且
+     *  按钮在已知短映射表内时返回短形，其余原样（调用方保留既有长按钮文案的场景不受影响）。 */
+    fun buttonLabelWhenTitleEquals(title: String?, buttonLabel: String?): String {
+        val t = title?.trim().orEmpty()
+        val b = buttonLabel?.trim().orEmpty()
+        if (t.isEmpty() || b.isEmpty() || t != b) return b
+        return when (b) {
+            "移入保险箱" -> "移入"
+            "移入回收站" -> "移入"
+            else -> b
+        }
+    }
+
+    /** 弹窗标题长名展示纯逻辑：单选对话框标题直接显 node.name 全量（标题单行截尾不可读且挤压正文），
+     *  此口径超 28 字手动截断（与 LONG_NAME_LIMIT 同值），短名原样、空回空串；完整名在正文/输入框内保留。 */
+    fun dialogTitleText(name: String?): String = ellipsizeOneLine(name?.trim().orEmpty())
+
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"
