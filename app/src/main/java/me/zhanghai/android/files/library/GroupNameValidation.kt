@@ -13,9 +13,11 @@ object GroupNameValidation {
     fun normalize(rawName: String?): String = rawName?.replace('　', ' ')?.trim().orEmpty()
 
     fun isDuplicate(normalizedName: String, existingNames: Collection<String>): Boolean {
-        if (normalizedName.isEmpty()) return false
-        val target = normalizedName.lowercase(Locale.ROOT)
-        return existingNames.any { it.replace('　', ' ').trim().lowercase(Locale.ROOT) == target }
+        val trimmed = normalize(normalizedName)
+        if (trimmed.isEmpty()) return false
+        // CI修复：待判定名与既有组名走同一 normalize（全角空格归一+trim）再小写比较，两侧对称，防带空格或全角输入漏判重名
+        val target = trimmed.lowercase(Locale.ROOT)
+        return existingNames.any { normalize(it).lowercase(Locale.ROOT) == target }
     }
 
     /** [existingNames] 应已排除当前分组自身（重命名场景）。 */
