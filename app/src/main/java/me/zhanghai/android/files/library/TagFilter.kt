@@ -5,7 +5,11 @@ import java.util.Locale
 /** 媒体库多标签筛选纯逻辑：AND 语义——同时包含全部所选标签才显示。
  *  标签与条目标签均按既有规范化（去空格、转小写 Locale.ROOT）比较；空所选表示不过滤。 */
 object TagFilter {
-    fun normalize(tag: String?): String = (tag ?: "").trim().lowercase(Locale.ROOT)
+    // 第217批：全角空白兼容——全角空格（U+3000）与半角空格等价，最后统一 trim 转小写
+    fun normalize(tag: String?): String {
+        val raw = tag ?: return ""
+        return raw.replace('　', ' ').trim().lowercase(Locale.ROOT)
+    }
 
     /** 规范化并去重所选标签集合（空白标签丢弃）。 */
     fun normalizeSelection(selected: Collection<String?>?): Set<String> {

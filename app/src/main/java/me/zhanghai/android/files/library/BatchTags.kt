@@ -10,11 +10,16 @@ object BatchTags {
 
     fun parseInput(text: String?): List<String> {
         if (text.isNullOrEmpty()) return emptyList()
-        return text.split(',', '，', '、', ' ').filter { it.isNotBlank() }
+        return text.split(',', '，', '、', ' ', '　').filter { it.isNotBlank() }
     }
 
     /** 规范化单个标签；空白返回空串。 */
-    fun normalizeOne(tag: String?): String = (tag ?: "").trim().lowercase(Locale.ROOT).take(MAX_TAG_LENGTH)
+    fun normalizeOne(tag: String?): String {
+        if (tag == null) return ""
+        val unified = tag.replace('　', ' ').replace('，', ',').replace('、', ',')
+        val first = unified.split(',').firstOrNull() ?: ""
+        return first.trim().lowercase(Locale.ROOT).take(MAX_TAG_LENGTH)
+    }
 
     /** 规范化标签集合：去重保序、丢空白、上限钳制。 */
     fun normalizeAll(raw: Collection<String>?): List<String> {

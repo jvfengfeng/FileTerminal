@@ -541,16 +541,8 @@ object MediaLibrary {
     }
 
     /** 规范化标签：小写、trim、去重、单标签 ≤24 字符、最多 8 个（纯逻辑，单测覆盖）。 */
-    fun normalizeTags(raw: Collection<String>): List<String> {
-        val out = ArrayList<String>()
-        for (t in raw) {
-            val n = t.trim().lowercase(java.util.Locale.ROOT).take(24)
-            if (n.isEmpty()) continue
-            if (n !in out) out.add(n)
-            if (out.size >= 8) break
-        }
-        return out
-    }
+    // 第217批：与批量标签同口径，委托 BatchTags.normalizeAll（8个/24字符/全角空白兼容），避免单条24新口径与批量旧口径双标
+    fun normalizeTags(raw: Collection<String>): List<String> = BatchTags.normalizeAll(raw)
 
     // 第131批：保险箱条目标签变更后刷新密文缓存（空=删密文；主密钥不可用时 seal 为空则保留旧密文、落盘沿用，解锁后回写刷新）
     private fun refreshVaultTagCipherLocked(key: String, tags: List<String>) {

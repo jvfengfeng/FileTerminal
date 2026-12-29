@@ -9,12 +9,13 @@ object GroupNameValidation {
 
     data class Result(val status: Status, val normalizedName: String = "")
 
-    fun normalize(rawName: String?): String = rawName?.trim().orEmpty()
+    // 第217批：全角空格与半角空格等价 trim，与标签归一同口径，防全角空格组名被当非空名建组
+    fun normalize(rawName: String?): String = rawName?.replace('　', ' ')?.trim().orEmpty()
 
     fun isDuplicate(normalizedName: String, existingNames: Collection<String>): Boolean {
         if (normalizedName.isEmpty()) return false
         val target = normalizedName.lowercase(Locale.ROOT)
-        return existingNames.any { it.trim().lowercase(Locale.ROOT) == target }
+        return existingNames.any { it.replace('　', ' ').trim().lowercase(Locale.ROOT) == target }
     }
 
     /** [existingNames] 应已排除当前分组自身（重命名场景）。 */
