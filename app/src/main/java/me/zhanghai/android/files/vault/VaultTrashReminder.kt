@@ -147,6 +147,17 @@ object VaultTrashReminder {
         }
     }
 
+    // 第244批：回收站弹窗标题已带条数时用去总数提醒行（顶部行与标题同数双显），只报占用与最旧/过期状态；
+    // 锁定提醒 lockedLine 仍保留总数口径（无标题带数场景），本函数只服务弹窗双显收口。
+    fun reminderLineWithoutCount(reminder: Reminder, formatSize: (Long) -> String): String {
+        if (reminder.isEmpty) return "回收站是空的。"
+        val base = "占用 " + formatSize(reminder.bytes) +
+            " · 最旧已删除 " + reminder.oldestDays + " 天"
+        return if (reminder.hasExpired) {
+            base + " · 其中 " + reminder.expiredCount + " 项已过期"
+        } else base
+    }
+
     /** 锁定时提醒行：只显示数量与最旧天数，不显示名称、不显示占用大小。 */
     fun lockedLine(reminder: Reminder): String {
         if (reminder.isEmpty) return "回收站是空的。"

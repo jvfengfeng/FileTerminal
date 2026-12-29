@@ -206,7 +206,8 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                 }
             }
             if (cleanGroups.isNotEmpty()) {
-                Text(CleanSummaryDedup.groupsLine(cleanGroups.size, candidates.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+                // 第244批：顶部行已报共 X 项，此处只报组数避免同数双显
+                Text(CleanSummaryDedup.groupsLineGroupedOnly(cleanGroups.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             }
             if (candidates.isEmpty() && !scanning) {
                 Text(CleanSummaryDedup.emptyLine(hasScanned, scanning), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(16.dp))

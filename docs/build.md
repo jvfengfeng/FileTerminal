@@ -4569,3 +4569,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 provider/archive/BmeBatch243ArchiveDedupTest（3 test，纯逻辑）：手工复算末段显示正常/目录尾斜杠/空三档与反斜杠路径、截断无扩展与保留 txt 后缀与下限钳制、加密后缀与描述拼接五档、解压通知末段三档与既有节流缩放复核。局部变量先声明后用，跨包 import 已核（Adapter 新增同层 ArchiveLimits import、单测跨包引 FileJobNotificationRules），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，字符串反斜杠按 Kotlin 字面双写，Int 与 Long 对齐（cap/计数 Int、大小沿用既有 Long 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：归档内条目行只见末段名可读、加密条目描述带加密标记、归档内菜单只留一处提取且提取到此处/粘贴路径仍可用、解压通知只见条目末段名、嵌套归档浏览不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.130/285、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地归档浏览展示层收口、解压防穿越/冲突/清理与虚拟文件系统口径不变）、向后兼容（条目索引与上级链、大小与时间口径、归档格式支持集不变，仅提取入口去重与条目名末段与加密文字标记与解压通知文本四处）。
+
+### 第244批：回收站与清理界面 UI 重叠重复排查修复（1.10.131/286）
+> 暂停新大功能，不加字号间距类设置；只查回收站与存储清理/大文件清理界面：总大小与条目数多处显示、原路径与文件名重复、删除时间与剩余天数重复、清空入口重复、长路径截断、选中大小与总数遮挡、过期标记分辨不清。先用 graphify query trash recycle bin deleted files clean up storage large files total size count 与 explain Trash 定位，再回源码核对 TrashActivity 与 TrashRules、LargeFileCleanActivity 与 LargeFileCleaner/TypedCleaner/CleanSummaryDedup、保险箱 VaultTrash/VaultTrashReminder 与 VaultActivity 回收站弹窗。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-本地回收站原路径尾段与文件名重复且过期不可分】TrashActivity 条目行标题已显文件名，第二行又显 originalPath 全量（尾段与标题同名双显、长路径两行截去尾段不可读），第三行仅显删除时间（过期条目与未过期同形、无剩余天数提示）。修法：TrashRules 新增 displayParentPath 纯逻辑（第二行只显原父目录、根/无分隔回退本身、反斜杠归一）与 remainingDays/deletedStatusText 纯逻辑（与保险箱 VaultTrash 同口径 30 天整算过期、时钟回拨钳 30 天、未知时间仅待清理），TrashEntryRow 第二行改显父目录单行省略、第三行改时间加文件夹加剩余/过期状态拼接，过期标记文字化。
+2. 【真实，已修-清理页分组底部行与顶部行总项数双显】LargeFileCleanActivity 顶部行经 CleanSummaryDedup.topLine 已报已选与可释放与共总项数，分组区底部行又报共组数加总项数，与顶部同数双显与各分组行项数叠床。修法：CleanSummaryDedup 新增 groupsLineGroupedOnly 纯逻辑（只报共组数），界面底部行改走该口径，既有 groupsLine 全量口径保留复核不变，顶部行/分组行/底部行各司其职。
+3. 【真实，已修-保险箱回收站弹窗标题计数与提醒行总数双显】VaultActivity 回收站弹窗标题已显回收站（N），正文提醒行经 VaultTrashReminder.reminderLine 又报回收站共 N 项，与标题同数双显。修法：VaultTrashReminder 新增 reminderLineWithoutCount 纯逻辑（去总数只报占用与最旧/过期状态），弹窗改走该口径，既有 reminderLine 与 lockedLine 全量口径保留（锁定提醒应用外场景仍带总数），不跨作用域复用本地 UI 文案。
+4. 【核查合格不改-清空入口与大小口径及长路径】本地回收站清空全部仅顶栏一处（非空显隐，既有口径）与行内彻底删除为不同语义非重复入口；保险箱弹窗清空与一键清空过期为两个语义入口（全清与只清过期）非同义双入口；条目大小本地仅行内 CacheUsage.format 一处、保险箱大小在提醒行与行内各一处语义不同；长路径本地已单行省略保险箱行已单行省略加 DialogText 长名截断安全，本批不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch244TrashCleanDedupTest（3 test，纯逻辑）：手工复算父目录八档与既有过期口径、剩余天数五档与状态拼接五档（时间加文件夹加剩余、过期、未知时间三态）、分组只报组数与既有 groupsLine 复核与保险箱去总数三档与既有全量提醒复核。局部变量先声明后用，跨包 import 已核（单测 cross 引 VaultTrashReminder、界面文件 TrashRules/CleanSummaryDedup/VaultTrashReminder 均为既有 import 无新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（天数与计数 Int、毫秒与大小 Long），未构造超出参数表的数据类（Reminder 全字段命名参数已核）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：本地回收站行第二行只见父目录与第三行带剩余天数且过期文字化、清理页底部行只见组数、保险箱弹窗标题带数时正文不再重复总数、锁定提醒仍带总数）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.131/286、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地回收站展示与保险箱弹窗文案收口、清理与恢复口径不变）、向后兼容（条目元数据格式与过期判定与清理统计口径不变，仅展示层去重三处）。

@@ -209,9 +209,11 @@ private fun TrashEntryRow(entry: TrashRules.Entry, deletedAtText: String, onRest
             )
             Text(CacheUsage.format(entry.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
-        Text(entry.originalPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // 第244批：第二行只显原父目录（尾段文件名已在上一行标题，避免同名双显与长路径截尾丢名）
+        Text(TrashRules.displayParentPath(entry.originalPath), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(deletedAtText + if (entry.isDirectory) " · 文件夹" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+            // 第244批：删除时间后并排剩余天数/过期标记（过期条目与未过期同形不可分的问题文字化）
+            Text(TrashRules.deletedStatusText(deletedAtText, entry.isDirectory, entry.deletedAt, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Row {
                 TextButton(onClick = onRestore) {
                     Text("恢复")

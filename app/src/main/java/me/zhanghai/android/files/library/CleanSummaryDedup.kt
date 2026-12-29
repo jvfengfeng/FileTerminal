@@ -19,6 +19,13 @@ object CleanSummaryDedup {
         return if (g > 0 && t > 0) "共 " + g + " 组 · " + t + " 项" else if (g > 0) "共 " + g + " 组" else ""
     }
 
+    // 第244批：分组区底部行去总数口径。顶部行已报共 total 项，此底部行原再报分组数加总项数与顶部同数双显；
+    // 此行只报分组数（分组行本身各报项数与大小，底部汇总仅类别计数），不另拼总项数。
+    fun groupsLineGroupedOnly(groupCount: Int): String {
+        val g = groupCount.coerceAtLeast(0)
+        return if (g > 0) "共 " + g + " 组" else ""
+    }
+
     /** 空状态文案：扫描中不显示空状态（调用方控制显隐），已扫描无结果与未扫描分别一句话、不与计数行重复。 */
     fun emptyLine(hasScanned: Boolean, scanning: Boolean): String = when {
         scanning -> ""

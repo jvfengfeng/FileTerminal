@@ -104,6 +104,49 @@ object TrashRules {
         }
     }
 
+    // 第244批：回收站行展示纯逻辑。条目名行已显文件名，原路径全量尾段与之重复且长路径两行被截不可读，
+    // 故第二行只显原父目录（去掉尾段文件名/目录名）：原路径为根或无分隔时回退退路径本身，空白回空串。
+    // 删除时间与剩余天数并排、过期标记文字化：本地此前只有删除时间，过期条目与未过期同形不可分，
+    // 此口径复用 VaultTrash 同口径（30 天整算过期、时钟回拨钳 30 天），与保险箱回收站条目行同口径。
+    fun displayParentPath(originalPath: String?): String {
+        val bs = 92.toChar()
+        val raw = originalPath.orEmpty().replace(bs, '/').trim().trimEnd('/')
+        if (raw.isEmpty()) return ""
+        val idx = raw.lastIndexOf('/')
+        if (idx <= 0) return raw
+        return raw.substring(0, idx).ifEmpty { raw }
+    }
+
+    /** 剩余天数（向上取整到天、钳 [0,30]）：与 VaultTrash.remainingDays 同口径，不 import 保险箱子系统避免跨层依赖。 */
+    fun remainingDays(deletedAt: Long, nowMs: Long): Int {
+        if (deletedAt <= 0L) return (RETENTION_MS / (24L * 60L * 60L * 1000L)).toInt()
+        if (nowMs <= deletedAt) return (RETENTION_MS / (24L * 60L * 60L * 1000L)).toInt()
+        val remainingMs = RETENTION_MS - (nowMs - deletedAt)
+        if (remainingMs <= 0L) return 0
+        val dayMs = 24L * 60L * 60L * 1000L
+        val days = (remainingMs + dayMs - 1L) / dayMs
+        val maxDays = (RETENTION_MS / dayMs).toInt()
+        return days.toInt().coerceIn(0, maxDays)
+    }
+
+    /** 删除时刻与剩余状态拼接纯逻辑：过期显已过期待清理，时钟回拨按已删除天数钳制不显负数，
+     *  deletedAt 非正（未知时间）时仅显状态字，避免与既有未知时间文案叠床。 */
+    fun deletedStatusText(deletedAtText: String?, isDirectory: Boolean, deletedAt: Long, nowMs: Long): String {
+        val timePart = deletedAtText?.trim().orEmpty()
+        val d = remainingDays(deletedAt, nowMs)
+        val status = when {
+            deletedAt <= 0L -> "待清理"
+            d <= 0 -> "已过期，待清理"
+            d == 1 -> "剩余 1 天"
+            else -> "剩余 " + d + " 天"
+        }
+        val parts = ArrayList<String>()
+        if (timePart.isNotEmpty()) parts.add(timePart)
+        if (isDirectory) parts.add("文件夹")
+        parts.add(status)
+        return parts.joinToString(" · ")
+    }
+
     /** 回收站条目是否“完整可用”（第 93 批）：有 payload 且大小已登记完整时才可恢复/计入总数。
      *  纯判定：purge/list 若 payload 缺失应删条目而非留孤儿元数据。
      *  注意 payloadExists 由调用方查文件系统传入，本函数不做 IO。 */
