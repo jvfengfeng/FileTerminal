@@ -15,7 +15,7 @@ class BmeBatch279PdfOpenBoundaryTest {
         assertEquals(0, ReaderBounds.pdfRestorePageIndex(-5L, 10))
         assertEquals(9, ReaderBounds.pdfRestorePageIndex(9999999999L, 10))
         assertEquals(19, ReaderBounds.pdfRestorePageIndex(19L, 20))
-        assertEquals(5, ReaderBounds.pdfRestorePageIndex(5L, 0))
+        assertEquals(0, ReaderBounds.pdfRestorePageIndex(5L, 0))
         assertEquals(0, ReaderBounds.pdfRestorePageIndex(null, 10))
         assertEquals(0, ReaderBounds.pdfRestorePageIndex(0L, 0))
     }

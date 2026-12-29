@@ -74,7 +74,7 @@ object ReaderBounds {
         }
         val rawDetail = (error?.message ?: "").replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
         val detail = if (rawDetail.isBlank()) "" else if (rawDetail.length <= 60) rawDetail else rawDetail.substring(0, 60) + "…"
-        return if (detail.isEmpty()) "无法打开 PDF：" + category else "无法打开 PDF：" + category + "。(" + detail + ")"
+        return if (detail.isEmpty()) "无法打开 PDF：" + category + "。" else "无法打开 PDF：" + category + "。(" + detail + ")"
     }
 
     /** 第279批：缩略图失败降级占位文案——无图时显页码加不可用说明，不再永久转圈。 */
