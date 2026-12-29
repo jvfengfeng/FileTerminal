@@ -16,6 +16,7 @@ import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.filelist.FileSortOptions.By
 import me.zhanghai.android.files.filelist.FileSortOptions.Order
 import me.zhanghai.android.files.provider.archive.archiveRefresh
+import me.zhanghai.android.files.vault.SearchKeywordGuard
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Stateful
@@ -63,11 +64,17 @@ class FileListViewModel : ViewModel() {
     }
 
     fun search(query: String) {
-        val searchState = _searchStateLiveData.valueCompat
-        if (searchState.isSearching && searchState.query == query) {
+        // 第195批：搜索词入口归一（全角转半角、截断 255 字）；纯全角空格归一为空时 SearchKeywordGuard.isBlankQuery 已在提交侧拦下，此处再以归一结果为准防直调
+        val normalizedQuery = SearchKeywordGuard.normalizeQuery(query)
+        if (SearchKeywordGuard.isBlankQuery(normalizedQuery)) {
+            stopSearching()
             return
         }
-        _searchStateLiveData.value = SearchState(true, query)
+        val searchState = _searchStateLiveData.valueCompat
+        if (searchState.isSearching && searchState.query == normalizedQuery) {
+            return
+        }
+        _searchStateLiveData.value = SearchState(true, normalizedQuery)
     }
 
     fun stopSearching() {

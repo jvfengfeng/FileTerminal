@@ -3869,3 +3869,19 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：API33+ 设备上保险箱哈希复制时系统剪贴板通知被打码、本地哈希复制正常显示、笔记筛选结果复制行为不变、粘贴入名净化不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.81/236、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仅在剪贴板元数据补敏感位，不改变明文存储面）、向后兼容（低版本与本地来源的剪贴板文本字节逐字不变）。
 - CI #327 修复（1.10.81/236 未升版本）：敏感标记常量位于 ClipDescription 而非 ClipData，extras 写入改为 ClipDescription.EXTRA_IS_SENSITIVE 全限定引用（compileSdk 34 可见、sdk>=33 门控保留），逻辑与版本不变。
+
+### 第195批：搜索与索引边界排查修复（1.10.82/237）
+
+> 暂停新大功能，不加字号间距类设置；只查搜索的真实边界：大小写与全半角、正则通配注入、超大目录取消与上限、保险箱锁定残留、搜索历史落盘、空与纯空格。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容。本批先用 graphify query 定位搜索链路并 explain SearchView 与 SearchFilter，再回源码核对文件搜索（WalkFileTreeSearchable 与 SearchFilter）、媒体库搜索（MediaLibraryQuery 与 NoteSearch 与 LibraryGlobalSearch）、保险箱搜索（VaultSearch 与 SearchKeywordGuard 三处清理）与小说全文（FullTextSearch）。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-搜索词无字符上限且全角不归一】filelist/FileListViewModel.search 原样把 query 交 SearchFileListLiveData 经 WalkFileTreeSearchable 以 contains(query, true) 逐文件名比对：粘贴超长文本时每文件名比对成本放大且与文件名上限口径脱节；全角字母数字与 ASCII 文件名大小写不敏感已覆盖但全半角不等价，搜全角词无命中而半角词命中。修法：vault/SearchKeywordGuard 新增 normalizeQuery 纯逻辑（trim、全角转半角覆盖 U+FF01 至 U+FF5E 与全角空格、按字符截断至 MAX_QUERY_CHARS 255），ViewModel.search 入口改走该归一且纯全角空格归一为空时停搜（与提交侧 isBlankQuery 同口径）；clearedOnLock 改走 normalizeQuery 与界面一致。暗码解锁仍传原文未改。
+2. 【核查合格不改-正则与通配注入】四条搜索链均为字面包含匹配：文件侧 contains(query,true)、媒体库与全文经 NoteSearch 与 LibraryGlobalSearch 的 contains、VaultSearch 的 contains，均不把用户词编为 Regex（全仓仅空白切分 Regex 与段落切分 Regex），a.c 与星号与方括号按字面命中不崩溃不超慢（第101与143批已有字面回归）。
+3. 【核查合格不改-超大目录取消与结果上限】文件搜索为线程池 Future 可取消（close 与新查询取消旧 future），结果按 500ms 节流分批发；保险箱搜索上限 200 且有截断提示（第143批）、全文搜索上限 200 且标记 truncated，媒体库为内存子集过滤无遍历，口径齐备。
+4. 【核查合格不改-锁定残留与历史落盘】保险箱搜索词在锁定经 SearchKeywordGuard.clearedOnLock 三处清零（第123与143批），列表节点锁定时 listAllNodes 返回空、全仓无搜索历史或建议存储、查询只存内存态（LiveData 与 rememberState），不落盘。
+5. 【核查合格不改-空查询与纯空格】空与纯空格经 isBlankQuery 不触发搜索也不试暗码（防抖与提交双 guard），媒体库空查询返回原列表为分组内既有口径（第118批锁），本批全角空格经 normalizeQuery 一并归空。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch195SearchTest（2 test，纯逻辑无需 Robolectric）：全半角与空查询六组合手工复算（全角字母数字转半角 abc123、全角空格转半角空格 a b、trim 后 hi、null 与纯空格归空、全角空格 isBlankQuery 为真）、截断四组合手工复算（常量 255、260 个 a 截为 255、恰 255 不截、全角 260 个大写区字符转半角后截为 255 的 a）。新增 SearchKeywordGuard.normalizeQuery 与 MAX_QUERY_CHARS 纯逻辑供 ViewModel 与单测同源；FileListViewModel 跨包补 vault.SearchKeywordGuard 标准导入，normalizedQuery 局部变量在判空前声明；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，字符串中的全角字面量经 unicode 转义写入无反斜杠风险。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全角词搜半角文件名命中、超长粘贴搜索不卡且结果按截断词匹配、纯全角空格不触发搜索、正常半角搜索行为不变、错误暗码仍当普通搜索）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.82/237、暗码 6 位与节流保留（解锁路径传原文未改）、无新增网络权限与依赖、保险箱不落明文（搜索词仍只存内存且锁定时清零）、向后兼容（半角常规查询结果逐字不变，仅超长与全角词由无命中或放大改为归一后命中）。
