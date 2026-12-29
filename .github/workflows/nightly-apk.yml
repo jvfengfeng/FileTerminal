@@ -4,8 +4,8 @@ name: Nightly APK
 # 说明：GitHub 的 schedule 只认默认分支，而本项目代码在 BME、master 不动，
 # 所以改用 push 触发：当天每次推送都刷新当天的 nightly Release（同名覆盖），
 # 当天最后一版即当日安装包；也可手动触发（workflow_dispatch）。
-# 签名：仓库 Secrets 里配了正式签名（KEYSTORE_BASE64 / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD）
-# 时构建 release 签名包，可直接覆盖正式版；未配时回退 debug 包（签名每次不同，仅临时可用）。
+# 签名：固定 nightly 密钥（加密存 .github/nightly.keystore.enc，密码在 Secrets）
+# 构建 release 包，可覆盖同签名每日包；未配 Secrets 时回退 debug 包（签名每次不同，仅临时可用）。
 on:
   push:
     branches: [BME]
@@ -71,7 +71,7 @@ jobs:
           cp "$RUNNER_TEMP/nightly.apk" "$APK"
           TAG="nightly-${DATE}"
           if [ "$SIGNED" = "release" ]; then
-            SIGN_NOTE="正式签名，可直接覆盖安装正式版，数据保留。"
+            SIGN_NOTE="固定 nightly 签名（fileterminal-nightly）：可直接覆盖同签名的每日包、数据保留；与电脑上的正式签名版不同，首次安装需先卸载正式版（先导出备份保险箱）。"
           else
             SIGN_NOTE="debug 签名（临时）：与正式版签名不同，覆盖安装会被拒绝；正式签名配置后此说明会更新。"
           fi
