@@ -107,12 +107,16 @@ object VaultBackupRules {
     /** 解析 manifest；结构损坏返回 null（调用方以 MANIFEST_INVALID 报错）。数值缺省时严格：formatVersion/exportedAtMs 必需。 */
     fun parseManifest(text: String?): Manifest? {
         if (text.isNullOrBlank()) return null
+
         val lite = JsonLite(text) ?: return null
         val formatVersion = lite.num("formatVersion") ?: return null
         val exportedAtMs = lite.num("exportedAtMs") ?: 0L
         val headerVersion = (lite.num("headerVersion") ?: 0L).toInt()
         val total = lite.num("totalSizeBytes") ?: 0L
         val files = lite.filesArray() ?: return null
+        // 第207批：清单条目数上限前置——文件数超过 blobs 上限加必需文件直接判损坏，
+        // 口径与 validateBackupStream 枚举阶段一致，避免超大清单走完全部解析才在比对阶段报错
+        if (files.size > MAX_BLOBS + 2) return null
         if (formatVersion < Int.MIN_VALUE + 1L || formatVersion > Int.MAX_VALUE) return null
         return Manifest(formatVersion.toInt(), exportedAtMs, headerVersion, total.coerceAtLeast(0L), files)
     }

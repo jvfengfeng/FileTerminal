@@ -4063,3 +4063,18 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 coil/BmeBatch206PdfPageBoundsTest（3 test，纯逻辑）：手工复算（页索引负数钳 0、超限钳末页、总页未知回 null；源尺寸任一边非正回 null；缩放 0.5 得 306x396、极小缩放回 1x1、缩放后为 0 与非有限/非正缩放回 null）。局部变量先声明后用，跨包无新 import（PdfPageBounds 与 PdfPageFetcher 同文件），未新增 produceState/java.time/图标/权限/网络，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：封面缩略图页越界不再崩、合法页渲染不变、保险箱 PDF 退出后位图与解密字节即清、进度与书签跳转行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.93/248、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批反而补齐退出清零路径、不新增写盘）、向后兼容（跳转/进度/书签/亮度键与合法页渲染逐值不变，仅封面越界收紧与退出释放两处）。
+
+### 第207批：保险箱导入导出与备份恢复边界排查修复（1.10.94/249）
+> 暂停新大功能，不加字号间距类设置；只查保险箱条目导入导出与加密备份恢复的真实边界：备份文件损坏/截断/版本不兼容时的校验与报错、导入中途失败或空间不足是否留下半成品或覆盖现有数据、同名条目冲突口径、导出临时明文文件清理、导入后索引与媒体库一致性。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（备份 manifest 格式、导入存储键与媒体库键逐值不变）。本批先用 graphify query 定位 VaultManager 导入导出与备份恢复链路并 explain VaultManager、VaultBackupRules、VaultHeader，再回源码核对 VaultManager 的 ingest 提交回滚与空间预检、export 长度校验与目录半成品清理、exportEncryptedBackup 快照与 fsync、validateBackupZip 双阶段校验、applyBackupImport 回滚替换、VaultIndex.uniqueName、VaultCrypto 分块口径与 unlock 孤儿清理。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-备份清单条目数无前置上限】vault/VaultBackupRules.parseManifest 原先完整解析整个 files 数组才返回，畸形超大清单（条目数远超 blobs 上限 200000）会走完全部解析与比对才在枚举阶段报错，费时且与 validateBackupStream 的 MAX_BLOBS+2 口径不一致。修法：解析后文件数超过 MAX_BLOBS+2 直接判清单损坏返回 null，调用方既有 MANIFEST_INVALID 报错口径不变；恰上限与正常小清单逐值不变。
+2. 【真实，已修-单文件导出落盘未做 fd.sync】vault/VaultManager.exportFileLocked 写完只 flush 即校验长度，进程崩溃或断电时已报成功的文件尾部可能未真正落盘（备份导出同路径已有 sync 口径，此处不对齐）。修法：flush 后补 fd.sync 再校验长度，失败删除半成品的既有口径不变。
+3. 【真实，已修-备份恢复替换后目录内遗留文件无收尾清理】vault/VaultManager.applyBackupImport 解包只写清单内条目，但新目录替换后若源 zip 在校验与解包之间被替换混入清单外 blob 或 .tmp 遗留，会随新保险箱存续（unlock 的孤儿清理只在首次解锁时执行）。修法：替换成功后按清单保留集删除 blobs 下清单外文件与目录下 .tmp 遗留，清单内条目与 throttle 拷贝逐值不变。
+4. 【核查合格不改-备份损坏/截断/版本校验】validateBackupZip 双阶段（枚举拦截穿越与条目数、解包逐文件算校验和比对、头部严格边界校验），截断由清单比对的缺失/大小/校验和三类问题明确报错，格式与头部版本各有 UNSUPPORTED 口径；applyBackupImport 先锁外复验再原子替换，失败自动回滚原目录，throttle 不随备份重置，无覆盖现有数据的路径。
+5. 【核查合格不改-导入半成品与同名冲突、索引与媒体库一致性】ingest 先锁外加密写临时密文、持锁提交登记并 saveIndexLocked，失败回滚内存节点并删临时密文，原件删除失败单独报错不吞；空间预检在写入前按密文估算整批拒绝，源文件不动；同名经 VaultIndex.uniqueName 自动编号不覆盖；导出目录中途失败整棵删除本次新建树、单文件长度不符删半成品；导入后 bump 触发媒体库以新索引对账，nodeId 不随恢复变化的条目键仍有效。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch207BackupBoundaryTest（3 test，纯逻辑）：手工复算（清单恰 200002 条通过、200003 条判损坏、小清单往返一致；保留集含清单内不含清单外与临时文件、总大小 3；导出长度校验回归锁）。局部变量先声明后用，跨包无新 import（改动均同文件内），未新增 produceState/java.time/图标/权限/网络，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超大清单被快速拒绝、正常备份往返不变、导出文件断电不丢尾、恢复后无清单外残留、导入失败不覆盖现有保险箱）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.94/249、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走内存解密与密文快照、不新增明文写盘）、向后兼容（备份格式与导入导出键逐值不变，仅清单上限前置、导出 sync 与恢复收尾清理三处）。

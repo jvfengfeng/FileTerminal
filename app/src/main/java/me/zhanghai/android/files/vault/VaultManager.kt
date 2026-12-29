@@ -1755,7 +1755,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             reader.use { r ->
                 FileOutputStream(target).use { out ->
                     r.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
-                    out.flush()
+                    out.flush(); out.fd.sync()
                 }
             }
             // 第130批：写完校验长度与节点记录不一致按失败处理并删半成品（防截断文件冒充成功）
@@ -2151,6 +2151,17 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 header = null; masterKey = null; index = null; _unlocked.value = false
                 loadThrottleLocked()
                 bump()
+            }
+            // 第207批：恢复成功后清理新目录里不在备份清单内的孤儿与遗留临时文件（解包只写清单内条目，
+            // 此为防御性收尾：旧 throttle 拷贝之外的任何残留 .tmp 或非清单 blob 不随新保险箱存续）
+            runCatching {
+                val keepNames = manifest.files.mapTo(HashSet()) { it.path }
+                vaultDir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+                }
+                blobsDir.listFiles()?.forEach { f ->
+                    if (f.isFile && ("b/" + f.name) !in keepNames) f.delete()
+                }
             }
             return BackupApplyResult.Success(rollbackDir.takeIf { movedOld })
         } catch (e: java.io.InterruptedIOException) {
