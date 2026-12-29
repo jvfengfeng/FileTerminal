@@ -63,7 +63,7 @@ object VaultExportCheck {
         val lower = raw.lowercase(java.util.Locale.ROOT)
         return when {
             lower.contains("no space") || lower.contains("enospc") || raw.contains("空间不足") -> "磁盘空间不足"
-            else -> raw.replace(Regex("\s+"), " ").take(40)
+            else -> raw.replace(Regex("\\s+"), " ").take(40)
         }
     }
 
