@@ -15,6 +15,19 @@ object ImageViewerRules {
     /** 长边超过此值且宽高比悬殊时改走大图视图（与既有 2048、0.5 至 2 口径一致）。 */
     const val LONG_EDGE_PX: Int = 2048
 
+    // 第223批：动图单帧上限与普通图同口径。GIF 恒走 Coil 不走大图视图，
+    // 若单帧无上限，超大 GIF 会以 ORIGINAL 全尺寸解码每帧触发 OOM；调用方超上限时对 Coil 限请求尺寸。
+    const val MAX_GIF_FRAME_BYTES: Long = MAX_BITMAP_SIZE_BYTES
+
+    /** 超大动图限尺寸请求上限边长（像素）：2048 见方单帧约 16 MiB，远低于 100 MiB 上限。 */
+    const val GIF_REQUEST_MAX_EDGE_PX: Int = 2048
+
+    /** 动图单帧是否超上限（尺寸非正 false 交解码失败口径；Long 乘防溢出）。 */
+    fun gifFrameExceedsLimit(widthPx: Int, heightPx: Int): Boolean {
+        if (widthPx <= 0 || heightPx <= 0) return false
+        return widthPx.toLong() * heightPx.toLong() * BYTES_PER_PIXEL > MAX_GIF_FRAME_BYTES
+    }
+
     /**
      * 是否走可缩放分块大图视图：GIF 恒 false（需动图帧，由 Coil 播放）；
      * 尺寸非正（bounds 未读出）恒 false；解码字节超上限 true；

@@ -4283,3 +4283,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch222AutoLockThrottleTest（3 test，纯逻辑）：手工复算（单调剩余锚点归零与回绕与恰满、墙钟回拨与前跳和重启归零三档有效剩余取大、自动上锁四条件齐与缺一与未知档位回退、暗码下限 6 位与零档回归锁定）。局部变量先声明后用，跨包无新 import（新符号均在 vault 包内，SystemClock 以全限定 android.os.SystemClock 调用与既有 FileJobs 写法规格一致），未使用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（失败次数 Int、毫秒 Long 分开）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改系统时间前跳后仍须等满退避、回拨墙钟等待不缩短、杀进程重启后节流仍按剩余生效、阅读中不自动上锁而退出阅读器后按档位上锁、上锁后各阅读器立即退出且无残留明文缓存、改暗码成功后节流清零可正常解锁）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.109/264、暗码 6 位与节流保留（下限与退避档位不变仅补单调兜底）、无新增网络权限与依赖、保险箱不落明文（单调锚点仅进程内存不落盘）、向后兼容（档位延迟与成功清零口径不变，仅补前跳兜底、判定统一与导入清单调三处）。
+### 第223批：图片查看边界排查修复（1.10.110/265）
+> 暂停新大功能，不加字号间距类设置；只查图片查看器边界：EXIF 方向与宽色域、GIF 动图播放与暂停、超大图采样 OOM、保险箱图片解密明文与上锁清理、左右翻页索引与删除后定位、旋转缩放手势边界。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（普通图仍走既有两路、GIF 仍恒走 Coil 播放、删除后索引钳制不变）。先用 graphify query 与 explain ImageViewerActivity 与 PreviewScreen 定位本地查看器与保险箱预览链路，再回源码核对 ImageViewerAdapter 的 Coil 与分块双路、CoilInitializer 解码器登记、ImageDecodeRules 方向映射、保险箱 PreviewScreen 上锁卸载门控与位图生命周期。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-保险箱 EXIF 镜像分量丢失】reader/ImageDecodeRules 的 exifRotationDegrees 原仅保留旋转角，朝向 2 与 4 与 5 与 7 的镜像分量被丢弃；ui/vault/VaultActivity 的 PreviewScreen 只按旋转角建矩阵，这四类会显示成镜像错误方向的图。修法：新增镜像纯判定与变换计划（旋转角加是否横翻加是否竖翻，无镜像朝向与旧值逐值一致），PreviewScreen 按计划在旋转后补翻转，本地大图视图仍走 ORIENTATION_USE_EXIF 不动。
+2. 【真实，已修-超大动图单帧全尺寸解码无上限】viewer/image/ImageViewerRules 的大图判定对 GIF 恒 false（需 Coil 动图帧），而 viewer/image/ImageViewerAdapter 的 Coil 路径无条件以 ORIGINAL 请求尺寸；单帧超 100 MiB 的 GIF 会逐帧全尺寸解码触发 OOM 且普通图上限管不到它。修法：新增动图单帧同一 100 MiB 口径纯判定，超限时对 Coil 改限 2048 请求尺寸由解码器采样、未超限仍 ORIGINAL，GIF 仍不走分块视图、动图播放口径不变。
+3. 【真实，已修-保险箱预览明文位图上锁后不回收】ui/vault/VaultActivity 的 PreviewScreen 把解密位图存于 remember 状态且无 onDispose 回收，上锁经 UnlockScreen 门控卸载组合后位图仅靠 GC 悬留（旋转后临时解码图虽已回收）。修法：新增 DisposableEffect，离开预览或上锁卸载组合时立即回收位图并清状态，位图仍仅内存不落盘。
+4. 【核查合格不改-宽色域、动图暂停、翻页删除与手势】宽色域无统一强制要求，Coil 与 BitmapFactory 各自按格式解码未见全丢色域的显式钳制；GIF 动图由 Coil 的 GifDecoder 与 ImageDecoderDecoder 登记播放，PhotoView 侧无额外暂停开关属既有口径不硬造控制面；翻页索引经 ImageViewerRules.clampIndexAfterDelete 两处（删除落盘后与 currentPath）同一钳制，删末页回退新末页、删中间页指向下一页不变（第150批已测）；手势缩放由 PhotoView 与 SubsamplingScaleImageView 既有实现，本批未见真实越界不硬改数值。
+
+#### 单测与约束核对
+- 新增 viewer/image/BmeBatch223ImageViewerBoundaryTest（2 test，纯逻辑）：手工复算（EXIF 八值变换计划与横竖翻分量、动图单帧恰满 5120 与超限 5121 与溢出尺寸、GIF 恒不走大图的回归锁定）。局部变量先声明后用，跨包仅用既有 reader 映射与 coil.size.Size，size 双参数重载已核 Coil 2.6.0 源码存在，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（尺寸 Int、字节 Long 分开）。Triple 用于计划返回值且调用方三元解构，不涉及数据类参数表误构。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：镜像朝向的保险箱图方向正确、超大动图不再 OOM 且仍能动播、离开保险箱预览后位图立即回收且上锁后无残留明文、既有第150批口径回归不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.110/265、暗码 6 位与节流保留（未触）、无新增网络权限与依赖（仅用既有 Coil 尺寸 API）、保险箱不落明文（矩阵变换与回收均仅内存）、向后兼容（旋转角与普通图与动图播放与删除钳制口径不变，仅补镜像、动图限尺寸与位图回收三处）。

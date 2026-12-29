@@ -104,7 +104,13 @@ class ImageViewerAdapter(
             binding.image.apply {
                 isVisible = true
                 load(path to imageInfo.attributes) {
-                    size(Size.ORIGINAL)
+                    val capGifFrame = imageInfo.mimeType == MimeType.IMAGE_GIF && ImageViewerRules.gifFrameExceedsLimit(imageInfo.width, imageInfo.height)
+                    if (capGifFrame) {
+                        val edge = ImageViewerRules.GIF_REQUEST_MAX_EDGE_PX
+                        size(edge, edge)
+                    } else {
+                        size(Size.ORIGINAL)
+                    }
                     fadeIn(context.shortAnimTime)
                     listener(
                         onSuccess = { _, _ -> binding.progress.fadeOutUnsafe() },

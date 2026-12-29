@@ -2264,6 +2264,13 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
     var textTruncated by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val isImage = isImageFile(node.name)
+    // 第223批：离开预览或上锁卸载组合时立即回收明文位图并清单状态，不让保险箱明文位图靠 GC 悬留。
+    DisposableEffect(node.id) {
+        onDispose {
+            bitmap?.recycle()
+            bitmap = null
+        }
+    }
 
     LaunchedEffect(node.id) {
         withContext(Dispatchers.IO) {
@@ -2291,11 +2298,13 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
                                 } catch (e: Exception) {
                                     ExifInterface.ORIENTATION_NORMAL
                                 }
-                                val rotation = ImageDecodeRules.exifRotationDegrees(orientation)
-                                bitmap = if (rotation == 0) {
+                                val (rotation, flipH, flipV) = ImageDecodeRules.exifTransformPlan(orientation)
+                                bitmap = if (rotation == 0 && !flipH && !flipV) {
                                     decoded
                                 } else {
                                     val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+                                    if (flipH) matrix.postScale(-1.0f, 1.0f)
+                                    if (flipV) matrix.postScale(1.0f, -1.0f)
                                     val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
                                     if (rotated !== decoded) decoded.recycle()
                                     rotated

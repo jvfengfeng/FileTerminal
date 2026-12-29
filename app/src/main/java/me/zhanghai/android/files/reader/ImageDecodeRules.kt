@@ -81,6 +81,16 @@ object ImageDecodeRules {
         else -> 0
     }
 
+    // 第223批：EXIF 镜像分量纯判定。朝向 2 水平镜像、4 垂直镜像、5 转置、7 横转置含镜像，
+    // 只旋转不翻转会把这四类显示成镜像错误方向的图；旋转侧仍用上面的角度映射保持旧口径。
+    fun exifNeedsHorizontalFlip(orientation: Int): Boolean = orientation == 2 || orientation == 5 || orientation == 7
+
+    fun exifNeedsVerticalFlip(orientation: Int): Boolean = orientation == 4
+
+    /** 矩阵变换计划（纯逻辑）：顺时针旋转角、旋转后再水平翻转、旋转后再垂直翻转。无镜像朝向与旧口径逐值一致。 */
+    fun exifTransformPlan(orientation: Int): Triple<Int, Boolean, Boolean> =
+        Triple(exifRotationDegrees(orientation), exifNeedsHorizontalFlip(orientation), exifNeedsVerticalFlip(orientation))
+
     /** 旋转后宽高是否互换（90 与 270 度）。 */
     fun exifSwapsDimensions(rotationDegrees: Int): Int = if (rotationDegrees == 90 || rotationDegrees == 270) 1 else 0
 
