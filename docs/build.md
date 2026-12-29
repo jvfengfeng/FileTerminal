@@ -4697,3 +4697,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch251StatsReportDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算月报汇总门四档（双空显、任一月有数据不显）与既有明细汇总文案、本月一分钟对上月一小时差值负五十九分钟、类型行后缀恒空与既有完成率徽标与百分比分档复核、空间分析去回收站汇总与全量汇总与全零三档。局部变量先声明后用，跨包 import 已核（接入均为既有 MonthlyReadingReport、TypeCompletion 同包或 VaultSpaceAnalysis 于 VaultActivity 已导入，无新增跨包符号；单测新增 vault 包 import 已补），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数与天数 Int、时长与字节 Long）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：统计弹窗有月报数据时只见两条明细行不见汇总行、双月皆空只见暂无行、每类型行不见完成率徽标、空间分析非空汇总行不见回收站段且专行不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.138/293、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅统计数字展示层收口、空间分析仍只读索引元数据、统计计算口径与导出文本不变）、向后兼容（月报汇总文案、完成率徽标在其他场景、空间分析全量汇总函数不变，仅弹窗三处展示去重）。
+
+### 第252批：打开方式与分享界面 UI 重叠重复排查修复（1.10.139/294）
+> 暂停新大功能，不加字号间距类设置；只查打开方式、分享、外部打开界面：文件名与类型重复、同一应用多入口、默认打开标记分辨不清、长文件名截断、分享目标与系统分享重复、始终仅一次按钮文案与标题重复。先用 graphify query 打开方式分享与 explain OpenFileAsDialogFragment 定位，再回源码核对 OpenFileAsDialogFragment 与 OpenFileAsDialogActivity、FileListFragment 与 FileJobs 的系统选择器 initialIntents 接线、IntentExtensions 的 withChooser 与分享意图、EditFileActivity 跳板标签及 Manifest 标签、ShareAccessRules 授权口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-打开为对话框长文件名全量进标题截去尾段】OpenFileAsDialogFragment 标题直接以 args.path.name 全量拼入「将“名”打开为」单行标题，长名时单行省略截去尾段扩展名，同前缀文件不可分且挤压类型选项区。修法：标题文件名改走既有 FileJobNotificationRules.displaySourceName 口径（28 字阈、省略号开头保短扩展名，与第250批通知标题同源），短名与恰界原样，完整路径仍由所选类型打开口径与文件列表选中项承载不变。
+2. 【核查合格不改-系统选择器顶部本应用双入口语义不同】FileListFragment 与 FileJobs 的打开方式选择器顶部 initialIntents 有编辑与打开为两项同属本应用入口，但编辑走 ACTION_EDIT 且授写权限、打开为走类型重选只读查看，分工与授权口径不同非同义双入口；后台 OpenFileJob 顶部只有打开为一项无编辑混入，本批不改。默认打开标记与始终、仅一次文案由 Android 系统选择器自身渲染，本应用无自绘列表或自设默认标记逻辑，无可去重项。
+3. 【核查合格不改-分享目标与系统分享同源单入口】文件列表与多选分享均只构造一次 ACTION_SEND 多文件意图后交系统选择器（withChooser 无标题），应用内无自绘分享目标列表与系统分享面板双显；分享菜单（单条与批量）为单条与批量语义不同呈现面非同义双入口。文件名与类型在分享面板由系统按意图类型与 URI 渲染，本应用未另拼文件名行，无重复可去。
+4. 【核查合格不改-类型选项与文件名不重复】打开为对话框类型选项（文本、图片、音频、视频、文件夹、其他）为打开意图类型与标题文件名分工不同，无文件名与类型同词双显；标题文件名经本批截断后仅作对象标识，选项只报类型名。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch252OpenAsTitleTest（3 test，纯逻辑无需 Robolectric）：手工复算短名与空名与恰界 28 原样、40 字 jpg 长名截断为省略号开头 28 字保扩展、42 字无扩展长名截尾省略，口径与第250批通知长名同源复用。局部变量先声明后用，跨包 import 已核（接入新增 filejob 包 FileJobNotificationRules 一行已补，单测同口径 import，已核 filelist 与 filejob 无循环依赖），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：打开为对话框长文件名标题保留扩展名可区分、短名标题不变、系统选择器顶部编辑与打开为入口及分享系统面板行为不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.139/294、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地打开为对话框标题展示收口、意图类型与只读授权口径不变）、向后兼容（对话框类型选项、选择器 initialIntents、分享意图与授权不变，仅标题文件名一处截断）。

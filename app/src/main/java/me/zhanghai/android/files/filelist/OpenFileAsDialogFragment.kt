@@ -15,6 +15,7 @@ import java8.nio.file.Path
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.filejob.FileJobNotificationRules
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
@@ -32,7 +33,8 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
         MaterialAlertDialogBuilder(requireContext(), theme)
-            .setTitle(getString(R.string.file_open_as_title_format, args.path.name))
+            // 第252批：标题长文件名走统一截断保扩展名口径，避免单行标题截去尾段扩展名不可分同名文件
+            .setTitle(getString(R.string.file_open_as_title_format, FileJobNotificationRules.displaySourceName(args.path.name)))
             .apply {
                 val items = FILE_TYPES.map { getString(it.first) }.toTypedArray<CharSequence>()
                 setItems(items) { _, which -> openAs(FILE_TYPES[which].second) }
