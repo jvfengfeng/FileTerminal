@@ -36,6 +36,23 @@ object MangaHighlightPages {
             .takeLast(MangaBookmarks.MAX_BOOKMARKS)
     }
 
+    // 第210批：按列表内已存书签删除（书签列表点删除用）——旧书签页码在当前总页外仍可按原页删除，不同时间与总页也不影响身份；与 removePage 的当前页钳制删除分开，避免文件换版后删不掉或误删。
+    fun removeBookmark(list: List<MangaBookmark>, target: MangaBookmark): List<MangaBookmark> =
+        list.filterNot { it.pageIndex == target.pageIndex.coerceAtLeast(0) }
+
+    // 第210批：磁盘恢复归一——按当前总页钳制后归一、按钳后页码去重保留首条、按页排序；当前总页未知时按各自总页钳制。
+    fun restoreList(list: List<MangaBookmark>, currentTotalPages: Int): List<MangaBookmark> {
+        val out = ArrayList<MangaBookmark>()
+        val seen = HashSet<Int>()
+        for (b in list) {
+            val total = if (currentTotalPages > 0) currentTotalPages else b.totalPages.coerceAtLeast(0)
+            val page = clampPage(b.pageIndex, total)
+            if (!seen.add(page)) continue
+            out.add(b.copy(pageIndex = page, totalPages = total))
+        }
+        return out.sortedWith(compareBy({ it.pageIndex }, { it.createdAt }))
+    }
+
     fun removePage(list: List<MangaBookmark>, pageIndex: Int, totalPages: Int): List<MangaBookmark> {
         val page = clampPage(pageIndex, totalPages)
         // 第135批：与 containsPage 对称——已超出当前总页的旧书签不因钳制相等被误删他页书签

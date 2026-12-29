@@ -4104,3 +4104,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch209NovelBookmarkBoundaryTest（4 test，纯逻辑）：手工复算（导出文件名净化：分隔符/控制符折空、空白折叠、上限 60、纯符号回退；段落锚点 0+0.5/10 与 0 取均值 0.05、末段 9.5/10 与 1.0 取均值 0.975、无段落回落 0.3；恢复钳制 9 章在 3 章书钳第 2 章、负章钳 0、fraction 越界钳端点；同位置去重保留首条、保险箱行恒占位、本地行摘录截 80 加批注）。局部变量先声明后用，NovelReaderActivity 新增 EntryNotes import，produceState 本批未新增，java.time/图标/权限/网络未新增，未改 Manifest 计数清单；注释均为行注释无块定界符字面序列，Int/Long 比较走既有口径未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱书签上锁后本地改动触发落盘摘录/备注不丢、解锁恢复完整、改名迁移书签可用、导出文件名净化后选择器可保存）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.96/251、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（本批仍走 excerptEnc/noteEnc 密文口径、只加密落盘、不新增明文写盘）、向后兼容（落盘格式与导出文案逐值不变，仅补密文缓存与文件名净化两处）。
+
+### 第210批：漫画书签与收藏页边界排查修复（1.10.97/252）
+> 暂停新大功能，不加字号间距设置；只查归档页序页数变化后书签定位回退、同页重复收藏去重、保险箱漫画书签与临时解密页清理、删除条目后残留、下一话目标不存在回退、条漫进度保存。暗码下限6位节流保留、不新增网络权限依赖、保险箱数字书签口径不变、向后兼容（library.json 漫画字段口径不变）。先用 graphify query/explain 定位 MangaBookmark/MangaHighlightPages/MangaNextChapter 与阅读器调用链，再回源码核对。
+
+#### 问题清单与核查结论
+1. 【真实，已修-删书签与高亮口径不对称】MediaLibrary.removeMangaBookmark 原用 MangaBookmarks.remove（raw pageIndex 精确匹配、仅 coerce负值），顶栏收藏开关 containsPage 用当前总页钳制判亮；文件换版后顶栏钳后页与已存 raw 页不一致，取消收藏报包含却删不掉，列表点删除传整条 while raw 页删除应可删。改双口径：列表删除走 MangaHighlightPages.removeBookmark（按已存 raw 页删、不同总页时间亦删），顶栏走新 MediaLibrary.removeMangaBookmarkPage（removePage 钳制对称、越界旧书签不在此误删）。
+2. 【真实，已修-磁盘恢复无钳去重】onVaultUnlocked 与 load 的漫画书签恢复用 MangaBookmarks.add（仅负页归一、keeps 同 raw 页去重不钳），页99/共10 与页9 等钳后同页旧文件可恢复双书签、后续 contains 误亮。统一 MangaHighlightPages.restoreList(raw,0)（自有总页钳制、钳后去重保留首条、排序），解锁与 load 两入口一致；当前总页参数可由阅读器打开时再钳。
+3. 【真实，已修-下一话计算失败被钉死并弹空框】maybeOfferNextChapter 先置 nextCheckedKey=key 再异步 computeNextDecision，用户目标删或目录读不到返回 null 时 showNextDialog=true 配 null decision 永不弹但钉死本话、下次到底不再试。改为 null 时复原 nextCheckedKey、不弹窗，成功才置决策弹窗；UNKNOWN_CURRENT/LAST 既有提示保持。
+4. 【核查合格不改-归档页序/收藏去重/删条残留/保险箱清理/条漫进度】restorePage 与 displayTotal 以当前总页优先钳制回退自有总页（第135批），add 按自有总页钳后去重保留首条、takeLast200；removeFromLibrary四入口均删 mangaBookmarks，migrateLocalKey 搬 mangaBookmarks，onVaultLocked retainAll 非 v: 后解锁 restoreList 恢复数字书签（本批净化）；VaultCacheHooks onBeforeLock 同步抬代次后台 clearVaultCache 旧代次、onVaultNodeDeleted evictCache v: 与关书 close（第204批）删保险箱 zip 临时明文，条漫 snapshotFlow 更新 currentPage，LaunchedEffect 700ms 与 ON_STOP/DisposableEffect/back 均 saveProgress，放大入口 scrollToItem 同页不震。
+
+#### 单测与约束核查
+- 新增 library/BmeBatch210MangaBookmarkBoundaryTest（5 test纯逻辑）：手工复算（按已存书签删页19/共20剩页5、不同总页时间仅按页删、restoreList当前10页钳19为9且去重保留首条与总页改写10、未知总页钳自有20合并99，removePage删页9当前10不删越界19）。局部变量先声明、跨包 MangaNextChapter 既有 import未新增、produceState未新增、java.time图标权限未新增、Manifest未改、注释行注无块定界字面、Int/Long 未新增跨型比较。
+- 沙箱无Gradle未跑单测，需CI复核（重点：换版漫画顶栏取消收藏生效而越界旧书签列表仍可删、解锁与重载后钳后同页不双书签、下一话目录暂时不可读时不空弹且复试）。
+- 硬约束：master未动、未 commit push、版本1.10.97/252、暗码6位节流未动、无网络权限依赖、保险箱不落明文（漫画书签恒数字、note 保险箱恒空口径不变）、向后兼容（字段与恢复位置口径不变，仅删口径与恢复归一与下一话失败复试三处）。

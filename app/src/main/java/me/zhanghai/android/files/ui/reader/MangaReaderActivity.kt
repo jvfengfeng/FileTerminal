@@ -392,8 +392,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         scope.launch(Dispatchers.IO) {
             val decision = computeNextDecision()
             withContext(Dispatchers.Main) {
-                nextDecision = decision
-                showNextDialog = true
+                // 第210批：计算失败（目录暂时读不到/节点刚删）时不要把决策钉死并弹空框：复原已检查标记，下次到底再试；只有算出 FOUND/LAST/UNKNOWN 时才弹窗。
+                if (decision == null) {
+                    if (nextCheckedKey == key) nextCheckedKey = null
+                } else {
+                    nextDecision = decision
+                    showNextDialog = true
+                }
             }
         }
     }
@@ -728,7 +733,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 val page = MangaHighlightPages.clampPage(currentPage, pageCount)
                                 val target = MangaBookmark(page, pageCount, System.currentTimeMillis())
                                 if (MangaHighlightPages.containsPage(MediaLibrary.mangaBookmarksOf(key), page, pageCount)) {
-                                    MediaLibrary.removeMangaBookmark(key, target)
+                                    // 第210批：顶栏取消收藏当前页走钳制口径（高亮判定同口径），已存书签就是当前页时删、越界旧书签不误亮也不在此误删。
+                                    MediaLibrary.removeMangaBookmarkPage(key, page, pageCount)
                                 } else {
                                     MediaLibrary.addMangaBookmark(key, target)
                                 }

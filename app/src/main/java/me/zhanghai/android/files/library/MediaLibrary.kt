@@ -1162,12 +1162,21 @@ object MediaLibrary {
     }
     fun removeMangaBookmark(key: String, bookmark: MangaBookmark): Boolean = synchronized(lock) {
         val list = mangaBookmarks[key] ?: return false
-        val next = MangaBookmarks.remove(list, bookmark)
+        // 第210批：按已存书签删（列表点删除传整条），旧页在当前总页外也可删；顶栏当前页删除另走 removePage 口径在阅读器侧处理，与 containsPage 对称。
+        val next = MangaHighlightPages.removeBookmark(list, bookmark)
         if (next.size == list.size) return false
         if (next.isEmpty()) mangaBookmarks.remove(key) else mangaBookmarks[key] = next
         scheduleSaveLocked(); bump(); true
     }
     fun clearMangaBookmarks(key: String) { synchronized(lock) { if (mangaBookmarks.remove(key) != null) { scheduleSaveLocked(); bump() } } }
+    // 第210批：按当前页删除（顶栏取消收藏用）：与 containsPage 对称（钳后页相等且该条原页在当前总页内才删），越界旧书签不在此误删。
+    fun removeMangaBookmarkPage(key: String, pageIndex: Int, totalPages: Int): Boolean = synchronized(lock) {
+        val list = mangaBookmarks[key] ?: return false
+        val next = MangaHighlightPages.removePage(list, pageIndex, totalPages)
+        if (next.size == list.size) return false
+        if (next.isEmpty()) mangaBookmarks.remove(key) else mangaBookmarks[key] = next
+        scheduleSaveLocked(); bump(); true
+    }
     /** 设置漫画书签备注：仅本地条目（保险箱 v: 条目禁用、跳过不落盘明文，与视频书签备注跳过口径一致）；
      *  未找到页码或规范化后无变化返回 false、不落盘。 */
     fun setMangaBookmarkNote(key: String, bookmark: MangaBookmark, rawNote: String?): Boolean = synchronized(lock) {
@@ -1316,12 +1325,14 @@ object MediaLibrary {
                     for (key in mbObj.keys()) {
                         if (!isVaultKey(key) || mangaBookmarks.containsKey(key)) continue
                         val arr = mbObj.optJSONArray(key) ?: continue
-                        var list: List<MangaBookmark> = emptyList()
+                        var raw: List<MangaBookmark> = emptyList()
                         for (j in 0 until arr.length()) {
                             val o = arr.optJSONObject(j) ?: continue
                             // 保险箱漫画书签备注恒空（note 从不落盘）
-                            list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = ""))
+                            raw = raw + MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = "")
                         }
+                        // 第210批：解锁恢复统一走 restoreList（钳复归一+按钳后页去重保留首条），与落盘 add 口径一致，不再漏去重。
+                        var list: List<MangaBookmark> = MangaHighlightPages.restoreList(raw, 0)
                         if (list.isNotEmpty()) mangaBookmarks[key] = list
                     }
                 }
@@ -1688,12 +1699,14 @@ object MediaLibrary {
             val mbObj = root.optJSONObject("mangaBookmarks") ?: JSONObject()
             for (key in mbObj.keys()) {
                 val arr = mbObj.optJSONArray(key) ?: JSONArray()
-                var list: List<MangaBookmark> = emptyList()
+                var raw: List<MangaBookmark> = emptyList()
                 for (j in 0 until arr.length()) {
                     val o = arr.optJSONObject(j) ?: continue
                     // 备注仅本地条目保留（保险箱条目恒空，防旧/异常文件明文恢复到内存）
-                    list = MangaBookmarks.add(list, MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = if (isVaultKey(key)) "" else o.optString("note", "")))
+                    raw = raw + MangaBookmark(pageIndex = o.optInt("page"), totalPages = o.optInt("total"), createdAt = o.optLong("createdAt"), note = if (isVaultKey(key)) "" else o.optString("note", ""))
                 }
+                // 第210批：与解锁恢复同口径归一去重（钳后页去重保留首条），不给异常文件留同钳双书签的口子。
+                var list: List<MangaBookmark> = MangaHighlightPages.restoreList(raw, 0)
                 if (list.isNotEmpty()) newMangaBookmarks[key] = list
             }
             groups.clear(); groups.putAll(newGroups)
