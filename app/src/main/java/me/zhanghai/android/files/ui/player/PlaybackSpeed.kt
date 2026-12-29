@@ -1,5 +1,7 @@
 package me.zhanghai.android.files.ui.player
 
+import java.util.Locale
+
 /** 视频倍速档位与恢复钳制（纯逻辑，无 Android 依赖）。 */
 object PlaybackSpeed {
     val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
@@ -19,4 +21,18 @@ object PlaybackSpeed {
     }
 
     fun isValid(value: Float): Boolean = SPEEDS.any { kotlin.math.abs(it - value) < 0.0001f }
+
+    // 第242批：倍速数值文案纯逻辑（与播放器既有 speedLabel 同口径，整数保留一位小数、
+    // 非整数两位小数去尾零）。供底栏倍速按钮与菜单、长按提示共用同一格式化来源。
+    fun formatSpeedLabel(value: Float): String =
+        if (value == value.toInt().toFloat()) String.format(Locale.ROOT, "%.1f", value)
+        else String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
+
+    // 第242批：底栏倍速按钮文案纯逻辑。长按加速期间中央提示已显示「加速中 Nx」，
+    // 底栏按钮不再重复显示加速中有效倍速，改显示松开后返回的原倍速（1.0 显示「倍速」），
+    // 同一有效倍速只出现一处；未加速时按钮即原倍速本身。
+    fun buttonText(baseSpeed: Float, boosting: Boolean): String {
+        val base = if (baseSpeed.isFinite()) baseSpeed else DEFAULT_SPEED
+        return if (base == 1.0f) "倍速" else formatSpeedLabel(base) + "x"
+    }
 }

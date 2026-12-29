@@ -51,6 +51,11 @@ object VideoAutoNext {
     fun shouldAdvanceOnEnded(mode: VideoPlayMode, currentIndex: Int, itemCount: Int): Boolean =
         mode == VideoPlayMode.AUTO_NEXT && currentIndex in 0 until itemCount - 1
 
+    // 第242批：当前有效模式文案单口径。循环与连播两开关切换后统一以此提示结果模式，
+    // 避免循环开关只报「循环关」而连播开关报完整模式、同一三态两种说法。
+    fun effectiveLabel(autoNext: Boolean, loopOne: Boolean): String =
+        modeLabel(effectiveMode(autoNext, loopOne))
+
     fun modeLabel(mode: VideoPlayMode): String = when (mode) {
         VideoPlayMode.OFF -> "播完结束"
         VideoPlayMode.AUTO_NEXT -> LABEL_ON

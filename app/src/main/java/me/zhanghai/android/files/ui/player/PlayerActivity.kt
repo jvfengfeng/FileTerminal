@@ -1302,11 +1302,12 @@ private fun PlayerRoot(
                     }
                 }
                 TextButton(onClick = { showQueue = true; touch() }) {
-                    Text(VideoQueue.buttonText(queueIds.size), color = Color.White)
+                    // 第242批：多集时按钮只显「队列」，总数仅计数文本出现一次
+                    Text(VideoQueue.topBarQueueButtonText(queueIds.size), color = Color.White)
                 }
                 if (queueIds.size > 1) {
                     Text(
-                        "${currentIndex + 1}/${queueIds.size}",
+                        VideoQueue.topBarCounterText(currentIndex, queueIds.size),
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(end = 12.dp).clickable { showEpisodes = true; touch() }
@@ -1415,7 +1416,8 @@ private fun PlayerRoot(
                                 touch()
                             }) {
                                 Text(
-                                    if (longPressBoosting) "加速中 " + speedLabel(longPressController.effectiveSpeed) + "x" else if (speed == 1.0f) "倍速" else "${speedLabel(speed)}x",
+                                    // 第242批：加速中的倍速只由中央提示显示，底栏按钮仅显原倍速避免同值双显
+                                    PlaybackSpeed.buttonText(speed, longPressBoosting),
                                     color = Color.White
                                 )
                             }
@@ -1530,7 +1532,7 @@ private fun PlayerRoot(
                                     if (loopEnabled) { autoNextEnabled = VideoAutoNext.autoNextAfterEnablingLoop(); progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply() }
                                     player.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                                     progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
-                                    hint = VideoLoop.label(loopEnabled); touch()
+                                    hint = VideoAutoNext.effectiveLabel(autoNextEnabled, loopEnabled); touch()
                                 })
                                 DropdownMenuItem(text = { Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)) }, onClick = { bottomMoreMenu = false; clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() })
                                 DropdownMenuItem(text = { Text(SubtitleTextSize.label(subtitleTextSizeIndex)) }, onClick = {
@@ -1562,7 +1564,7 @@ private fun PlayerRoot(
                                     autoNextEnabled = !autoNextEnabled
                                     if (autoNextEnabled) { loopEnabled = VideoAutoNext.loopAfterEnablingAutoNext(); player.repeatMode = Player.REPEAT_MODE_OFF; progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply() }
                                     progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply()
-                                    hint = VideoAutoNext.modeLabel(VideoAutoNext.effectiveMode(autoNextEnabled, loopEnabled)); touch()
+                                    hint = VideoAutoNext.effectiveLabel(autoNextEnabled, loopEnabled); touch()
                                 })
                             }
                         }
@@ -1745,9 +1747,7 @@ private fun PlayerRoot(
     }
 }
 
-private fun speedLabel(value: Float): String =
-    if (value == value.toInt().toFloat()) String.format(Locale.ROOT, "%.1f", value)
-    else String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
+private fun speedLabel(value: Float): String = PlaybackSpeed.formatSpeedLabel(value)
 
 private fun formatPlayTime(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0L)) / 1000

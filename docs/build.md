@@ -4541,3 +4541,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 viewer/text/BmeBatch241TextEditorDedupTest（2 test，纯逻辑）：手工复算标题截断短名原样与空名两档与恰 28 与 29 无扩展与长名保留 txt 后缀未改已改各档与超长扩展不保留与 trim、副标题规范名五档与错误短文案七档、既有 canonical/tooLarge/detect/decode 口径复核。局部变量先声明后用，跨包 import 已核（新增引用为同包 TextEncodingRules 与标准库 IOException），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，字符串反斜杠按 Kotlin 字面双写，Int 与 Long 对齐（长度 Int、文件大小沿用既有 Long 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长文件名标题单行不挤保存按钮且 txt 后缀可见、未改星号保留、副标题编码随菜单切换同步更新、GBK 文件打开即见 GBK、加载失败只见短文案、保险箱文本仍只读预览不落明文）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.128/283、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地编辑器展示层收口、识别与保存编解码口径不变）、向后兼容（编码识别顺序与保存回写口径、星号语义、错误框与确认流不变，仅标题截断与副标题编码与错误文案三处）。
+
+### 第242批：音频播放器界面 UI 重叠重复排查修复（1.10.129/284）
+> 暂停新大功能，不加字号间距类设置；只查音频播放器界面：标题与文件名重复、播放时间与剩余时间与进度百分比重复、倍速/循环/随机入口重复、封面与控制按钮遮挡、长标题截断、歌词/波形与进度条重叠、播放状态标记分辨不清；重复信息合并或去掉其一。音频与视频共用 PlayerActivity 与 PlayerRoot（无独立音频页/封面/歌词/波形界面），本批按共用播放器的音频路径核查（本地与保险箱音频均经此链路），修法对视频路径同口径生效且不改播放逻辑。先用 graphify query PlayerActivity audio player title duration remaining playback speed loop shuffle cover controls 与 explain PlayerActivity 定位，再回源码核对顶栏/底栏/中央提示、RemainingTime、VideoLoop/VideoAutoNext、PlaybackSpeed/LongPressSpeed、VideoQueue 与 PlayerControlLayout。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-顶栏队列总数同屏重复出现与双入口易混】PlayerRoot 顶栏同屏并排：队列按钮以 VideoQueue.buttonText(queueIds.size) 显示「队列（N）」打开连播队列管理弹窗，右侧又单独以当前/总数文本显示同一总数 N 并打开选集弹窗，总数在同一顶栏出现两次且两个相邻入口易混。修法：VideoQueue 新增 topBarQueueButtonText 与 topBarCounterText 纯逻辑（多集时按钮只显「队列」、计数文本唯一承载总数且下标经 clampIndex 钳制，单集/空沿用旧口径），顶栏改走该口径，两弹窗（队列管理与选集）及其标题计数不变。
+2. 【真实，已修-长按加速有效倍速双显】长按加速期间中央提示显示「加速中 Nx」的同时，底栏倍速按钮又拼「加速中 Nx」重复显示同一有效倍速（按钮文案分支与提示文案同拼同值），且倍速数值格式散落在播放器私有 speedLabel 与底栏三元分支两处。修法：PlaybackSpeed 新增 formatSpeedLabel 纯逻辑（与既有 speedLabel 同口径，整数一位小数、非整两次小数去尾零）供提示/菜单/按钮共用同一来源，speedLabel 改委托；新增 buttonText 纯逻辑，加速期间底栏按钮仅显松开后返回的原倍速（1.0 显「倍速」），有效倍速仅中央提示一处显示，未加速时按钮口径不变。
+3. 【真实，已修-循环与连播模式提示口径不一】单曲循环开关切换后提示仅报 VideoLoop.label（只说「单曲循环」或「循环关」），连播开关切换后提示报 VideoAutoNext.modeLabel 完整三态结果模式，同一 OFF/LOOP 互斥语义两种提示口径并存，关闭循环后到底是连播还是播完结束不可见。修法：VideoAutoNext 新增 effectiveLabel 纯逻辑（以 effectiveMode 三态为单口径），两开关切换后统一以此作中央提示（循环优先、连播次之、皆关为播完结束），开关互斥转换与持久化口径不变。
+4. 【核查合格不改-标题时间百分比封面歌词随机与状态标记】顶栏标题仅 queueNames 当前名一处且 Compose Text 已设 maxLines 1 与 Ellipsis（非 MaterialToolbar，无需手动截断逻辑，任务的 MaterialToolbar 口径不适用此链路）；底栏时间仅 RemainingTime.controlLine 一行（已播/总长/按倍速换算剩余，未设单独百分比行，Slider 语义描述为读屏口径非可见重复）；无随机/乱序模式（仅 OFF/AUTO_NEXT/LOOP_ONE 三态）、无歌词/波形界面（音频经同一 PlayerView 渲染，无歌词层与进度条叠放面）、无独立封面视图（音频无封面画面故无封面与控制键遮挡）；中央播控钮图标按播放/暂停/重播三态区分（Ended 用 Replay），选集与队列行内当前项以主色加「正在播放」标记、不可用项灰置 E0E0E0、已选倍速/睡眠/画面/片段以浅蓝 A8C7FA 高亮，状态标记可分，本批不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch242PlayerDedupTest（3 test，纯逻辑）：手工复算顶栏计数多集五档与越界钳制与单集空两档、倍速格式六档与按钮原速/1.0/非有限三档与控制器按住松开、模式提示三态与既有 label/counter/buttonText 口径复核。局部变量先声明后用，跨包 import 已核（新增引用均为同包 VideoQueue/PlaybackSpeed/VideoAutoNext 与既有 LongPressSpeed、java.util.Locale 已在目标文件补 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数 Int、时长沿用既有 Long 不混）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多集顶栏总数只出现一次且两入口仍可达、长按加速时倍速仅提示一处且松开恢复原速文案、循环/连播切换提示为完整模式、保险箱音频播放与上锁暂停不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.129/284、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅共用播放器展示层文案收口、播放与续播口径不变）、向后兼容（倍速档位与记忆、队列索引与弹窗、循环互斥三态语义不变，仅顶栏计数去重与倍速双显去重与模式提示统一三处）。

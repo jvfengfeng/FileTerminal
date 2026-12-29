@@ -73,6 +73,17 @@ object VideoQueue {
         else -> "队列（" + size + "）"
     }
 
+    // 第242批：顶栏队列总数去重纯逻辑。顶栏此前同屏并排显示「队列（N）」按钮与「当前/总数」计数，
+    // 总数 N 重复出现两次且两个入口分别打开队列管理与选集弹窗易混；此口径多集时按钮只保留「队列」二字，
+    // 总数仅由计数文本出现一次（下标经 clampIndex 钳制），单集/空队列按钮文案与 buttonText 同口径不变。
+    fun topBarQueueButtonText(size: Int): String = if (size > 1) "队列" else buttonText(size)
+
+    /** 第242批：顶栏当前/总数计数纯逻辑；总数不大于 1 或空队列返回空串（界面据此不渲染计数）。 */
+    fun topBarCounterText(currentIndex: Int, size: Int): String {
+        if (size <= 1) return ""
+        return (clampIndex(currentIndex, size) + 1).toString() + "/" + size
+    }
+
     /** 第133批：入队去重纯逻辑——按 id 保首个出现、保输入顺序，剔空串；恢复点映射供恢复起始索引。 */
     fun dedup(ids: List<String>): List<String> = ids.filter { it.isNotEmpty() }.distinct()
 
