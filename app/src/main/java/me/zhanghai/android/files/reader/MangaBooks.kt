@@ -23,6 +23,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.Collections
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -52,6 +53,21 @@ object MangaBooks {
     fun extensionOf(name: String): String = MediaFileClassifier.extensionOf(name)
 
     fun isImageName(name: String): Boolean = MediaFileClassifier.isImageName(name)
+
+    // 第249批：归档页条目纯逻辑。macOS 压缩包常带 __MACOSX/._xxx 资源叉条目，扩展名同为图片但内容非图，
+    // 若混入页列表会占页并解码失败；与 MediaFileClassifier.zipContainsImages 同口径排除
+    // （任一路径段为 __MACOSX 或文件名以 ._* 开头），其余仍按图片扩展名判定。
+    fun isMangaPageEntryName(entryName: String): Boolean {
+        val segments = entryName.replace('\\', '/').split('/')
+        if (segments.any { it == "__MACOSX" }) return false
+        val base = segments.lastOrNull().orEmpty()
+        if (base.startsWith("._")) return false
+        return isImageName(entryName)
+    }
+
+    // 第249批：临时明文是否可被 pruneCache 清理的纯逻辑。在用书的解密临时文件登记在活文件集后不得删除。
+    fun isPrunableTempFile(file: File, livePlainPaths: Set<String>): Boolean =
+        file.name.endsWith(".tmp") && file.absolutePath !in livePlainPaths
 
     /** 点击直接进入漫画阅读器的归档格式（zip 保持文件管理器原有“打开为文件夹”行为）。 */
     fun isMangaArchive(name: String): Boolean = MediaFileClassifier.isMangaArchive(name)
@@ -91,7 +107,8 @@ object MangaBooks {
                         // 密文归档解密到临时明文供 ZipFile 读取，关书时删除并清零临时明文
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "zip")
                         val plain = encryptedVaultArchive(appContext, archive)
-                        try { CleanupZipMangaBook(title, plain) } catch (e: Exception) { deletePlainTemp(plain); throw e }
+                        livePlainTemps.add(plain.absolutePath)
+                        try { CleanupZipMangaBook(title, plain) } catch (e: Exception) { livePlainTemps.remove(plain.absolutePath); deletePlainTemp(plain); throw e }
                     }
                     "cbr", "rar" -> {
                         val archive = ensureVaultArchive(appContext, cacheKey, nodeId, "rar")
@@ -168,7 +185,7 @@ object MangaBooks {
             val enumeration = zip.entries()
             while (enumeration.hasMoreElements()) {
                 val entry = enumeration.nextElement()
-                if (entry.isDirectory || !isImageName(entry.name)) continue
+                if (entry.isDirectory || !isMangaPageEntryName(entry.name)) continue
                 if (collected.size >= MAX_ENTRY_COUNT) {
                     throw IOException("图片页数过多（超过 $MAX_ENTRY_COUNT 页）")
                 }
@@ -183,11 +200,15 @@ object MangaBooks {
 
         override val pageCount: Int get() = entries.size
 
-        override fun pageBytes(index: Int): ByteArray =
+        // 第249批：阅读器分页预加载与页面图可在 IO 线程并发调同一 ZipFile（libcore 并发解压非线程安全，
+        // 可抛同步异常且无 message → 笼统“读取失败”）；串行化单书页读取，关书同步等待在途读结束。
+        private val ioLock = Any()
+        override fun pageBytes(index: Int): ByteArray = synchronized(ioLock) {
             zip.getInputStream(entries[index]).use { BookLoader.readAll(it, MAX_PAGE_BYTES) }
+        }
 
         override fun close() {
-            zip.close()
+            synchronized(ioLock) { zip.close() }
         }
     }
 
@@ -197,7 +218,7 @@ object MangaBooks {
         override val title: String get() = delegate.title
         override val pageCount: Int get() = delegate.pageCount
         override fun pageBytes(index: Int): ByteArray = delegate.pageBytes(index)
-        override fun close() { try { delegate.close() } finally { deletePlainTemp(plain) } }
+        override fun close() { try { delegate.close() } finally { livePlainTemps.remove(plain.absolutePath); deletePlainTemp(plain) } }
     }
 
     // ---- 缓存目录管理 ----
@@ -256,6 +277,12 @@ object MangaBooks {
      * 保险箱缓存代次：每次上锁清理时递增。缓存目录名带代次（varc_<gen>_<hash> / x_v_<gen>_<hash>），
      * 清理线程只删除旧代次目录，不会误删重新解锁后新生成的缓存。
      */
+    // 第249批：在用保险箱 ZIP 解密临时明文的活文件登记（绝对路径）。关书删除时注销，pruneCache 跳过活文件，
+    // 避免封面/相邻漫画的并发 open 在 prune 时删掉正在阅读的书的临时明文（此前 prune 无条件删全部 .tmp）。
+    private val livePlainTemps: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+    private fun livePlainTempSnapshot(): Set<String> = synchronized(livePlainTemps) { livePlainTemps.toSet() }
+
     private val cacheGenLock = Any()
     @Volatile
     private var vaultCacheGen = 0
@@ -451,9 +478,11 @@ object MangaBooks {
                 runCatching { dir.delete() }
                 continue
             }
-            // 清理异常退出遗留的临时文件（pruneCache 与 ensureVaultArchive 同为 @Synchronized，不会删到正在写的文件）
+            // 清理异常退出遗留的临时文件（pruneCache 与 ensureVaultArchive 同为 @Synchronized，不会删到正在写的文件）；
+            // 第249批：正在阅读的保险箱 ZIP 临时明文已登记活文件集，跳过清理避免并发 open 在此删掉在用明文。
+            val livePaths = livePlainTempSnapshot()
             dir.listFiles()?.forEach { f ->
-                if (f.isFile && f.name.endsWith(".tmp")) runCatching { f.delete() }
+                if (f.isFile && isPrunableTempFile(f, livePaths)) runCatching { f.delete() }
             }
             // Batch112: local source deleted -> drop its orphan extraction cache instead of leaving it until TTL.
             if (dir.name.startsWith("x_l_") && isOrphanLocalExtract(dir)) {

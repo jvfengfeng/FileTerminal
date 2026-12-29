@@ -4639,3 +4639,34 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 navigation/BmeBatch248NavDrawerDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算书签路径父目录/异名/相等/根/空/归一与长路径截尾、标准标题首址/同名/异名/超长截尾、卷去重标记六档含 null 恒保留，并复核第161批同书签与第179批归一钳制口径。局部变量先声明后用，跨包 import 已核（接入均为既有 BookmarkEntryRules 与 StorageVolumeRules 同包或已导入，无新增跨包符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int、容量字节沿用既有 Long）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：抽屉同卷存储只留首次入口、书签行路径只显父目录且长路径保留尾段、标准目录第二地址同名不重复、媒体库统计弹窗最近行与今日时长行口径不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.135/290、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅抽屉与媒体库已解锁展示层收口、导航与统计口径不变）、向后兼容（点击目标与长按编辑、容量副行与勾选判定不变，仅三处展示去重）。
+### 第249批：保险箱ZIP漫画加载失败修复（1.10.136/291）
+
+> 用户实测：4-5MB ZIP 漫画导入保险箱媒体库后打开报错「加载失败：读取失败」。先用 graphify query vault ZIP manga comic load failure 与 explain MangaBooks 定位，再回源码核对 MangaBooks.open 保险箱 ZIP 链路、ZipFileMangaBook 页列表与并发读取、pruneCache 临时文件清理、MediaThumbnails 封面并发打开、VaultManager sealStream/openStream 分块格式与阅读器 loadPageBitmap 错误来源。
+
+#### 根因、证据与修法（单列）
+
+根因1（并发读同一 ZipFile）：阅读器分页预加载、条漫预加载与 MangaPageImage 可在 IO 线程并发调同一本 ZipFileMangaBook 的 pageBytes，底层 ZipFile.getInputStream 在 libcore 并发解压不保证线程安全，可抛无 message 的同步异常，阅读器 IOException 无 message 或非 IOException 一律兜底为「读取失败」，与用户症状逐字对应；本地大漫画条目多时同样可触发，只是保险箱临时明文叠加根因2更易复现。
+
+根因2（pruneCache 误删在用临时明文）：每次 MangaBooks.open 都先 pruneCache，无条件删除缓存目录全部 .tmp；而保险箱 ZIP 在用书的解密临时明文正是 decrypted_*.tmp。媒体库封面 loadMangaCover 会并发 open 同一本书取首页，触发 prune 删除正在阅读的书的临时明文文件（ZipFile 已打开句柄在部分平台仍可读、重新定位读时即失败），此前注释仅称 prune 与 ensureVaultArchive 同步不会删正在写文件，未覆盖已解密在用文件。
+
+根因3（资源叉条目混入页列表）：ZipFileMangaBook 仅按图片扩展名过滤，未排 macOS 的 __MACOSX 与 ._* 资源叉条目（MediaFileClassifier.zipContainsImages 已排但阅读器页列表未排），其扩展名同为图片却内容非图，混入页列表占页解码失败。
+
+修法：ZipFileMangaBook 新增 ioLock 同步单书 pageBytes 与 close，串行化并发读且关书等待在途读结束；保险箱 ZIP 打开时把临时明文登记进 livePlainTemps 活文件集、关书注销，pruneCache 改走 isPrunableTempFile 纯逻辑跳过活文件（孤儿 .tmp 仍照常清理、不落明文口径不变）；新增 isMangaPageEntryName 纯逻辑排除资源叉条目后构建页列表，本地与保险箱 ZIP 共用。错误兜底文案与上限口径（单页 48MiB、5000 页、缓存 512MiB）不变，仅消除三处真实读取失败源。
+
+#### 问题清单（位置加问题）与核查结论
+
+1. 【真实，已修-并发读同一 ZipFile】MangaBooks.ZipFileMangaBook.pageBytes 无同步，阅读器预加载与页面图并发调用可致无 message 同步异常被兜底为读取失败。修法见上 ioLock 串行单书读取，close 同步。
+
+2. 【真实，已修-pruneCache 删在用临时明文】MangaBooks.pruneCache 无条件删全部 .tmp，封面并发 open 触发清理删正在阅读的保险箱 ZIP 临时明文。修法见上活文件登记与跳过清理。
+
+3. 【真实，已修-资源叉混入页列表】ZipFileMangaBook 页过滤仅看扩展名，__MACOSX 与 ._* 条目混入占页。修法见上 isMangaPageEntryName 与 zipContainsImages 同口径排除。
+
+4. 【核查合格不改-导入加密与上限与阅读器关书】保险箱导入 ZIP 经 VaultManager 分块加密存储、openStream 长度与上限校验、ensureVaultArchive 512MiB 上限均合格，未见 4-5MB 触发路径；第204批阅读器 DisposableEffect(book) 退出关书仅在组合销毁时 onDispose 执行，打开中 book 变更才触发（新书赋值前旧书本应在新打开流程关书，新流程先 open 后赋值，赋值瞬间旧 DisposableEffect 按旧 key 销毁关旧书，属于预期交接非误伤在读新书），本次不改该口径；条目数、单页与总量上限、中文嵌套目录、ZIP64 与 deflate/store 均走 ZipFile 标准读取，核查无另行失败证据。
+
+#### 单测与约束核对
+
+- 新增 reader/BmeBatch249VaultZipMangaTest（3 test，纯逻辑加 ZIP 字节流构造无需 Robolectric）：手工复算页条目过滤（普通页保留、资源叉排除、非图排除）、用 ZipOutputStream 构造含资源叉的 ZIP 字节流后按页口径过滤复算 3 页顺序、ZipFile 随机读两页字节复核、prune 活文件跳过三档。局部变量先声明后用，跨包 import 已核（MangaBooks 同包、java.io 与 java.util.zip 为标准库），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（页数与长度 Int、缓存字节沿用既有 Long）。
+
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 ZIP 漫画翻页与预加载并发不报读取失败、封面并发加载不删在用临时明文、含资源叉的 ZIP 页序正确）。
+
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.136/291、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（临时解密文件用后清理口径不变，仅新增在用登记防误删）、向后兼容（页序、上限与错误兜底不变，仅三处读取稳定性与页过滤收口）。
