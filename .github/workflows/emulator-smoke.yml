@@ -1,0 +1,55 @@
+name: Emulator Smoke
+
+# 真模拟器冒烟测试：GitHub runner 有虚拟化，装 APK 实际启动检验（云电脑无 KVM 跑不了）。
+# BME 推送触发；与 Android CI 并行，失败不阻断出包，但会在 Actions 里标红提醒。
+on:
+  push:
+    branches: [BME]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out BME
+        uses: actions/checkout@v4
+        with:
+          ref: BME
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: ${{ runner.os }}-gradle-robo-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-robo-
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --console=plain
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/emulator-smoke.sh
+      - name: Upload smoke screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-smoke-screenshot
+          path: /tmp/emulator-smoke.png
+          retention-days: 10
+          if-no-files-found: ignore
