@@ -1894,7 +1894,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                CardInfoDedup.finishedProgressSummary(progressSummary(progress), percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0)) ?: "",
+                CardInfoDedup.visibleProgressSummary(CardInfoDedup.finishedProgressSummary(progressSummary(progress), percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0)), percentOf(progress) != null) ?: "",
                 fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -2141,7 +2141,8 @@ private fun UngroupedItemCard(
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val bottomSummary = CardInfoDedup.finishedProgressSummary(progress?.let { progressSummary(it) }, percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0))
+            val rawBottomSummary = CardInfoDedup.visibleProgressSummary(progress?.let { progressSummary(it) }, percentOf(progress) != null)
+            val bottomSummary = CardInfoDedup.finishedProgressSummary(rawBottomSummary, percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0))
             val bottomText = CardInfoDedup.bottomLine(item.favorite, bottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
             if (CardInfoDedup.hasBottomLine(item.favorite, bottomSummary, item.spentMs)) {
                 Text(
@@ -3075,7 +3076,8 @@ private fun ContinueCard(
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 第 106 批：与主卡片同口径——无收藏/进度/累计时不渲染底部行（原无条件 Text + "未开始" 占位每卡多空一行）
-            val continueBottomSummary = CardInfoDedup.finishedProgressSummary(entry.progress?.let { progressSummary(it) }, percentOf(entry.progress) != null && CardInfoDedup.isFinished(percentOf(entry.progress) ?: 0))
+            val rawContinueSummary = CardInfoDedup.visibleProgressSummary(entry.progress?.let { progressSummary(it) }, percentOf(entry.progress) != null)
+            val continueBottomSummary = CardInfoDedup.finishedProgressSummary(rawContinueSummary, percentOf(entry.progress) != null && CardInfoDedup.isFinished(percentOf(entry.progress) ?: 0))
             if (CardInfoDedup.hasBottomLine(item.favorite, continueBottomSummary, item.spentMs)) {
                 Text(
                     CardInfoDedup.bottomLine(item.favorite, continueBottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) },

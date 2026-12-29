@@ -378,7 +378,7 @@ private fun NovelCover(title: String, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = title.trim().take(14).ifEmpty { "未命名" },
+                text = title.trim().ifEmpty { "未命名" },
                 // 第121批：封面渐变底恒为深彩色五档（最浅 6D5BD0 对白字 >4.5 已复算），白字保持不随主题变；次要「小说」白 0.75 叠最浅底对比约 3.7，仅作装饰性小字既有口径不硬改
                 color = Color.White,
                 fontSize = 13.sp,

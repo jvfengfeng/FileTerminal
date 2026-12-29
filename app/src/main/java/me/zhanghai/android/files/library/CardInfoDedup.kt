@@ -48,6 +48,10 @@ object CardInfoDedup {
         return progressSummary
     }
 
+    // 第269批：进度行（进度条 + 百分比文案）已显示时，底部行不再重复同源进度摘要（读到第 N 章、第 N / M 页、看到 MM:SS 均与百分比同源）；无百分比行时原样显示
+    fun visibleProgressSummary(progressSummary: String?, hasPercent: Boolean): String? =
+        if (hasPercent) null else progressSummary
+
     /** 是否已读完（进度行与底部行都不再重复「已读完」时由界面以此判定，100 才算）。 */
     fun isFinished(percent: Int): Boolean = percent.coerceIn(0, 100) >= 100
 
