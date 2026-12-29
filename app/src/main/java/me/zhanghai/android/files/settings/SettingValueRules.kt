@@ -25,6 +25,21 @@ object SettingValueRules {
         return !nightModeName.equals("OFF", ignoreCase = true)
     }
 
+    // 第262批：菜单类设置项摘要去重纯逻辑。静态摘要若逐字包含某个候选值标签，
+    // 与简单摘要提供的当前值同屏双显（如安装包默认动作摘要列举全部选项），应去掉静态摘要只留当前值；
+    // 说明性摘要不含候选标签则保留。空白摘要与空白标签不参与判定。
+    fun summaryDuplicatesEntryValues(staticSummary: String?, entryValues: List<String>): Boolean {
+        val summary = staticSummary?.trim().orEmpty()
+        if (summary.isEmpty()) return false
+        return entryValues.any { label ->
+            val value = label.trim()
+            value.isNotEmpty() && summary.contains(value, ignoreCase = true)
+        }
+    }
+
+    // 第262批：长摘要绑定省略纯逻辑。摘要文本非空才设单行省略，长路径摘要不再多行挤高设置行。
+    fun shouldEllipsizeSummary(summaryText: String?): Boolean = !summaryText.isNullOrEmpty()
+
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */
     fun charsetOrUtf8(charsetName: String?): Charset {
         val trimmed = charsetName?.trim().orEmpty()

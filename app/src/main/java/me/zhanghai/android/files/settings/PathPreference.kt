@@ -9,6 +9,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.util.AttributeSet
+import android.text.TextUtils
+import android.widget.TextView
+import androidx.preference.PreferenceViewHolder
 import androidx.annotation.AttrRes
 import androidx.annotation.StyleRes
 import androidx.core.content.res.TypedArrayUtils
@@ -94,6 +97,16 @@ abstract class PathPreference : Preference, PreferenceActivityResultListener {
         get() = key.hashCode() and 0x0000FFFF
 
     protected abstract var persistedPath: Path
+
+    override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        super.onBindViewHolder(holder)
+        // 第262批：长路径摘要单行省略，避免默认目录等路径摘要多行撑高设置行（与存储与书签路径摘要同口径）
+        val summaryText = holder.findViewById(android.R.id.summary) as? TextView
+        if (summaryText != null && SettingValueRules.shouldEllipsizeSummary(summaryText.text?.toString())) {
+            summaryText.ellipsize = TextUtils.TruncateAt.END
+            summaryText.isSingleLine = true
+        }
+    }
 
     object SimpleSummaryProvider : SummaryProvider<PathPreference> {
         override fun provideSummary(preference: PathPreference): CharSequence? {
