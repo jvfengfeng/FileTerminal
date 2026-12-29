@@ -31,10 +31,17 @@ class BmeBatch262SettingsDedupTest {
     }
 
     @Test fun explanatorySummaryIsNotDuplicate() {
-        // 说明性摘要不含任何候选标签时保留
-        assertFalse(
+        // 手工核算（#422）：摘要含候选标签「开启」时按子串口径判重复，黑色夜间原摘要即属此例
+        assertTrue(
             SettingValueRules.summaryDuplicatesEntryValues(
                 "仅夜间模式开启时生效，背景更黑更省电",
+                listOf("跟随系统", "关闭", "开启", "基于时间", "基于省电模式")
+            )
+        )
+        // 说明性摘要不含任何候选标签时保留：逐项核对 跟随系统、关闭、开启、基于时间、基于省电模式 均非子串
+        assertFalse(
+            SettingValueRules.summaryDuplicatesEntryValues(
+                "仅夜间模式生效时背景更黑更省电",
                 listOf("跟随系统", "关闭", "开启", "基于时间", "基于省电模式")
             )
         )
