@@ -4214,3 +4214,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch217TagGroupBoundaryTest（3 test，纯逻辑）：手工复算（全角空格归一同词命中、全角逗号顿号第一段取、四入口分词含全角空格、8个与24字符上限、大小写去重保序、批量增删差集、分组名单大小写不敏感重名与全角空格空名判空）。局部变量先声明后用，跨包无新 import（三对象均为 library 包内），未使用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int/Long 对齐未新增跨型比较。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全角空格输入的标签筛选能命中半角已存标签、纯全角空格分组名被判空拒绝、单条与批量设标签上限一致、保险箱标签仍只落密文且导出不含标签名、删组后条目回落未分组不丢失）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.104/259、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（标签密文与导出脱敏不变）、向后兼容（半角输入规范化逐值不变，仅全角归一与双标收敛两处及单标签分词兜底一处）。
+
+### 第218批：批量操作一致性排查修复（1.10.105/260）
+> 暂停新大功能，不加字号间距类设置；只查文件列表与媒体库批量操作：多选部分失败时提示与已成功项处理、批量删除与移出媒体库与加入分组的一致性、批量评分备注标签的上限与空值、全选与筛选后全选口径、操作中列表刷新竞态。暗码下限6位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（MediaLibrary 批量函数签名与返回实际变更数口径不变，仅调用方由丢弃返回值改为统一提示）。先用 graphify query 与 explain BatchEditReport 定位批量操作链路，再回源码核对 MediaLibrary 批量函数、TransientSelection、BatchRating 与 BatchNote 与 BatchClearProgress、批量条与各批量对话框回调及文件列表 FileJob 批量入口。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-批量条即时收藏已读五项丢弃实际变更数】ui/media/MediaLibraryActivity 批量条 onFavorite onUnfavorite onMarkRead onMarkUnread onClearReadMark 原直接调 MediaLibrary.setFavorite 与 setReadOverride 后无任何提示，已收藏项已读项未登记项静默跳过却假装全部成功，与既有批量标签评分备注对话框经 BatchEditReport 提示实际变更与未生效数的口径不一致。修法：五项统一接 BatchEditReport.line 提示实际变更与已选总数差额，成功项仍留在多选态由用户自行退出（与对话框保存后退出口径区分：即时开关需连续操作），不改函数签名与落盘口径。
+2. 【真实，已修-移出媒体库与清进度确认丢弃实际数】ui/media/MediaLibraryActivity 移出确认原 val n 声明后未用、清进度确认直接丢弃 clearProgressForKeys 返回值，两者均无提示，用户无法区分全部生效与部分未登记无进度条目跳过。修法：两处均接 BatchEditReport.line 以实际移除与实际清除数提示（移出只计登记条目、清进度只计有进度记录条目，与既有纯逻辑口径一致），val n 无用声明一并消除。
+3. 【真实，已修-加入分组批量结果无提示】ui/media/MediaLibraryActivity BatchGroupPickerDialog 已返回新增数总和，但调用方 onSaved 原只退出多选未提示，全部已在分组时新增零项也静默退出。修法：onSaved 接收新增数并提示加入分组新增计数与已选总数（多组叠加时新增数可大于已选数，不走钳制到已选总数的 line，故用直提示行），口径与对话框内新增计数一致。
+4. 【核查合格不改-文件列表批量、评分备注标签上限空值、全选筛选与刷新竞态】文件列表删移复制压缩等批量走 FileJobService 异步任务与失败明细流，不经媒体库同步批量函数，部分失败由任务错误流呈现，不需也不应改同步提示。批量评分钳制0到5且0清除、备注空清与200字截断、标签8个与24字符上限均复用单条纯逻辑，空选入参不落盘不 bump。媒体库筛选后全选经 TransientSelection.selectAll 只并入当前可见集并保留筛选外历史已选，isAllSelected 以可见非空且全含判定，列表变化经 pruned 剪枝后判定不假全选，操作中版本流触发重组与筛选串行组合无竞态回写，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch218BatchConsistencyTest（4 test，纯逻辑）：手工复算（BatchEditReport 部分生效与全未生效与全生效三档文案、移出与清进度实际数口径、BatchClearProgress 无进度不计数、TransientSelection 筛选后全选并集与剪枝后判定、评分钳制备注空清标签上限回归锁定）。局部变量先声明后用，Toast 调用复用文件已导入的 BatchEditReport 与既有 Toast 写法无新 import，未使用新图标与 java.time 与 produceState，未改 Manifest 计数，注释均为行注无块定界字面序列，Int 与 Long 未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量条收藏已含项提示未生效数、移出已失效项提示部分未生效、加入分组全部已存在时新增零项有提示、筛选后全选不误并筛选外条目、评分备注标签上限空值回归）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.105/260、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（批量条与保险箱作用域仍只改数字与密文标签口径，未动）、向后兼容（批量函数签名与返回实际变更数不变，仅提示补齐三处）。

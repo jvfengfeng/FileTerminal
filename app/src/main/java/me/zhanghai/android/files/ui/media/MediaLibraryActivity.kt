@@ -1362,11 +1362,11 @@ private fun GroupsOverview(
                 BatchActionBar(
                     count = selectedKeys.size,
                     onClose = { exitMultiSelect() },
-                    onFavorite = { MediaLibrary.setFavorite(selectedKeys, true) },
-                    onUnfavorite = { MediaLibrary.setFavorite(selectedKeys, false) },
-                    onMarkRead = { MediaLibrary.setReadOverride(selectedKeys, true) },
-                    onMarkUnread = { MediaLibrary.setReadOverride(selectedKeys, false) },
-                    onClearReadMark = { MediaLibrary.setReadOverride(selectedKeys, null) },
+                    onFavorite = { val ch = MediaLibrary.setFavorite(selectedKeys, true); android.widget.Toast.makeText(context, BatchEditReport.line("收藏", selectedKeys.size, ch, selectedKeys.size - ch), android.widget.Toast.LENGTH_SHORT).show() },
+                    onUnfavorite = { val ch = MediaLibrary.setFavorite(selectedKeys, false); android.widget.Toast.makeText(context, BatchEditReport.line("取消收藏", selectedKeys.size, ch, selectedKeys.size - ch), android.widget.Toast.LENGTH_SHORT).show() },
+                    onMarkRead = { val ch = MediaLibrary.setReadOverride(selectedKeys, true); android.widget.Toast.makeText(context, BatchEditReport.line("标记已读", selectedKeys.size, ch, selectedKeys.size - ch), android.widget.Toast.LENGTH_SHORT).show() },
+                    onMarkUnread = { val ch = MediaLibrary.setReadOverride(selectedKeys, false); android.widget.Toast.makeText(context, BatchEditReport.line("标记未读", selectedKeys.size, ch, selectedKeys.size - ch), android.widget.Toast.LENGTH_SHORT).show() },
+                    onClearReadMark = { val ch = MediaLibrary.setReadOverride(selectedKeys, null); android.widget.Toast.makeText(context, BatchEditReport.line("清除已读标记", selectedKeys.size, ch, selectedKeys.size - ch), android.widget.Toast.LENGTH_SHORT).show() },
                     onAddToGroup = { showBatchGroupPicker = true },
                     onBatchTags = { showBatchTags = true },
                     onBatchRating = { showBatchRating = true },
@@ -1596,7 +1596,8 @@ private fun GroupsOverview(
             confirmButton = {
                 TextButton(onClick = {
                     showBatchRemoveConfirm = false
-                    val n = MediaLibrary.removeFromLibrary(selectedKeys)
+                    val removed = MediaLibrary.removeFromLibrary(selectedKeys)
+                    android.widget.Toast.makeText(context, BatchEditReport.line("移出媒体库", selectedKeys.size, removed, selectedKeys.size - removed), android.widget.Toast.LENGTH_SHORT).show()
                     exitMultiSelect()
                 }) { Text("移出", color = MaterialTheme.colorScheme.error) }
             },
@@ -1604,7 +1605,7 @@ private fun GroupsOverview(
         )
     }
     if (showBatchGroupPicker && selectedKeys.isNotEmpty()) {
-        BatchGroupPickerDialog(type = type, scope = scope, keys = selectedKeys, onDismiss = { showBatchGroupPicker = false }, onSaved = { exitMultiSelect() })
+        BatchGroupPickerDialog(type = type, scope = scope, keys = selectedKeys, onDismiss = { showBatchGroupPicker = false }, onSaved = { added -> val ctx = context; android.widget.Toast.makeText(ctx, "加入分组：新增 " + added + " 项（共 " + selectedKeys.size + " 项）", android.widget.Toast.LENGTH_SHORT).show(); exitMultiSelect() })
     }
     tagEditItem?.let { item -> TagEditDialog(item = item, onDismiss = { tagEditItem = null }) }
     if (showBatchTags && selectedKeys.isNotEmpty()) BatchTagsDialog(keys = selectedKeys, onDismiss = { showBatchTags = false }, onSaved = { showBatchTags = false; exitMultiSelect() })
@@ -1617,7 +1618,8 @@ private fun GroupsOverview(
             confirmButton = {
                 TextButton(onClick = {
                     showBatchClearProgress = false
-                    MediaLibrary.clearProgressForKeys(selectedKeys)
+                    val cleared = MediaLibrary.clearProgressForKeys(selectedKeys)
+                    android.widget.Toast.makeText(context, BatchEditReport.line("清除进度", selectedKeys.size, cleared, selectedKeys.size - cleared), android.widget.Toast.LENGTH_SHORT).show()
                     exitMultiSelect()
                 }) { Text("清除进度", color = MaterialTheme.colorScheme.error) }
             },
