@@ -4,6 +4,16 @@ package me.zhanghai.android.files.ui.player
  *  只决定显示分组与文案，不改播放逻辑与数据格式。 */
 object PlayerControlLayout {
 
+    // 第238批：字幕底部留白按底栏实高档位口径换算——旧固定 96dp 对紧凑行高档过抬而离画面底过远、宽松档可能不足被底栏压住；底栏实高 = 滑条行约 48dp + 键位行高档位值 + 上下内边距 8dp，留白取实高再加 8dp 间隔
+    fun subtitleBottomPaddingDp(controlsVisible: Boolean, inPip: Boolean, settingRowHeightDp: Int): Int {
+        if (!controlsVisible || inPip) return 0
+        val rowDp = settingRowHeightDp.coerceAtLeast(0)
+        return 48 + rowDp + 8 + 8
+    }
+
+    // 第238批：中央提示与中央播放钮同位叠放门控——提示在显期间播放钮隐藏（提示本身即当前反馈），避免加速中/亮度音量提示与播控钮同位读两遍
+    fun shouldShowCenterPlayButton(hintShowing: Boolean, seekPreviewShowing: Boolean): Boolean = !hintShowing && !seekPreviewShowing
+
     /** 字幕底部留白（dp）：控制栏可见且非画中画时把字幕抬到底栏上方，避免被控制栏遮挡；其余情况 0。 */
     fun subtitleBottomPaddingDp(controlsVisible: Boolean, inPip: Boolean): Int =
         if (controlsVisible && !inPip) 96 else 0

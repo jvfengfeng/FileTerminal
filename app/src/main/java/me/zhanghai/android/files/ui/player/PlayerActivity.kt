@@ -1125,7 +1125,7 @@ private fun PlayerRoot(
                     view.player = player
                 }
             },
-            modifier = Modifier.fillMaxSize().padding(bottom = PlayerControlLayout.subtitleBottomPaddingDp(controlsVisible, inPip).dp).then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
+            modifier = Modifier.fillMaxSize().padding(bottom = PlayerControlLayout.subtitleBottomPaddingDp(controlsVisible, inPip, playerSettingRowHeightDp).dp).then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
         )
 
         // 手势层：单击显隐控制 / 双击播放暂停 / 横滑进度 / 竖滑亮度或音量
@@ -1314,8 +1314,8 @@ private fun PlayerRoot(
                 }
             }
 
-            // 中央播放/暂停/重播
-            IconButton(
+            // 第238批：中央提示在显期间隐藏中央播放钮，避免同位叠放（长按加速/亮度音量/倍速反馈提示期间）
+            if (PlayerControlLayout.shouldShowCenterPlayButton(hint != null, showSeekPreview != null)) IconButton(
                 onClick = { togglePlay() },
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1377,7 +1377,9 @@ private fun PlayerRoot(
                         RemainingTime.controlLine(if (userSeeking) sliderValue.toLong() else position, duration, longPressController.effectiveSpeed),
                         color = Color.White,
                         fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp,
-                        modifier = Modifier.clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = playerSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                         if (queueIds.size > 1) {
