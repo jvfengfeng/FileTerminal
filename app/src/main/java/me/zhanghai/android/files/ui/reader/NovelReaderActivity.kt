@@ -90,6 +90,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -350,6 +351,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
     var pendingFraction: Float? by remember { mutableStateOf(null) }
+    var jumpSeq by remember { mutableIntStateOf(0) }
     var speaking by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
@@ -588,7 +590,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     // 章节切换后定位滚动：恢复章节按保存的比例，翻章从顶部开始
-    LaunchedEffect(chapterIndex, book) {
+    LaunchedEffect(chapterIndex, book, jumpSeq) {
         val current = book ?: return@LaunchedEffect
         if (chapterIndex !in 0 until current.chapterCount) return@LaunchedEffect
         val restoreFraction = pendingFraction ?: if (restoring) {
@@ -1195,7 +1197,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(visibleNotes, key = { it.positionKey }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; showNotes = false }.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showNotes = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 " + (b.chapterIndex + 1) + " 章" + if (b.paragraphIndex >= 0) " · 第 " + (b.paragraphIndex + 1) + " 段" else "")
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -1222,7 +1224,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; showBookmarks = false }.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
@@ -1291,6 +1293,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         saveProgress()
                                         pendingFraction = hit.fraction
                                         chapterIndex = ReaderBounds.chapterIndexClamped(hit.chapterIndex, current.chapterCount)
+                                        jumpSeq++
                                         showFullTextSearch = false
                                     }.padding(vertical = 8.dp)
                                 ) {

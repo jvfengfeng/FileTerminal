@@ -5042,3 +5042,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 reader/BmeBatch277MangaArchiveBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算条目归类八档（可用、零字节、负大小、两类资源叉、嵌套可用）、无可用页文案五档（无图、仅资源叉、皆空、混合皆拒、未全拒回退）、损坏分类五档（ZipException、EOFException、cause 链包装、其它异常、空异常），期望逐字对账既有口径。局部变量先声明后用，跨包 import 已核（接入均为既有符号与文件已导入，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为单行注释无块定界字面序列，Int 与 Long 对齐，参数表已先核再构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：含零字节与资源叉的 ZIP/CBZ 可正常翻页、RAR/7z 同类包不混入资源叉页、截断 ZIP 见归档损坏类别、5000 页与 48MB 上限提示不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.164/319、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅条目过滤纯逻辑与 ZIP 明文临时文件清理路径不变）、向后兼容（页序与限额流程不变，仅损坏条目跳过与分类透出收口）。
+
+### 第278批：小说编码分章与进度恢复边界修复（1.10.165/320）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查小说 TXT/EPUB 编码识别、分章与进度恢复：GBK/UTF-8/BOM 误判、无章节标题时分章、超长单章、进度恢复到已删章节或越界段落、书签跳转失效。先用 graphify query BookLoader 与编码分章进度与 explain BookLoader 定位，再回源码核对 decodeText、TxtBook 分块、EpubBook 解码与 NovelReaderActivity 进度书签恢复路径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-EPUB 正文未按声明编码解码】EpubBook 正文与回退拼接均以 Charsets.UTF_8 直接解码，声明 GBK/GB2312 的内页会被替换字符乱码，仅靠严格 UTF-8 也无法命中声明。修法：TxtChunkRules 新增 decodeEpubContent 纯逻辑——BOM 优先剥离，头部 1024 字节声明 charset 优先（UTF-8/GBK 系/UTF-16LE/BE/ISO-8859-1 归一），未声明走严格 UTF-8 再兜底 GBK；正文与回退拼接两处接入。TXT 的 decodeText 与 TextEncodingRules 口径本批已由第125/203批单测锁定（BOM、一级 ASCII UTF-16 先行、二级汉字兜底、GBK），不改。
+2. 【真实，已修-无标题分块在段中硬切】TxtBook 无章节标题时按固定 4000 字硬切，恰在段落中间切断使两章各留半段、目录与续播位置漂移。修法：TxtChunkRules.chunkEnd 纯逻辑在目标附近优先取换行边界（后向优先入段、前向兜底），硬上限 2 倍目标防超长单段拖死，仍保证前进不为零；splitChapters 改走该口径。有标题分章与 ChapterSplitGuard 守卫不变。
+3. 【真实，已修-同章书签与搜索跳转失效】书签与全文搜索点击仅赋值 pendingFraction 与 chapterIndex，章号未变时章节恢复旧效应不重执行，跳转后仍停原滚动位。修法：新增 jumpSeq 跳转序号状态并纳入恢复旧效应键，书签两处与搜索一处点击均递增序号；异章跳转行为不变，同章跳转强制重滚到锚点分数。进度恢复到已删章节由 chapterIndexClamped 钳底、越界段落由 anchoredFraction 钳制，均已由第87/203批单测锁定，未改。
+4. 【核查合格不改-编码与进度钳制既有口径】TXT 的 GBK/UTF-8/BOM/无 BOM UTF-16 识别与 EPUB 空 spine 占位、章节越界钳制与段落锚点混合分数均已有单测覆盖且本批回源码确认一致，不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch278NovelEncodingProgressTest（5 test，纯逻辑无需 Robolectric）：手工复算分块换行优先四档、硬上限钳制、无标题分块落在段界两章、声明编码归一十档、EPUB 声明 GBK 解码与 BOM 剥离三档，期望逐字对账 chunkEnd 与 normalize 口径。局部变量先声明后用，跨包 import 已核（mutableIntStateOf 已补文件内 import，未用新图标与 java.time，produceState 未触），未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数均经 NovelBookmark 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：GBK 声明 EPUB 内页可读、无标题长文在段界切章、同章点书签确实滚动到锚点、异章跳转与初始恢复不变）。

@@ -203,6 +203,57 @@ fun decodeText(bytes: ByteArray): String {
     }
 }
 
+/** Batch278: no-heading chunk boundary and EPUB declared charset pure logic. */
+object TxtChunkRules {
+    fun chunkEnd(fullText: String, start: Int, chunkTarget: Int): Int {
+        val len = fullText.length
+        if (len <= start || chunkTarget <= 0) return len
+        val rough = minOf(len, start + chunkTarget)
+        if (rough >= len) return len
+        val after = fullText.indexOf('\n', rough)
+        val before = fullText.lastIndexOf('\n', rough)
+        val lo = start + chunkTarget / 2
+        val hi = start + chunkTarget + chunkTarget / 2
+        val chosen = when {
+            after >= 0 && (after <= hi || before < lo) -> after + 1
+            before > start -> before + 1
+            else -> rough
+        }
+        val hard = minOf(len, start + chunkTarget * 2)
+        return chosen.coerceIn(start + 1, hard)
+    }
+    fun declaredCharsetName(htmlHead: String): String? {
+        val m = Regex("(?i)charset\\s*=\\s*['\"]?([A-Za-z0-9._-]+)").find(htmlHead) ?: return null
+        val raw = m.groupValues.getOrNull(1) ?: return null
+        return normalizeDeclaredCharset(raw)
+    }
+    fun normalizeDeclaredCharset(raw: String): String? = when (raw.trim().uppercase(java.util.Locale.ROOT)) {
+        "UTF-8", "UTF8" -> "UTF-8"
+        "GBK", "GB2312", "GB18030", "CP936" -> "GBK"
+        "UTF-16LE" -> "UTF-16LE"
+        "UTF-16BE" -> "UTF-16BE"
+        "ISO-8859-1", "LATIN1", "WINDOWS-1252" -> "ISO-8859-1"
+        else -> null
+    }
+    fun decodeEpubContent(bytes: ByteArray): String {
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+            return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        }
+        val headLen = minOf(bytes.size, 1024)
+        val head = String(bytes, 0, headLen, Charsets.ISO_8859_1)
+        val declared = declaredCharsetName(head)
+        if (declared != null) {
+            return try { String(bytes, charset(declared)) } catch (e: Exception) { String(bytes, Charsets.UTF_8) }
+        }
+        return try {
+            val dec = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            dec.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (e: Exception) {
+            try { String(bytes, charset("GBK")) } catch (e2: Exception) { String(bytes, Charsets.ISO_8859_1) }
+        }
+    }
+}
+
 class TxtBook(override val title: String, bytes: ByteArray) : Book {
     private class Chapter(val title: String, val start: Int, val end: Int)
 
@@ -228,7 +279,7 @@ class TxtBook(override val title: String, bytes: ByteArray) : Book {
             var start = 0
             var index = 1
             while (start < text.length) {
-                val end = minOf(text.length, start + chunk)
+                val end = TxtChunkRules.chunkEnd(text, start, chunk)
                 chapters.add(Chapter("第 $index 节", start, end))
                 start = end
                 index++
@@ -405,7 +456,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                         it.key.endsWith("/$exactName", ignoreCase = true)
                 }?.value
                 ?: continue
-            val html = String(content, Charsets.UTF_8)
+            val html = TxtChunkRules.decodeEpubContent(content)
             var text = htmlToText(html)
             // 第125批：EPUB 空 spine 文档不再整条跳过——跳过会让后续章节序号/NCX 标题对位错一章（目录点第 N 章跳到错章）。
             // 改为保留为空章（标题照常登记、正文空串），目录与正文由同一计数推进；纯空白文档（含仅图片/封面页）以空正文占位，不再吞掉。
@@ -434,7 +485,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             texts.add(text)
         }
         if (titles.isEmpty()) {
-            val all = docs.values.joinToString("\n") { htmlToText(String(it, Charsets.UTF_8)) }
+            val all = docs.values.joinToString("\n") { htmlToText(TxtChunkRules.decodeEpubContent(it)) }
             titles.add("正文")
             texts.add(all.ifBlank { "（空）" })
         }
