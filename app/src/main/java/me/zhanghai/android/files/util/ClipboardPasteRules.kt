@@ -14,7 +14,7 @@ object ClipboardPasteRules {
         var lastWasSpace = true
         val text = raw.orEmpty()
         for (ch in text) {
-            val isSpace = ch == chr(12288) || ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
+            val isSpace = ch == '\u3000' || ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
             if (isSpace) {
                 if (!lastWasSpace) {
                     folded.append(' ')

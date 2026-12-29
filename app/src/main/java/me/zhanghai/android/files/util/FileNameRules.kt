@@ -20,8 +20,8 @@ object FileNameRules {
      *  仅路径分隔与保留名在此拦截，避免误杀编辑器等合法控制字符名。 */
     // 第220批：反斜杠与斜杠同为路径分隔拦截（与保险箱及本地批量重命名口径一致，原本地单名校验只拦斜杠、反斜杠名直达 Job）；全角空格归一为半角后判定，纯全角空格归一为空不再当非空名放行
     fun isValidSingleName(name: String): Boolean {
-        val unified = name.replace(chr(12288), ' ')
-        return unified.isNotEmpty() && unified.trim() != "" && !isReservedName(unified) && !unified.contains(chr(0)) && !unified.contains('/') && !unified.contains(chr(92))
+        val unified = name.replace('\u3000', ' ')
+        return unified.isNotEmpty() && unified.trim() != "" && !isReservedName(unified) && !unified.contains('\u0000') && !unified.contains('/') && !unified.contains('\\')
     }
 
     // 第220批：超长名按 UTF-8 字节截断（纯逻辑）。原粘贴归一按字符截 255，三字节字符 255 字 = 765 字节仍超 ext4 上限到 Job 才失败；按字节截断且不切断多字节字符，保留扩展名口径不变（纯截尾）。
