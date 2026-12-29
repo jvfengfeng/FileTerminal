@@ -14,6 +14,7 @@ import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.reader.MangaPreload
 import me.zhanghai.android.files.reader.MangaAutoCrop
 import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.ui.player.ContrastFix153
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -729,7 +730,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         // 第266批：设置面板打开时顶栏模式标签与面板内当前模式按钮同义重复显示，面板在显期抑制顶栏标签
                         if (ReaderPageLine.shouldShowModeLabel(mode, showSettings)) Text(
                             text = ReaderPageLine.modeLabel(mode),
-                            color = Color(0xFFBDBDBD),
+                            color = Color(ContrastFix153.PLAYER_DISABLED_GRAY),
                             fontSize = MangaTopBarFontSize.spOf(topBarFontSizeIndex).sp,
                             maxLines = 1,
                             modifier = Modifier.padding(end = 4.dp)
@@ -796,7 +797,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             ) {
                                 Icon(
                                     Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页",
-                                    tint = if (currentPage > 0) Color.White else Color(0xFFBDBDBD)
+                                    tint = if (currentPage > 0) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }
                             if (MangaPageLabel.shouldShow(pageLabelEnabled)) Text(
@@ -818,7 +819,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             ) {
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight, contentDescription = "下一页",
-                                    tint = if (currentPage < total - 1) Color.White else Color(0xFFBDBDBD)
+                                    tint = if (currentPage < total - 1) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }
                         }
@@ -1058,7 +1059,7 @@ private fun OptionButton(text: String, selected: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
         Text(
             if (selected) "● $text" else text,
-            color = if (selected) Color(0xFF8AB4F8) else Color.White
+            color = if (selected) Color(ContrastFix153.PLAYER_SELECTED_BLUE) else Color.White
         )
     }
 }

@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui.reader
 
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.ui.player.ContrastFix153
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.DisplayScaleRules
 import androidx.compose.foundation.rememberScrollState
@@ -555,7 +556,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Text(
                         // 第237批：夜间按钮文案与第236批漫画模式标签同口径——显示当前状态而非点击后动作，避免误读当前模式
                         if (nightMode) "夜间" else "日间",
-                        color = if (nightMode) Color(0xFF8AB4F8) else Color.White
+                        color = if (nightMode) Color(ContrastFix153.PLAYER_SELECTED_BLUE) else Color.White
                     )
                 }
             }
@@ -735,7 +736,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
                                     }
                                     // 第121批：弹窗面（主题 surface）上页码标签改主题文字色（当前页保留选中蓝并加 ✓），原白色在浅色模式下与弹窗面融为一体
-                                    Text(PdfThumbnails.thumbLabel(pg, isCurrent), color = if (isCurrent) Color(0xFF8AB4F8) else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                                    Text(PdfThumbnails.thumbLabel(pg, isCurrent), color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                                 }
                             }
                         }
