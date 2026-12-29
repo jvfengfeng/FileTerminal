@@ -4527,3 +4527,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 viewer/image/BmeBatch240ImageViewerDedupTest（2 test，纯逻辑）：手工复算错误短文案空异常与无消息类名与短消息原样与长路径末段与多行首行与超 80 截断与反斜杠路径末段、标题门控空与短名与超长与 trim 两档（含 a.jpg 为 5 字属需处理档的逐字复核）。局部变量先声明后用，跨包 import 已核（新增引用为同包 ImageViewerRules 与标准库 IOException、TextUtils 为既有全限定名使用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，字符串反斜杠按 Kotlin 字面双写，Int 与 Long 对齐（长度 Int、字节上限沿用既有 Long 不混）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：加载失败只见短文案不再全量堆栈、长文件名标题单行省略不挤页码与菜单、错误文本横向边距内两行省略、顶栏页码与删除分享菜单及保险箱图片预览不变、保险箱图片仍内存解密不落明文）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.127/282、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地查看器展示层收口、保险箱预览链路未触）、向后兼容（大图判定与删除钳制与页码口径不变，仅错误文案收口与标题省略与错误文本约束三处）。
+
+### 第241批：文本编辑器界面 UI 重叠重复排查修复（1.10.128/283）
+> 暂停新大功能，不加字号间距类设置；只查文本编辑器界面：顶栏文件名与路径重复、行列号与字数统计重复显示、保存状态多处提示、查找替换栏遮挡正文、长文件名截断、键盘弹出时工具栏遮挡、只读标记分辨不清、编码信息重复；重复信息合并或去掉其一；MaterialToolbar 无 ellipsize/maxLines 属性，长标题用手动截断纯逻辑。先用 graphify query TextEditorActivity TextEditorFragment toolbar title file name encoding save reload 与 explain TextEditorFragment 定位，再回源码核对 TextEditorFragment 与 TextEditorViewModel 与 TextEncodingRules、text_editor_fragment.xml 与 text_editor.xml。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-长文件名标题无截断挤压保存按钮】TextEditorFragment.updateTitle 原以完整文件名（含未改星号经字符串资源拼接）设标题，MaterialToolbar 无省略属性，长名折行挤压右侧常驻保存图标按钮且星号与文件名同行无单行约束。修法：TextEncodingRules 新增 displayTitle 手动截断纯逻辑（上限 28 字、超限省略号开头截断并保留短扩展名后缀、星号单独维度拼接、短名原样），updateTitle 改走该口径，不再用 title_format/title_changed_format 字符串拼长名（资源保留不删以免影响其它引用与翻译完整性）。注：Toolbar 标题手动截断而非 ellipsize 属性，本批任务口径已明示。
+2. 【真实，已修-编码信息仅子菜单勾选可见且保存易误判】编码原仅在溢出子菜单内勾选显示，打开 GBK/UTF-16 文件时主界面不见当前编码，用户在不知编码时保存可能误以为默认编码（第151/225批识别与规范名口径在，但不可见）；同时菜单勾选与保存编码同源却无主界面单处呈现。修法：TextEncodingRules 新增 subtitleLine 纯逻辑（当前规范编码名，未知回退 UTF-8），updateTitle 与 onEncodingChanged 同步把工具栏副标题设为该编码名，与子菜单勾选同源单处显示，不另设编码入口。
+3. 【真实，已修-加载错误全文上屏】TextEditorFragment.onTextStateChanged 错误分支原以 throwable.toString() 全量写入居中 errorText，长路径与堆栈与顶栏信息重复且超长挤压正文区。修法：TextEncodingRules 新增 errorShortText 纯逻辑（与第240批图片查看器同口径：首行、末段、80 字截断、类名兜底、通用失败文案），错误分支改走该口径。
+4. 【核查合格不改-路径行列字数查找只读键盘与保存提示】顶栏标题仅文件名一处（路径不在编辑器内重复显示，面包屑在文件列表侧）、无行号列号字数统计界面（编辑区为 纯 EditText 无计数行）、无查找替换栏（菜单仅 save/reload/encoding 三项，系统选择浮层为系统行为不遮正文持久区）、无独立只读标记（只读文件保存经 FileJobService 写失败错误框提示为既有第151批口径，界面无常驻只读徽标误读面）、键盘弹出时工具栏为 CoordinatorAppBarLayout 顶栏不随键盘下移遮挡正文（正文为外层滚动区，IME 由系统调整布局既有）、保存状态仅标题星号（未改）加保存成功 Toast 加保存按钮可用性三处各司其职（星号为未保存态、Toast 为完成反馈、按钮灰置为写入中防重复），非同义重复不合并，本批不硬改。
+
+#### 单测与约束核对
+- 新增 viewer/text/BmeBatch241TextEditorDedupTest（2 test，纯逻辑）：手工复算标题截断短名原样与空名两档与恰 28 与 29 无扩展与长名保留 txt 后缀未改已改各档与超长扩展不保留与 trim、副标题规范名五档与错误短文案七档、既有 canonical/tooLarge/detect/decode 口径复核。局部变量先声明后用，跨包 import 已核（新增引用为同包 TextEncodingRules 与标准库 IOException），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，字符串反斜杠按 Kotlin 字面双写，Int 与 Long 对齐（长度 Int、文件大小沿用既有 Long 不混）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长文件名标题单行不挤保存按钮且 txt 后缀可见、未改星号保留、副标题编码随菜单切换同步更新、GBK 文件打开即见 GBK、加载失败只见短文案、保险箱文本仍只读预览不落明文）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.128/283、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地编辑器展示层收口、识别与保存编解码口径不变）、向后兼容（编码识别顺序与保存回写口径、星号语义、错误框与确认流不变，仅标题截断与副标题编码与错误文案三处）。

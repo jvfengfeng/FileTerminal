@@ -178,6 +178,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private fun onEncodingChanged(encoding: Charset) {
         updateEncodingMenuItems()
+        // 第241批：编码变更同步副标题，与菜单勾选同源不另设入口
+        if (this::binding.isInitialized) {
+            binding.toolbar.subtitle = TextEncodingRules.subtitleLine(encoding.name())
+        }
     }
 
     private fun updateEncodingMenuItems() {
@@ -211,7 +215,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 state.throwable.printStackTrace()
                 binding.progress.fadeOutUnsafe()
                 binding.errorText.fadeInUnsafe()
-                binding.errorText.text = state.throwable.toString()
+                // 第241批：错误文案经 errorShortText 收口为短文案，长路径与堆摘要不再全量上屏
+                binding.errorText.text = TextEncodingRules.errorShortText(state.throwable)
                 binding.textEdit.fadeOutUnsafe()
             }
         }
@@ -231,13 +236,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun updateTitle() {
         val fileName = viewModel.file.value.fileName.toString()
         val changed = viewModel.isTextChanged.value
-        requireActivity().title = getString(
-            if (changed) {
-                R.string.text_editor_title_changed_format
-            } else {
-                R.string.text_editor_title_format
-            }, fileName
-        )
+        // 第241批：标题经 displayTitle 手动截断（MaterialToolbar 无省略属性），长名保留扩展名单行，
+        // 未改星号仍由 displayTitle 内单独维度拼接；编码副标题与子菜单勾选同源，单处显示当前编码
+        requireActivity().title = TextEncodingRules.displayTitle(fileName, changed)
+        binding.toolbar.subtitle = TextEncodingRules.subtitleLine(viewModel.encoding.value.name())
     }
 
     private fun onReload() {

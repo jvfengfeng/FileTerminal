@@ -28,6 +28,50 @@ object TextEncodingRules {
     fun tooLargeMessage(sizeBytes: Long, maxBytes: Long): String =
         "文件过大（" + sizeBytes + " 字节），超过编辑上限 " + maxBytes + " 字节，无法打开编辑"
 
+    // 第241批：顶栏标题手动截断纯逻辑（MaterialToolbar 无省略属性）。
+    // updateTitle 原以完整文件名（含未改星号维度）设标题，长名折行挤压右侧保存按钮；
+    // 此口径在超上限时保留后缀（扩展名优先）并以省略号开头截断，短名原样；上限与标题区可视宽同量级。
+    fun displayTitle(fileName: String?, changed: Boolean): String {
+        val name = fileName?.trim().orEmpty()
+        val prefix = if (changed) "*" else ""
+        if (name.isEmpty()) return prefix
+        val maxChars = 28
+        if (prefix.length + name.length <= maxChars) return prefix + name
+        val dotIndex = name.lastIndexOf('.')
+        val extLength = if (dotIndex > 0) name.length - dotIndex else 0
+        val keepExt = if (extLength in 1..9) extLength else 0
+        val headBudget = maxChars - prefix.length - 1 - keepExt
+        if (headBudget <= 0) {
+            val squeezed = (prefix + name).substring(0, maxChars - 1)
+            return squeezed + '…'
+        }
+        val head = name.substring(0, headBudget)
+        val ext = if (keepExt > 0) name.substring(name.length - keepExt) else ""
+        return prefix + '…' + head + ext
+    }
+
+    // 第241批：工具栏副标题编码行纯逻辑。编码原仅在溢出子菜单勾选可见，
+    // 打开 GBK/UTF-16 文件时用户不知当前编码易误以默认编码保存改编码；
+    // 此口径把当前规范编码名作副标题单行显示，与子菜单勾选同源（canonical name），不另设编码入口。
+    fun subtitleLine(charsetName: String?): String {
+        val name = canonicalCharsetName(charsetName ?: "")
+        return name
+    }
+
+    // 第241批：加载错误短文案纯逻辑（与图片查看器第240批 errorShortText 同口径）。
+    // errorText 原整串 throwable.toString() 上屏，长路径与堆摘要与顶栏信息重复且超长；
+    // 此口径取首行、含斜杠只留末段、超 80 字截断、无消息只留简单类名、空回通用失败文案。
+    fun errorShortText(throwable: Throwable?): String {
+        if (throwable == null) return "文件打开失败"
+        val message = throwable.message?.trim().orEmpty()
+        val firstLine = message.lineSequence().firstOrNull()?.trim().orEmpty()
+        if (firstLine.isEmpty()) {
+            return throwable.javaClass.simpleName.ifEmpty { "文件打开失败" }
+        }
+        val lastSegment = firstLine.substringAfterLast('/').substringAfterLast('\\')
+        val candidate = if (lastSegment.isNotEmpty() && lastSegment.length < firstLine.length) lastSegment else firstLine
+        return if (candidate.length > 80) candidate.substring(0, 80) else candidate
+    }
     /** 识别字节应使用的编码名（回退 GBK，与阅读器口径一致）。 */
     fun detectCharsetName(bytes: ByteArray): String {
         if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
