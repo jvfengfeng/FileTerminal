@@ -58,6 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
@@ -1591,7 +1592,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun isTextLikeFile(file: FileItem): Boolean {
-        val mime = file.mimeType.value.lowercase()
+        val mime = file.mimeType.value.lowercase(Locale.ROOT)
         if (mime.startsWith("text/")) {
             return true
         }

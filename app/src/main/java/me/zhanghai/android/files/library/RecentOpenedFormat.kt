@@ -15,7 +15,7 @@ object RecentOpenedFormat {
             dayDiff in 2L..6L -> "${dayDiff}天前打开"
             dayDiff in 7L..29L -> "一周前打开"
             else -> {
-                val c = Calendar.getInstance().apply { timeInMillis = lastOpenedAtMs }
+                val c = Calendar.getInstance(Locale.ROOT).apply { timeInMillis = lastOpenedAtMs }
                 String.format(Locale.ROOT, "%04d-%02d-%02d 打开", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
             }
         }

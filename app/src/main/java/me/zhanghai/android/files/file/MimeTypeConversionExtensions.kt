@@ -10,6 +10,7 @@ import me.zhanghai.android.files.compat.getMimeTypeFromExtensionCompat
 import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.util.asFileName
 import me.zhanghai.android.files.util.asPathName
+import java.util.Locale
 
 fun MimeType.Companion.guessFromPath(path: String): MimeType {
     val fileName = path.asPathName().fileName ?: return DIRECTORY
@@ -17,7 +18,7 @@ fun MimeType.Companion.guessFromPath(path: String): MimeType {
 }
 
 fun MimeType.Companion.guessFromExtension(extension: String): MimeType {
-    val extension = extension.lowercase()
+    val extension = extension.lowercase(Locale.ROOT)
     return extensionToMimeTypeOverrideMap[extension]
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtensionCompat(extension)?.asMimeTypeOrNull()
         ?: GENERIC

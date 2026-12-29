@@ -1,6 +1,7 @@
 package me.zhanghai.android.files.library
 
 import java.util.Calendar
+import java.util.Locale
 
 /** 第164批：按日记账跨天拆分纯逻辑（无 Android 依赖除 Calendar）。
  *  ViewerForegroundTime 每10秒批记账、播放器每秒记账；若记账时刻已跨午夜，整批增量全记次日，
@@ -34,7 +35,7 @@ object SpentDaySplit {
         return out
     }
 
-    fun startOfDayMs(ms: Long): Long = Calendar.getInstance().apply {
+    fun startOfDayMs(ms: Long): Long = Calendar.getInstance(Locale.ROOT).apply {
         timeInMillis = ms
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
