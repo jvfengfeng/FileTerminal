@@ -1,9 +1,11 @@
 name: Nightly APK
 
-# 每天出一个可安装的 debug APK，发布到 GitHub Release（nightly-YYYYMMDD，上海时间）。
+# 每天出一个可安装的 APK，发布到 GitHub Release（nightly-YYYYMMDD，上海时间），每天留档不覆盖旧日期。
 # 说明：GitHub 的 schedule 只认默认分支，而本项目代码在 BME、master 不动，
 # 所以改用 push 触发：当天每次推送都刷新当天的 nightly Release（同名覆盖），
 # 当天最后一版即当日安装包；也可手动触发（workflow_dispatch）。
+# 签名：仓库 Secrets 里配了正式签名（KEYSTORE_BASE64 / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD）
+# 时构建 release 签名包，可直接覆盖正式版；未配时回退 debug 包（签名每次不同，仅临时可用）。
 on:
   push:
     branches: [BME]
@@ -35,8 +37,25 @@ jobs:
           key: ${{ runner.os }}-gradle-robo-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-robo-
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --console=plain
+      - name: Build APK (release-signed if secrets configured, else debug)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export STORE_FILE="$RUNNER_TEMP/release.keystore"
+            ./gradlew :app:assembleRelease --console=plain
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/nightly.apk"
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            ./gradlew :app:assembleDebug --console=plain
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/nightly.apk"
+            echo "SIGNED=debug" >> "$GITHUB_ENV"
+          fi
       - name: Publish nightly release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,12 +65,18 @@ jobs:
           VERSION=$(grep -m1 "versionName" app/build.gradle | sed -E "s/.*'([^']+)'.*/\1/")
           CODE=$(grep -m1 "versionCode" app/build.gradle | grep -oE '[0-9]+' | head -1)
           APK="FileTerminal-${VERSION}-${DATE}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          cp "$RUNNER_TEMP/nightly.apk" "$APK"
           TAG="nightly-${DATE}"
-          NOTES="FileTerminal 每日安装包（debug 签名，可直接安装覆盖同签名旧版）
+          if [ "$SIGNED" = "release" ]; then
+            SIGN_NOTE="正式签名，可直接覆盖安装正式版，数据保留。"
+          else
+            SIGN_NOTE="debug 签名（临时）：与正式版签名不同，覆盖安装会被拒绝；正式签名配置后此说明会更新。"
+          fi
+          NOTES="FileTerminal 每日安装包
           版本：${VERSION} (${CODE})
           分支：BME @ ${GITHUB_SHA}
-          日期：${DATE}（Asia/Shanghai）"
+          日期：${DATE}（Asia/Shanghai）
+          签名：${SIGN_NOTE}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
             gh release edit "$TAG" --title "每日安装包 ${DATE}（${VERSION}）" --notes "$NOTES"
@@ -59,4 +84,4 @@ jobs:
             gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --prerelease \
               --title "每日安装包 ${DATE}（${VERSION}）" --notes "$NOTES"
           fi
-          echo "Published $TAG / $APK"
+          echo "Published $TAG / $APK (signed=$SIGNED)"
