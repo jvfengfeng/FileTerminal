@@ -50,7 +50,8 @@ object VaultBatchRename {
         if (name.contains("\\")) return false
         // 第 109 批：控制字符（<0x20，与 library BatchRename 口径一致）拦截
         if (name.any { it.code < 0x20 }) return false
-        if (name.length > MAX_NAME_LENGTH) return false
+        // 第200批：上限按 UTF-8 字节计（与本地 FileNameRules 的 255 字节口径一致），原按字符计会放行 255 个三字节字符（765 字节）直达落盘才失败
+        if (name.toByteArray(Charsets.UTF_8).size > MAX_NAME_LENGTH) return false
         return true
     }
 

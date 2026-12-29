@@ -33,7 +33,10 @@ object ZipArchiveRules {
             when (part) {
                 "", "." -> Unit
                 ".." -> return null
-                else -> parts.add(part)
+                else -> {
+                    if (segmentExceedsLimit(part)) return null
+                    parts.add(part)
+                }
             }
         }
         if (parts.isEmpty()) return null
@@ -47,6 +50,17 @@ object ZipArchiveRules {
     // 本地解压原无任何条目数/总量上限：单个条目声明为数 GB 的全零数据（或层层嵌套的
     // 高压缩比包）可把目标盘写满才靠用户取消；与保险箱备份导入的 unpackCap、漫画
     // MAX_ENTRY_COUNT 同口径补上限，并按实际写入字节流式计数（不信条目头声明值）。
+    // 第200批：单条目每级文件名同样受 255 UTF-8 字节上限约束（与提取目标文件系统口径一致），
+    // 超长段原样落盘会在建目录或建文件时抛无名 IOException 使整包回滚；此处按段判定跳过该条目，
+    // 并经 skippedUnsafe 计数在全包皆此类时给明确路径不安全文案，其余条目照常解出。
+    const val MAX_SEGMENT_NAME_BYTES: Int = 255
+
+    /** 单级名 UTF-8 字节数是否超限：空段不判、恰 255 不超、超 255 超限。 */
+    fun segmentExceedsLimit(segment: String): Boolean {
+        if (segment.isEmpty()) return false
+        return segment.toByteArray(Charsets.UTF_8).size > MAX_SEGMENT_NAME_BYTES
+    }
+
     const val MAX_EXTRACT_ENTRIES: Int = 50000
     const val MAX_EXTRACT_TOTAL_BYTES: Long = 4L * 1024L * 1024L * 1024L
 

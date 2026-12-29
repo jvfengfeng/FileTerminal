@@ -3953,3 +3953,20 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch199A11yTest（2 test，纯逻辑无需 Robolectric）：开关状态六组合手工复算（显示暗码开为「显示暗码，已开启」关为「显示暗码，已关闭」、空标签只读「已开启」、空白标签只读「已关闭」、包含扩展名关为「包含扩展名参与替换，已关闭」）；进度状态九组合手工复算（0f 为 0%、0.5f 为 50%、0.999f 向下取整 99%、1f 为 100%、1.2f 钳 100%、负数钳 0%、null 读传入文案且空白归空）。新增 A11yLabels.switchStateLabel 与 progressStateLabel 纯逻辑供两 Switch 与两进度弹窗及单测同源；VaultActivity 同文件补 stateDescription 导入、frac 局部变量在两弹窗内均调用前声明，BatchRenameDialog 跨包补 A11yLabels 与 semantics 与 stateDescription 标准导入；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，Int 与 Long 比较走既有口径未新增数值比较，Box 的 align 未涉及（未新增 Box 代码）、Column 的水平对齐参数未涉及。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读屏下显示暗码开关朗读带对象与开闭、批量重命名包含扩展名开关朗读、保险箱备份与批量处理进度条朗读百分比、保险箱锁定页读屏不泄露条目名、其余图标按钮与触控行为不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.86/241、暗码 6 位与节流保留（未动解锁链，仅显示暗码开关补状态朗读）、无新增网络权限与依赖、保险箱不落明文（状态文案只含开关对象名与百分比，不含条目名、不落盘）、向后兼容（视觉与交互逐字不变，仅读屏状态描述增加）。
+
+### 第200批：文件名与路径边界排查修复（1.10.87/242）
+
+> 暂停新大功能，不加字号间距类设置；只查文件名与路径真实边界：超长名与路径截断或报错口径、斜杠与控制字符与首尾空格点校验、保留名与纯点名、大小写仅差一字的同目录冲突判定、emoji 与组合字符长度计算（字节/字符/字素）、ZIP 条目路径穿越落盘防护、保险箱节点名校验与本地口径一致性。暗码下限 6 位与节流保留、不新增网络权限与依赖、保险箱不落明文、向后兼容（仅收紧超长名判定，不改索引与文件格式）。本批先用 graphify query 定位重命名与唯一名链路并 explain ZipArchiveRules 与 VaultIndex，再回源码核对 FileNameRules 与 FileNameDialogFragment 与 ClipboardPasteRules、VaultManager 的 createDirectory 与 rename、VaultBatchRename 与 VaultIndex.uniqueName 与 VaultImportCheck、ZipArchiveRules.safeExtractPath 与 ZipExtractFileJob 的 canonical 二次校验；第93、109、147、159批既有修复本批复核不回退。
+
+#### 问题清单（位置 + 问题）与核查结论
+1. 【真实，已修-保险箱批量重命名长度按字符计与本地口径不一致】vault/VaultBatchRename.isValidName 原以 name.length（UTF-16 字符数）与 255 比较：255 个汉字（765 字节）或 255 个 emoji（1020 字节）在保险箱层放行，直达导出到本地文件系统时才以 ENAMETOOLONG 失败，用户不知是名长问题；本地新建/重命名对话框经 FileNameRules.isTooLong 早已按 255 UTF-8 字节拦截，两口径不一致。修法：isValidName 改按 UTF-8 字节数与同常量 255 比较；纯 ASCII 名判定结果逐值不变，含多字节字符名恰卡在字节界的由放行收紧为明确无效（预览列出 INVALID 行）。emoji 代理对在 UTF-16 计 2、字素计 1，但落盘约束是字节，以字节为准与 ext4 上限同源，不按字素或字符计。
+2. 【真实，已修-保险箱新建与重命名后端无长度上限】vault/VaultManager.createDirectory 与 rename 原仅判空/保留名/双斜杠/控制字符，无任何长度校验：超 255 字节的节点名可直入库（绕过对话框的后端调用、备份恢复等路径同受影响，与批量重命名原口径缺陷叠加），导出时才暴露。修法：两处校验条件并入同一 255 字节上限（内联 UTF-8 字节判定，不新增跨包依赖），命中仍走既有 false 与 INVALID 状态明确提示不写索引；VaultActivity 对话框经归一截断 255 字符的既有行为不变，后端为最终兜底口径。
+3. 【真实，已修-ZIP 条目单级名超长整包回滚无定位】filejob/ZipArchiveRules.safeExtractPath 原只防穿越与绝对路径，不判每级名字节长度：单条目含 300 字节文件名时目标盘建文件抛 ENAMETOOLONG，整包已解条目被回滚且报错无文件名定位。修法：新增 MAX_SEGMENT_NAME_BYTES 与 segmentExceedsLimit 纯判定，safeExtractPath 在加入任一段前先判超限则整条目返回 null，由既有 skippedUnsafe 计数跳过该条目；全包皆此类时经 extractEmptyMessage 给明确路径不安全文案，其余条目照常解出；ZipExtractFileJob 的 canonical 二次校验与既有穿越口径不变。
+4. 【核查合格不改-控制字符、斜杠、首尾空格点、保留名】本地对话框经 FileNameConflict.hasControlChar 拦内嵌控制字符、asFileNameOrNull 拦斜杠与空、NameDialogFragment 的 trim 去首尾空格后 FileNameRules.isReservedName 拦纯点与双点名；保险箱新建、重命名、批量重命名三口径已对齐（第147与159批），尾点名在 Linux 合法既有放行，本批复核仍在不改。保险箱导入侧 VaultImportCheck 仅判空名与符号链接，本地真实文件名天然满足单级名约束，不另加段判。
+5. 【核查合格不改-大小写仅差一字的同目录冲突】本地 FileNameConflict.hasCaseInsensitiveConflict 按 ROOT 小写不敏感判定拦截新建与重命名（第147批，含重命名对话框同受益）；保险箱内 VaultIndex.uniqueName 按精确名编号而 VaultBatchRename 预览按不敏感判 EXISTING_NAME，两层口径分工明确（保险箱自有索引大小写敏感、导出到本地时由 VaultExportCheck 与 VaultImportCheck 的编号链兜底同卷冲突），本批不改编号语义。
+6. 【核查合格不改-ZIP 穿越与绝对路径】safeExtractPath 对父引用段、绝对路径、盘符前缀返回 null，ZipExtractFileJob 再以 canonicalPath 前缀复核目标在目录内，双层防护齐备；超长段新判定只收紧不放宽穿越口径，归档浏览侧第149批的落根口径不变。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch200NameByteLimitTest（2 test，纯逻辑无需 Robolectric）：批量名字节界手工复算（ASCII 255 合法 256 非法、预合成 e 两字节 127 个 254 合法 128 个 256 非法、汉字三字节 85 个 255 合法 86 个 258 非法、emoji 四字节 63 个 252 合法 64 个 256 非法）；ZIP 段界手工复算（常量 255、空段不判、恰 255 不超 256 超、超长文件段与嵌套段与目录段整条返回 null、短路径与恰界路径原样返回）。新增段判纯逻辑供 safeExtractPath 与单测同源，VaultManager 两处内联字节判定未引 util 包避免反向依赖，VaultBatchRename 同文件改判定式；未触 Manifest 计数清单（adjustResize 六项未变，无旧测试期望需同步）；未新增 produceState、java.time、图标、权限或网络，注释均为行注释无块定界符字面序列，Int 与 Long 比较未新增跨型比较。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱批量重命名超长多字节名落 INVALID 行、保险箱新建与重命名超 255 字节被后端拒绝且旧短名行为不变、含超长段 ZIP 的正常条目照常解出且超长条目被跳过、纯 ASCII 边界判定与旧口径逐值一致、穿越与绝对路径条目仍被跳过）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.87/242、暗码 6 位与节流保留（未动解锁链）、无新增网络权限与依赖、保险箱不落明文（校验只读节点名字节数不触密文与明文内容）、向后兼容（合法长度名与正常 ZIP 条目逐字不变，仅超 255 字节名由直入库或整包回滚改为明确拒绝或逐条跳过）。
