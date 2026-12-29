@@ -34,8 +34,10 @@ class BmeBatch206PdfPageBoundsTest {
         assertEquals(306 to 396, PdfPageBounds.dstSize(612, 792, 0.5))
         // 未缩放原样
         assertEquals(612 to 792, PdfPageBounds.dstSize(612, 792, 1.0))
-        // 极小缩放 1x1 页 -> roundToInt 后仍至少 1px，返回 (1,1) 不崩
-        assertEquals(1 to 1, PdfPageBounds.dstSize(1, 1, 0.4))
+        // 极小缩放 1x1 页缩放 0.4 -> 0.4 舍入为 0，按调用方口径返回 null 表示显式失败（旧断言误写 (1,1)）
+        assertNull(PdfPageBounds.dstSize(1, 1, 0.4))
+        // 真正舍入到 1px 的合法情形：2x2 页缩放 0.4 -> 0.8 舍入为 1，返回 (1,1)
+        assertEquals(1 to 1, PdfPageBounds.dstSize(2, 2, 0.4))
         // 缩放后任一边为 0 返回 null（旧口径直接 createBitmap(0) 抛错），如 1x100 页缩放 0.004 -> (0,0)
         assertNull(PdfPageBounds.dstSize(1, 100, 0.004))
         // 源尺寸非法或缩放非正/非有限返回 null
