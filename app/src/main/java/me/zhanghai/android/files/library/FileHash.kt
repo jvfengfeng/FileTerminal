@@ -64,6 +64,23 @@ object FileHash {
     fun resultText(fileName: String, hex: String, sizeBytes: Long): String =
         "「$fileName」的 SHA-256（${formatBytes(sizeBytes)}）：\n$hex"
 
+    // 第291批：哈希展示截断纯逻辑。完整 64 位十六进制在窄宽弹窗折行挤压比对区，
+    // 此口径仅界面展示截为首尾各保留段并以省略号连，复制仍用完整串；
+    // 短串（总长不超首尾合计）原样返，不误截。阈值与标准 SHA-256 64 位对齐。
+    const val DISPLAY_HEX_HEAD_CHARS: Int = 16
+    const val DISPLAY_HEX_TAIL_CHARS: Int = 16
+
+    fun displayHex(hex: String?): String {
+        val full = hex.orEmpty().trim()
+        if (full.length <= DISPLAY_HEX_HEAD_CHARS + DISPLAY_HEX_TAIL_CHARS) return full
+        val head = full.substring(0, DISPLAY_HEX_HEAD_CHARS)
+        val tail = full.substring(full.length - DISPLAY_HEX_TAIL_CHARS)
+        return head + "…" + tail
+    }
+
+    /** 复制口径：永远复制完整十六进制串（trim 后），不以展示截断串代替。 */
+    fun copyHex(hex: String?): String = hex.orEmpty().trim()
+
     class CancelledException : Exception("哈希计算已取消")
     class LockedException : Exception("保险箱已上锁，哈希计算已中止")
 

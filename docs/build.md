@@ -5223,3 +5223,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 vault/BmeBatch290VaultIntegrityBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算孤儿保留集六档（索引保留、孤儿待删、null 与空、无索引全待删、空名跳过）与孤儿链判定（正常链零误报、缺父与文件父链、环与自指）及展示上限 200（250 截余 50、恰 200 不截、null 空集）；旧第271、207批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（VaultManager 与 VaultIntegrity 同包、VaultActivity 既有 VaultIntegrity 引用无新增行），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 IntegrityNodeView 与 Result.Complete/Cancelled 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：环形父子链校验报孤儿不死循环、正常链零误报、解锁不删索引与回收站 blob、超 200 问题时摘要计数真实且截断行出现、取消与上锁中止口径不变）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.177/332、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（校验只读且清理仅删保留集外孤儿）、向后兼容（正常链与合法保留 blob 不动，仅环形孤儿、清理收口与长列表展示截断）。
+### 第291批：文件详情哈希与重复查找边界修复（1.10.178/333）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查文件详情、哈希校验与重复文件查找：大文件哈希取消与进度、重复判定同尺寸不同内容误报、哈希结果复制与截断显示、保险箱文件哈希不落明文、查找取消后结果残留。先用 graphify query 文件哈希重复查找与 explain FileHash 定位，再回源码核对 computeSha256 分块取消与上锁中止、DuplicateFiles 全哈希入组、resultText 与复制口径、保险箱源流式解密不写盘、DuplicateFilesActivity 取消是否清结果。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-64位哈希结果全量展示挤压且无截断口径】FileHashDialog 结果区直接全量展示 64 位十六进制，窄宽弹窗内折行挤压比对输入；复制与展示口径无统一纯函数，易误把截断串当完整串。修法：新增纯逻辑 FileHash.displayHex（不超 32 原样，超长截为首 16 加省略号加尾 16 共 33 字符）与 copyHex（永远完整串仅 trim），展示改走 displayHex，复制改走 copyHex。
+2. 【真实，已修-同哈希组内混入不同尺寸条目误报可释放】DuplicateFiles.groups 正常全哈希下同内容必同尺寸，但混入样本哈希或尺寸未校准条目时不同尺寸会被计入同组并误计可释放。修法：组内按主导尺寸取多数子组入组，少数派剔除，主导子组不足两条跳过；空文件排除与统计口径不变。
+3. 【核查合格不改-大文件取消与保险箱不落明文及查找取消残留】computeSha256 每块检查取消与锁态、零读上限防截断假哈希，保险箱源流式解密只算哈希不写明文；查找取消保留已算部分组加提示且新扫描清空旧结果，属既有设计不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch291FileHashDuplicateBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 64 位展示 33 字符与短串空值、复制完整 64 位、主导同尺寸入组可释放 100 与不同尺寸不入组及零尺寸排除、compare 与 progressPercent 回归。局部变量先声明后用，跨包 import 已核（同包无新增），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，Entry 五参表已核。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：展示截断 33 字符、复制完整 64 位、保险箱敏感剪贴板、混合尺寸不误计可释放）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.178/333、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容。
+BMEOF

@@ -56,10 +56,21 @@ object DuplicateFiles {
         val out = ArrayList<Group>()
         for ((hash, files) in byHash) {
             if (files.size < 2) continue
-            val keepPath = keepPathOf(files) ?: continue
-            val redundant = files.map { it.path }.filter { it != keepPath }
-            val size = files.firstOrNull { it.path == keepPath }?.size?.coerceAtLeast(0L) ?: 0L
-            out.add(Group(hash, size, files.toList(), keepPath, redundant, size * redundant.size.toLong()))
+            // 第291批：同哈希组内尺寸须一致才入组。正常全哈希同内容必同尺寸，此守卫防调用方混入
+            // 样本哈希或尺寸未校准条目时同哈希不同尺寸被误报为可释放副本：按主导尺寸子组入组，
+            // 少数派不同尺寸条目剔除不入组，主导子组不足两条则整组跳过。
+            val sizeCounts = HashMap<Long, Int>()
+            for (entry in files) {
+                val s = entry.size.coerceAtLeast(0L)
+                sizeCounts[s] = (sizeCounts[s] ?: 0) + 1
+            }
+            val dominantSize = sizeCounts.entries.maxByOrNull { it.value }?.key ?: continue
+            val sameSizeFiles = files.filter { it.size.coerceAtLeast(0L) == dominantSize }
+            if (sameSizeFiles.size < 2) continue
+            val keepPath = keepPathOf(sameSizeFiles) ?: continue
+            val redundant = sameSizeFiles.map { it.path }.filter { it != keepPath }
+            val size = sameSizeFiles.firstOrNull { it.path == keepPath }?.size?.coerceAtLeast(0L) ?: 0L
+            out.add(Group(hash, size, sameSizeFiles.toList(), keepPath, redundant, size * redundant.size.toLong()))
         }
         return out.sortedWith(
             compareByDescending<Group> { it.reclaimableBytes }
