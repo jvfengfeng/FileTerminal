@@ -5460,3 +5460,16 @@ BMEOF
 - 新增 vault/BmeBatch308VaultBoundaryTest（4 test，纯逻辑无需 Robolectric）：手工复算恢复编号 250x 加 txt 截 247 保编号扩展恰 255 字节、无冲突原样（含超长原名不强截）、逐文件密文三文件 87 对账旧总口径 31 漏 56 与整块加尾块 1048633、30 天整恰过期差 1ms 未过期。既有第62/91批恢复编号断言与第130批单文件密文断言逐值兼容。局部变量先声明后用，未跨包新增 import（VaultTrash 与 VaultImportCheck、VaultManager 同包），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（Entry/Checked、PurgeOutcome 均未新增构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超长名恢复编号恰 255 字节且导出可落盘、逐文件清单估算与现行总额预检不冲突、导出到恰满目标卷直接失败不建半成品、正常导入导出与恢复重名小名口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.195/350、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（导入预检总额口径、过期 30 天、回滚语义与既有编号小名结果逐值不变）。
+
+### 第309批：图片查看器与文本编辑器边界复查（1.10.196/351）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（ImageViewerActivity 图片采样 EXIF 保险箱预览、TextEditorActivity 编码识别保存保险箱文本回写）与 explain ImageViewerActivity 定位 ImageDecodeRules、ImageViewerRules 与适配器、TextEncodingRules 与编辑器三件套及保险箱 PreviewScreen 链路，再回源码核对大图采样 OOM 与翻页顺序、EXIF 旋转、保险箱内存解密不落盘，与编码识别保存、大文件截断提示、未保存退出确认、保险箱文本回写。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-编辑器打开上限常量写法错位生效 1GiB】TextEditorViewModel.MAX_FILE_SIZE 原写 1024 乘 1024.toLong()：Kotlin 中缀乘法优先级低于成员转换，实际为 1024 乘 1048576 等于 1073741824（1GiB），与注释口径 1MiB 及保存侧 MAX_SAVE_BYTES（1048576）名实背离——恰介于 1MiB 与 1GiB 的文本能打开进内存编辑但保存被拒（或巨文件先吃内存），打开上限文案也随错位数值上屏。修法：改为 1024L 乘 1024L 显式 Long 乘法，生效值恢复 1048576 与保存上限对齐，文案口径不变。
+2. 【真实，已修-保险箱文本预览未走共享编码识别】VaultActivity 私有 decodeText 原严格 UTF-8 优先、失败回 GBK：纯 ASCII 的无 BOM UTF-16 文本能通过严格 UTF-8 而显示满屏空字符（本地阅读器第 151 批已先行拦截），UTF-8 BOM 以不可见字符留进预览文本；与 TextEncodingRules（编辑器打开即走 BOM 剥离与渲染同口径识别）不一致。修法：VaultActivity.decodeText 改走 TextEncodingRules.detectCharsetName 加 decodeBytes（同包仅新增一条跨包 import），GBK 回退与 Latin-1 不变；保险箱文本仍为只读预览无回写入口（无编辑保存链路），不落明文。
+3. 【核查合格不改-图片采样、EXIF、翻页与未保存确认】图片：本地查看器 bounds-first 后以 shouldUseLargeImageView 分流——超 100MiB 或长图走分块大图视图，动图恒 Coil 且超单帧上限限 2048 请求尺寸，其余 Size.ORIGINAL 与 Coil 自带内存控制；exifTransformPlan 计划旋转加翻转，本地大图视图 ORIENTATION_USE_EXIF，保险箱预览 bounds 后 sampleSize 2048 采样再矩阵变换且回收原位图，压缩字节读上限 64MiB 不落盘；翻页顺序：paths 原样传适配器且删除后 clampIndexAfterDelete 钳制、标题副标题经纯逻辑口径，拖拽落回同页首尾有提示。文本：编辑器打开按识别编码解码、保存前不可映射与超限拦截（第 287 批）、未保存经返回回调与顶部返回走 ConfirmCloseDialogFragment 确认（Keep editing 与 Discard 二选一），重载未保存走 ConfirmReload；保险箱无文本编辑回写入口，预览字节为加密读入内存截断 2MiB 提示且离开即清文本与位图状态。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 viewer/text/BmeBatch309ViewerBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算打开与保存上限同为 1048576 及旧写法数值 1073741824 的错位证据、UTF-16LE 无 BOM 与 BOM 剥离与 GBK 四字节的共享解码结果、EXIF 角度与翻转与采样 8192 边 2048 得 4 的既有映射对账。既有第 95、151、225 与 287 批断言逐值兼容。局部变量先声明后用，跨包仅为 VaultActivity 新增 TextEncodingRules 一条 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（未新增数据类构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：1MiB 到 1GiB 区间文本打开被拒且文案数值正确、无 BOM UTF-16 与 BOM 文本在保险箱预览显示正常、大图与动图与 EXIF 口径不变、未保存确认不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.196/351、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（采样上限、EXIF 映射、编码识别顺序与既有小文件口径逐值不变，仅打开上限生效数值与保险箱预览识别两处对齐）。

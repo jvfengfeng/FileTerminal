@@ -15,6 +15,7 @@ import me.zhanghai.android.files.vault.VaultNode
 import me.zhanghai.android.files.filelist.RestoreStateRules
 import me.zhanghai.android.files.vault.VaultManager
 import me.zhanghai.android.files.reader.ImageDecodeRules
+import me.zhanghai.android.files.viewer.text.TextEncodingRules
 import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
@@ -2513,20 +2514,11 @@ private fun readTextBytes(input: java.io.InputStream, limit: Int): ByteArray {
     return out.toByteArray()
 }
 
-/** 先按 UTF-8 严格解码，失败再按 GBK。 */
+// 第309批：与本地阅读器及文本编辑器同口径，先识别编码（含 BOM 与无 BOM UTF-16）再剥 BOM 解码。
+// 旧口径严格 UTF-8 优先会把纯 ASCII 的 UTF-16 文本当 UTF-8 显示为满屏空字符，且 UTF-8 BOM 会留进预览文本。
 private fun decodeText(bytes: ByteArray): String {
-    return try {
-        val decoder = Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-        decoder.decode(ByteBuffer.wrap(bytes)).toString()
-    } catch (e: Exception) {
-        try {
-            String(bytes, charset("GBK"))
-        } catch (e2: Exception) {
-            String(bytes, Charsets.ISO_8859_1)
-        }
-    }
+    val charsetName = TextEncodingRules.detectCharsetName(bytes)
+    return TextEncodingRules.decodeBytes(bytes, charsetName)
 }
 
 /** 修改暗码对话框：旧/新/确认三输入（密码遮罩），两次新暗码一致才提交；Argon2 在后台线程，处理中防重复点击。 */
