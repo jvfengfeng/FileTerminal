@@ -46,6 +46,19 @@ object ShareAccessRules {
         ShareOutcome.FAILED -> "分享失败，未找到可打开的应用"
     }
 
+    // 第315批：批量分享上限纯逻辑。系统跨进程 Intent 事务上限约 1MiB，单个 content URI 串约 120 字符，
+    // 一次塞入数千项必多半 TransactionTooLarge 且分享面板无从挑选；上限取 100 项（与常见分享面容器上限同量级），
+    // 超限时由调用方截断为前 N 项并提示余下未分享数，不静默丢弃也不假报全量成功。单项与未超限逐值不变。
+    const val MAX_SHARE_FILES: Int = 100
+
+    fun shareTruncatedCount(totalCount: Int): Int =
+        (totalCount.coerceAtLeast(0) - MAX_SHARE_FILES).coerceAtLeast(0)
+
+    fun shouldTruncateShare(totalCount: Int): Boolean = totalCount > MAX_SHARE_FILES
+
+    fun shareTruncatedLine(totalCount: Int): String =
+        "文件过多，已先分享前 " + MAX_SHARE_FILES + " 个，另有 " + shareTruncatedCount(totalCount) + " 个未分享"
+
     fun shouldKeepSelection(outcome: ShareOutcome): Boolean = outcome == ShareOutcome.FAILED
 
 

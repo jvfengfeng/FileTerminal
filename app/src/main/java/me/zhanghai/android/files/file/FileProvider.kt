@@ -113,14 +113,10 @@ class FileProvider : ContentProvider() {
                     columns += column
                     values += size
                 }
+                // 第315批：DATA 列已废弃且向第三方泄露绝对磁盘路径（触发 scoped storage 兼容回退并暴露私有目录结构）。
+                // 本处不再返回该列值：保留列名分支但不回填路径，查询方拿不到明文路径；其余列口径不变。
                 MediaStore.MediaColumns.DATA -> {
-                    val file = try {
-                        path.toFile()
-                    } catch (e: UnsupportedOperationException) {
-                        continue@loop
-                    }
-                    columns += column
-                    values += file.absolutePath
+                    continue@loop
                 }
                 // TODO: We should actually implement a DocumentsProvider since we are handling
                 //  ACTION_OPEN_DOCUMENT.
@@ -366,10 +362,10 @@ class FileProvider : ContentProvider() {
     }
 
     companion object {
+        // 第315批：默认投影去掉已废弃的 DATA 列（绝对路径泄露面），仅保留可打开列。
         private val DEFAULT_PROJECTION = arrayOf(
             OpenableColumns.DISPLAY_NAME,
             OpenableColumns.SIZE,
-            MediaStore.MediaColumns.DATA,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_LAST_MODIFIED
         )

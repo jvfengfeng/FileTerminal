@@ -5542,3 +5542,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 util/BmeBatch314NameBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算尾点保留四式与中点名放行、本地与保险箱批量尾点拒绝、仅大小写判定三式与排除自身两式及全量回归、批量仅大小写改名可执行判 null、忽略大小写命中已存判 EXISTS、两项大小写变体同名经生成对账判 DUPLICATE。既有第 109、140、159、220、253、293 批断言中尾点延伸与大小写精确口径行为已随本批收紧，前述批次中以尾点名作合法基名者需 CI 复核（重点：改名 a. 被提示无效、A.TXT 与 a.txt 并存时单改仅大小写放行、批量两目标仅大小写不同标红阻止）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.201/356、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（存量合法名逐值不变，仅尾点名新拒、仅大小写改名由误报改为放行、批量大小写变体由放行收紧为冲突）。
+
+### 第315批：分享与外部打开边界复查（1.10.202/357）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（share file provider uri grant permission external open intent mime、OpenFileActivity createViewIntent ACTION_VIEW ACTION_SEND vault share plaintext）与 explain OpenFileActivity 定位 FileProvider、IntentExtensions、ShareAccessRules、OpenFileActivity、FileListFragment 分享链与 FileJobs.open 链路，再回源码核对 FileProvider URI 授权范围与过期、保险箱文件分享是否泄露明文路径或标题、MIME 类型判定与无应用可打开时的提示、接收外部 Intent 打开文件的权限与路径校验、批量分享上限。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-批量分享无上限】FileListFragment.shareFiles 私有版直接把全部选中路径的 fileProviderUri 塞入 createSendStreamIntent，选中数千项时跨进程事务必超上限失败且选择面板无从挑选，用户只见失败无余量提示。修法：ShareAccessRules 新增 MAX_SHARE_FILES 为 100 与截断纯逻辑，shareFiles 超限仅分享前 100 项并提示另有 N 个未分享，未超限逐值不变。
+2. 【真实，已修-导出入口对任意路径铸 URI】OpenFileActivity 为导出组件且带通配类型过滤，任意应用可调起并带任意路径；原校验仅判路径非空且存活或归档，未区分路径类型，非 Linux 路径（远程或构造路径）直走 fileProviderUri 铸 URI 打开落到系统空页或底层失败。修法：ShortcutEntryRules 新增四参版外部打开判定，归档内部路径走提取打开，非归档须 Linux 路径且存活；OpenFileActivity 补 isLinuxPath 导入并传参，三参旧口径委托 Linux 为真逐值不变。
+3. 【真实，已修-Provider 回填绝对路径列】FileProvider.query 的 DATA 列回填文件绝对磁盘路径并在默认投影中包含该列，拿到 URI 的第三方可读到明文路径，触发 scoped storage 兼容回退并暴露私有目录结构。修法：DATA 列分支改为跳过不回填，默认投影去掉该列，其余可打开列口径不变。
+4. 【核查合格不改-授权、保险箱分享、MIME 与无应用提示】URI 授权：FileProvider 为导出关但 grantUriPermissions 开，查看路径仅授读（第148批已收紧）、编辑路径经 createEditIntent 另授写，通配收敛仅附加提示不静默假成功；保险箱文件无分享入口，VaultActivity 与保险箱菜单均无分享项，保险箱 blob 在应用私有 filesDir 下且 Provider 为自定义整路径编解码无 roots 概念，未见保险箱经 FileProvider 铸 URI 外泄明文路径的链路，标题占位在未解锁时已由 ShortcutEntryRules.displayName 锁定；MIME 判定：guessFromPath 按扩展名猜测未知回落 GENERIC，getType 与 query 的 MIME 列同源；无应用提示：startActivitySafe 与 shareFiles 均捕获 ActivityNotFound 并 Toast，失败保留选择集供重试；open_cache 临时副本 7 天过期清理已在 AppInitializers 后台执行。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch315ShareExternalBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算分享上限 100 边界（99 与 100 不截断、101 余 1、250 余 150、负数归零）与截断文案，外部打开四式（Linux 存活放行、已删拒绝、归档放行、非 Linux 存活拒绝、空路径拒绝）加三参回归锁定，授写与通配回归锁定。既有第 148、178、190、219、292、297 批断言逐值兼容。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：选中 101 项分享仅前 100 项并提示余 1、导出入口带远程路径调起被拒并提示、Provider 查询不再返回 DATA 列）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.202/357、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（未超限分享、桌面快捷自建入口、Provider 其余列逐值不变；仅超限批量收紧、非 Linux 外部调起收紧、DATA 列不再回填）。

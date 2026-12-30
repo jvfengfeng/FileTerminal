@@ -1884,12 +1884,25 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>) {
-        val uris = paths.map { it.fileProviderUri }
+        // 第315批：批量分享上限截断（见 ShareAccessRules.MAX_SHARE_FILES），超限仅分享前 N 项并提示余下数，
+        // 避免数千 URI 塞入跨进程事务必失败且无提示；未超限逐值不变。
+        val rules = me.zhanghai.android.files.util.ShareAccessRules
+        val truncatedPaths: List<Path>
+        val truncatedMimes: List<MimeType>
+        if (rules.shouldTruncateShare(paths.size)) {
+            truncatedPaths = paths.take(rules.MAX_SHARE_FILES)
+            truncatedMimes = mimeTypes.take(rules.MAX_SHARE_FILES)
+            showToast(rules.shareTruncatedLine(paths.size))
+        } else {
+            truncatedPaths = paths
+            truncatedMimes = mimeTypes
+        }
+        val uris = truncatedPaths.map { it.fileProviderUri }
         // 第292批：chooser 标题取首文件名（多文件标注总数）经 ShareAccessRules 截断，
         // 不以 null 标题只显示系统默认分享字样；无应用时走既有活动未找到提示（单文件亦明确类别）
-        val firstName = paths.firstOrNull()?.name?.toString()
-        val title = me.zhanghai.android.files.util.ShareAccessRules.shareTitle(firstName, paths.size)
-        val intent = uris.createSendStreamIntent(mimeTypes)
+        val firstName = truncatedPaths.firstOrNull()?.name?.toString()
+        val title = me.zhanghai.android.files.util.ShareAccessRules.shareTitle(firstName, truncatedPaths.size)
+        val intent = uris.createSendStreamIntent(truncatedMimes)
             .withChooser(title.ifEmpty { null })
         try {
             startActivity(intent)

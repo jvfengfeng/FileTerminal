@@ -15,6 +15,7 @@ import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.filejob.FileJobService
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
@@ -31,7 +32,7 @@ class OpenFileActivity : AppActivity() {
         val mimeType = intent.type?.asMimeTypeOrNull()
         // 第190批：外部打开与桌面快捷的目标路径须存活才启动查看器，已删或移动时给明确失效提示，不落到系统空页
         val pathExists = try { path?.exists() == true } catch (e: Exception) { false }
-        if (mimeType != null && ShortcutEntryRules.shouldOpenExternalTarget(path?.toString(), pathExists, path?.isArchivePath == true)) {
+        if (mimeType != null && ShortcutEntryRules.shouldOpenExternalTarget(path?.toString(), pathExists, path?.isArchivePath == true, path?.isLinuxPath == true)) {
             openFile(path!!, mimeType)
         } else {
             showToast("文件不存在，可能已被移动或删除", android.widget.Toast.LENGTH_LONG)
