@@ -5181,3 +5181,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 viewer/text/BmeBatch287TextEditorBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 GBK 与 UTF-8 可表示与表情不可映射两档、保存上限 1048576 等值与加一及文案全串、describeFailure 含保存与文件名及 GBK 与 UTF-8 识别回归；旧第151、225、241批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（Fragment 新增经全限定名引用 library 的已存在 ErrorMessageRules 无新增 import 行、同包 TextEncodingRules 直达；VaultActivity 无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐（bytes.size 转 Long），参数表经 ActionState.Error 与 describeFailure 既有表核对。
 - 沙箱无 Gradle 分发包未跑单测，需 CI 复核（重点：GBK 文件含表情保存被拦截提示且文件不变、UTF-8 保存含表情正常、超限保存拦截提示未保存仍标记、IO 失败类别文案透出、保险箱文本预览上锁后文本清零）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.174/329、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅编码拦截与状态清单纯逻辑）、向后兼容（可表示文本与合法大小保存路径原样，仅不可映射、超限与失败文案收口）。
+
+### 第288批：音频播放与后台播放边界修复（1.10.175/330）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查音频播放：后台播放与通知控制一致性、耳机拔出暂停、播放进度恢复越界、倍速记忆、保险箱音频上锁停止与缓存清理。先用 graphify query 音频播放媒体会话与 explain PlayerActivity 定位，再回源码核对 AudioPlaybackGuard 进度钳制、switchItem 切集续播落点、上锁 LaunchedEffect 释放时序、长按控制器与 speed 状态同步及耳机拔出与焦点链。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-切集续播旧进度超新总长落 ENDED】switchItem 以 saved.coerceAtLeast(0) 直接 seek，旧文件被替换为更短版本或残留已播完进度时 seek 超界落 POSITION_AT_END，状态直接 ENDED 被误标已播完。修法：新增纯逻辑 AudioPlaybackGuard.clampResumeSeekMs（总长未知仅钳非负、总长不超 1000 归零、已知钳总长减 1000）与 savedPositionIsCompleted（保存到总长减 1000 及以上视为已播完残留改落 0）；switchItem 取 Timeline 目标集窗口总长（窗口不存在回 0）后经钳制落点，正常档（saved 小于总长减 1000）原值不变。
+2. 【真实，已修-保险箱上锁释放前进度竞态丢失】上锁 LaunchedEffect 直接 pause 与 release 再 onExit，根守卫退出竞态下 DisposableEffect 的 saveProgress 可能错过，上锁瞬间位置丢失。修法：释放前先 saveProgress 再 pause 与 release 与退出，进度仍走既有落盘口径不外泄明文；解锁态与本地条目不触发不变。
+3. 【真实，已修-倍速状态与控制器原速时序漂移】speed 状态初值经 restore 读记忆档，控制器 remember 仅首帧以 speed 初始化，后续菜单改档靠单次 onBaseSpeedChanged 同步，重组时序下界面 speed 与控制器原速与播放器实际倍速可漂移不一致。修法：控制器声明后新增 LaunchedEffect(speed) 以 onBaseSpeedChanged(speed) 套用 effectiveSpeed 一次（长按中保持加倍档、非长按即新原速），菜单既有点保留仍写记忆，不重复写盘。
+4. 【核查合格不改-后台与通知与耳机拔出与焦点】全仓无 MediaSession 通知服务与 DefaultPlayerNotification，Activity 内 ExoPlayer 无托管通知面，故无通知控制与界面不一致对象，不新增通知（离线红线）；耳机拔出经 ACTION_AUDIO_BECOMING_NOISY 与 AudioPlaybackGuard.shouldPauseOnBecomingNoisy 暂停（第152与176批），音频焦点经 setAudioAttributes 第三参 handleAudioFocus=true 由 Media3 处理，进 PiP 不走 onStop 故后台小窗续播与进度保存口径成立，均不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch288AudioBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算续播钳制八档（未知、负数归零、短片归零、正常原值、等于总长钳尾距、超总长钳尾距）与已播完残留七档（未知、非正、临界前、临界与超）及既有第205、224、176批口径回归；旧第152、176批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（PlayerActivity 新增仅用既有 Timeline 全限定写法与同包 AudioPlaybackGuard、BOM 同期 media3 currentTimeline API，未用 timeline 属性），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经 Timeline.Window 与 AudioPlaybackGuard 既有表核对。
+- 沙箱无 Gradle 分发包未跑单测，需 CI 复核（重点：短版本替换后切集不直接 ENDED、已播完残留切集从头、保险箱上锁瞬间位置已存且播放器释放、菜单改倍速后实际倍速与界面一致、长按中改档保持加倍）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.175/330、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅落点钳制与存进度时序纯逻辑）、向后兼容（合法保存位置原值落点，仅超界与残留收集口）。

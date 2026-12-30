@@ -42,6 +42,25 @@ object AudioPlaybackGuard {
         return positionMs >= durationMs - 1000L
     }
 
+    // 第288批：自动续播落点钳制纯逻辑。切集与队列重建沿用各集保存位置时，旧文件被替换为
+    // 更短版本后保存位置可超过新总长，ExoPlayer seek 超界落 POSITION_AT_END 直接 ENDED 被误标已播完；
+    // 此口径在已知总长时钳到总长减 END_MARGIN（与 ResumePrompt 同口径尾距），总长未知时仅钳非负，
+    // 负保存归零。调用方以 player.duration 或存储总长（setProgress 落盘的 dur）作已知总长传入。
+    fun clampResumeSeekMs(savedPositionMs: Long, durationMs: Long): Long {
+        val pos = savedPositionMs.coerceAtLeast(0L)
+        if (durationMs <= 0L) return pos
+        if (durationMs <= 1000L) return 0L
+        return pos.coerceAtMost(durationMs - 1000L)
+    }
+
+    // 第288批：切集后保存位置是否可直接落点纯判定。总长已知且保存位置已到或超过总长减尾距时
+    // 视为该集已播完残留进度，不应以切集 seek 触发 ENDED 误标，调用方改落 0 从头（与播完清零口径一致）。
+    fun savedPositionIsCompleted(savedPositionMs: Long, durationMs: Long): Boolean {
+        if (durationMs <= 0L) return false
+        if (savedPositionMs <= 0L) return false
+        return savedPositionMs >= durationMs - 1000L
+    }
+
     // 拔出暂停判定（纯判定）：拔出事件到达且正在播放时暂停；未播放不干预（与无播时无异）。
     fun shouldPauseOnBecomingNoisy(isPlaying: Boolean, becameNoisy: Boolean): Boolean =
         becameNoisy && isPlaying

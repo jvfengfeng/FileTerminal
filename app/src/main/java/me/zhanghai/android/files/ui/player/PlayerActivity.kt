@@ -489,6 +489,9 @@ private fun PlayerRoot(
     // 故在此显式释放：停止解码器与缓冲、释放保险箱解密流的明文块引用；随后 exit（根守卫的 LaunchedEffect(onExit) 双保险仍保留）。
     LaunchedEffect(unlocked, isVault) {
         if (AudioPlaybackGuard.shouldReleaseWhenLocked(isVault, unlocked)) {
+            // 第288批：释放前先存进度（根守卫退出竞态下 DisposableEffect 的 saveProgress 可能错过，
+            // 致上锁瞬间位置丢失）；保险箱条目进度仍走既有 setProgress 口径，仅内存位置不外泄。
+            saveProgress()
             player.pause()
             player.release()
             onExit()
@@ -549,6 +552,11 @@ private fun PlayerRoot(
     val currentSubtitleDelay: Int = subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
+    // 第288批：倍速状态与播放器同步收口——菜单改档后以 speed 状态为准经控制器 effectiveSpeed
+    // 套用一次，避免控制器原速与界面 speed 因重组时序漂移至不一致档位（长按中则保持加倍档）。
+    LaunchedEffect(speed) {
+        player.setPlaybackSpeed(longPressController.onBaseSpeedChanged(speed))
+    }
     var longPressBoosting by remember { mutableStateOf(false) }
     var videoResizeMode by remember { mutableStateOf(VideoResizeMode.restore(progressStore.prefs.getInt(VideoResizeMode.PREF_KEY, VideoResizeMode.MODE_FIT))) }
     // 本批新画面比例四档（适配/填充/16:9/4:3）替代旧拉伸入口，独立键 __aspect_index__，旧数据回退适配
@@ -996,7 +1004,15 @@ private fun PlayerRoot(
         val next = target
         val key = keyOf(queueIds[next])
         val saved = progressStore.get(key)
-        player.seekTo(next, saved.coerceAtLeast(0L))
+        // 第288批：切集续播落点钳制（取 Timeline 中目标集窗口总长，已知时钳尾距内，避免旧进度超新总长落 ENDED）
+        val targetWindow = androidx.media3.common.Timeline.Window()
+        val savedDuration = if (next >= 0 && next < player.currentTimeline.windowCount) {
+            player.currentTimeline.getWindow(next, targetWindow).durationMs
+        } else 0L
+        val knownDuration = savedDuration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+        val resumeMs = if (AudioPlaybackGuard.savedPositionIsCompleted(saved, knownDuration)) 0L
+            else AudioPlaybackGuard.clampResumeSeekMs(saved, knownDuration)
+        player.seekTo(next, resumeMs)
         player.play()
         touch()
     }
