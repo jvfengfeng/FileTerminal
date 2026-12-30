@@ -286,6 +286,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 localPath = file.absolutePath
             }
             dataReady = true
+        } catch (e: OutOfMemoryError) {
+            // 第322批：内存解密堆不足是 Error 非 Exception，归一为超限错误态而非逃逸崩溃
+            errorText = ReaderBounds.pdfOpenErrorLine(e)
         } catch (e: Exception) {
             errorText = ReaderBounds.pdfOpenErrorLine(e)
         }
@@ -682,12 +685,13 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (showPageJump) {
                 var jumpText by remember(currentPage, pageCount) { mutableStateOf(PdfPageJump.displayPage(currentPage, pageCount).toString()) }
                 fun submitJump110() {
-                    val target = PdfPageJump.targetPage(jumpText, pageCount)
-                    if (target != null) {
+                    // 第322批：输入不可提交（空、非数字、总页数未知）时保持对话框打开，不再静默关闭伪装已跳转
+                    if (PdfPageJump.acceptsInput(jumpText, pageCount)) {
+                        val target = PdfPageJump.targetPage(jumpText, pageCount)!!
                         currentPage = target
                         pdfView?.jumpTo(target, false)
+                        showPageJump = false
                     }
-                    showPageJump = false
                 }
                 AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                     Column {

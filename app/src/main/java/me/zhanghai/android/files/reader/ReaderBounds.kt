@@ -60,6 +60,7 @@ object ReaderBounds {
         var cursor: Throwable? = error
         var sawPassword = false
         var sawCorrupt = false
+        var sawOversize = false
         var hops = 0
         while (cursor != null && hops < 8) {
             val msg = (cursor.message ?: "").lowercase(java.util.Locale.ROOT)
@@ -67,6 +68,11 @@ object ReaderBounds {
             if (msg.contains("password") || msg.contains("encrypt") || msg.contains("密码") || msg.contains("加密")
                 || msg.contains("correct password") || typeName.contains("password")) {
                 sawPassword = true
+            }
+            // 第322批：保险箱 PDF 经 BookLoader.readAll 内存解密时超上限抛「文件过大（超过 128 MB）」，
+            // 以及堆不足直接 OutOfMemoryError；归一为超限文案而不是含糊的读取失败，用户才知道须拆分或转存
+            if (msg.contains("过大") || msg.contains("too large") || typeName.contains("outofmemory") || msg.contains("out of memory")) {
+                sawOversize = true
             }
             if (msg.contains("corrupt") || msg.contains("invalid") || msg.contains("损坏") || msg.contains("格式")
                 || typeName.contains("zip") || typeName.contains("invalid") || typeName.contains("corrupt")) {
@@ -77,6 +83,7 @@ object ReaderBounds {
         }
         val category = when {
             sawPassword -> "文件可能已加密或需要密码，无法直接打开"
+            sawOversize -> "文件过大，超过内存解密上限（128 MB），无法直接打开"
             sawCorrupt -> "文件可能已损坏或格式不支持，无法读取页面"
             else -> "无法读取文件，请确认文件完整后重试"
         }

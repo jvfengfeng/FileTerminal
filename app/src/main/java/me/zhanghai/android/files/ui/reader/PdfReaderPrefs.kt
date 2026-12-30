@@ -40,6 +40,10 @@ object PdfPageJump {
         return (n - 1).coerceIn(0, totalPages - 1)
     }
 
+    /** 第322批：跳转输入是否可提交（可解析为数字且总页数已知）。不可提交时对话框保持打开，
+     *  不再静默关闭 dialog 让用户误以为已跳转；与 targetPage 同口径：空、非数字、溢出或总页数未知均为假。 */
+    fun acceptsInput(input: String?, totalPages: Int): Boolean = targetPage(input, totalPages) != null
+
     /** 钳制后的 1 基页码展示（供输入框回填）。 */
     fun displayPage(zeroBasedIndex: Int, totalPages: Int): Int =
         if (totalPages <= 0) 1 else zeroBasedIndex.coerceIn(0, totalPages - 1) + 1

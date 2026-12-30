@@ -5654,3 +5654,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 reader/BmeBatch321MangaSpreadTest（4 test，纯逻辑无需 Robolectric）：手工复算封面单独末跨页存总量与中间跨页存首页、单页回归、近全幅回整幅与实质白边仍裁双分支、跨页自动翻页末跨页停与条漫恒停三分支、既有配对回归。既有 MangaPaging、BmeBatch60、BmeBatch20 与第302批断言须 CI 复核逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：5 页双页封面单独读至末跨页的媒体库百分比、自动翻页在双页末跨页停住、近全幅页开启裁白边不位移）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.208/363、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（单页、中间跨页、实质白边逐值不变）。
+
+### 第322批：PDF夜间反色与滚动方向边界复查（1.10.209/364）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（PDF night invert brightness memory、PDF scroll direction horizontal vertical page fit width zoom、PDF page jump input thumbnail highlight vault bytes limit）与 explain PdfBrightness、PdfThumbnails、PdfReaderPrefs 定位 PdfReaderPrefsLogic、PdfPageJump、PdfScrollDirection、PdfBrightness、PdfThumbnails、ReaderBounds 与 PdfReaderActivity 链路，再回源码核对夜间反色与亮度记忆、横向竖向切换后页码定位、适应宽度与缩放手势、页码跳转输入校验、缩略图当前页高亮、保险箱 PDF 内存解密上限。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-保险箱 PDF 超限与堆不足错误归类缺失】reader/Books.kt 的 BookLoader.readAll 对保险箱 PDF 内存解密有 128 MB 上限，超限抛「文件过大」IOException；堆不足时直接抛 OutOfMemoryError（Error 非 Exception）。ui/reader/PdfReaderActivity 的读取 catch 只捕 Exception，OOM 会逃逸崩溃，超限文案落入含糊的「无法读取文件」类用户不知须拆分。修法：ReaderBounds.pdfOpenErrorLine 新增超限分类（过大、too large、OutOfMemoryError 类名或 out of memory，密码类优先不变），读取侧补 catch OutOfMemoryError 归一同一错误态。
+2. 【真实，已修-页码跳转空输入静默关闭伪装已跳】ui/reader/PdfReaderActivity.submitJump110 在 targetPage 返回 null（空、非数字、溢出、总页数未知）时仍无条件关对话框，用户误以为已跳转且无任何反馈；底层 PdfPageJump.targetPage 对 9999999999 这类溢出串 toIntOrNull 为 null 已正确判无效，但 UI 未区分。修法：PdfPageJump 新增 acceptsInput 纯谓词（与 targetPage 同口径），提交不可接受时保持对话框打开，仅可提交时才跳转与关闭；既有钳制与解析逐值不变。
+3. 【真实，已修-溢出页码串被钳制误跳末页口径补齐】跳转框过滤后 take(9) 截断九位，9999999999（十位溢出）在 targetPage 为 null 属不可提交，但修复二保证该情形不再被静默当作无动作关闭。随二一并由 acceptsInput 同口径覆盖，999999999（九位、Int 内）仍钳到末页逐值不变。
+4. 【核查合格不改-方向切换页码、夜间与亮度、缩略图高亮、适应宽度缩放】配置统一 LaunchedEffect 以 defaultPage(currentPage) 重载，方向与适应策略切换后落当前页；夜间经同一 effect 的 nightMode 持久化键 night 恢复、亮度档退出回跟随系统（-1）且 restoreIndex 钳合法域；缩略图打开时按 batchOf(currentPage) 对齐批次、当前页底色与主题蓝双通道高亮、thumbLabel 两态同文案（第267批收口）成立；enableDoubletap 与 fitEachPage、pageFitPolicy 三档经既有设置落点成立。均不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch322PdfBoundary2Test（4 test，纯逻辑无需 Robolectric）：手工复算超限归类优先序（密码优先、超限次于密码先于损坏）、跳转 acceptsInput 九分支与溢出串不可提交、方向恢复与设置钳制回归、亮度恢复与缩略图批次回归。既有第126、279、303批与 BmeBatch8、BmeBatch21 断言须 CI 复核逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超 128 MB 的保险箱 PDF 打开显示超限文案、跳转框留空点跳转对话框保持打开并可继续输入、竖横切换后停在原页）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.209/364、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（超限仍内存读上限拦截）、向后兼容（密码与损坏归类、九位内钳制、方向恢复逐值不变）。
