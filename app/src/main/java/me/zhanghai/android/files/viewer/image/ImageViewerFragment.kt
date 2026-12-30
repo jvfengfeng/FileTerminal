@@ -112,6 +112,22 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             setCurrentItem(args.position, false)
             setPageTransformer(DepthPageTransformer)
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                // 第286批：记录拖拽开始页，落回同页且在首尾时提示边界（纯逻辑判定，中间页与单页不弹）
+                private var dragStartPage: Int = -1
+
+                override fun onPageScrollStateChanged(state: Int) {
+                    if (state == ViewPager2.SCROLL_STATE_DRAGGING) {
+                        dragStartPage = binding.viewPager.currentItem
+                    } else if (state == ViewPager2.SCROLL_STATE_IDLE && dragStartPage >= 0) {
+                        val hint = ImageViewerRules.boundaryPagerHint(
+                            binding.viewPager.currentItem, paths.size,
+                            binding.viewPager.currentItem == dragStartPage
+                        )
+                        dragStartPage = -1
+                        if (hint.isNotEmpty()) showToast(hint)
+                    }
+                }
+
                 override fun onPageSelected(position: Int) {
                     updateTitle()
                 }

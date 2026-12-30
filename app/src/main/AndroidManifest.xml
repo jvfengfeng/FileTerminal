@@ -368,6 +368,7 @@
 
         <activity
             android:name="me.zhanghai.android.files.viewer.image.ImageViewerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:label="@string/image_viewer_title"
             android:theme="@style/Theme.MaterialFiles.Immersive">

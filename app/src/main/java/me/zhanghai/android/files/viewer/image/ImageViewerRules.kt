@@ -84,6 +84,31 @@ object ImageViewerRules {
     // 单张不设副标题（页码 1/1 与文件名标题同为单图上下文，唯一价口径在此锁定）。
     fun shouldShowSubtitle(totalCount: Int): Boolean = totalCount > 1
 
+    // 第286批：双击缩放上限钳制纯逻辑。大图视图 onReady 后把双击缩放设为 cropScale（填充屏）；
+    // 长图贴边填充时 cropScale 可能远小于 1，SubsamplingScaleImageView 默认上限 2 倍经其内部
+    // 按 minScale 相对放大，长图双击可被放大到脱离整图可读范围且无回钳；此口径把双击倍率
+    // 钳在 [1, MAX_DOUBLE_TAP_ZOOM]：不小于 1（双击必有放大动作）、不超上限（长图不脱离整图）。
+    // cropScale 非正或非有限回退 1（与未就绪口径一致，调用方随后 onReady 仍会按真实 cropScale 重设）。
+    const val MAX_DOUBLE_TAP_ZOOM: Float = 3f
+
+    fun clampDoubleTapZoomScale(cropScale: Float): Float {
+        if (!cropScale.isFinite() || cropScale <= 0f) return 1f
+        return cropScale.coerceIn(1f, MAX_DOUBLE_TAP_ZOOM)
+    }
+
+    // 第286批：翻页到首尾提示纯逻辑。ViewPager2 翻到已在首尾再滑时无任何反馈（无回弹提示），
+    // 本口径仅在拖拽翻页落回同页且当前页为首或末页时给出提示，其余（含单页）返空串不弹。
+    // 提示文案后续统一由调用方 showToast 呈现，纯逻辑只判类别与文案常量，便于单测锁定。
+    const val BOUNDARY_NOTICE_FIRST: String = "已经是第一张"
+    const val BOUNDARY_NOTICE_LAST: String = "已经是最后一张"
+
+    fun boundaryPagerHint(currentItem: Int, totalCount: Int, draggedEndedSamePage: Boolean): String {
+        if (!draggedEndedSamePage || totalCount <= 1) return ""
+        if (currentItem <= 0) return BOUNDARY_NOTICE_FIRST
+        if (currentItem >= totalCount - 1) return BOUNDARY_NOTICE_LAST
+        return ""
+    }
+
     /**
      * 删除后当前页索引钳制：新列表为空返回 -1（调用方应关闭查看器）；
      * 否则把原索引钳到新范围。删最后一页时回退到新末页，删中间页时原索引指向下一页不变。

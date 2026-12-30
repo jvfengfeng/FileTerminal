@@ -127,7 +127,8 @@ class ImageViewerAdapter(
                 alpha = 0f
                 setOnImageEventListener(object : DefaultOnImageEventListener() {
                     override fun onReady() {
-                        setDoubleTapZoomScale(binding.largeImage.cropScale)
+                        // 第286批：双击倍率经纯逻辑钳制，长图与贴边大图不被双击放大到脱离整图范围
+                        setDoubleTapZoomScale(ImageViewerRules.clampDoubleTapZoomScale(binding.largeImage.cropScale))
                         binding.progress.fadeOutUnsafe()
                         binding.largeImage.fadeInUnsafe(true)
                     }

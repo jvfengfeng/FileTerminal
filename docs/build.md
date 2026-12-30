@@ -5153,3 +5153,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filejob/BmeBatch285ArchiveBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算严格穿越六拒与合法两通、总量上限 4294967296 与文案折算 4GB、encrypted 与 decrypt 与 passphrase 归 PASSWORD 及纯损坏归 CORRUPT 对照；旧第67/139批穿越与冲突断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（测试对 ErrorMessageRules 与 IOException 已补 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经 PlanEntry 与分类既有表核对；字符串反斜杠已双写（UNC 用例四斜杠转义）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：坏包运行时异常后无半成品残留且覆盖原件还原、总量超限文案含 4GB、加密条目报错提示密码而非损坏、内部回退条目被跳过计数、RAR 与 7z 加密或损坏包失败删缓存目录）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.172/327、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅回滚与文案归类纯逻辑）、向后兼容（合法路径与纯损坏归类与成功覆盖口径不变，仅异常回滚与超限及加密文案收口）。
+
+### 第286批：图片查看器缩放与翻页边界修复（1.10.173/328）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查图片查看器缩放与翻页：超大图与长图缩放钳制、翻页到首尾提示、旋转后缩放状态、保险箱图片上锁清理、损坏图片错误文案透出类别。先用 graphify query 图片查看器缩放翻页与 explain ImageViewerActivity、ImageViewerRules、ImageViewerAdapter、SaveStateSubsamplingScaleImageView 定位，再回源码核对大图 onReady 双击倍率、PhotoView 与 SubsamplingScaleImageView 的缩放保存、ViewPager2 翻页回调、清单 configChanges 与保险箱预览 DisposableEffect 清理。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-长图与贴边大图双击缩放无上限回钳】ImageViewerAdapter 大图 onReady 直接 setDoubleTapZoomScale(cropScale)，cropScale 为填充屏倍率，长图贴边时该值可远小于 1 至脱离整图可读范围或大于上限却无钳制，SSIV 默认上限按 minScale 相对放大可被双击到脱离整图。修法：新增纯逻辑 ImageViewerRules.clampDoubleTapZoomScale 把双击倍率钳在 [1, MAX_DOUBLE_TAP_ZOOM=3]，非正与非有限回 1；Adapter onReady 改走该纯函数，普通图 PhotoView 双击走其自身 PHOTO_TAP 口径不变。
+2. 【真实，已修-翻页到首尾无反馈】ImageViewerFragment 仅 onPageSelected 更新标题，拖拽翻到首尾再滑落回同页时无回弹提示，用户不知已到边界。修法：新增纯逻辑 boundaryPagerHint（落回同页且当前为首或末页返对应文案常量，中间页、未落回、单页与空列表返空串），Fragment 在滚动状态 DRAGGING 记录起始页、IDLE 且落回同页时经既有 showToast(CharSequence) 提示；文案为已经是第一张与已经是最后一张。
+3. 【真实，已修-旋转重建丢失缩放状态】ImageViewerActivity 清单无 configChanges，旋转时 Activity 重建，普通图 PhotoView 不保存缩放（SaveStateSubsamplingScaleImageView 仅大图有 pendingState），旋转后缩放全丢需重放。修法：清单给该 Activity 补 configChanges orientation 与 screenSize 等六项（与 Manga、Pdf、Player 阅读器同口径），旋转时不重建、视图自身处理尺寸与缩放；大图既有 SaveState 恢复口径不变，向后兼容。
+4. 【核查合格不改-保险箱上锁清理与损坏文案类别】本地查看器走文件路径不经保险箱，保险箱图片仅 VaultActivity PreviewScreen 内存预览（64MiB 压缩上限、采样解码、不落明文文件），DisposableEffect(node.id) 在离开或上锁卸载组合时 recycle 位图并清状态，FLAG_SECURE 在宿主，成立；损坏图片 errorShortText 已取首行加简单类名兜底并截尾段路径（第240批），类别透出为具体类名或首行短文案，不硬改。
+
+#### 单测与约束核对
+- 新增 viewer/image/BmeBatch286ImageViewerBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算双击钳制九档（非正、NaN、无穷、小于 1、等于 1 与 3、中间 2、超限回 3）与边界提示十档（空与单页、未落回、首页、末页、中间页、越界钳首尾）及既有大图判定与删除钳制回归；旧第150、223、240、263批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（Fragment 新增仅用已导入的 showToast 与 ViewPager2、BOM 2024.02.02 的 SCROLL_STATE 常量），未用 produceState 与 java.time 与新图标，注释无块定界字面序列，Int 与 Float 对齐，未改 Manifest 计数清单（仅补 configChanges 属性）。
+- 沙箱无 Gradle 分发包未跑单测（gradlew 下载 SSL 失败），需 CI 复核（重点：长图双击不脱整图、普通大图双击可达 3 倍、首页末页拖拽落回提示首尾、中间页不弹、旋转后缩放保留、保险箱预览上锁位图回收）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.173/328、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅缩放钳制与边界提示纯逻辑及清单属性）、向后兼容（合法 cropScale 在区间内原样、翻页成功不弹、仅旋转重建路径收口）。
