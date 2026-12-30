@@ -1,5 +1,7 @@
 package me.zhanghai.android.files.library
 
+import me.zhanghai.android.files.util.FileNameRules
+
 /** 本地文件批量重命名的纯逻辑（第 56 批）：三种命名规则生成 + 冲突检测。只处理文件名（不含目录），不触文件系统。
  * 冲突策略：冲突项标红并阻止整批执行（UNCHANGED 不算冲突，只是该项跳过不改名）。 */
 object BatchRename {
@@ -68,9 +70,10 @@ object BatchRename {
         }
     }
 
-    /** 文件名合法性：非空、不是 "." 或 ".."、不含路径分隔符与控制字符。 */
+    /** 文件名合法性：非空、不是保留名、不含路径分隔符与控制字符。
+     *  第314批：尾随点号拒绝与本地单名校验同口径（委托 FileNameRules.isReservedName）。 */
     fun isValidName(name: String): Boolean =
-        name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it.code < 0x20 }
+        name.isNotEmpty() && !FileNameRules.isReservedName(name) && name.none { it == '/' || it == '\\' || it.code < 0x20 }
 
     // 第293批：批量新名合法性补 255 UTF-8 字节上限（纯逻辑，与 FileNameRules 及保险箱 VaultBatchRename 同口径）。
     // 原仅判字符合法，序号加长或前缀后缀叠加可产出超长新名直达执行才抛 ENAMETOOLONG 且无明细。
@@ -109,6 +112,12 @@ object BatchRename {
      * 第140批 CI #249：批内重复计数只统计会改名项（新名 != 旧名），未改名项不入批内统计——
      * 否则「a→b」与未动的 b 本身同名会被误标 DUPLICATE_IN_BATCH，遮蔽更准确的 EXISTS_IN_DIRECTORY
      * （与保险箱 VaultBatchRename.preview 同口径）。
+     * 第314批：批内与目录已存冲突一律忽略大小写判定（与保险箱 VaultBatchRename.preview 及本地已存口径一致），
+     * 原精确相等在不敏感卷上可把 A.txt 与 a.txt 放进同一批执行才撞名；名称未变项仍精确相等判 UNCHANGED，
+     * 仅大小写变化在敏感卷上是合法改名、在不敏感卷上仅平台层noop，两端皆不误杀、不再按冲突处理前置。
+     * 计数改以小写名分组，若同批两名仅大小写不同与改名项撞小写仍判批内重复，正由既有优先级次序在精确相等时给出。
+     * 第140批口径“未改名项不入统计”逐字保留：计数仍只计会改名项，新增仅大小写变化项算会改名项并照常入统计，
+     * 与未改名项的同名占用仍由 EXISTS_IN_DIRECTORY（忽略大小写且排除自身）覆盖。
      */
     fun buildPlan(
         oldNames: List<String>,
@@ -119,7 +128,8 @@ object BatchRename {
         require(oldNames.size == dirKeys.size) { "oldNames 与 dirKeys 数量不一致" }
         val newNames = oldNames.mapIndexed { i, old -> generate(old, rule, i) }
         // 第140批 CI #249：只计会改名项（新名 != 旧名）的批内同名数，未改名项不参与互撞统计
-        val counts = newNames.mapIndexed { i, n -> dirKeys[i] to n }
+        // 第314批：分组键改小写名（Locale.ROOT）做忽略大小写批内判重，与保险箱 VaultBatchRename.preview 同口径
+        val counts = newNames.mapIndexed { i, n -> dirKeys[i] to n.lowercase(java.util.Locale.ROOT) }
             .filterIndexed { i, _ -> newNames[i] != oldNames[i] }
             .groupingBy { it }.eachCount()
         return oldNames.mapIndexed { i, old ->
@@ -130,8 +140,9 @@ object BatchRename {
                 !isWithinMaxBytes(newName) -> Issue.TOO_LONG
                 !isValidName(newName) -> Issue.INVALID_CHARS
                 newName == old -> Issue.UNCHANGED
-                (counts[dir to newName] ?: 0) > 1 -> Issue.DUPLICATE_IN_BATCH
-                existingByDir[dir].orEmpty().contains(newName) -> Issue.EXISTS_IN_DIRECTORY
+                (counts[dir to newName.lowercase(java.util.Locale.ROOT)] ?: 0) > 1 -> Issue.DUPLICATE_IN_BATCH
+                // 第314批：目录已存冲突忽略大小写且排除自身旧名（与保险箱 preview 同口径），仅大小写变化不自撞
+                existingByDir[dir].orEmpty().any { it.lowercase(java.util.Locale.ROOT) == newName.lowercase(java.util.Locale.ROOT) && it != old } -> Issue.EXISTS_IN_DIRECTORY
                 else -> null
             }
             PlanEntry(oldName = old, newName = newName, issue = issue)

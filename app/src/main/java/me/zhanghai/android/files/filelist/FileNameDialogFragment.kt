@@ -40,7 +40,8 @@ abstract class FileNameDialogFragment : NameDialogFragment() {
             return false
         }
         val listener = listener
-        if (listener.hasFileWithName(name)) {
+        // 第314批：单文件改名排除自身旧名（initialName 为改名前名），仅大小写变化不再自撞误报已存在；新建 initialName 为 null 逐值不变
+        if (listener.hasFileWithNameExcluding(name, initialName)) {
             binding.nameLayout.error = getString(R.string.file_name_error_already_exists)
             return false
         }
@@ -49,5 +50,8 @@ abstract class FileNameDialogFragment : NameDialogFragment() {
 
     interface Listener : NameDialogFragment.Listener {
         fun hasFileWithName(name: String): Boolean
+
+        // 第314批：排除自身旧名后的重名判定（默认回退全量判定，存量实现逐值不变）；改名弹窗传 initialName 实现仅大小写放行
+        fun hasFileWithNameExcluding(name: String, ownName: String?): Boolean = hasFileWithName(name)
     }
 }

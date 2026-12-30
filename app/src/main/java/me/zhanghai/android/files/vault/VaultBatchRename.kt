@@ -45,7 +45,8 @@ object VaultBatchRename {
 
     fun isValidName(name: String): Boolean {
         if (name.isBlank()) return false
-        if (name == "." || name == "..") return false
+        // 第314批：尾随点号拒绝与本地单名校验同口径（委托 FileNameRules.isReservedName）
+        if (me.zhanghai.android.files.util.FileNameRules.isReservedName(name)) return false
         if (name.contains("/")) return false
         if (name.contains("\\")) return false
         // 第 109 批：控制字符（<0x20，与 library BatchRename 口径一致）拦截

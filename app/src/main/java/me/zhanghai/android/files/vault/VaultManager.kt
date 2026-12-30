@@ -871,7 +871,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         // 第147批：与保险箱批量重命名（VaultBatchRename.isValidName）同口径补控制字符/纯空白拦截：
         // 原仅判空串/保留名/斜杠，含 tab/换行的名字直入库；且对话框 isNotBlank 已拦纯空白，此处后端兜底。
         // 第200批：补 255 UTF-8 字节上限（与本地 FileNameRules 及保险箱批量重命名同口径），原无长度校验超长名直入库
-        if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.any { it.code < 0x20 } || name.toByteArray(Charsets.UTF_8).size > 255) return false
+        // 第314批：尾随点号拒绝与本地单名校验同口径（委托 FileNameRules.isReservedName）
+        if (name.isEmpty() || me.zhanghai.android.files.util.FileNameRules.isReservedName(name) || name.contains('/') || name.contains('\\') || name.any { it.code < 0x20 } || name.toByteArray(Charsets.UTF_8).size > 255) return false
         val node = VaultNode(
             UUID.randomUUID().toString(), parentId, idx.uniqueName(parentId, name),
             true, 0L, System.currentTimeMillis(), null
@@ -895,7 +896,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         // 第 159 批：与 createDirectory 及 VaultBatchRename.isValidName 同口径补控制字符与反斜杠拦截，
         // 此前多行粘贴（换行/tab）直入库或仅靠对话框提示，粘贴两行文本得到含换行脏名。
         // 第200批：同 createDirectory 补 255 UTF-8 字节上限，避免重命名到超长名后导出到本地才失败
-        if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.any { it.code < 0x20 } || name.toByteArray(Charsets.UTF_8).size > 255) {
+        // 第314批：尾随点号拒绝与本地单名校验同口径（委托 FileNameRules.isReservedName）
+        if (name.isEmpty() || me.zhanghai.android.files.util.FileNameRules.isReservedName(name) || name.contains('/') || name.contains('\\') || name.any { it.code < 0x20 } || name.toByteArray(Charsets.UTF_8).size > 255) {
             return VaultRenameResult(VaultRenameStatus.INVALID, node.name)
         }
         // 名称未变化：不改名也不追加编号

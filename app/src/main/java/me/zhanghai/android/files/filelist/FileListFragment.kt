@@ -1842,6 +1842,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         return FileNameConflict.hasCaseInsensitiveConflict(name, fileListData.value.map { it.name })
     }
 
+    // 第314批：单文件改名排除自身旧名后的重名判定，仅大小写变化不再自撞；新建调用仍走 hasFileWithName 全量口径
+    override fun hasFileWithNameExcluding(name: String, ownName: String?): Boolean {
+        if (ownName == null) return hasFileWithName(name)
+        val fileListData = viewModel.fileListStateful
+        if (fileListData !is Success) return false
+        return FileNameConflict.hasCaseInsensitiveConflictExcluding(name, fileListData.value.map { it.name }, ownName)
+    }
+
     override fun renameFile(file: FileItem, newName: String) {
         FileJobService.rename(file.path, newName, requireContext())
         viewModel.selectFile(file, false)

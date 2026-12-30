@@ -13,8 +13,22 @@ object FileNameRules {
     /** 名称 UTF-8 字节数（手工核算测试基准；空串为 0）。 */
     fun utf8ByteCount(name: String): Int = name.toByteArray(Charsets.UTF_8).size
 
-    /** 第 109 批：保留名 "."/".."（经 trim 后）不合法；其余（尾点、首尾空格已由对话框 trim）按既有口径放行。 */
-    fun isReservedName(name: String): Boolean = name == "." || name == ".."
+    /** 第 109 批：保留名 "."/".."（经 trim 后）不合法；其余（首尾空格已由对话框 trim）按既有口径放行。
+     *  第314批：尾随点号一并判保留处理（"."、".."、"a."、"a.."）：Windows 存储与部分挂载把尾点当扩展分隔
+     *  剥掉后会与无点名撞名，本地对话框此前单点及以上均放行；此处在单名校验层一并拒绝，判定仍只看整名。 */
+    fun isReservedName(name: String): Boolean = name == "." || name == ".." || name.endsWith('.')
+
+    // 第314批：仅大小写变化的改名（a.txt 与 A.TXT 同文件系统视为同名）：本地对话框此前按此口径拦截，
+    // 但保险箱单改与各批量重命名原按精确相等判重，大小写变体在不敏感卷上可绕过到存储层才失败；
+    // 本组纯判定统一供各链路标记为冲突或视为未改动，两端取舍由调用方选（见各调用点）。
+    fun isOnlyCaseChange(oldName: String, newName: String): Boolean =
+        oldName != newName && oldName.lowercase(java.util.Locale.ROOT) == newName.lowercase(java.util.Locale.ROOT)
+
+    /** 名称在忽略大小写下与任一已存名冲突：本地单名已存校验口径收口于此（不敏感卷判定）。 */
+    fun hasCaseInsensitiveNameConflict(name: String, existingNames: Collection<String>): Boolean {
+        val needle = name.lowercase(java.util.Locale.ROOT)
+        return existingNames.any { it.lowercase(java.util.Locale.ROOT) == needle }
+    }
 
     /** 合法单文件名：非空、非保留名、无 NUL、无 '/'。控制字符（除 NUL）与既有 asFileNameOrNull 口径一致放行，
      *  仅路径分隔与保留名在此拦截，避免误杀编辑器等合法控制字符名。 */

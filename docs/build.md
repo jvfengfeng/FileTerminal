@@ -5528,3 +5528,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filejob/BmeBatch313CopyMoveDeleteBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 CANCELED 含小写与空白变体、空与 null 兜底判中止，NEGATIVE、POSITIVE、CANCEL 不中止；跳过数负数归零、超总量钳到总量、0 总量边界；空间预检与 FAT32 上限回归逐值。既有第 211、276 批断言逐值兼容。局部变量先声明后用，跨包仅 FileJobs 新增 showToast 导入（Context.showToast 既有扩展），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，未新增数据类构造。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量中关弹窗整批停、跳过后汇总 Toast 出现、无跳过不提示、跨卷移动中止后源完好且目标无半成品）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.200/355、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（明确跳过、重试、冲突全部语义逐值不变，仅弹窗关闭由续跑收紧为中止整批并新增跳过汇总）。
+
+### 第314批：新建重命名与文件名校验边界复查（1.10.201/356）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（create file folder rename filename validation invalid characters reserved name、uniqueName rename vault index media library key migrate rename batch）与 explain RenameFileJob 定位 FileNameRules、FileNameConflict、FileNameDialogFragment 与 Rename/Create 对话框、RenameFileJob、VaultManager.rename 与 createDirectory、VaultIndex.uniqueName、本地与保险箱 BatchRename 及 BatchRenameDialog 链路，再回源码核对非法字符与保留名、UTF-8 字节长度上限、同名冲突自动改名口径、首尾空格与点号处理、保险箱内重命名与媒体库条目 key 一致性、批量重命名冲突与回滚。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-尾随点号名放行】FileNameRules.isReservedName 仅判整名等于单点或双点，尾点名如 a. 与 a.. 在新建重命名对话框、本地批量重命名与保险箱新建重命名三处均放行；Windows 存储与部分挂载会把尾点当分隔剥掉后与无点名撞名，存储层失败或静默变名。修法：isReservedName 改为整名等于单点、双点或以点结尾皆保留处理，isValidSingleName 与本地 BatchRename.isValidName、保险箱 VaultBatchRename.isValidName、VaultManager.createDirectory 与 rename 五处条件统一委托此判定，普通中点名与点开头名逐值不变。
+2. 【真实，已修-仅大小写改名在本地单改被误报已存在】FileListFragment.hasFileWithName 按忽略大小写全量比较（第147批），单文件改名把 a.txt 改为 A.TXT 时自身旧名命中冲突，对话框误报已存在无法仅改大小写；保险箱单改与两处批量此前按精确相等判重则恰好相反，在不敏感卷可能放行到存储层。修法：新增 FileNameConflict.hasCaseInsensitiveConflictExcluding 与 FileNameRules.isOnlyCaseChange、hasCaseInsensitiveNameConflict 纯逻辑，FileNameDialogFragment 新增默认回退接口 hasFileWithNameExcluding 传 initialName，FileListFragment 覆写排除自身旧名后再判，新建无自身逐值不变；与其它已存名忽略大小写冲突仍拦截。
+3. 【真实，已修-本地批量精确判重与保险箱口径不一致】library.BatchRename.buildPlan 的批内重复计数与目录已存判定原用精确相等，保险箱 VaultBatchRename.preview 两处均已忽略大小写；同批把两名改成仅大小写不同的同名、或改名目标仅大小写命中已存他名，本地放行整批执行才撞名。修法：计数分组键改小写名（Locale.ROOT），目录已存改忽略大小写且排除自身，同批仅大小写不同判 DUPLICATE_IN_BATCH、命中他名判 EXISTS_IN_DIRECTORY，名称未变项精确相等判 UNCHANGED 与只计会改名项口径逐字保留。
+4. 【核查合格不改-长度、非法字符、同名编号、保险箱 key 与批量回滚】255 字节上限：对话框粘贴折叠后按字节截断保真，isTooLong 与两处批量 isValidName 均按 UTF-8 字节判定，冲突改名编号经 cappedNumberedName 保 255 字节，两进制名三字节字 85 字恰限已由第220批锁定；非法字符：斜杠、反斜杠、NUL 与控制字符（小于 0x20）在单名、批量与保险箱四层同口径拦截，保留名单点双点拒绝，全角空格归一为空判无效；首尾处理：对话框 trim 与粘贴折叠去首尾空白，尾点见问题一已收紧；同名自动编号：保险箱 uniqueName 排除自身、编号恰回自身名时明确 CONFLICT 不假报已重命名，本地复制同目录自动编号与冲突改名顺延首个空闲名同口径；保险箱 key 一致性：节点 id 不随改名变，媒体库 v 键、进度、缩略图与分组引用天然延续，本地改名经 migrateLocalKey 迁移 f 键且新键已存不覆盖；批量回滚：保险箱批量锁内重预览校验、任一拦截整批拒绝、保存失败快照回滚，本地批量冲突项标红整批阻止、执行逐项原子移动并同步媒体库 key。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch314NameBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算尾点保留四式与中点名放行、本地与保险箱批量尾点拒绝、仅大小写判定三式与排除自身两式及全量回归、批量仅大小写改名可执行判 null、忽略大小写命中已存判 EXISTS、两项大小写变体同名经生成对账判 DUPLICATE。既有第 109、140、159、220、253、293 批断言中尾点延伸与大小写精确口径行为已随本批收紧，前述批次中以尾点名作合法基名者需 CI 复核（重点：改名 a. 被提示无效、A.TXT 与 a.txt 并存时单改仅大小写放行、批量两目标仅大小写不同标红阻止）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.201/356、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（存量合法名逐值不变，仅尾点名新拒、仅大小写改名由误报改为放行、批量大小写变体由放行收紧为冲突）。

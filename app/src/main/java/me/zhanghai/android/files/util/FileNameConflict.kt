@@ -15,6 +15,13 @@ object FileNameConflict {
         return existingNames.any { it.lowercase(Locale.ROOT) == needle }
     }
 
+    // 第314批：与已有同级名称是否冲突并排除自身一项（单文件改名口径）：排除后仅大小写变化不再自撞拦截，
+    // 仍与其它同级名忽略大小写冲突。新建无自身可排除等价于 hasCaseInsensitiveConflict，回归逐值不变。
+    fun hasCaseInsensitiveConflictExcluding(name: String, existingNames: List<String>, ownName: String): Boolean {
+        val needle = name.lowercase(Locale.ROOT)
+        return existingNames.any { it != ownName && it.lowercase(Locale.ROOT) == needle }
+    }
+
     /** 是否含控制字符（<0x20，含 tab/U+0001 等），与 VaultBatchRename.isValidName 口径一致。 */
     fun hasControlChar(name: String): Boolean = name.any { it.code < 0x20 }
 }
