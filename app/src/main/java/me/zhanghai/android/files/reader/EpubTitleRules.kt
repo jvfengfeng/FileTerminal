@@ -80,4 +80,50 @@ object EpubTitleRules {
         }
         return if (count == 1) found else null
     }
+    // Batch319: parse NCX navPoints by opening-tag segments; nested navPoints keep own titles.
+    fun parseNcxTitles(ncx: String, ncxDir: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val openings = Regex("<navPoint\\b[^>]*>").findAll(ncx).toList()
+        for (i in openings.indices) {
+            val segStart = openings[i].range.last + 1
+            val segEnd = if (i + 1 < openings.size) openings[i + 1].range.first else ncx.length
+            val seg = ncx.substring(segStart, segEnd)
+            val label = Regex("<text>\\s*([\\s\\S]*?)\\s*</text>").find(seg)?.groupValues?.get(1)
+                ?.let { unescapeHtml(it.replace(Regex("<[^>]+>"), "")).trim() }
+            val dbl = Regex("src\\s*=\\s*\\\"([^\\\"#]+)").find(seg)?.groupValues?.get(1)
+            val sgl = if (dbl == null) Regex("src\\s*=\\s*'([^'#]+)").find(seg)?.groupValues?.get(1) else null
+            val src = dbl ?: sgl
+            if (!label.isNullOrBlank() && !src.isNullOrBlank()) {
+                out[resolveRef(ncxDir, src)] = label
+            }
+        }
+        return out
+    }
+
+    private fun unescapeHtml(text: String): String {
+        var s = text
+            .replace("&nbsp;", " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&mdash;", "\u2014")
+            .replace("&hellip;", "\u2026")
+            .replace("&ldquo;", "\u201c")
+            .replace("&rdquo;", "\u201d")
+            .replace("&amp;", "&")
+        s = Regex("&#x([0-9a-fA-F]+);").replace(s) { m ->
+            numericEntity(m.groupValues[1], 16) ?: m.value
+        }
+        s = Regex("&#(\\d+);").replace(s) { m ->
+            numericEntity(m.groupValues[1], 10) ?: m.value
+        }
+        return s
+    }
+
+    private fun numericEntity(raw: String, radix: Int): String? {
+        val cp = raw.toIntOrNull(radix) ?: return null
+        if (cp < 0 || cp > 0x10FFFF || cp in 0xD800..0xDFFF) return null
+        return try { String(Character.toChars(cp)) } catch (e: Exception) { null }
+    }
 }

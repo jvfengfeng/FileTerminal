@@ -5609,3 +5609,18 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 vault/BmeBatch318TrashBoundaryTest（5 test，纯逻辑无需 Robolectric）：手工复算未知时间两式过期、未来与 29 天未过期、恰满 30 天过期、过期名单含未知时间项、子树畸形大值饱和钳上限且负值归零、恢复大小写撞名顺延至二号、无冲突原名回归。既有第 62、79 批中 VaultTrash.isExpired(0) 两处断言随本批口径翻为真，需 CI 同步复核；第 56 批恢复命名精确用例逐值兼容。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 0 时间条目进过期清理、子树占用不再回绕、大小写不敏感卷恢复编号）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.205/360、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（正常时间与精确大小写用例逐值不变，仅未知时间、溢出与大小写撞名收紧）。
+
+
+### 第319批：小说分章与编码边界复查（1.10.206/361）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（novel txt encoding UTF-8 GBK BOM decode、text chapter splitting regex chapter heading、EPUB spine NCX limits single entry total size）与 explain Books、ChapterSplitGuard 定位 BookLoader、TxtChunkRules、TxtBook、EpubBook、EpubTitleRules 与 NovelReader 进度链路，再回源码核对编码识别、分章误切、EPUB spine 与 NCX 异常及单条上限、超大书籍内存上限、目录跳转与章节进度口径。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-EPUB 嵌套 NCX 目录标题丢失】reader/Books.kt 原以非贪婪整块正则匹配 navPoint，多级嵌套时外层块提前结束、内层标题被吞，目录点内层章回落缺省名。修法：EpubTitleRules 新增按起始标签分段的 parseNcxTitles（段内首个标签与源为该层自身，单双引号与去 fragment、同口径 unescape 同原逻辑），主解析改委派之；单层既有用例逐值不变。
+2. 【真实，已修-非法数字字符实体崩溃解析】reader/Books.kt unescapeHtml 对数字实体直接 Character.toChars：超 Unicode 上限或代理码位会抛异常使整本解析失败。修法：两处统一走 numericEntityOrSelf 安全解码（超界、代理、溢出回落原字面），EpubTitleRules 同步同口径辅助；合法实体逐值不变。
+3. 【真实，已修-spine 线性外文档误计入章节目录】EPUB 规范中 itemref linear=no 为不线性计入主阅读序的辅助文档（封面、版权页等），原解析未区分将其一并计入章节与进度页序。修法：收集 spine 时跳过 linear=no（大小写不敏感），无此属性与 linear=yes 逐值不变。
+4. 【核查合格不改-编码识别、分章守卫、单条与总上限、进度口径】TXT 侧 BOM 三式、ASCII-UTF16 先行拦截、严格 UTF-8、汉字 UTF-16 兜底、GBK 与 Latin-1 顺序与样本门槛（奇数长与过短不判）成立；正文误切已有括号守卫与句末标点守卫且本批不收紧过拟合长度口径；EPUB 元数据单条 4MiB 总 8MiB、正文单条 8MiB 总 64MiB、书籍总 128MiB 三级上限与明确超限提示成立；空 spine 留空章且标题计数同推进、进度索引钳制统一成立。均不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch319NovelEpubTest（5 test，纯逻辑无需 Robolectric）：手工复算嵌套三层 NCX 各归其题（含单引号源、去 fragment 与 amp 实体）、NCX 目录相对解析、linear=no 封面页不入目录、非法实体（超界、溢出、代理码位）不崩溃且正文保留、奇数长不判 UTF-16 与 GBK 回归。既有第 125、203、278 批分章与编码用例须 CI 复核逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：真实嵌套 NCX 的 EPUB 目录对位、linear=no 封面书的章节数、含坏实体的书可读）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.206/361、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（无 linear 属性、单层 NCX、合法实体与正常编码逐值不变）。

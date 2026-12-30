@@ -381,6 +381,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
             }
         }
         val spineIds = Regex("<itemref\\b[^>]*>").findAll(opf)
+            .filter { attr(it.value, "linear")?.equals("no", ignoreCase = true) != true }
             .mapNotNull { attr(it.value, "idref") }
             .toList()
 
@@ -388,15 +389,7 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
         val ncxEntry = meta.entries.firstOrNull { it.key.endsWith(".ncx", ignoreCase = true) }
         if (ncxEntry != null) {
             val ncx = String(ncxEntry.value, Charsets.UTF_8)
-            Regex("<navPoint\\b[\\s\\S]*?</navPoint>").findAll(ncx).forEach { m ->
-                val block = m.value
-                val label = Regex("<text>\\s*([\\s\\S]*?)\\s*</text>").find(block)?.groupValues?.get(1)
-                    ?.let { unescapeHtml(stripTags(it)).trim() }
-                val src = Regex("src\\s*=\\s*\"([^\"#]+)").find(block)?.groupValues?.get(1)
-                if (!label.isNullOrBlank() && src != null) {
-                    ncxTitles[EpubTitleRules.resolveRef(EpubTitleRules.dirOf(ncxEntry.key), src)] = label
-                }
-            }
+            ncxTitles.putAll(EpubTitleRules.parseNcxTitles(ncx, EpubTitleRules.dirOf(ncxEntry.key)))
         }
 
         val spineDocs = ArrayList<Pair<String, String>>() // href -> 解析后的完整路径
@@ -549,10 +542,16 @@ private fun unescapeHtml(text: String): String {
         .replace("&rdquo;", "”")
         .replace("&amp;", "&")
     s = Regex("&#x([0-9a-fA-F]+);").replace(s) { m ->
-        m.groupValues[1].toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value
+        numericEntityOrSelf(m.groupValues[1], 16, m.value)
     }
     s = Regex("&#(\\d+);").replace(s) { m ->
-        m.groupValues[1].toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
+        numericEntityOrSelf(m.groupValues[1], 10, m.value)
     }
     return s
+}
+
+private fun numericEntityOrSelf(raw: String, radix: Int, fallback: String): String {
+    val cp = raw.toIntOrNull(radix) ?: return fallback
+    if (cp < 0 || cp > 0x10FFFF || cp in 0xD800..0xDFFF) return fallback
+    return try { String(Character.toChars(cp)) } catch (e: Exception) { fallback }
 }
