@@ -180,6 +180,7 @@ import me.zhanghai.android.files.ui.media.FileHashDialog
 import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.TransientSelection
 import me.zhanghai.android.files.library.DialogText
+import me.zhanghai.android.files.library.TrashRules
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.A11yLabels
 import me.zhanghai.android.files.ui.media.MediaLibraryActivity
