@@ -221,7 +221,8 @@ class EnumSettingLiveData<E : Enum<*>?>(
 
     override fun getDefaultValue(@StringRes defaultValueRes: Int): E =
         if (defaultValueRes != ResourcesCompat.ID_NULL) {
-            enumValues[application.getString(defaultValueRes).toInt()]
+            // 第284批：资源默认序数坏值（非数字/越界）经纯逻辑钳回首档位，避免设置加载抛错中断整个设置页
+            enumValues[SettingValueRules.restoreEnumOrdinal(application.getString(defaultValueRes), 0, enumValues.size)]
         } else {
             @Suppress("UNCHECKED_CAST")
             null as E

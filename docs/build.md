@@ -5125,3 +5125,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 filelist/BmeBatch283SearchBoundaryTest（4 test，纯逻辑无需 Robolectric）：手工复算全角转半角 ABC、全角空格归空、超长 255 截断、clampShown 四档与 countLine 两档、dedupPaths 保序去重与大小写敏感、matchCountLine 未截断以真实命中为准与截断负值钳 0 与负 matchCount 归零；旧第234批计数行正常档与第123批归一与第239批副标题断言经钳制后在合法入参下保持兼容。局部变量先声明后用，跨包 import 已核（VaultSearch 与 SearchKeywordGuard 同包、SearchFileListLiveData 新增 java.util 标准 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 Filter 与 Entry 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全角词在保险箱与本地同命中、超长查询截断不崩、含符号链接目录搜索不重复行、搜索中途失败保留部分命中、截断时计数行与列表大小一致、保险箱上锁后搜索词与结果不残留）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.170/325、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅归一统一走既有纯逻辑、锁定清零路径不变）、向后兼容（合法计数与半角短词口径不变，仅超限/全角/重复路径/漂移计数收口）。
+
+### 第284批：设置备份恢复与默认值边界修复（1.10.171/326）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查设置备份导出导入与默认值：旧版本备份兼容、损坏备份导入不破坏现有设置、保险箱相关设置导出不带明文敏感信息、默认值与界面显示不一致、导入后需重启生效项提示。先用 graphify query 设置备份导出导入与默认值与 explain BackupImportPreview 定位，再回源码核对 LibraryBackupJson 严格校验与 VaultAutoLock 归一、EnumSettingLiveData 默认值恢复与设置页 entryValues 口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-枚举设置资源默认值坏值可中断设置加载】EnumSettingLiveData.getDefaultValue 直接对资源字符串 toInt 并按未钳序数索引 enumValues，旧备份还原或资源改版后默认值为非数字或越界时抛 NumberFormatException 或越界异常，整个设置页加载中断（getValue 已在第184批有越界回退，唯默认值路径未钳）。修法：改走既有纯逻辑 SettingValueRules.restoreEnumOrdinal（默认 0、坏值钳首档位），与 getValue 回退口径统一；各枚举默认序数（主题 0、夜间 0、省略 1、Root 策略 1、防误装 2、视图 0）均在各自枚举范围内，原样不变。
+2. 【真实，已修-保险箱自动上锁旧延迟值与档位不一致】VaultAutoLock.normalize 对非 [60,300,900,0] 一律回默认 60，旧版本 120 秒等合理延迟在升级或经系统备份还原后静默变快、不符用户预期且界面档位显示与实际生效不一致；999 等超大值亦回 60 与「更大」语义相反。修法：归一口径改为合法档位原样（0 不自动不变）、档间值向下取最近启用档（120 与 299 落 60、600 与 899 落 300、阈值不静默变快）、超过最大档钳 900、负值与 1 秒级过小值回默认 60；delayMsFor 与 shouldScheduleLock 判定口径不变，第222批未知档位仍排倒计时的断言在新归一（999 落 900 档启用）下仍成立。
+3. 【核查合格不改-损坏备份不破坏现有设置与敏感信息不导出】LibraryBackupJson.parse 先整包严格校验（超长、app 标识、版本、类型错误字段、进度与分组数值字符串冒充整包拒绝）再由调用方整读后才合并，其间不写现有库，损坏备份不会半导入破坏现有数据；toJson 对保险箱条目恒不导出标题、备注与标签明文，parse 对保险箱条目强制占位标题并清标签与备注，导出文件不带敏感明文。旧版本缺失字段按默认容忍、未知字段忽略，兼容口径成立。
+4. 【核查合格不改-需重启生效与默认值显示一致】枚举类设置 entryValues 与资源默认值同源（夜间 0 到 4 对应 5 档枚举、Root 策略默认 1 对应 AUTOMATIC、上锁延迟默认 60 对应首档），界面显示与生效值一致；上锁延迟经 VaultManager 监听 SharedPreferences 变更即时重排倒计时、主题与夜间模式经 LiveData 即时刷新，均无需重启；无新增需重启项。不硬改。
+
+#### 单测与约束核对
+- 新增 settings/BmeBatch284SettingsDefaultsTest（3 test，纯逻辑无需 Robolectric）：手工复算枚举序数恢复五档与自动上锁归一十二档（合法三档、0 不自动 null、120 与 299 落 60、600 与 899 落 300、超大钳 900、负值与过小回 60、判定仍排倒计时）及第222批 999 回归；旧第213批坏值回退与第222批节流判定断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（SettingLiveDatas 与 SettingValueRules 同包、VaultAutoLock 无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经各枚举与 entryValues 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：旧 120 秒延迟升级后按 60 秒档生效不意外变快、超大值钳 900、枚举默认资源坏值不崩设置页、损坏备份整包拒绝且现有媒体库不变、导出文件无保险箱标题备注标签明文）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.171/326、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅归一与默认钳制纯逻辑、导出过滤口径不变）、向后兼容（合法档位与合法默认值原样，仅旧档间值与坏默认收口）。
