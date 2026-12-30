@@ -98,21 +98,21 @@ object MediaScanner {
         } ?: return ScanProgress.ScanOutcome(emptyList(), false)
         val out = mutableListOf<MediaCandidate>()
         // 第 160 批：栈元素携带其子项列表，图片文件夹判定复用之免重复 listFiles
-        val stack = ArrayDeque<Pair<File, List<File>>>()
-        stack.add(Pair(root, emptyList()))
+        val stack = ArrayDeque<Pair<File, List<File>?>>()
+        stack.add(Pair(root, null))
         var visited = 0
         var cancelled = false
         while (stack.isNotEmpty() && visited < MAX_LOCAL_DIRS && out.size < MAX_LOCAL_RESULTS) {
             if (isCancelled()) { cancelled = true; break }
             val popped = stack.removeLast()
             val dir = popped.first
-            val prelistedChildren = popped.second
+            val prelistedChildren: List<File>? = popped.second
             visited++
             if (onProgress != null && ScanProgress.shouldReport(visited, out.size, false, false)) {
                 onProgress(visited, out.size)
             }
-            // 已预列子项时直接用之（根为空预列走现列），子项入栈时不再额外 listFiles
-            val children = if (MediaScanDedupRules.shouldReuseListing(prelistedChildren.size)) {
+            // 已预列子项（非 null，含空目录的真实空列）直接用之，根与未预列走现列
+            val children = if (prelistedChildren != null) {
                 prelistedChildren
             } else {
                 try {
@@ -122,6 +122,7 @@ object MediaScanner {
                 } ?: continue
             }
             for (f in children) {
+                if (MediaScanDedupRules.shouldStopChildLoop(isCancelled(), out.size, MAX_LOCAL_RESULTS)) { cancelled = true; break }
                 val name = f.name
                 if (name.startsWith(".")) continue
                 if (f.isDirectory) {

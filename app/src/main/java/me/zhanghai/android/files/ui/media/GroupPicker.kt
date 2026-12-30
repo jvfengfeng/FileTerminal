@@ -171,12 +171,19 @@ fun AddToLibraryDialog(
         MediaLibrary.libraryItems(type, scope).associate { it.key to it.title }
     }
     var checked by remember(type, scope) { mutableStateOf(existing.keys) }
+    var scanCancelFlag by remember(type, scope) { mutableStateOf(false) }
+    var scanCancelled by remember(type, scope) { mutableStateOf(false) }
 
+    DisposableEffect(type, scope) { onDispose { scanCancelFlag = true } }
     LaunchedEffect(type, scope) {
-        candidates = withContext(Dispatchers.IO) {
-            MediaScanner.scan(scope, type)
+        val outcome = withContext(Dispatchers.IO) {
+            MediaScanner.scanOutcome(scope, type, isCancelled = { scanCancelFlag })
         }
-        loading = false
+        if (!scanCancelFlag || outcome.cancelled) {
+            candidates = outcome.results
+            scanCancelled = outcome.cancelled
+            loading = false
+        }
     }
 
     val rows = remember(candidates, existing, type) {
@@ -201,10 +208,13 @@ fun AddToLibraryDialog(
         title = { Text("添加到媒体库") },
         text = {
             if (loading) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("正在查找${typeLabel}文件…")
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在查找${typeLabel}文件…")
+                    }
+                    TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
             } else if (rows.isEmpty()) {
                 Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”。")

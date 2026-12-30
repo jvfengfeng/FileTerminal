@@ -18,6 +18,15 @@ object StaleLibraryItems {
 
     fun isVaultKey(key: String): Boolean = key.startsWith("v:")
 
+    // Batch 317: local stale detection gate. When external storage state is not
+    // mounted (or unknown), local existence checks cannot distinguish a missing
+    // file from an unavailable volume, so local entries are neither counted nor
+    // judged stale. Vault entries are unaffected by external storage.
+    fun shouldCheckLocal(storageMounted: Boolean): Boolean = storageMounted
+
+    fun shouldCheckVaultKey(key: String, vaultUnlocked: Boolean): Boolean =
+        isVaultKey(key) && vaultUnlocked
+
     /** 本地条目的源文件路径（去掉 f: 前缀；无前缀按原样）。 */
     fun localPathOf(key: String): String = key.removePrefix("f:")
 
@@ -28,7 +37,8 @@ object StaleLibraryItems {
         keys: Collection<String>,
         vaultUnlocked: Boolean,
         localExists: (path: String) -> Boolean,
-        vaultNodeExists: (nodeId: String) -> Boolean
+        vaultNodeExists: (nodeId: String) -> Boolean,
+        localStorageMounted: Boolean = true
     ): Detection {
         val stale = LinkedHashSet<String>()
         var checkedLocal = 0
@@ -41,6 +51,7 @@ object StaleLibraryItems {
                 checkedVault++
                 if (!vaultNodeExists(vaultNodeIdOf(key))) stale.add(key)
             } else {
+                if (!shouldCheckLocal(localStorageMounted)) continue
                 checkedLocal++
                 if (!localExists(localPathOf(key))) stale.add(key)
             }
@@ -74,7 +85,8 @@ object StaleLibraryItems {
         scope: String,
         vaultUnlocked: Boolean,
         localExists: (path: String) -> Boolean,
-        vaultNodeExists: (nodeId: String) -> Boolean
+        vaultNodeExists: (nodeId: String) -> Boolean,
+        localStorageMounted: Boolean = true
     ): ScopeResult {
         val seen = LinkedHashMap<String, MediaItem>()
         for (item in items) {
@@ -93,6 +105,7 @@ object StaleLibraryItems {
                     stale.add(StaleItem(key, item.title.trim().ifEmpty { "保险箱文件" }, true))
                 }
             } else {
+                if (!shouldCheckLocal(localStorageMounted)) continue
                 checkedLocal++
                 if (!localExists(localPathOf(key))) {
                     stale.add(StaleItem(key, item.title.trim().ifEmpty { localPathOf(key).substringAfterLast('/') }, false))

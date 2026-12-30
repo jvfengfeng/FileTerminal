@@ -35,4 +35,11 @@ object MediaScanDedupRules {
 
     /** 复用判定：子列表非空引用即复用其分类结果，不再重复列目录。 */
     fun shouldReuseListing(listedChildCount: Int): Boolean = listedChildCount.coerceAtLeast(0) > 0
+
+    /** Batch 317: within-directory cancellation / result cap gate for the local DFS.
+     *  The outer loop checked cancellation and the result cap only between directories,
+     *  so one huge directory (or a manga zip probe) could run long after cancel or cap.
+     *  Callers break the child loop when this returns true. */
+    fun shouldStopChildLoop(cancelled: Boolean, foundCount: Int, maxResults: Int): Boolean =
+        cancelled || foundCount >= maxResults.coerceAtLeast(0)
 }

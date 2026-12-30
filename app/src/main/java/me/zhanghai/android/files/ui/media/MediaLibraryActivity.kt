@@ -4,6 +4,7 @@
 
 package me.zhanghai.android.files.ui.media
 
+import android.os.Environment
 import me.zhanghai.android.files.ui.player.ContrastFix153
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.window.DialogProperties
@@ -631,7 +632,8 @@ private fun MediaLibraryRoot(
                                                     scope = dataScope,
                                                     vaultUnlocked = unlocked,
                                                     localExists = { path -> java.io.File(path).exists() },
-                                                    vaultNodeExists = { nodeId -> runCatching { ContentStores.vaultOrThrow.findNode(nodeId) != null }.getOrDefault(false) }
+                                                    vaultNodeExists = { nodeId -> runCatching { ContentStores.vaultOrThrow.findNode(nodeId) != null }.getOrDefault(false) },
+                                                    localStorageMounted = Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED
                                                 )
                                             }
                                             staleScanning = false
