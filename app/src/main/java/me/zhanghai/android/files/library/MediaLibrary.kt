@@ -1297,7 +1297,7 @@ object MediaLibrary {
         libraryItems.clear(); merged.items.forEach { libraryItems[it.key] = it }
         groups.clear()
         merged.groups.forEach { bg -> val r = GroupRecord(bg.group); r.itemKeys.addAll(bg.itemKeys); r.itemAddedAt.putAll(bg.itemAddedAt); groups[bg.group.id] = r }
-        progress.clear(); merged.progresses.forEach { progress[it.key] = it }
+        progress.clear(); merged.progresses.forEach { progress[it.key] = it.copy(spentMs = (libraryItems[it.key]?.spentMs ?: it.spentMs).coerceAtLeast(0L)) }
         // 第 172 批：合并后的按日时长写回（旧备份无此字段时合并结果保留现库日历，不清空既有阅读日历）
         dailySpent.clear()
         for ((k, inner) in merged.dailySpent) dailySpent[k] = inner.toMutableMap()
@@ -1688,6 +1688,8 @@ object MediaLibrary {
                     spentMs = obj.optLong("spentMs", 0L)
                 )
             }
+            // 第305批：进度行 spentMs 与条目对齐（条目为准），避免旧库两份累计不一致
+            for ((k2, pr) in newProgress) { newProgress[k2] = pr.copy(spentMs = (newLibraryItems[k2]?.spentMs ?: pr.spentMs).coerceAtLeast(0L)) }
             val newBookmarks = LinkedHashMap<String, List<NovelBookmark>>()
             val bmObj = root.optJSONObject("bookmarks") ?: JSONObject()
             for (key in bmObj.keys()) {

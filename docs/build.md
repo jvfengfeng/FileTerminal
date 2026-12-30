@@ -5406,3 +5406,16 @@ BMEOF
 - 新增 vault/BmeBatch304UnlockThrottleTest（5 test，纯逻辑无需 Robolectric）：手工复算 nextAllowedAfterFailure 的无退避清零、candidate 与旧到期取大、文件改小不缩短、负旧到期钳零、墙钟前跳合法到期；recoveredHighWaterMs 的下界抬升、合法值原样、恰达下界不虚抬、无到期与负值与短到期不虚抬，并以 remainingMs 互证回拨剩余 60000 不被提前。既有 UnlockThrottleTest 退避档位与剩余钳制口径逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：连续错码退避秒数与文案一致、改小节流文件后退避不缩短、回拨墙钟不提前到期、改暗码后旧文件可解锁、阅读与播放中不误锁）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.191/346、暗码下限 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（退避档位 FREE_FAILURES 3 与封顶 60 秒、自由试错期、单调锚点口径逐值不变，仅文件篡改与高水位自愈两处收紧）。
+
+### 第305批：媒体库统计与完成率口径复查（1.10.192/347）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查媒体库统计完成率已读完判定、累计时长落盘与备份导入、继续观看排序失效与评分收藏标签筛选，定位 library/MediaLibraryOverview.kt、library/MediaLibraryQuery.kt、library/StatsPercent.kt、library/RatingStats.kt、library/FavoriteStats.kt、library/GroupStats.kt、library/TypeCompletion.kt、library/LibraryBackup.kt、library/OverviewScopedStats.kt 与阅读器存量口径，再回源码核对各类型完成值、累计时长双份字段、切集与退出记账、专区入选与排序、筛选组合、备份合并。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-小说最后一章完成值同漫画与PDF旧缺陷】ui/reader/NovelReaderActivity.saveProgress 以 0 基章节下标直存，读完最后一章时 value 为总量减一，MediaEntry.percent 与 readState 判未读完、继续观看专区把已读完书误留其中，与第302批漫画、第303批PDF刚统一的完成值不一致。修法：library/MediaLibraryQuery 新增 novelProgressValueForSave 纯逻辑（最后一章补存章节总量、中间章逐值不变、空书返回 0），saveProgress 改走该口径；恢复时 ReaderBounds.chapterIndexClamped 已钳存量恰为总量的旧记录到末章，续读位置不变。
+2. 【真实，已修-累计时长条目与进度双份不一致】library/MediaLibrary.kt 的 MediaItem.spentMs 与 MediaProgress.spentMs 为冗余双份，addSpentMs 运行时同写两份，但 library.json 读取与备份导入写回时各读各的文件值，旧库或导入后两份可不一致：总览与卡片读条目值、漫画与继续观看读进度值，同条目两处累计对不上。修法：MediaLibraryQuery 新增 canonicalSpentMs 与 alignProgressSpent 纯逻辑（条目为准、负值钳零），library.json 读取完成后与备份导入写回前均按条目值对齐进度副本；运行时 addSpentMs 同步双写不变，统计读法不变。
+3. 【核查合格不改-完成率统一口径与时长记账与专区筛选备份】StatsPercent 为唯一完成率口径（四舍五入），TypeCompletion、GroupStats、FavoriteStats 均委托它，MediaLibraryOverviewCalc 的 finished 与 MediaEntry.readState 同源（手动标记优先），与各阅读器存量完成值（含本批小说）互证一致；ViewerForegroundTime 前台 10 秒批记加 ON_STOP 与 onDispose 补尾差、PlayerActivity 按位置增量除倍速记账且切集以 mediaId 分账，均无重复计与漏计；continueWatching 以 hasProgress 且 READING 入选、按 updatedAt 倒序，修复后已读完自动出专区，失效条目由既有清理链处理；评分收藏标签筛选均先钳制与规范化后组合（AND 语义），OverviewScopedStats 一趟遍历与逐函数口径一致；LibraryBackup 合并以条目为准取较大 spentMs、进度取较新 updatedAt、按日时长同 key 同日取大并丢孤儿 key，导入统计与源库一致。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch305LibraryStatsTest（4 test，纯逻辑无需 Robolectric）：手工复算小说最后一章存总量与中间章原样及 FINISHED 与继续专区排除互证；alignProgressSpent 的条目为准与无条目保留与负值钳零；canonicalSpentMs 读条目值与负值钳零；总览 3 项读完 2 项完成率四舍五入 67 与 StatsPercent 同值、空类型为 0。既有统计口径断言逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读完最后一章后不再滞留继续观看专区且显示已读完、重进停在末章、导入旧备份后总览累计与页速累计一致、完成率三处同值）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.192/347、暗码下限 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（中间章进度、累计时长运行时双写、完成率四舍五入口径逐值不变，仅末章完成值与双份对齐两处收紧）。

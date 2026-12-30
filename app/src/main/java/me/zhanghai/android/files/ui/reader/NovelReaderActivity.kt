@@ -116,6 +116,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.media.GroupPickerDialog
 import me.zhanghai.android.files.library.MediaLibrary
+import me.zhanghai.android.files.library.MediaLibraryQuery
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.DisplayScaleRules
 import me.zhanghai.android.files.library.NovelBookmark
@@ -536,7 +537,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val fraction = if (max > 0) scrollState.value.toFloat() / max else 0f
         MediaLibrary.setProgress(
             key, MediaLibrary.TYPE_NOVEL, current.title.takeIf { it.isNotBlank() } ?: name,
-            chapterIndex.toLong(), fraction.toString(), current.chapterCount.toLong()
+            MediaLibraryQuery.novelProgressValueForSave(chapterIndex, current.chapterCount), fraction.toString(), current.chapterCount.toLong()
         )
     }
 

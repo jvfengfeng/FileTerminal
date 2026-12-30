@@ -56,9 +56,23 @@ data class MediaEntry(
 
     /** 是否已产生进度（继续观看专区的入选条件之一）。 */
     val hasProgress: Boolean get() = progress != null && progress.value > 0
+
+    /** 第305批：条目累计时长纯逻辑——条目 spentMs 为准（总览/卡片同读条目）；进度行 spentMs 仅为冗余副本，自 library.json 读取时同步钳为条目值，避免旧库或备份导入后两份累计不一致让页速与总览各读一份。负值按 0 钳制，无条目时按进度原值钳非负返回。 */
+    fun canonicalSpentMs(): Long = item.spentMs.coerceAtLeast(0L)
 }
 
 object MediaLibraryQuery {
+    // 第305批：进度行累计时长与条目对齐纯逻辑，钳非负；无进度原样返回列表。供 library.json 读取与备份导入写回前共用口径，避免进度副本与条目双份不一致。
+    fun alignProgressSpent(progresses: List<MediaProgress>, spentByKey: Map<String, Long>): List<MediaProgress> =
+        progresses.map { p -> p.copy(spentMs = (spentByKey[p.key] ?: p.spentMs).coerceAtLeast(0L)) }
+
+    // 第305批：小说进度落盘值纯逻辑——最后一章补存章节总量（与漫画第302批、PDF 第303批同口径），避免读完仍判未读完。中间章逐值不变，空书返回 0。
+    fun novelProgressValueForSave(chapterIndex: Int, chapterCount: Int): Long {
+        val t = chapterCount.toLong()
+        if (t <= 0L) return 0L
+        val c = chapterIndex.toLong().coerceIn(0L, t - 1L)
+        return if (c >= t - 1L) t else c
+    }
     /** 累计时长格式化：<1分钟显示秒，<1小时显示分，≥1小时显示时:分。 */
     fun formatSpent(ms: Long): String {
         val sec = (ms.coerceAtLeast(0L) / 1000L)
