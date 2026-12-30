@@ -37,6 +37,24 @@ object BatchTags {
     fun added(existing: Collection<String>?, toAdd: Collection<String>?): List<String> =
         normalizeAll(normalizeAll(existing) + normalizeAll(toAdd))
 
+    // 第289批：标签重命名合并纯逻辑。把 oldTag 改名为 newTag 时两侧先规范化（小写/trim/上限），
+    // 目标已存在则合并去重保序（不产生两个同义标签），源不存在原样返；源与目标规范化同名返原集合。
+    // 解决「改名到已存在的规范名时并存 Tech 与 tech 两份同义标签」的冲突口径（调用方据返集计数）。
+    fun renamed(existing: Collection<String>?, oldTag: String?, newTag: String?): List<String> {
+        val base = normalizeAll(existing)
+        val from = normalizeOne(oldTag)
+        val to = normalizeOne(newTag)
+        if (from.isEmpty() || to.isEmpty() || from == to) return base
+        if (from !in base) return base
+        val out = ArrayList<String>()
+        for (t in base) {
+            val mapped = if (t == from) to else t
+            if (mapped !in out) out.add(mapped)
+            if (out.size >= MAX_TAGS) break
+        }
+        return out
+    }
+
     /** 从现有标签批量移除（差集，规范化后比较）。 */
     fun removed(existing: Collection<String>?, toRemove: Collection<String>?): List<String> {
         val drop = normalizeAll(toRemove).toSet()

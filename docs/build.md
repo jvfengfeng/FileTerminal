@@ -5195,3 +5195,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/player/BmeBatch288AudioBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算续播钳制八档（未知、负数归零、短片归零、正常原值、等于总长钳尾距、超总长钳尾距）与已播完残留七档（未知、非正、临界前、临界与超）及既有第205、224、176批口径回归；旧第152、176批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（PlayerActivity 新增仅用既有 Timeline 全限定写法与同包 AudioPlaybackGuard、BOM 同期 media3 currentTimeline API，未用 timeline 属性），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经 Timeline.Window 与 AudioPlaybackGuard 既有表核对。
 - 沙箱无 Gradle 分发包未跑单测，需 CI 复核（重点：短版本替换后切集不直接 ENDED、已播完残留切集从头、保险箱上锁瞬间位置已存且播放器释放、菜单改倍速后实际倍速与界面一致、长按中改档保持加倍）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.175/330、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅落点钳制与存进度时序纯逻辑）、向后兼容（合法保存位置原值落点，仅超界与残留收集口）。
+
+### 第289批：媒体库分组标签批量操作边界修复（1.10.176/331）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查媒体库分组与标签批量操作：批量加入分组重复计数、删除分组后条目残留、标签重命名冲突、批量标记已读进度口径、保险箱条目标签明文不落盘。先用 graphify query 媒体库分组标签批量与 explain MediaLibrary 定位，再回源码核对 addToGroup 与 setGroupItems 去重、deleteGroup 残留、BatchTags 规范化与重命名、setReadOverride 与 clearProgressForKeys 批量口径、VaultMetadataCiphers 密文与孤儿清理。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-批量入参重复 key 重复计数】MediaLibrary 多个批量函数（addTagsToItems、removeTagsFromItems、setTags、addToGroup、removeFromGroup、clearProgressForKeys 回滚循环）直接遍历入参选集，调用方传入重复 key 时同一条目会被重复遍历与计数，与 BatchEditReport 按去重选集计数的提示口径不一致。修法：新增纯逻辑 BatchClearProgress.uniqueKeys（LinkedHashSet 保序去重、null 与空返空集、大小写敏感），六处批量循环首行收口为去重后遍历，重复 key 不重复计入变更；合法无重入参行为不变。setGroupItems 入参本走 LinkedHashMap 去重，合格不改。
+2. 【真实，已修-标签规范化同名并存冲突】标签改名或批量规范化时 Tech 与 tech 等大小写或空白异形名可并存为两份同义标签（仅靠小写归一在单次入口生效，跨条目改名无合并口径）。修法：BatchTags 新增纯逻辑 renamed（两侧先规范化、目标已存在合并去重保序、源不存在与同名与空目标原样返），与 normalizeAll 八个与 24 字符上限同口径；既有 added 与 removed 口径不变。
+3. 【真实，已修-批量已读覆盖仅登记条目但提示口径需收口】setReadOverride 与 setFavorite、setRatingForKeys 仅作用已登记条目，未登记条目静默跳过，调用方以选集总数提示会假装全部生效。修法随第一项去重后：批量变更数恒为实际变更，调用方以 BatchEditReport.line 呈现未生效数（既有口径），本次仅补去重与 renamed 纯逻辑，不改登记门槛，向后兼容。
+4. 【核查合格不改-删组残留与保险箱标签明文】deleteGroup 仅删 GroupRecord，条目留在 libraryItems 变未分组（与 removeFromGroup 同口径，删组不删条目系既有设计），孤儿密文在解析回填时按 liveKeys retainAll 清理，保险箱标签经 VaultMetadataCiphers 密封落盘、locked 时以密文保留且上锁清内存表（第131与161批），均不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch289MediaBatchBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算保序去重五档（null、空、重复三键、单键重复、大小写敏感）与 renamed 六档（合并同名、源缺失、同名、空目标、改到已存在、原位改新名）及分组重名与计数行与进度批量计数回归；旧第131、217批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（MediaLibrary 与 BatchClearProgress、BatchTags 同包无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 MediaLibraryAddResult 与 BatchEditReport 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：重复选集批量标签不重复计数、删组后条目变未分组不消失、Tech 改 tech 合并一份、保险箱条目标签落盘为密文、上锁后标签内存清零）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.176/331、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅去重与标签合并纯逻辑）、向后兼容（无重入参批量路径原样，仅重复入参与同义改名收口）。

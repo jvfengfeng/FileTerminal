@@ -589,7 +589,8 @@ object MediaLibrary {
     /** 批量添加标签（并集；规范化/上限见 BatchTags）。返回实际变更条目数。第131批：保险箱条目同步刷新标签密文缓存（落盘不写明文）。 */
     fun addTagsToItems(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         var changed = 0
-        for (key in keys) {
+        // 第289批：入参去重收口，重复 key 不重复计入变更（纯逻辑见 BatchClearProgress.uniqueKeys）
+        for (key in BatchClearProgress.uniqueKeys(keys)) {
             val old = libraryItems[key] ?: continue
             val next = BatchTags.added(old.tags, tags)
             if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++; if (isVaultKey(key)) refreshVaultTagCipherLocked(key, next) }
@@ -601,7 +602,7 @@ object MediaLibrary {
     /** 批量移除标签（差集）。返回实际变更条目数。第131批：保险箱条目同步刷新/清除标签密文缓存。 */
     fun removeTagsFromItems(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         var changed = 0
-        for (key in keys) {
+        for (key in BatchClearProgress.uniqueKeys(keys)) {
             val old = libraryItems[key] ?: continue
             val next = BatchTags.removed(old.tags, tags)
             if (old.tags != next) { libraryItems[key] = old.copy(tags = next); changed++; if (isVaultKey(key)) refreshVaultTagCipherLocked(key, next) }
@@ -614,7 +615,7 @@ object MediaLibrary {
     fun setTags(keys: Collection<String>, tags: Collection<String>): Int = synchronized(lock) {
         val normalized = normalizeTags(tags)
         var changed = 0
-        for (key in keys) {
+        for (key in BatchClearProgress.uniqueKeys(keys)) {
             val old = libraryItems[key] ?: continue
             if (old.tags != normalized) { libraryItems[key] = old.copy(tags = normalized); changed++; if (isVaultKey(key)) refreshVaultTagCipherLocked(key, normalized) }
         }
@@ -627,7 +628,8 @@ object MediaLibrary {
         val record = groups[groupId] ?: return 0
         var added = 0
         var nowDirty = false
-        for (key in keys) {
+        // 第289批：批量入组先去重，重复 key 不重复计入新增（幂等口径不变）
+        for (key in BatchClearProgress.uniqueKeys(keys)) {
             val title = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) "" else (libraryItems[key]?.title ?: titles[key] ?: key.substringAfterLast('/'))
             registerLibraryItemLocked(record.group.type, key, title)
             if (!record.itemKeys.contains(key)) {
@@ -645,7 +647,7 @@ object MediaLibrary {
     fun removeFromGroup(groupId: String, keys: Collection<String>): Int = synchronized(lock) {
         val record = groups[groupId] ?: return 0
         var removed = 0
-        for (key in keys) {
+        for (key in BatchClearProgress.uniqueKeys(keys)) {
             if (record.itemKeys.remove(key)) { record.itemAddedAt.remove(key); removed++ }
         }
         if (removed > 0) { scheduleSaveLocked(); bump() }
@@ -888,7 +890,7 @@ object MediaLibrary {
         if (changed > 0) {
             progress.clear(); progress.putAll(cleared)
             // 第216批：批量清进度同步回滚被清条目累计时长（日历按日累计不回滚）
-            for (k2 in keys) libraryItems[k2]?.let { libraryItems[k2] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
+            for (k2 in BatchClearProgress.uniqueKeys(keys)) libraryItems[k2]?.let { libraryItems[k2] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
             scheduleSaveLocked(); bump()
         }
         changed
