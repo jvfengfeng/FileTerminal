@@ -84,6 +84,19 @@ object AudioPlaybackGuard {
     // 第310批：睡眠定时跨切歌重置判定纯逻辑。轮询按「媒体键变化」侦测切歌：首次观测（上次键为空）
     // 只记账不重置；键变化且分钟档启用时重置冻结剩余（新条目从全额剩余起算，旧集剩余不在新集
     // 继续走）；键变化但未启用分钟档时不干预。调用方在进度轮询开头调用。
+    // Batch 320: queue rebuild (setMediaItems) may replace the item before the poll
+    // loop ever observed its media key, so previous==null yet a deadline/frozen
+    // remainder armed for the previous item still exists. In that case too the
+    // timed sleep must restart from full duration for the new item. Only when no
+    // deadline and no frozen remainder exist is the first observation a no-op.
+    fun shouldResetSleepOnItemChangeUnobserved(
+        previousMediaKey: String?,
+        currentMediaKey: String?,
+        sleepOption: Int,
+        hasArmedSleep: Boolean
+    ): Boolean =
+        previousMediaKey == null && currentMediaKey != null && hasArmedSleep && SleepTimer.isTimedMinutes(sleepOption)
+
     fun shouldResetSleepOnItemChange(
         previousMediaKey: String?,
         currentMediaKey: String?,

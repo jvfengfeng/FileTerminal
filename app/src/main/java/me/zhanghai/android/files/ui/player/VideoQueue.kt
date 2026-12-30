@@ -98,11 +98,14 @@ object VideoQueue {
     }
 
     /** 第133批：下一首/上一首纯逻辑（手动跳转）——无下一首/上一首回 -1（调用方据此淡置按钮/不 seek），
-     *  空表/单集时 next/prev 均 -1；下标越界钳制后判定。delta 方向：>0 向后至首个满足下标，<0 向前。 */
+     *  空表/单集时 next/prev 均 -1；下标越界钳制后判定。delta 方向：>0 向后至首个满足下标，<0 向前，==0 无动作回 -1。 */
     fun nextIndex(currentIndex: Int, size: Int, delta: Int = 1): Int {
         if (size <= 0) return -1
         val cur = clampIndex(currentIndex, size)
         if (cur < 0) return -1
+        // Batch 320: delta==0 is a no-op (stay). Previously it fell into the backward
+        // branch and jumped to the previous episode, contradicting the caller guard.
+        if (delta == 0) return -1
         return if (delta > 0) {
             if (cur < size - 1) cur + 1 else -1
         } else {

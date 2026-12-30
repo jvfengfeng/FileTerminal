@@ -864,7 +864,7 @@ private fun PlayerRoot(
                     if (startId != null && ResumePrompt.shouldPrompt(saved, dur)) {
                         resumePromptPosition = ResumePrompt.resumePosition(saved, dur)
                         player.pause()
-                    } else if (startId != null && IntroSkip.shouldSkip(introSkipIndex, saved)) {
+                    } else if (startId != null && IntroSkip.shouldSkipForItem(introSkipIndex, saved, dedupStart == player.currentMediaItemIndex)) {
                         // 新打开且无续播进度：自动跳到片头秒数（跳点由 IntroSkip 钳制到总时长-5 秒）；
                         // 仅本分支在首次就绪时执行一次，手动拖回开头不重复跳（无周期监听）
                         val skipPos = IntroSkip.skipPositionMs(introSkipIndex, dur)
@@ -1050,7 +1050,7 @@ private fun PlayerRoot(
             // 并复位上次播放态，避免旧集冻结剩余被带到新集继续走、或旧截止在新集到期误触发后立即重建。
             // 倍速为 ExoPlayer 会话级属性，同步 seek 切歌不改倍速（长按中不降速、松开恢复原速不变）。
             val sleepMediaKey310 = player.currentMediaItem?.mediaId
-            if (AudioPlaybackGuard.shouldResetSleepOnItemChange(lastSleepMediaKey, sleepMediaKey310, sleepOption)) {
+            if (AudioPlaybackGuard.shouldResetSleepOnItemChange(lastSleepMediaKey, sleepMediaKey310, sleepOption) || AudioPlaybackGuard.shouldResetSleepOnItemChangeUnobserved(lastSleepMediaKey, sleepMediaKey310, sleepOption, sleepDeadlineMs > 0L || sleepFrozenRemainingMs >= 0L)) {
                 sleepFrozenRemainingMs = SleepTimer.initialRemainingMs(sleepOption)
                 sleepDeadlineMs = if (playingNow) SleepTimer.resumeDeadlineMs(sleepFrozenRemainingMs, nowMs) else 0L
                 if (playingNow) sleepFrozenRemainingMs = -1L

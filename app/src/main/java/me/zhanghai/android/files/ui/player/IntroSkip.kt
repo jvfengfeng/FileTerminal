@@ -26,6 +26,13 @@ object IntroSkip {
     fun shouldSkip(index: Int, savedPositionMs: Long): Boolean =
         secondsOf(index) > 0 && savedPositionMs <= ResumePrompt.MIN_RESUME_MS
 
+    /** Batch 320: per-item intro-skip trigger. Only the first-ready item of a fresh
+     *  session (isFirstItem) may skip; auto-next / manual switches into later items
+     *  never re-apply the intro skip, so a resumed or freshly-entered later episode
+     *  is not forced past its opening. Remaining conditions mirror shouldSkip. */
+    fun shouldSkipForItem(index: Int, savedPositionMs: Long, isFirstItem: Boolean): Boolean =
+        isFirstItem && shouldSkip(index, savedPositionMs)
+
     /** 跳点位置毫秒：档位秒数×1000，钳制到不超过总时长-END_MARGIN_MS；档位为 0 或总长未知（≤0）时为 0。 */
     fun skipPositionMs(index: Int, durationMs: Long): Long {
         val target = secondsOf(index).coerceAtLeast(0).toLong() * 1000L

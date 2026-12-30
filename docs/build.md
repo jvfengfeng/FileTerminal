@@ -5624,3 +5624,18 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 reader/BmeBatch319NovelEpubTest（5 test，纯逻辑无需 Robolectric）：手工复算嵌套三层 NCX 各归其题（含单引号源、去 fragment 与 amp 实体）、NCX 目录相对解析、linear=no 封面页不入目录、非法实体（超界、溢出、代理码位）不崩溃且正文保留、奇数长不判 UTF-16 与 GBK 回归。既有第 125、203、278 批分章与编码用例须 CI 复核逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：真实嵌套 NCX 的 EPUB 目录对位、linear=no 封面书的章节数、含坏实体的书可读）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.206/361、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（无 linear 属性、单层 NCX、合法实体与正常编码逐值不变）。
+
+
+### 第320批：视频连播队列与睡眠定时边界复查（1.10.207/362）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（video autoplay next episode queue play next、sleep timer pause fade out、playback speed memory skip intro outro resume position）与 explain VideoQueue、SleepTimer、VideoLoop 定位 VideoQueue、SleepTimer、VideoLoop、PlaybackSpeed、IntroSkip、OutroSkip、AudioPlaybackGuard 与 PlayerActivity 轮询及过渡监听链路，再回源码核对下一集判定、队列编辑后当前项定位、播完停止口径、睡眠到时暂停与切集后计时延续、倍速跨集一致性、片头片尾跳过与续播位置冲突。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-队列跳转 delta 为零误跳上一集】ui/player/VideoQueue.nextIndex 对 delta 非正一律走向前分支，delta==0 时返回上一集下标与调用方视为无动作的守卫矛盾。修法：delta==0 恒回 -1 表示无动作，正负步长口径不变。
+2. 【真实，已修-片头跳过仅首次就绪守卫无逐集口径】IntroSkip.shouldSkip 只看档位与保存位置，调用方靠首次就绪只执行一次隐式保证；后续若复用该谓词于切集落点会误跳新集片头。修法：新增 shouldSkipForItem 纯谓词（须为会话首个条目才可跳，其余条件同旧口径），首次就绪分支传入首条目判定接线，旧 shouldSkip 逐值不变。
+3. 【真实，已修-队列重建后未观测切集的睡眠定时结转】睡眠重置判定要求上次媒体键非空，队列重建在轮询首次观测前替换条目时旧截止或冻结剩余会被带入新集。修法：AudioPlaybackGuard 新增未观测武装态判定（上次键为空、新键非空、已有武装截止或冻结且为分钟档才重置），轮询接线以现有截止与冻结状态传入；首次观测未武装与既有键变化判定逐值不变。
+4. 【核查合格不改-播完停止、倍速跨集、片尾与续播口径】播完停止经 OFF 模式与播完本集定时双路回上一集结尾并清定时成立；倍速为 ExoPlayer 会话级属性同步切集不改、菜单单写套用点与长按控制器原速同步成立；片尾跳过五条件（档位、总长、剩余、下一集、连播模式）与拖动守卫成立；续播落点尾距钳制与残留完成回零成立。均不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch320PlayerQueueTest（4 test，纯逻辑无需 Robolectric）：手工复算 delta 零无动作与正负步进回归、片头仅首集可跳三分支、未观测武装重置六分支与既有键变化对账、片尾与连播及睡眠全额回归。既有第 127、133、205、310 批断言须 CI 复核逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：队列编辑移除当前集后的落位、重建队列后睡眠不误触发、连播开关下片尾自动切集）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.207/362、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（非零步长、首集片头、已观测切集逐值不变）。
