@@ -10,6 +10,16 @@ object ShortcutEntryRules {
 
     // 保险箱阅读器深链（key 为 v 作用域）：未解锁时标题一律占位，不凭 EXTRA 携带的明文名展示；
     // 已解锁用真名，本地文件用真名。
+    // 第297批：APK 默认打开失效回退纯逻辑。记忆的默认动作在目标已删或为归档内路径时，
+    // 原调用点不经校验直达空页或底层失败；此口径目标不可走对应路径则回退询问（ASK），
+    // 不静默改记忆值本身。动作枚举与 OpenApkDefaultAction 同名同序，由调用方按名映射。
+    enum class OpenApkDefaultActionKind { INSTALL, VIEW, ASK }
+
+    fun effectiveApkAction(remembered: OpenApkDefaultActionKind, targetExists: Boolean, isArchivePath: Boolean): OpenApkDefaultActionKind {
+        if (!targetExists || isArchivePath) return OpenApkDefaultActionKind.ASK
+        return remembered
+    }
+
     fun displayName(key: String, rawName: String, vaultUnlocked: Boolean): String {
         val isVaultKey = key.startsWith("v:")
         return if (isVaultKey && !vaultUnlocked) "保险箱文件" else rawName

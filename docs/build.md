@@ -5301,3 +5301,16 @@ BMEOF
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超 2GiB 单文件写入通知进度非负且不超上限、取消后通知及时消失、多任务前台切换不残留、失败提示为结构化中文）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.183/338、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅本地任务进度钳制）、向后兼容（正常区间进度值不变）。
 BMEOF
+### 第297批：快捷方式小部件与默认打开边界修复（1.10.184/339）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查桌面快捷方式、小部件与文件关联默认打开：目标文件已删时快捷方式提示、保险箱快捷方式不泄露标题、默认打开选择记忆失效、无可用应用回退。先用 graphify query 快捷方式默认打开目标删除定位，再回源码核对 OpenFileActivity 目标存活门控、ShortcutEntryRules 标题占位、createShortcut 仅本地路径与启动器支持判定、OPEN_APK_DEFAULT_ACTION 记忆动作的调用点。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-APK默认动作记忆在目标失效时直达空页】openApk 按 Settings.OPEN_APK_DEFAULT_ACTION 记忆动作（INSTALL 或 VIEW）直接分发，未校验目标存活与归档路径；目标已删或为归档内 APK 时直达安装或浏览空页、底层失败无明确类别。修法：新增纯逻辑 ShortcutEntryRules.effectiveApkAction（目标不存在或归档内路径回退 ASK 询问，存活保留记忆），调用点先映射记住动作再经该判定回退分发，不改记忆设置值本身。
+2. 【核查合格不改-快捷目标已删提示与改名同步】OpenFileActivity 经 shouldOpenExternalTarget 校验路径存活（归档内放行交 FileJobService）后才启动查看器，已删给「文件不存在」提示不落空页；改名后 updatePinnedShortcutAfterRename 同步已固定快捷并删除时 disableShortcuts，口径成立。
+3. 【核查合格不改-保险箱标题与无应用回退】保险箱深链标题经 displayName 未解锁占位「保险箱文件」、保险箱节点不建本地桌面快捷（仅本地路径可建且归档拒绝，第161与229批）；无可用应用由 startActivitySafe 的 activity_not_found 提示与分享失败类别（第292批）承接，系统选择器记忆为系统侧口径本应用不另存，本批不硬改。
+
+#### 单测与约束核对
+- 新增 ui/BmeBatch297ShortcutBoundaryTest（2 test，纯逻辑无需 Robolectric）：手工复算存活保留 INSTALL 与 VIEW、已删与归档内回退 ASK、ASK 原样，以及外部目标存活门控与保险箱标题占位三档回归；旧第190批断言路径兼容。局部变量先声明后用，跨包 import 已核（ShortcutEntryRules 调用以全限定名且 Path.exists 扩展已在文件既有 import 内），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：APK 记忆 INSTALL 后目标删除回退询问弹窗、存活时仍直达安装、保险箱标题未解锁占位、桌面快捷点击已删给失效提示）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.184/339、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅默认动作回退纯逻辑）、向后兼容（目标存活时记忆动作不变）。
+BMEOF

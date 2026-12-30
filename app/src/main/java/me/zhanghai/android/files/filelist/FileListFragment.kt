@@ -1719,10 +1719,18 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             installApk(file)
             return
         }
-        when (Settings.OPEN_APK_DEFAULT_ACTION.valueCompat) {
-            OpenApkDefaultAction.INSTALL -> installApk(file)
-            OpenApkDefaultAction.VIEW -> viewApk(file)
-            OpenApkDefaultAction.ASK -> OpenApkDialogFragment.show(file, this)
+        // 第297批：记忆默认动作先经目标存活与归档判定回退（目标已删或归档内路径回退询问，不直达空页）
+        val rememberedAction = when (Settings.OPEN_APK_DEFAULT_ACTION.valueCompat) {
+            OpenApkDefaultAction.INSTALL -> me.zhanghai.android.files.ui.ShortcutEntryRules.OpenApkDefaultActionKind.INSTALL
+            OpenApkDefaultAction.VIEW -> me.zhanghai.android.files.ui.ShortcutEntryRules.OpenApkDefaultActionKind.VIEW
+            OpenApkDefaultAction.ASK -> me.zhanghai.android.files.ui.ShortcutEntryRules.OpenApkDefaultActionKind.ASK
+        }
+        val apkTargetExists = try { file.path.exists() } catch (e: Exception) { false }
+        val effectiveAction = me.zhanghai.android.files.ui.ShortcutEntryRules.effectiveApkAction(rememberedAction, apkTargetExists, file.path.isArchivePath)
+        when (effectiveAction) {
+            me.zhanghai.android.files.ui.ShortcutEntryRules.OpenApkDefaultActionKind.INSTALL -> installApk(file)
+            me.zhanghai.android.files.ui.ShortcutEntryRules.OpenApkDefaultActionKind.VIEW -> viewApk(file)
+            me.zhanghai.android.files.ui.ShortcutEntryRules.OpenApkDefaultActionKind.ASK -> OpenApkDialogFragment.show(file, this)
         }
     }
 
