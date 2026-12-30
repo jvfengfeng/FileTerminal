@@ -5499,3 +5499,17 @@ BMEOF
 - 新增 library/BmeBatch311SettingsBackupBoundaryTest（3 test，引 org.json 加 Robolectric 运行器）：手工复算 v 条目 toJson 不带 customCover 与标题、f 条目原样往返、外部备份 v 条目擅带字段恒丢弃；类型名映射六类与不符无键回退对账及自动上锁 120 与 999 与负值回默认 60 与 0 原样回归；标准目录同键同路径去重留首条、键尾随空格归一、路径尾回车剥离与坏行跳过对账。既有第 99、137、169、213、222、284 批断言逐值兼容。局部变量先声明后用，跨包仅测试内全限定名引用 Settings 与 VaultAutoLock，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（MediaItem 与 LibraryBackupData 仅用已核参数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱备份文件不含封面名与标题、错类型设置键打开设置页不崩且回默认、自动上锁档位切换即时生效、标准目录重复行与键带空格不再失效）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.198/353、暗码 6 位与节流保留、无新增网络权限与依赖、无新增设置项、保险箱不落明文、向后兼容（合法备份与合法设置值逐值不变，仅保险箱封面名剔除、错类型回退、解析去重三处收紧）。
+
+### 第312批：媒体库封面缩略图缓存边界复查（1.10.199/354）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（MediaThumbnails 保险箱锁定清理、自定义封面更换失效与失败重试淘汰）与 explain MediaThumbnails 定位 MediaThumbnails、CoverCacheKeys 与 CoverFileNames 及 MediaLibrary.setCustomCover 与 customCoverFile 链路，再回源码核对保险箱条目封面加密存储与上锁内存清理、自定义封面更换后旧缓存失效、视频首帧与漫画首页生成失败重试节流、缓存容量上限与淘汰、失效条目封面残留清理。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-coversDir 孤儿封面文件无启动清理】自定义封面文件的删除靠各业务入口在单条路径自觉调用 deleteCoverFilesLocked（移出媒体库、批量移出、节点删除 purge、恢复自动封面、换图删旧名、改名迁移）；崩溃、旧命名批次、迁移失败或条目经导入替换等路径没有兜底，孤儿文件在 filesDir/library_covers 内永久残留，保险箱密文封面亦同。修法：MediaLibrary.init 在 load 完成后按当前存活条目的 customCover 集合回收不在集合内的文件与 .tmp 写盘残留（CoverFileNames.isOrphanCoverFileName 纯判定），存活条目封面逐值不动，删除仅限 coversDir 内文件。
+2. 【真实，已修-源文件替换后旧指纹缓存键与失败账永久残留】自动封面以 size+mtime 指纹入键，源文件被替换后新图生成新指纹键入缓存，但旧指纹键的 Bitmap 仍在 24MB LruCache 内占位直至被容量淘汰，旧指纹的失败标记 failedAt 与 failedCount 以完整键记账后永不命中也永不清理；load 成功回填当前指纹键时此前完全不淘汰旧变体。修法：成功回填前按 CoverCacheKeys.autoKeyPrefix 前缀一并移除同条目其他指纹变体键（自定义变体排除），失败账本同前缀清理仅留当前键。
+3. 【真实，已修-失败账本集合无容量上限】failedAt 与 failedCount 以完整缓存键为键且无任何淘汰，条目被删、源替换、节点删除等路径只在恰好调用 invalidate 或 clearVault 时清同基键，漏调路径下长会话浏览数千条损坏媒体会把两个 synchronizedMap 无界堆积。修法：新增 CoverCacheKeys.FAILED_TRACK_MAX_KEYS 为 512 与 shouldEvictOldestFailure 纯判定，MediaThumbnails.recordFailure 收口记账——新键入账前达上限先按失败时刻淘汰最旧一条（双账同进同退），同键重复失败只更新时刻与连败计数不触发淘汰；退避阶梯（60 秒起、指数至 15 分钟封顶）逐值不变。
+4. 【核查合格不改-加密存储、上锁清理、换图失效、首帧与首页生成及 LRU 容量】保险箱自定义封面经 VaultMetadataCiphers.sealChunk 分块加密落盘 .enc，读取走 openChunk 仅内存不落明文，锁定态 loadCustomCoverBytes 与 cached 恒返回 null，clearVault 经 onBeforeLock 按首竖线后条目键判保险箱清理内存图与失败账，生成期间上锁不回填防迟到写入复活；换图以内容短哈希入键，旧哈希自定义变体在解码成功时一并淘汰，恢复自动封面时对自定义集合整组清空，手动刷新仅失效自动键与失败标记保留自定义；视频首帧经 MediaMetadataRetriever 加权缩放至 420，保险箱走 VaultMediaDataSource 随机解密不落临时文件，漫画首页经 MangaBooks 以 256MB 上限护栏开关后首图采样；内存缓存为 24MB LruCache 按 byteCount 计量淘汰，失败重试 60 秒起指数退避。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 ui/media/BmeBatch312CoverCacheBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算失败账本上限 512 的触发与未触发边界及退避 0 次 60 秒、1 次 120 秒回归；自动键前缀对旧指纹变体命中、新键精确匹配、异条目与异类型不命中、自定义归属排除与 v 条目前缀对账；孤儿判定存活内不孤儿、集合外孤儿、空集合全孤儿与 coverFileName 派生对账。既有第 112、132、202、215、281 批断言逐值兼容。局部变量先声明后用，跨包仅测试内引用-coverFileNames 与 MediaLibrary 内同包调用无新增 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（未新增数据类构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：删条目或崩后重启 coversDir 孤儿被清且存活封面完好、源文件替换后旧图不再串回且长会话失败账本有界、保险箱锁定时封面内存仍清空）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.199/354、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（合法封面与存活文件逐值不变，仅孤儿回收、旧指纹淘汰与失败账本有界三处收紧）。

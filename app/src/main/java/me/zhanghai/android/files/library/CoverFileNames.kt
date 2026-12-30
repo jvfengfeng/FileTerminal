@@ -12,6 +12,12 @@ object CoverFileNames {
         return h.toString(16).padStart(8, '0')
     }
 
+    // 第312批：启动清理孤儿封面文件的纯判定。coversDir 中文件名不在当前存活条目
+    // customCover 集合内视为孤儿（条目被删、旧命名批次残留、恢复自动封面后残留）。
+    // 本地明文与保险箱密文同口径一并回收；.tmp 写盘残留由 MediaLibrary.init 单独清理。
+    fun isOrphanCoverFileName(fileName: String, liveCoverNames: Set<String>): Boolean =
+        fileName !in liveCoverNames
+
     fun coverFileName(key: String): String {
         val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val vault = key.startsWith("v:")

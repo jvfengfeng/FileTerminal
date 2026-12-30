@@ -220,15 +220,37 @@ object MediaThumbnails {
         if (bitmap != null) {
             // 第202批：生成期间已上锁则不回填自动封面缓存，防 clearVault 后迟到写入复活锁定态图
             if (!(key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true)) {
+                // 第312批：源文件已替换（指纹变了）时旧指纹键一并淘汰，避免旧图在 24MB 内存缓存里永久占位等回串，
+                // 失败账本同口径：仅当前指纹键的账目保留，旧指纹失败标记一并清掉。
+                val stalePrefix = CoverCacheKeys.autoKeyPrefix(key, type)
+                cache.snapshot().keys.filter { it.startsWith(stalePrefix) && it != ck && !CoverCacheKeys.isCustomCoverKey(it, key, type) }.forEach { cache.remove(it) }
                 cache.put(ck, bitmap)
             }
             failedAt.remove(ck)
             synchronized(failedCount) { failedCount.remove(ck) }
+            synchronized(failedAt) { failedAt.keys.filter { it.startsWith(CoverCacheKeys.autoKeyPrefix(key, type)) && it != ck }.toList().forEach { failedAt.remove(it) } }
+            synchronized(failedCount) { failedCount.keys.filter { it.startsWith(CoverCacheKeys.autoKeyPrefix(key, type)) && it != ck }.toList().forEach { failedCount.remove(it) } }
         } else {
-            failedAt[ck] = System.currentTimeMillis()
-            synchronized(failedCount) { failedCount[ck] = (failedCount[ck] ?: 0) + 1 }
+            recordFailure(ck)
         }
         return bitmap
+    }
+
+    // 第312批：失败账本记账收口——写入前若已达上限先淘汰最旧一条（按失败时刻），使 failedAt 与 failedCount 有界；
+    // 同键重复失败只更新时刻与连败计数，不触发淘汰。双账同键同进同退，避免一侧先被掏空后退避档位错位。
+    private fun recordFailure(cacheKey: String) {
+        val now = System.currentTimeMillis()
+        synchronized(failedAt) {
+            if (cacheKey !in failedAt && CoverCacheKeys.shouldEvictOldestFailure(failedAt.size)) {
+                val oldestKey = failedAt.minByOrNull { it.value }?.key
+                if (oldestKey != null) {
+                    failedAt.remove(oldestKey)
+                    synchronized(failedCount) { failedCount.remove(oldestKey) }
+                }
+            }
+            failedAt[cacheKey] = now
+        }
+        synchronized(failedCount) { failedCount[cacheKey] = (failedCount[cacheKey] ?: 0) + 1 }
     }
 
     /** 第132批：取自定义封面原始字节（保险箱解密字节仅内存不落盘；锁定/缺失/超限回 null），供哈希键与解码共用。 */

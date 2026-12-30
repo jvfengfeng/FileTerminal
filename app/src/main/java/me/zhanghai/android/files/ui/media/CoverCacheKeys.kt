@@ -76,4 +76,17 @@ object CoverCacheKeys {
         return ms
     }
     fun failureRetryMs(prevFailures: Int, lastFailureAtMs: Long, nowMs: Long): Long = failureRetryMs(prevFailures)
+
+    // 第312批：失败标记账本容量上限纯逻辑。failedAt 与 failedCount 以完整缓存键记账且无淘汰，
+    // 条目被删、源文件被替换（指纹变化）后旧键永不命中也永不被清，长会话中无限累积。
+    // 调用方在记账超过上限时按 failTime 淘汰最旧条目（见 MediaThumbnails.recordFailure）。
+    const val FAILED_TRACK_MAX_KEYS: Int = 512
+
+    /** 当前失败账本键数是否已达淘汰阈值（纯判定）：达到上限时触发最旧淘汰，使集合有界。 */
+    fun shouldEvictOldestFailure(failureKeyCount: Int): Boolean =
+        failureKeyCount >= FAILED_TRACK_MAX_KEYS
+
+    /** 源文件指纹变化后应清理的旧自动封面键段（纯逻辑）：所有指纹变体（裸键含指纹段）与失败标记同基不同段，
+     *  调用方按此前缀在快照中一并移除，避免旧指纹图与旧失败账在新指纹下永久残留。 */
+    fun autoKeyPrefix(key: String, type: String): String = autoKey(key, type) + "|"
 }

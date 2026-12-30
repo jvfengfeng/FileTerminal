@@ -190,6 +190,18 @@ object MediaLibrary {
             File(appContext!!.filesDir, "library.json.bak.tmp").delete()
         }
         load()
+        // 第312批：启动清理 coversDir 孤儿封面文件——条目移出、恢复自动封面、改名迁移失败等路径
+        // 在单条删除时清文件，但崩溃或旧命名批次可能留下不在存活集合内的文件；仅删不在
+        // 当前 customCover 集合内的，存活条目封面逐值不动；.tmp 残留一并回收。
+        runCatching {
+            val dir = File(appContext!!.filesDir, "library_covers")
+            val live = synchronized(lock) { libraryItems.values.mapNotNull { it.customCover?.substringAfterLast('/')?.takeIf { n -> n.isNotEmpty() } }.toSet() }
+            dir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                val orphan = f.name.endsWith(".tmp") || CoverFileNames.isOrphanCoverFileName(f.name, live)
+                if (orphan) f.delete()
+            }
+        }
     }
 
     /** 等待后台 writer 排空（可等待的 flush）：重 init/删数据目录前调用，避免旧数据被写回。超时返回 false。 */
