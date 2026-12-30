@@ -137,6 +137,10 @@ object SearchFilter {
         }
     }
 
+    /** 第306批：全部命中均被隐藏开关过滤时的空状态文案——文件夹并非真空，旧口径误报「这里还没有文件」。 */
+    fun hiddenOnlyEmptyHint(): String =
+        "这里只有隐藏文件。打开工具栏菜单里的「显示隐藏文件」就能看到它们。"
+
     /** 筛选摘要（供对话框头部/工具栏）：空筛选空串；非空拼类型 + 大小 + 时间片段。 */
     fun summaryLine(filter: Filter): String {
         val f = filter.normalized

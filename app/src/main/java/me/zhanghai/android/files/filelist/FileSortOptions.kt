@@ -20,7 +20,7 @@ data class FileSortOptions(
     fun createComparator(): Comparator<FileItem> {
         var comparator = compareBy<FileItem> {
             NAME_UNIMPORTANT_PREFIXES.any { prefix -> it.name.startsWith(prefix) }
-        }.thenBy { it.nameCollationKey }
+        }.thenBy { it.nameCollationKey }.thenBy { it.path.toString() }
         when (by) {
             // Nothing to do.
             By.NAME -> {}

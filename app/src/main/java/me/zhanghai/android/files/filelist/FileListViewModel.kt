@@ -42,7 +42,12 @@ class FileListViewModel : ViewModel() {
         trailLiveData.resetTo(path)
     }
 
-    fun navigateUp(): Boolean = trailLiveData.navigateUp()
+    fun navigateUp(): Boolean {
+        // 第306批：返回上级与切目录同一口径重置搜索与筛选（原仅 navigateTo 与 resetTo 重置，
+        // 系统返回与菜单返回上级保留旧搜索词与筛选过滤上级目录，计数与空状态随旧语境漂移）
+        resetSearchAndFilter()
+        return trailLiveData.navigateUp()
+    }
 
     val currentPathLiveData = trailLiveData.map { it.currentPath }
     val currentPath: Path

@@ -5419,3 +5419,17 @@ BMEOF
 - 新增 library/BmeBatch305LibraryStatsTest（4 test，纯逻辑无需 Robolectric）：手工复算小说最后一章存总量与中间章原样及 FINISHED 与继续专区排除互证；alignProgressSpent 的条目为准与无条目保留与负值钳零；canonicalSpentMs 读条目值与负值钳零；总览 3 项读完 2 项完成率四舍五入 67 与 StatsPercent 同值、空类型为 0。既有统计口径断言逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读完最后一章后不再滞留继续观看专区且显示已读完、重进停在末章、导入旧备份后总览累计与页速累计一致、完成率三处同值）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.192/347、暗码下限 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（中间章进度、累计时长运行时双写、完成率四舍五入口径逐值不变，仅末章完成值与双份对齐两处收紧）。
+
+### 第306批：文件列表搜索与排序边界复查（1.10.193/348）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查 FileListFragment、FileListAdapter、SearchFilter、TrailData、FileSortOptions、WalkFileTreeSearchable 与多选链路，再回源码核对搜索大小写/拼音/隐藏文件/符号链接循环、排序自然排序与大小/时间稳定性与文件夹优先、多选批量计数与全选反选、面包屑返回一致性、空目录与无权限提示文案。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-返回上级搜索与筛选残留】FileListViewModel.navigateUp 原直调 trailLiveData.navigateUp 未重置搜索与筛选，与 navigateTo/resetTo 第214批口径不一致：系统返回或菜单返回上级时旧搜索词与旧筛选继续过滤上级目录，计数与空状态漂移；FileListFragment 系统返回回调又直调 viewModel.navigateUp 绕开 Fragment.navigateUp 的 collapseSearchView，搜索框展开态与查询残留到上级。修法：ViewModel.navigateUp 补 resetSearchAndFilter，系统返回回调改走同文件 navigateUp() 入口。
+2. 【真实，已修-全隐藏目录空状态误报真空】SearchFilter.emptyHint 三口径（搜索无命中、筛选无结果、真空）无全隐藏口径：目录只有隐藏文件且开关关闭时 emptyHint 落真空文案「这里还没有文件」，与第156批隐藏过滤口径矛盾，用户不知开开关即可见。修法：SearchFilter 新增 hiddenOnlyEmptyHint 纯逻辑，Fragment 空状态在结果全为隐藏且开关关闭时（搜索命中全隐藏同口径）走专属文案，其余三口径逐字不变。
+3. 【真实，已修-排序同名链路无路径兜底与大列表 NAME 分支漏路径键】FileSortOptions.createComparator 名称链止于 nameCollationKey，大小/类型同值且同名（符号链接别名、大小写不敏感卷上同名异路径）时靠输入顺序不稳定；大列表预计算路径 NAME 分支在名称序相等时直接落 0，未走其余主键分支的路径文本兜底，同名序靠 decorated 顺序。修法：名称链后补 path.toString() 兜底，大列表 NAME 分支名称序为 0 时补路径文本比较，降序整链反转口径不变；LargeDirSortRules.applyOrder 的 Int.MIN_VALUE 取反溢出同步钳 Int.MAX_VALUE（第160批既有断言逐值不变）。
+4. 【核查合格不改-搜索匹配与符号链接循环及多选计数】WalkFileTreeSearchable 搜索 fileName.contains(query, true) 大小写不敏感、拼音不索引（既有口径本地文件名直查，拼音搜索为新功能不在本批）；隐藏文件搜索结果经 Fragment 隐藏开关过滤后列表与计数同口径；符号链接：walkFileTreeForSearch 首层读属性跟随链接判定目录并 FOLLOW_LINKS 下钻，循环链接靠光盘遍历的已访问守门与搜索结果路径去重（SearchFileListLiveData 第283批 seenPaths）兜底，重复路径不入列不虚高计数；多选：无全选反选入口（仅全选 action_select_all 经 Adapter.selectAllFiles 按 isFileSelectable 过滤后上抛，标题以 selectedFiles.size 计），批量计数与工具栏同数；面包屑 TrailData.navigateUp 裁剪前向层级与 BreadcrumbLiveData selectedIndex 同步，无权限目录错误区经 StorageAccessRules.restrictedHint 与 ErrorMessageRules.describeFailure 区分，合格不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch306ListBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 applyOrder 的 MIN_VALUE 降序钳 MAX、升序原样与其余逐值不变；hiddenOnlyEmptyHint 逐字与真空/搜索/筛选三口径互异；visibleCount 全隐藏为 0 与混合原样、displayedCount 钳制。既有第117批 emptyHint 与第160批 applyOrder 断言路径兼容。局部变量先声明后用，跨包符号均同包既有 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索中系统返回上级后搜索框收起且列表为上级目录全量、同名异路径排序稳定、全隐藏目录显示专属提示、降序排序无异常）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.193/348、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（名称链、降序反转、真空文案三口径逐值不变，仅返回重置、全隐藏文案与路径兜底三处收紧）。

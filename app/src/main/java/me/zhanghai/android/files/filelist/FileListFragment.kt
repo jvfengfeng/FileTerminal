@@ -301,7 +301,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         addOnBackPressedCallback(
             object : OnBackPressedCallback(false) {
                 override fun handleOnBackPressed() {
-                    viewModel.navigateUp()
+                    // 第306批：系统返回走与菜单返回上级同一入口（先收起搜索框再返回上级），原直调致搜索框展开态与查询残留到上级目录
+                    navigateUp()
                 }
             }
                 .also { callback ->
@@ -734,7 +735,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         // 第 117 批：空状态文案跟随搜索/筛选口径（纯逻辑 SearchFilter.emptyHint），真空/搜不到/筛不到分开说；加载与错误态仍由 progress/errorText 单独显示不混淆
         // CI #211：Binding.emptyView 声明为 View 无 text 属性（布局中实为 TextView），与 errorText 同型经 (binding.emptyView as? TextView) 取文本视图写入，不改 Binding 声明口径
         if (showEmptyNow) {
-            val emptyHintText = SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
+            // 第306批：加载结果全为隐藏文件且开关关闭时专属提示隐藏口径，不误报真空（搜索命中全隐藏同口径）
+            val allHiddenOnly = !showHiddenNow && hasFiles && visibleCountNow <= 0
+            val emptyHintText = if (allHiddenOnly) SearchFilter.hiddenOnlyEmptyHint()
+            else SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
             (binding.emptyView as? TextView)?.text = emptyHintText
         }
         binding.emptyView.fadeToVisibilityUnsafe(showEmptyNow)

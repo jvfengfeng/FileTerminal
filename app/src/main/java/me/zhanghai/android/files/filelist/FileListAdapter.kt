@@ -203,7 +203,11 @@ class FileListAdapter(
                     } else {
                         nameCmp
                     }
-                    result = LargeDirSortRules.applyOrder(nameOrderCmp, descending)
+                    result = if (nameOrderCmp != 0) {
+                        LargeDirSortRules.applyOrder(nameOrderCmp, descending)
+                    } else {
+                        LargeDirSortRules.applyOrder(aKey.pathText.compareTo(bKey.pathText), descending)
+                    }
                 } else if (primaryCmp != 0) {
                     result = LargeDirSortRules.applyOrder(primaryCmp, descending)
                 } else if (aKey.unimportantRank != bKey.unimportantRank) {

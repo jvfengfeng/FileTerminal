@@ -35,5 +35,9 @@ object LargeDirSortRules {
     }
 
     /** 方向应用：降序时整链反转（与既有 reversedCompat 口径一致），其余原样。 */
-    fun applyOrder(raw: Int, descending: Boolean): Int = if (descending) -raw else raw
+    fun applyOrder(raw: Int, descending: Boolean): Int = when {
+        !descending -> raw
+        raw == Int.MIN_VALUE -> Int.MAX_VALUE
+        else -> -raw
+    }
 }
