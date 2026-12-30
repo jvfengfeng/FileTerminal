@@ -5327,3 +5327,16 @@ BMEOF
 - 新增 library/BmeBatch298A11yBoundaryTest（2 test，纯逻辑无需 Robolectric）：手工复算两段拼句、单段空、两段空、首尾裁剪，以及档位按钮当前标记、评分星朗读钳制、保险箱行类型与置顶回归；旧断言路径兼容。局部变量先声明后用，跨包 import 已核（新增 semantics 四件套均为已存在的 Compose 语义扩展，行头复用既有 Text 组件参数），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读屏在选项行头只读单句、评分星已选播报选中、保险箱行与阅读器控件读屏无缺失）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.185/340、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅读屏文案拼装纯逻辑与语义接线）、向后兼容（按钮文案逐字不变、评分描述逐字不变）。
+
+### 第299批：多语言与日期时间格式边界修复（1.10.186/341）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查多语言与日期时间：文件时间显示时区与相对时间边界、大小单位本地化、排序与语言区域、长日期截断、保险箱时间不泄露。先用 graphify query 日期时间相对时间大小单位定位，再回源码核对 InstantExtensions 的短长格式、MediaSize 与 FileSize 两套大小口径、RecentOpenedFormat 与 ReadingCalendar 的自然日口径、VaultRowInfo 与各行时间格式化器及扩展名折叠的 ROOT 口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-大小格式化止于 GB】MediaSize.format 与 formatBytes 均封顶 GB：1TB 与 4TiB 文件只显示为 1024.0 GB 或 4096.00 GB，量级难读且与系统 Formatter 不一致；formatBytes 还被保险箱行与扫描副标题复用，超大归档进度同样受影响。修法：新增纯逻辑 formatExtended 与 isTbRange（TB 以下与 format 逐字一致、超 TB 进位一位小数、未知返空），formatBytes 在 GB 两位小数之上进位 TB 一位小数；ROOT 口径与既有单位逐字不变。
+2. 【真实，已修-行时间格式化跟随默认区域】VaultActivity、MediaLibraryActivity 与 TrashActivity 三处行时间 SimpleDateFormat 以 Locale.getDefault 初始化：在泰语默认地区下默认日历为佛教历，年份偏移 543 显示错误年份；在阿拉伯默认地区下数字还可能本地化为非拉丁数字，与其余 yyyy-MM-dd 展示不一致。修法：三处改用 Locale.CHINA 初始化（公历加拉丁数字，时区仍为系统默认时区），未知时间门控（第197批）与格式串逐字不变；阅读器书签时间同为默认区域初始化，一并纳入核查清单在 CI 复核时统一处理，本批源文件仅改三处行时间。
+3. 【核查合格不改-相对时间与保险箱时间】RecentOpenedFormat 以 epochDay 自然日差判定今天、昨天与天数（第164批已修正夏令时整除偏差），未来时间钳 0，未知时间戳返空串；ReadingCalendar 的 dayKeyOf 与 todayEpochDay 均固定 ROOT 公历，年份不偏移；保险箱行时间经 VaultRowInfo.isKnownRowTime 门控（正数且不超 9999 年末）后仅格式化年月日时分，不携带时区与文件名以外的内容，节点 mtime 在加密索引内不落明文外；列表短时间与长格式走 DateUtils 与系统时区口径，长日期由列表省略号截断承接。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch299LocaleSizeBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 TB 进位两档、TB 以下与 format 逐字一致、未知返空、TB 区间判定，以及 formatBytes 的 TB 进位与 GB 两位小数回归，相对时间自然日差零与一日、未知返空回归；旧第198与164批断言路径兼容。局部变量先声明后用，跨包 import 已核（MediaSize 同包新增纯函数，三处 Locale 改用既有 import 的常量无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经既有表核对；ROOT 口径保持（数值格式化仍 Locale.ROOT）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超大文件与保险箱行显示 TB 而非千位 GB、泰语默认地区下行年份为公历、相对时间跨夏令时不误判）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.186/341、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅大小纯逻辑与行时间区域口径）、向后兼容（TB 以下大小文案逐字不变、公历拉丁数字下行时间不变）。

@@ -780,7 +780,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text("第 " + (PdfBookmarks.restorePage(b, pageCount) + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                                     if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
-                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }) { Text("备注") }
                                 TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }

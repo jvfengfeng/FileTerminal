@@ -1006,7 +1006,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text("第 ${MangaHighlightPages.restorePage(b, pageCount) + 1} 页" + if (MangaHighlightPages.displayTotal(b, pageCount) > 0) " / 共 ${MangaHighlightPages.displayTotal(b, pageCount)} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                             // 第121批：AlertDialog 面（主题 surface）上次要文字改主题次要色，深色模式下原浅灰 BDBDBD 与浅色面融为一体（浅色模式不变浅灰、不改）
                             if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (MangaBookmarkNote.canEdit(key)) TextButton(onClick = { editingMangaBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }

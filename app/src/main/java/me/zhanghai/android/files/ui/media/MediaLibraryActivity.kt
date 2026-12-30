@@ -3130,7 +3130,7 @@ private fun progressSummary(progress: MediaProgress): String =
     ProgressSummaryText.summary(progress.type, progress.value, progress.total)
 
 // Batch113: shared formatter instance (was allocated per call site each recomposition)
-private val mediaRowTimeFormatter = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+private val mediaRowTimeFormatter = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 
 // 第197批：未知时间（<=0 或超 9999 年）返空串，调用方拼接时省略该段，避免显示 1970 年误导文案
 private fun formatTime(time: Long): String =

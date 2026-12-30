@@ -25,6 +25,22 @@ object MediaSize {
         }
     }
 
+    // 第299批：TB 档纯逻辑补齐。原 format 与 formatBytes 均止于 GB，4TiB 文件在媒体库与保险箱
+    // 进度只显示为 4096.0 GB，量级难读且与系统格式化不一致；此函数超 TB 区间进位，
+    // TB 以下与 format 逐字一致（未知返空、KB 及以上一位小数），供两处格式化复用。
+    fun formatExtended(bytes: Long): String {
+        val b = normalize(bytes)
+        if (b == UNKNOWN) return ""
+        val tb = 1024L * 1024L * 1024L * 1024L
+        return if (b < tb) format(b) else oneDecimal(b, tb.toDouble()) + " TB"
+    }
+
+    /** 人读格式化两断言回归口径：TB 以下与 format 一致的判定纯函数。 */
+    fun isTbRange(bytes: Long): Boolean {
+        val b = normalize(bytes)
+        return b != UNKNOWN && b >= 1024L * 1024L * 1024L * 1024L
+    }
+
     /** 旧副本统一口径：B 整、KB/MB 一位小数、GB 两位小数；负数钳 0。供扫描副标题/保险箱进度复用，行为与被删副本逐字一致。 */
     fun formatBytes(bytes: Long): String {
         val b = bytes.coerceAtLeast(0L)
@@ -33,7 +49,9 @@ object MediaSize {
         if (kb < 1024.0) return String.format(Locale.ROOT, "%.1f KB", kb)
         val mb = kb / 1024.0
         if (mb < 1024.0) return String.format(Locale.ROOT, "%.1f MB", mb)
-        return String.format(Locale.ROOT, "%.2f GB", mb / 1024.0)
+        val gb = mb / 1024.0
+        if (gb < 1024.0) return String.format(Locale.ROOT, "%.2f GB", gb)
+        return String.format(Locale.ROOT, "%.1f TB", gb / 1024.0)
     }
 
     private fun oneDecimal(bytes: Long, unit: Double): String {

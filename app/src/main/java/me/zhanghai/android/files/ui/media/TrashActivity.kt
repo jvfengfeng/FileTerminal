@@ -99,7 +99,7 @@ private fun TrashRoot(onExit: () -> Unit) {
 
     LaunchedEffect(Unit) { reload() }
 
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA) }
 
     Scaffold(
         topBar = {
