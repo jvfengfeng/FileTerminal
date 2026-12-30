@@ -16,7 +16,8 @@ object VaultSearch {
     /** 搜索结果：节点与其所在文件夹路径（根目录用空串表示）。 */
     data class Hit(val node: VaultNode, val pathLabel: String)
 
-    fun normalizeKeyword(raw: String?): String = (raw ?: "").trim()
+    /** 第283批：保险箱搜索查询归一与本地搜索统一走 SearchKeywordGuard.normalizeQuery（全角转半角、截断 255），避免全角词在保险箱搜不到、本地搜得到的不一致；空/纯全角空格归空。 */
+    fun normalizeKeyword(raw: String?): String = SearchKeywordGuard.normalizeQuery(raw)
 
     /** 第 117 批：保险箱搜索空状态文案（纯逻辑）：空关键词提示下一步、关键词无命中带关键词回显与下一步，真空与搜不到分开说。 */
     fun searchEmptyHint(rawKeyword: String?): String {
@@ -36,8 +37,9 @@ object VaultSearch {
 
     // 第234批：搜索命中计数行单行口径——截断时计数与截断提示合并为一行，避免计数行与下方截断提示同义重复两行
     fun matchCountLine(matchCount: Int, shownCount: Int): String {
-        val shown = shownCount.coerceAtLeast(0)
-        return if (isTruncated(matchCount)) "找到多于 " + MAX_RESULTS + " 项，仅显示前 " + shown + " 项；请缩小关键词范围" else "找到 " + shown + " 项"
+        val matches = matchCount.coerceAtLeast(0)
+        val shown = shownCount.coerceIn(0, if (isTruncated(matches)) MAX_RESULTS else matches)
+        return if (isTruncated(matches)) "找到多于 " + MAX_RESULTS + " 项，仅显示前 " + shown + " 项；请缩小关键词范围" else "找到 " + matches + " 项"
     }
 
     // 第246批：搜索命中行长名手动截断纯逻辑。命中行名走 Compose 单行省略已安全，但命中行点击前需

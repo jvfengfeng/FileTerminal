@@ -5111,3 +5111,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch282TrashBoundaryTest（4 test，纯逻辑无需 Robolectric）：手工复算实际汇总 150 与溢出钳 MAX、按实际淘汰最新保留（实测 300 上限 250 淘 a 后剩 200）、未超限返空与缺失按 0、恢复标题三档（需更新/同名/无标题）、保险箱饱和加三档与 summarize 溢出钳 MAX；旧第196批登记口径与第79/129批汇总断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（接入均为既有符号，TrashActivity 与 VaultActivity 各新增一处 library import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经 Entry 与 Reminder 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改名恢复后本地条目在媒体库新键可见、保险箱自定义显示名不被覆盖、登记偏小而实际超限时按实际淘汰、占用显示不回绕为负、批量部分失败仍逐项如实）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.169/324、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅标题跟随走既有加密标题通道、容量实测只读元数据与私目录 payload 长度）、向后兼容（登记计划与既有过期/逐项汇总与冲突命名不变，仅终判口径与溢出与标题跟随收口）。
+
+### 第283批：文件搜索历史与结果边界修复（1.10.170/325）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查文件搜索：搜索历史去重与上限、空关键词与特殊字符、保险箱搜索结果在上锁后残留、搜索取消与结果竞态、结果计数与实际列表不一致、长路径结果截断。先用 graphify query 文件搜索历史与结果与 explain SearchFileListLiveData 定位，再回源码核对 SearchKeywordGuard 归一与锁定清零、VaultSearch 归一与计数行、WalkFileTreeSearchable 遍历与 SearchFileListLiveData 代次守卫及 FileListFragment 副标题计数口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-保险箱搜索归一弱于本地】VaultSearch.normalizeKeyword 仅 trim，本地搜索走 SearchKeywordGuard.normalizeQuery（全角转半角、截断 255 字），全角关键词在保险箱搜不到、本地搜得到，超长查询口径也不一致。修法：VaultSearch.normalizeKeyword 改走同一 SearchKeywordGuard.normalizeQuery（同包无新增 import），保留空与纯全角空格归空；第123批与第79批等「trim 等值」断言在半角短词下不变。
+2. 【真实，已修-本地搜索结果同路径重复入列与计数虚高】WalkFileTreeSearchable 以 interval 节流回调，同路径可因符号链接别名或进度重发多次到达，SearchFileListLiveData 无去重直接累加，列表出现重复行、副标题计数与去重后列表不一致；失败分支读 valueCompat.value 在首回调发出前可能取到初始 Loading 空表，把已扫命中丢弃。修法：SearchFileListLiveData 新增 seenPaths 集合（loadValue 时清、回调按 path.toString() 去重保留首次顺序），失败时以已累积的 fileList 快照作 Failure 值而非回读 LiveData 当前值；SearchFilter 新增 dedupPaths 纯逻辑与 clampShown 计数钳制，countLine 与 subtitleLine 统一钳 shown 不超过 total、负值归零。占用与上限：本地结果仍靠代次守卫防旧任务回写。
+3. 【真实，已修-保险箱计数行可与真实命中不一致】VaultSearch.matchCountLine 未截断分支直接显示 shown 入参，调用方若传入列表大小与 searchMatchCount 因 remember 键时序漂移不一致会报错数；截断分支 shown 可超过上限。修法：matchCountLine 改为未截断显示真实命中 matchCount、截断时 shown 钳上限 200 且负值归零、matchCount 负值归零；与第234批正常档（3/3、201/200、250/150）保持一致。
+4. 【核查合格不改-历史与上锁残留与取消竞态与长路径】全仓无搜索历史/建议表（SearchKeywordGuard 已明确无历史存储，不新增强制记忆，去重与上限无对象）；保险箱搜索词经 clearedOnLock 上锁清零、页面销毁 cleared() 清零、结果随 showSearch 分支销毁且锁定时界面不渲染，残留口径成立；取消竞态已由第214批代次守卫覆盖（loadValue 与 close 均递增、回调先核代次），本次只补同代次内去重与失败保留；本地结果单行省略与长路径截断已有 DialogText 口径，保险箱命中行 displayHitName 第246批保留扩展名截断成立。不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch283SearchBoundaryTest（4 test，纯逻辑无需 Robolectric）：手工复算全角转半角 ABC、全角空格归空、超长 255 截断、clampShown 四档与 countLine 两档、dedupPaths 保序去重与大小写敏感、matchCountLine 未截断以真实命中为准与截断负值钳 0 与负 matchCount 归零；旧第234批计数行正常档与第123批归一与第239批副标题断言经钳制后在合法入参下保持兼容。局部变量先声明后用，跨包 import 已核（VaultSearch 与 SearchKeywordGuard 同包、SearchFileListLiveData 新增 java.util 标准 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 Filter 与 Entry 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：全角词在保险箱与本地同命中、超长查询截断不崩、含符号链接目录搜索不重复行、搜索中途失败保留部分命中、截断时计数行与列表大小一致、保险箱上锁后搜索词与结果不残留）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.170/325、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅归一统一走既有纯逻辑、锁定清零路径不变）、向后兼容（合法计数与半角短词口径不变，仅超限/全角/重复路径/漂移计数收口）。

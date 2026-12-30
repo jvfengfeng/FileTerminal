@@ -114,9 +114,16 @@ object SearchFilter {
         val isDirectory: Boolean
     )
 
+    /** 第283批：结果计数钳制——shown 与 total 均负值归零、shown 不超过 total，避免计数大于列表实际（长路径重名合并、进度回调重发等口径漂移时计数虚高）。 */
+    fun clampShown(shown: Int, total: Int): Int {
+        val t = total.coerceAtLeast(0)
+        return shown.coerceIn(0, t)
+    }
+
     /** 结果计数文案：筛选中「符合 X / 共 Y 项」；未筛选「共 Y 项」。 */
     fun countLine(shown: Int, total: Int, filter: Filter): String {
-        return if (filter.isEmpty) "共 " + total + " 项" else "符合 " + shown + " / 共 " + total + " 项"
+        val t = total.coerceAtLeast(0)
+        return if (filter.isEmpty) "共 " + t + " 项" else "符合 " + clampShown(shown, t) + " / 共 " + t + " 项"
     }
 
     /** 第 117 批：文件列表空状态文案口径（纯逻辑）。工具栏计数行已区分「符合 X / 共 Y」，
@@ -152,7 +159,7 @@ object SearchFilter {
         val parts = ArrayList<String>()
         val baseText = base.trim()
         if (baseText.isNotEmpty()) parts.add(baseText)
-        if (!filter.isEmpty) parts.add("符合 " + shown.coerceAtLeast(0) + " 项")
+        if (!filter.isEmpty) parts.add("符合 " + clampShown(shown, total) + " 项")
         val summary = summaryLine(filter)
         if (summary.isNotEmpty()) parts.add(summary)
         return parts.joinToString(" · ")
@@ -167,4 +174,14 @@ object SearchFilter {
 
     /** 清空筛选结果：永远回到空筛选。 */
     fun cleared(): Filter = Filter()
+    /** 第283批：搜索结果按路径去重纯逻辑——保留首次顺序，路径比较区分大小写（与文件系统路径口径一致），空路径丢弃。供遍历回调多次发出同路径（符号链接别名、进度重发）时去重，避免列表重复行与计数虚高。 */
+    fun dedupPaths(paths: List<String>): List<String> {
+        val seen = HashSet<String>()
+        val out = ArrayList<String>()
+        for (path in paths) {
+            if (path.isEmpty()) continue
+            if (seen.add(path)) out.add(path)
+        }
+        return out
+    }
 }
