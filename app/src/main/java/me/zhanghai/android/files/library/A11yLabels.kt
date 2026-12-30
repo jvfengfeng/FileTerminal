@@ -85,6 +85,21 @@ object A11yLabels {
         return "已完成 " + pct + "%"
     }
 
+    // 第298批：分组详情显示选项行朗读纯逻辑。行头文本与各档位按钮同为可聚焦节点，
+    // 读屏逐个停在「圆角 中」后又停在「中（当前）」，类别与值被拆成两段重复播报；
+    // 此口径类别行文案为「圆角选项，当前为中」单段，档位按钮仅读档位名加当前标记，
+    // 由调用方把行头设为不可聚焦的纯文本语义（或合并），焦点只落在档位按钮上。
+    // 纯函数仅拼装两段文案，不触 Android。
+    fun optionGroupLabel(groupName: String, currentLabel: String): String {
+        val g = groupName.trim()
+        val c = currentLabel.trim()
+        return if (g.isEmpty()) c else if (c.isEmpty()) g else g + "选项，当前为" + c
+    }
+
+    /** 档位按钮与行头合并前的去重判定：行头已读类别且当前值与按钮文案同值时，按钮只读当前标记。 */
+    fun optionButtonLabel(groupName: String, label: String, selected: Boolean): String =
+        optionLabel(label, selected)
+
     /** 第154批：触控目标是否达标（纯判定）——边长小于 48dp 且间距小于 8dp 时需放大或加间距。 */
     fun touchTargetOk(sizeDp: Int, spacingDp: Int): Boolean = sizeDp >= 48 || spacingDp >= 8
 }

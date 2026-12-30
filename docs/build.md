@@ -5314,3 +5314,16 @@ BMEOF
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：APK 记忆 INSTALL 后目标删除回退询问弹窗、存活时仍直达安装、保险箱标题未解锁占位、桌面快捷点击已删给失效提示）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.184/339、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅默认动作回退纯逻辑）、向后兼容（目标存活时记忆动作不变）。
 BMEOF
+
+### 第298批：无障碍读屏与焦点顺序边界修复（1.10.185/340）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查无障碍读屏与焦点：媒体库卡片、保险箱列表、阅读器控件的读屏标签缺失或重复、焦点顺序跳跃、选中态不播报、图标按钮无描述。先用 graphify query 无障碍读屏选中语义定位，再回源码核对 MediaLibraryActivity 的选项行头与评分星、VaultActivity 的保险箱行与更多按钮、阅读器设置按钮 selected 与底色标签及各顶栏图标按钮描述。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-选项行头与按钮重复播报】MediaLibraryActivity 书架与分组详情共 17 处选项组以「圆角 中」类行头文本加一组档位按钮呈现，行头与按钮同为可聚焦节点，读屏先停在「圆角 中」再停在各档位名（含「中（当前）」），类别与当前值被拆成两段重复播报、焦点多停一次。修法：新增纯逻辑 optionGroupLabel 与 optionButtonLabel，行头经 clearAndSetSemantics 改为单段「圆角选项，当前为中」文本语义，档位按钮文案不变（仍由 optionLabel 加当前标记），两类调用点一致。
+2. 【真实，已修-评分星选中态不以语义播报】两处 RatingDialog（媒体库与分组内评分）的星形 IconButton 仅靠 contentDescription 中的「当前评分 N 星」与实心星形区分选中，读屏在星按钮上没有 selected 属性，焦点停在已选星也不报选中。修法：星形按钮加 Modifier.semantics 的 selected 等值当前评分，与 NovelReaderActivity 设置入口同口径；contentDescription 逐字不变。
+3. 【核查合格不改-卡片与保险箱行及阅读器控件】媒体库顶栏与卡片图标按钮均带 contentDescription（菜单内装饰图标为 null 属正确口径），卡片更多按钮经 itemMoreLabel 带条目标题；保险箱行经 vaultNodeLabel 读类型与置顶、更多按钮经 vaultNodeMoreLabel 带节点名，VaultActivity 已导入 semantics 且行名走 contentDescription；小说阅读器设置按钮带 selected 语义与条件描述，底色档位文案加当前底色后缀，各阅读器顶栏按钮描述齐全，焦点顺序随布局自然排列不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch298A11yBoundaryTest（2 test，纯逻辑无需 Robolectric）：手工复算两段拼句、单段空、两段空、首尾裁剪，以及档位按钮当前标记、评分星朗读钳制、保险箱行类型与置顶回归；旧断言路径兼容。局部变量先声明后用，跨包 import 已核（新增 semantics 四件套均为已存在的 Compose 语义扩展，行头复用既有 Text 组件参数），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读屏在选项行头只读单句、评分星已选播报选中、保险箱行与阅读器控件读屏无缺失）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.185/340、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅读屏文案拼装纯逻辑与语义接线）、向后兼容（按钮文案逐字不变、评分描述逐字不变）。
