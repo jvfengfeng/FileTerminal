@@ -6,10 +6,13 @@ import java.util.Locale
  *  支持 SRT 与 WebVTT；无法识别的行原样保留；负偏移钳制到 0（不产生负时间戳）。
  *  偏移语义与 SubtitleDelay 一致：正=延后、负=提前。仅用于本地外挂字幕文件，不触保险箱明文。 */
 object SubtitleTimeShift {
-    private val SRT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2}),(\\d{3})")
-    private val VTT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2})\\.(\\d{3})|(\\d{2}):(\\d{2})\\.(\\d{3})")
+    private val SRT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2}),(\\d{1,3})")
+    private val VTT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2})\\.(\\d{1,3})|(\\d{2}):(\\d{2})\\.(\\d{1,3})")
 
     /** 第 119 批：偏移前时间戳规范化——负时间戳钳 0、end<start 钳到 start、end<=0 兜底起点后 1 秒（避免 end<=start 被解析层丢弃/显示为空）；start/end 先后钳制，不把损坏时间原样写回去。 */
+    // 第324批：分数位按十进制小数语义补齐到毫秒（1位=百毫秒、2位=十毫秒），与标准时间戳口径一致。
+    fun fracMs(frac: String): Long { val v = frac.toLongOrNull() ?: return 0L; var r = v; repeat((3 - frac.length).coerceAtLeast(0)) { r *= 10L }; return r }
+
     fun sanitizeRange(startMs: Long, endMs: Long): LongArray {
         val s = startMs.coerceAtLeast(0L)
         var e = endMs.coerceAtLeast(s)
@@ -55,9 +58,9 @@ object SubtitleTimeShift {
     private fun parseVtt(m: MatchResult): Long {
         val g = m.groupValues
         return if (g[1].isNotEmpty()) {
-            (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + g[4].toLong()
+            (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + fracMs(g[4])
         } else {
-            (g[5].toLong() * 60 + g[6].toLong()) * 1000 + g[7].toLong()
+            (g[5].toLong() * 60 + g[6].toLong()) * 1000 + fracMs(g[7])
         }
     }
 

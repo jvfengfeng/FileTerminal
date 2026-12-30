@@ -118,7 +118,7 @@ class PathAttributesFetcher(
                     e.printStackTrace()
                     null
                 }
-                if (embeddedPicture != null) {
+                if (embeddedPicture != null && me.zhanghai.android.files.ui.media.CoverCacheKeys.isEmbeddedPictureAcceptable(embeddedPicture.size)) {
                     return SourceResult(
                         ImageSource(
                             embeddedPicture.inputStream().source().buffer(), options.context

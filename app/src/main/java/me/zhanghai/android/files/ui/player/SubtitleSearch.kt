@@ -23,12 +23,15 @@ object SubtitleSearch {
         val position: Int
     )
 
-    private val SRT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2}),(\\d{3})")
-    private val VTT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2})\\.(\\d{3})|(\\d{2}):(\\d{2})\\.(\\d{3})")
+    private val SRT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2}),(\\d{1,3})")
+    private val VTT_TIME = Regex("(\\d{1,3}):(\\d{2}):(\\d{2})\\.(\\d{1,3})|(\\d{2}):(\\d{2})\\.(\\d{1,3})")
 
     fun normalizeKeyword(raw: String?): String = (raw ?: "").trim()
 
     /** 从一行时间行文本解析 (startMs,endMs)；无 --> 或时间不可解析返回 null。 */
+    // 第324批：分数位按十进制小数语义补齐到毫秒（1位=百毫秒、2位=十毫秒），与标准时间戳口径一致。
+    fun fracMs(frac: String): Long { val v = frac.toLongOrNull() ?: return 0L; var r = v; repeat((3 - frac.length).coerceAtLeast(0)) { r *= 10L }; return r }
+
     fun parseTimeLine(line: String, isVtt: Boolean): LongArray? {
         if (!line.contains("-->")) return null
         return if (isVtt) parseVttTimes(line) else parseSrtTimes(line)
@@ -54,15 +57,15 @@ object SubtitleSearch {
 
     private fun srtMs(m: MatchResult): Long {
         val g = m.groupValues
-        return (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + g[4].toLong()
+        return (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + fracMs(g[4])
     }
 
     private fun vttMs(m: MatchResult): Long {
         val g = m.groupValues
         return if (g[1].isNotEmpty()) {
-            (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + g[4].toLong()
+            (g[1].toLong() * 3600 + g[2].toLong() * 60 + g[3].toLong()) * 1000 + fracMs(g[4])
         } else {
-            (g[5].toLong() * 60 + g[6].toLong()) * 1000 + g[7].toLong()
+            (g[5].toLong() * 60 + g[6].toLong()) * 1000 + fracMs(g[7])
         }
     }
 
@@ -118,6 +121,16 @@ object SubtitleSearch {
 
     /** 点击定位的 seek 目标：命中 cue 的开始毫秒（钳 >=0）。 */
     fun seekTargetMs(hit: Hit): Long = hit.cue.startMs.coerceAtLeast(0L)
+
+    // 第324批：定位目标计入当前字幕延迟（正=延后显示，则须提前 seek 到 start-delay 才显示命中行）。
+    fun seekTargetMs(hit: Hit, delayMs: Int): Long = (hit.cue.startMs - delayMs.toLong()).coerceAtLeast(0L)
+
+    // 第324批：命中行在给定播放位置是否正在显示（同步判定纯逻辑）：位置落在 cue 区间 [start-delay, end-delay) 内。
+    fun isShowingAt(cues: List<Cue>, positionMs: Long, delayMs: Int): Boolean {
+        val pos = positionMs.coerceAtLeast(0L)
+        val d = delayMs.toLong()
+        return cues.any { pos >= (it.startMs - d).coerceAtLeast(0L) && pos < it.endMs - d }
+    }
 
     /** 时间文案（与字幕时间轴口径）：mm:ss 或 h:mm:ss。 */
     fun formatTime(ms: Long): String {

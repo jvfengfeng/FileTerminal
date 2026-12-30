@@ -1652,7 +1652,7 @@ private fun PlayerRoot(
                             Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                                 for (hit in hits) {
                                     TextButton(onClick = {
-                                        player.seekTo(player.currentMediaItemIndex, SubtitleSearch.seekTargetMs(hit))
+                                        player.seekTo(player.currentMediaItemIndex, SubtitleSearch.seekTargetMs(hit, currentSubtitleDelay))
                                         player.play()
                                         showSubtitleSearch = false
                                         touch()

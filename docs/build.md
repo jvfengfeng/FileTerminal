@@ -5681,3 +5681,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 ui/reader/BmeBatch323TtsSegmentsTest（6 test，纯逻辑无需 Robolectric）：手工复算换行后半段断开、句末后半段断开与前段句号不选、 小数点不算句末且英文句号算句末、段索引与续读字符位九分支、utterance 段索引解析与末段判定及朗读占比、语速音调恢复与切章守卫回归。既有第3、171批断言须 CI 复核逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无换行长段落听书时在句号处自然停顿不截断、中途段出错后续段继续朗读、切章后听书按钮状态正确）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.210/365、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（换行断点与四千字无章分块、语速音调档位、切章停靠逐值不变）。
+
+### 第324批：音频歌词与封面边界复查（1.10.211/366）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（LRC lyric parser timestamp offset multi timestamp、lyric scroll sync embedded cover artwork limit、audio shuffle loop repeat mode playlist headphone unplug audio focus）与 explain VideoLoop 定位 VideoLoop 三态、VideoQueue、AudioPlaybackGuard、CoverCacheKeys、Coil 内嵌封面取图与字幕时间轴链路，再回源码核对歌词与字幕时间戳解析、滚动同步、内嵌封面上限、随机循环模式、拔耳机与焦点恢复。图谱未给出独立歌词模块节点，回源确认本应用无独立 LRC 歌词层，时间轴同步面落在既有字幕解析链上。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-短分数位时间戳误读十倍】ui/player/SubtitleSearch 与 SubtitleTimeShift 的时间正则只认恰好三位毫秒，00:00:01,5（一手导出的短分数位）根本不匹配整块被丢，.5 若被读作 5ms 与十进制小数应为的 500ms 差十倍。此为本应用时间轴同步面对歌词类时间戳的真实口径（应用无独立 LRC 歌词层，字幕即其时间轴面）。修法：分数位放宽 1..3 位并按小数语义补齐（fracMs：5→500、05→50），00:00:01,5 与 00:03.25 均正确解析，三位标准形态逐值不变。
+2. 【真实，已修-搜索定位未计字幕延迟同步错位】SubtitleSearch.seekTargetMs 只跳 cue 原始开始毫秒，用户已设字幕延迟时定位后命中行与画面错位整个延迟量。修法：新增计入延迟的重载（正延迟须提前 seek 到 start-delay，钳下界 0）并在搜索命中点击接线 currentSubtitleDelay；isShowingAt 同步判定同一延迟口径供对账。
+3. 【真实，已修-内嵌封面字节无上限全量解码】coil/PathAttributesFetcher 取 retriever.embeddedPicture 后无大小检查直接交给解码器，内嵌数十 MB 图的音频在列表缩略图路径全量解码吃内存。修法：CoverCacheKeys 新增内嵌上限纯逻辑（2 MiB），取图方在解码前拒收超限块落回帧图路径；自定义封面 16 MiB 口径不变。
+4. 【核查合格不改-循环模式、拔耳机、焦点恢复】播放三态经 VideoAutoNext.effectiveMode 循环优先、shouldAdvanceOnEnded 仅连播且有下一集成立，队列 nextIndex 与 delta 零无动作此前已收口；应用无随机播放模式（MediaLibraryQuery 的 shuffled 仅推荐池抽样非播放模式，不硬加）；耳机拔出经 AudioPlaybackGuard 纯判定到 PlayerActivity 广播暂停成立；音频焦点由 Media3 handleAudioFocus 自动暂停与恢复续播成立。均不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch324SubtitleSyncTest（5 test，纯逻辑无需 Robolectric）：手工复算分数补齐七分支、SRT 一位与 VTT 一两位分数解析、三位回归、延迟 seek 三分支与下界钳制、显示窗口五分支、封面上限与三态及拔耳判定回归。既有第63、75、119批断言须 CI 复核逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：短分数位字幕进搜索与延迟位移后命中定位、超大内嵌封面音频在文件列表的缩略图不再全量解码）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.211/366、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（三位时间戳、三态模式、焦点与拔耳链路逐值不变）。

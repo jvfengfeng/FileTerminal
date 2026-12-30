@@ -38,6 +38,12 @@ object CoverCacheKeys {
         FINGERPRINT_PREFIX + size.coerceAtLeast(-1L).toString() + ":" + mtimeMillis.coerceAtLeast(-1L).toString()
 
     /** 第202批：自定义封面键的全部键段（无哈希裸键 与 哈希键）：cached 同图命中须按内容哈希取键，裸键不直接作图源防同名串图。 */
+    // 第324批：内嵌封面上限纯逻辑（与自定义封面 16MiB 解码口径独立）：超过 2MiB 的内嵌图
+    // 在交给解码器前即拒收，避免列表缩略图路径为超大 APIC 块付全量解码内存。
+    const val MAX_EMBEDDED_PICTURE_BYTES: Int = 2 * 1024 * 1024
+
+    fun isEmbeddedPictureAcceptable(bytes: Int): Boolean = bytes in 1..MAX_EMBEDDED_PICTURE_BYTES
+
     fun customKeyVariants(key: String, type: String): List<String> = listOf(customKey(key, type))
 
     /** 第202批：该缓存键是否属保险箱条目（上锁清理与锁定门禁共用）：首个竖线后即为条目键，v: 前缀判保险箱，本地 f: 路径含该子串不被误判。 */
