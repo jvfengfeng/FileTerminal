@@ -24,8 +24,15 @@ object VaultImportCheck {
         return plain + chunks * CHUNK_OVERHEAD_BYTES
     }
 
-    /** 整批导入密文估算：逐文件/目录内文件求明文（调用方已展开文件列表时直接传入明文总和）后按单块口径估算。 */
-    fun encryptedTotalBytes(totalPlainBytes: Long, chunkSize: Int): Long = encryptedSizeBytes(totalPlainBytes, chunkSize)
+    /** 整批导入密文估算（第308批修正）：加密按单文件分块（每文件独立 DEK、块尾不足整块亦收 28B 开销），
+     *  逐文件调用 encryptedSizeBytes 后求和；旧口径以总明文当单文件估算会系统性少算
+     *  （文件越多、每文件尾块开销漏越多），空间预检逼近可用空间时可能放行注定爆仓的导入。
+     *  空文件贡献 0；清单参数只作计数对账（调用方当前多以总额走 encryptedSizeBytes 预检，此函数供展开清单场景与单测锁定逐文件口径）。 */
+    fun encryptedTotalBytes(plainPerFileBytes: List<Long>, chunkSize: Int): Long {
+        var total = 0L
+        for (plain in plainPerFileBytes) total += encryptedSizeBytes(plain, chunkSize)
+        return total
+    }
 
     /** 空间是否明确不足：availableBytes<0 表示未知（不判不足）；恰等于所需不算不足。 */
     fun isSpaceInsufficient(neededBytes: Long, availableBytes: Long): Boolean =

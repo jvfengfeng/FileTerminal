@@ -1766,7 +1766,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         destDir.mkdirs()
         // 第182批：单项与目录导出前空间预检（子树/by node 大小），不足直接失败不建半成品；可用空间未知（<=0 且非空盘口径无法区分）时放行由写盘失败兜底。
         val neededBytes = if (node.isDirectory) VaultTrash.subtreeStats(idx.allNodes(), node.id).bytes else node.size.coerceAtLeast(0L)
+        // 第308批：空盘口径——freeSpace 为 0 且确需写入（needed 大于 0）时明确不足直接失败不建半成品；
+        // 异常或负数（未知）时放行由写盘与长度校验兜底删除半成品，与导入 available 小于 0 未知口径一致。
         val freeBytes = try { destDir.freeSpace } catch (e: Exception) { -1L }
+        if (neededBytes > 0L && freeBytes == 0L) {
+            lastExportFailure = "磁盘空间不足"
+            return null
+        }
         if (freeBytes > 0L && neededBytes > freeBytes) {
             lastExportFailure = "磁盘空间不足"
             return null

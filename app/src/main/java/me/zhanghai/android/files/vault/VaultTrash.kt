@@ -33,7 +33,9 @@ object VaultTrash {
     fun restoreParentId(originalParentId: String?, parentExists: Boolean, parentInTrash: Boolean): String? =
         if (originalParentId != null && parentExists && !parentInTrash) originalParentId else null
 
-    /** 恢复重名自动编号：与 VaultIndex.uniqueName 同口径（名/扩展名分离，追加 " (n)"）。 */
+    /** 恢复重名自动编号：第308批与 VaultIndex.uniqueName 及 VaultImportCheck.cappedNumberedName 同口径，
+     *  编号名按 UTF-8 字节保 255 上限（超限尾部截断 base 保留编号与扩展名，截后仍冲突继续下一编号）；
+     *  无冲突时原样返回（含超长原名只在备份导入等既有边界处理，不在此强行截断）。 */
     fun uniqueRestoreName(desired: String, siblingNames: Collection<String>): String {
         val siblings = siblingNames.toMutableSet()
         if (desired !in siblings) return desired
@@ -42,7 +44,7 @@ object VaultTrash {
         val ext = if (dot > 0) desired.substring(dot) else ""
         var i = 1
         while (true) {
-            val candidate = "$base ($i)$ext"
+            val candidate = VaultImportCheck.cappedNumberedName(base, ext, i)
             if (candidate !in siblings) return candidate
             i++
         }

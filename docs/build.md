@@ -5446,3 +5446,17 @@ BMEOF
 - 新增 filejob/BmeBatch307ArchiveBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算单条上限 512MiB 恰等不超与文案逐字、shouldCheckSpace 的 4MiB 边界恰达触发/边界内不重查/跨多界一次/间隔非正禁用/负上次点钳零、总量 4GiB 与空包文案逐值不变。既有第139与285批断言路径兼容。局部变量先声明后用，跨包符号均同包既有 import（ZipExtractFileJob 与 ZipArchiveRules 同包，FileJobSpaceRules 既有 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单条超 512MiB 整包回滚且备份还原、空间不足在中途以空间文案中止并回滚、正常小包解压与冲突三口径不变、加密密码重试仍走对话框）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.194/349、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（条目数 50000、总量 4GiB、冲突备份与回滚口径逐值不变，仅单条上限与空间复查触发两处收紧）。
+
+### 第308批：保险箱导入导出与回收站边界复查（1.10.195/350）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（VaultManager ingest import export trash recycle restore delete rollback orphan）与 explain VaultManager 定位 VaultManager、VaultTrash、VaultImportCheck、VaultExportCheck、VaultIntegrity、VaultTrashReminder、VaultBatchOps 链路，再回源码核对导入同名冲突与取消回滚与空间与符号链接、导出明文残件清理、回收站 30 天过期与恢复同名与孤儿密文、批量移动删除索引回滚。BME 分支操作，master 未动，未 commit 未 push。保险箱不落明文。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-恢复重名编号超 255 字节上限】VaultTrash.uniqueRestoreName 原直接拼接编号名，未复用 VaultImportCheck.cappedNumberedName：当原名已近 255 字节时恢复编号名可超长，后续导出到本地文件系统必失败；VaultIndex.uniqueName 与 VaultImportCheck.uniqueName 第220批起均走该上限口径，唯恢复链漏网。修法：VaultTrash.uniqueRestoreName 改调 cappedNumberedName（无冲突原样返回不变、编号逻辑与既有断言逐值一致、220 批相关旧测不受影响）。
+2. 【真实，已修-整批密文估算以总明文当单文件系统性少算】VaultImportCheck.encryptedTotalBytes 原以总明文调用 encryptedSizeBytes（按单文件分块），文件越多漏算的每文件尾块 28B 开销越多，空间预检逼近可用边界时可能放行注定爆仓的导入；该函数原无生产调用者（预检走 encryptedSizeBytes 总额口径），故改签名为逐文件清单求和不改变现行预检数值，仅收口口径供展开清单与单测对账。修法：签名改 encryptedTotalBytes(List<Long>, Int)，逐文件求和，空清单与空文件贡献 0。
+3. 【真实，已修-导出空盘口径不判不足】VaultManager.export 预检以 freeSpace 大于 0 且 needed 大于 freeSpace 判不足：目标卷恰满（freeSpace 为 0）且确需写入时不进入失败分支，继续建目录写到写盘异常才删半成品，用户可见文案滞后且多走一次无效写入。修法：needed 大于 0 且 freeSpace 等于 0 时与既有大于关系分支同文案直接失败不建半成品；freeSpace 为负或异常仍放行由写盘与长度校验兜底（与导入 available 小于 0 未知口径一致）。导出失败删半成品、长度校验、目录整树删除、加密备份 tmp 清理与 rename 失败清理均核查成立不改。
+4. 【核查合格不改-导入、回收站与批量回滚】导入：同名由预检 SKIP_SAME 与 AUTO_RENAME 两策略与提交阶段 uniqueName 竞态兜底双层覆盖，取消清批内密文且 session 丢失丢弃本次写入，提交失败回滚内存节点并删密文，原件删除失败明确报失败不冒充移入，scanTotalBytes 与 importRecursive 均拒绝符号链接不跟随，空间预检整批拒绝源文件不动；回收站：恰 30 天算过期、时钟回拨按未到期、purgeExpiredTrash 与 Outcome 双入口均清孤儿密文与媒体库记录（解锁自动触发回调用 lastExpiredTrashPurgedIds 清媒体库，菜单手动与清空走对应 Outcome 名单），purgeSubtreeLocked 先保存索引后删 blob 失败快照回滚，恢复原父不存在或在回收站时回根且重名编号、保存失败逐字段还原（编号口径除第 1 条外不变）；批量：moveMany 整批一次落盘失败快照回滚且子树与祖先冲突整批拒绝，deleteMany 逐项复核解锁态与单项 saveIndex 回滚同口径，导出逐项子项失败整树删除并记失败。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch308VaultBoundaryTest（4 test，纯逻辑无需 Robolectric）：手工复算恢复编号 250x 加 txt 截 247 保编号扩展恰 255 字节、无冲突原样（含超长原名不强截）、逐文件密文三文件 87 对账旧总口径 31 漏 56 与整块加尾块 1048633、30 天整恰过期差 1ms 未过期。既有第62/91批恢复编号断言与第130批单文件密文断言逐值兼容。局部变量先声明后用，未跨包新增 import（VaultTrash 与 VaultImportCheck、VaultManager 同包），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（Entry/Checked、PurgeOutcome 均未新增构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超长名恢复编号恰 255 字节且导出可落盘、逐文件清单估算与现行总额预检不冲突、导出到恰满目标卷直接失败不建半成品、正常导入导出与恢复重名小名口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.195/350、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（导入预检总额口径、过期 30 天、回滚语义与既有编号小名结果逐值不变）。
