@@ -5380,3 +5380,16 @@ BMEOF
 - 新增 library/BmeBatch302MangaProgressTest（2 test，纯逻辑无需 Robolectric）：手工复算 10 页最后一页存总量与恢复末页、中间页原样、单页书、空书与越界钳制，并以 MediaEntry.percent 与 MangaPageSpeed.isFinished 互证 100 与已读完；损坏页归类与截断细节、归档损坏标签用既有纯函数复算（细节截断为 60 字加省略号共 61）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读完最后一页后媒体库显示已读完与 100、重进停在末页、中间页续播不变、损坏页仅归类文案无路径）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.189/344、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（损坏页提示不再透出页名与路径）、向后兼容（中间页进度与页序、预加载窗口、缓存格式逐值不变，仅末页完成值与损坏页文案两处收紧）。
+
+### 第303批：PDF阅读器页码与书签边界修复（1.10.190/345）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查 PdfReaderActivity、PdfBookmarks、PdfThumbnails、ReaderBounds 与 MediaLibrary PDF 进度链路，再回源码核对页码保存恢复、最后一页已读完口径、书签添加去重与跳转、缩略图导航定位、保险箱 PDF 解密与缩略图落盘、损坏 PDF 错误提示。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-最后一页进度到不了已读完】ui/reader/PdfReaderActivity 四处 setProgress 以 0 基当前页直接存，读完最后一页时 value 为总量减一，媒体库百分比与 PdfReadingStats.isFinished 的已翻页口径不一致、误标未读完。修法：reader/ReaderBounds 新增 pdfProgressValueForSave 纯逻辑，最后一页补存总量，四处保存点（页变回调节流、退出补存、ON_STOP 补存、尾随补存）统一走该口径；存量恰为总量的旧记录经 pdfRestorePageIndex 钳到末页恢复，中间页逐值不变。与漫画第302批同口径。
+2. 【真实，已修-损坏 PDF 错误透出原始异常串（含路径）】reader/ReaderBounds.pdfOpenErrorLine 分类后仍附截断原始 detail，本地底层异常可带全路径，保险箱页名也可透出。修法：只留归类句（密码优先、损坏次之、其余通用），detail 一律不透出；第279批单测同步收紧期望逐字对账。
+3. 【核查合格不改-书签与缩略图及保险箱清理】PdfBookmarks.normalize 按自有总页钳制、add 与 containsPage 共用同一钳制口径保留首条防双存、restorePage 当前总页优先自有总页回退，书签点击、添加、删除三入口同源；缩略图 loadWindow 按批对齐、thumbSize 双边正校验与像素上限、失败页会话记账重开重试、点选 jumpTo 落位钳制；保险箱 PDF 正文 fromBytes 内存解密、缩略图 PdfiumCore 纯内存渲染不写临时文件，退出 recycle 位图并 pdfBytes 清零，上锁守卫先行退出。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch303PdfProgressTest（2 test，纯逻辑无需 Robolectric）：手工复算 10 页最后一页存总量与恢复末页、中间页原样、单页书、空书与越界钳制，并以 MediaEntry.percent 与 PdfReadingStats 互证 100 与已读完；打开失败三类归类句与含路径串不透出。第279批既有恢复页与缩略图失败占位断言路径兼容，仅 pdfOpenErrorLine 期望同步收紧。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读完最后一页后媒体库显示已读完 100、重进停在末页、中间页续播不变、损坏或加密 PDF 仅归类文案无路径）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.190/345、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（损坏提示不再透出路径与页名）、向后兼容（中间页进度与页序、书签阈值、节流 700ms 口径逐值不变，仅末页完成值与错误文案两处收紧）。

@@ -341,7 +341,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         val nowMs = System.currentTimeMillis()
                         if (ReaderBounds.pdfPageDueForSave(lastSavedPage, page, lastPdfSaveAtMs, nowMs, pageCount)) {
                             val total = pageCount.toLong()
-                            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, page.toLong(), null, total)
+                            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, ReaderBounds.pdfProgressValueForSave(page, pageCount), null, total)
                             lastSavedPage = page
                             lastPdfSaveAtMs = nowMs
                         }
@@ -362,7 +362,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         onDispose {
             // 退出时补保存一次当前页（与最后一页回调去重，写盘由媒体库后台合并）
             if (pageCount > 0 && currentPage != lastSavedPage) {
-                MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
+                MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, ReaderBounds.pdfProgressValueForSave(currentPage, pageCount), null, pageCount.toLong())
             }
             pdfView?.recycle()
             // 第206批：退出前释放缩略图位图与保险箱解密字节的引用——位图不 recycle 会在内存图上残留到 GC，
@@ -382,7 +382,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && pageCount > 0 && currentPage != lastSavedPage) {
                 val nowMs = System.currentTimeMillis()
-                MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
+                MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, ReaderBounds.pdfProgressValueForSave(currentPage, pageCount), null, pageCount.toLong())
                 lastSavedPage = currentPage
                 lastPdfSaveAtMs = nowMs
             }
@@ -397,7 +397,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         delay(700)
         if (pageCount > 0 && currentPage != lastSavedPage) {
             val nowMs = System.currentTimeMillis()
-            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, currentPage.toLong(), null, pageCount.toLong())
+            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, ReaderBounds.pdfProgressValueForSave(currentPage, pageCount), null, pageCount.toLong())
             lastSavedPage = currentPage
             lastPdfSaveAtMs = nowMs
         }

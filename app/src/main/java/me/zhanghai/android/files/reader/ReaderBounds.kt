@@ -46,6 +46,14 @@ object ReaderBounds {
     fun pdfRestorePageIndex(savedValue: Long?, totalPages: Int): Int =
         pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), totalPages)
 
+    /** 第303批：PDF 进度落盘值纯逻辑。PDF 下标为 0 基页码，停在最后一页时直接存下标会让媒体库百分比只到略低于 100 且 PdfReadingStats 与媒体库已读完判定不一致；最后一页补存总量。存量恰为总量的旧记录恢复时由 pdfRestorePageIndex 钳到末页，中间页逐值不变。与漫画第302批同口径。 */
+    fun pdfProgressValueForSave(currentPage: Int, totalPages: Int): Long {
+        val t = totalPages.toLong()
+        if (t <= 0L) return 0L
+        val p = currentPage.toLong().coerceIn(0L, t - 1L)
+        return if (p >= t - 1L) t else p
+    }
+
     /** 第279批：PDF 打开失败文案——优先沿 cause 链识别加密/密码类，其次损坏类，最后归一为读取失败，
      *  不把底层英文裸串或类名透给用户；detail 保留截断后的可读原文供辨识。 */
     fun pdfOpenErrorLine(error: Throwable?): String {
@@ -72,9 +80,8 @@ object ReaderBounds {
             sawCorrupt -> "文件可能已损坏或格式不支持，无法读取页面"
             else -> "无法读取文件，请确认文件完整后重试"
         }
-        val rawDetail = (error?.message ?: "").replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
-        val detail = if (rawDetail.isBlank()) "" else if (rawDetail.length <= 60) rawDetail else rawDetail.substring(0, 60) + "…"
-        return if (detail.isEmpty()) "无法打开 PDF：" + category + "。" else "无法打开 PDF：" + category + "。(" + detail + ")"
+        // 第303批：detail 不再透出含本地路径或保险箱页名的原始异常串，只留归类句（与漫画损坏页第302批同口径）
+        return "无法打开 PDF：" + category + "。"
     }
 
     /** 第279批：缩略图失败降级占位文案——无图时显页码加不可用说明，不再永久转圈。 */
