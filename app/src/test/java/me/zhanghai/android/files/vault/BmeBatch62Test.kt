@@ -30,7 +30,7 @@ class BmeBatch62Test {
         assertFalse(VaultTrash.isExpired(t0, t0 - day))
         assertEquals(30, VaultTrash.remainingDays(t0, t0 - day))
         // 无删除时间（旧索引 0）
-        assertFalse(VaultTrash.isExpired(0L, t0))
+        assertTrue(VaultTrash.isExpired(0L, t0))
         assertEquals(30, VaultTrash.remainingDays(0L, t0))
     }
 

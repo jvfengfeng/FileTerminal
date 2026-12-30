@@ -5594,3 +5594,18 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch317MediaScanStaleTest（6 test，纯逻辑无需 Robolectric）：手工复算存储门控两式、未挂载时本地零计数仅保险箱失效一式、已挂载时同输入本地与保险箱逐值回归一式、作用域内未挂载零失效一式、子项停机门 499 放行与 500 停机边界、保险箱键门控三式。既有第 10、76、108、160 批断言中默认挂载真参兼容逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：拔卡或状态未知时清理失效条目不误删本地条目、大目录扫描取消即时停机、恢复挂载后本地失效检测回归）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.204/359、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（默认挂载与正常扫描逐值不变，仅未挂载与取消场景收紧）。
+
+
+### 第318批：回收站与过期清理边界复查（1.10.205/360）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（trash recycle bin expired cleanup 30 days expiry、trash restore name conflict original path permanent delete、vault trash purge expired nodes）与 explain TrashRules、VaultTrash 定位 TrashRules、TrashStore、TrashActivity 与 VaultTrash、VaultTrashReminder、VaultManager 清理链路，再回源码核对过期时间口径（时区与时钟回拨）、恢复同名冲突、彻底删除后媒体库与封面清理、占用统计与批量部分失败汇总。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-保险箱未知时间条目永不过期与本地口径分歧】vault/VaultTrash.isExpired 对 deletedAt 非正返假，本地 TrashRules 同名函数对同输入返真；保险箱手动删入回收站时 trashedAt 写当前时刻正常条目不受影响，但索引损坏、旧备份导入或时钟异常产生的 0 时间条目在保险箱永远不进过期清理，提醒与一键清理均漏计，与本地孤儿元数据可清理口径冲突。修法：VaultTrash.isExpired 改为非正算过期（未来时钟回拨仍不算、恰满 30 天仍算），remainingDays 与时钟回拨钳制不变，两既有断言同输入已过期需随本批同步（第 62、79 批各一处）。
+2. 【真实，已修-保险箱子树占用字节无界累加回绕】vault/VaultTrash.subtreeStats 以普通加法累加节点 size，单节点畸形大值或多节点合计溢出时回绕为负，回收站占用统计与提醒行会误显小值甚至负值。修法：逐项饱和累加钳 Long.MAX（与 VaultTrashReminder.saturatingAdd 及本地 totalSize 同口径），负 size 仍钳 0。
+3. 【真实，已修-本地恢复重名判定大小写敏感】library/TrashRules.restoreTargetName 以精确集合判占用，大小写不敏感卷上已有 A.TXT 时恢复 a.txt 仍返原名，移动在存储层撞名失败或静默覆盖风险。修法：占用集与候选名均以 Locale.ROOT 小写后比较，编号顺延逻辑不变；精确大小写已有断言逐值兼容。
+4. 【核查合格不改-恢复冲突其余路径与清理汇总】恢复父目录被普通文件占用明确拦截、父目录重建、payload 缺失明确失败、跨卷复制校验与半成品残片丢弃、改名后媒体库本地键迁移均成立；彻底删除后保险箱经 purgeVaultKeys 清媒体库条目与封面、本地文案明示下次检测清除；占用统计本地以登记与实际双口径终判、保险箱以含子树汇总；批量清空与过期清理均逐项汇总成功与失败数不假报全清。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch318TrashBoundaryTest（5 test，纯逻辑无需 Robolectric）：手工复算未知时间两式过期、未来与 29 天未过期、恰满 30 天过期、过期名单含未知时间项、子树畸形大值饱和钳上限且负值归零、恢复大小写撞名顺延至二号、无冲突原名回归。既有第 62、79 批中 VaultTrash.isExpired(0) 两处断言随本批口径翻为真，需 CI 同步复核；第 56 批恢复命名精确用例逐值兼容。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 0 时间条目进过期清理、子树占用不再回绕、大小写不敏感卷恢复编号）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.205/360、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（正常时间与精确大小写用例逐值不变，仅未知时间、溢出与大小写撞名收紧）。

@@ -92,14 +92,17 @@ object TrashRules {
 
     fun restoreTargetName(originalName: String, occupied: Set<String>): String {
         val safe = if (originalName.isBlank()) "unnamed" else originalName
-        if (safe !in occupied) return safe
+        // Batch 318: on case-insensitive volumes a name differing only in case from an
+        // existing sibling would collide at the storage layer; treat it as occupied.
+        val occupiedLower = occupied.map { it.lowercase(Locale.ROOT) }.toSet()
+        if (safe.lowercase(Locale.ROOT) !in occupiedLower) return safe
         val dot = safe.lastIndexOf('.')
         val base = if (dot > 0) safe.substring(0, dot) else safe
         val ext = if (dot > 0) safe.substring(dot) else ""
         var n = 1
         while (true) {
             val cand = base + " (" + n + ")" + ext
-            if (cand !in occupied) return cand
+            if (cand.lowercase(Locale.ROOT) !in occupiedLower) return cand
             n++
         }
     }

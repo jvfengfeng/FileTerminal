@@ -12,9 +12,9 @@ object VaultTrash {
     const val TRASH_ROOT_ID = "__vault_trash__"
     const val TRASH_ROOT_NAME = "回收站"
 
-    /** 是否已超过保留期（恰好 30 天整算过期）；deletedAt<=0 或未来时间（时钟回拨）不算过期。 */
+    /** 是否已超过保留期（恰好 30 天整算过期）；deletedAt 非正（未知时间）算过期可清理，与本地 TrashRules 同口径；未来时间（时钟回拨）不算过期。 */
     fun isExpired(deletedAtMs: Long, nowMs: Long): Boolean {
-        if (deletedAtMs <= 0L) return false
+        if (deletedAtMs <= 0L) return true
         if (nowMs <= deletedAtMs) return false
         return nowMs - deletedAtMs >= RETENTION_MS
     }
@@ -67,7 +67,11 @@ object VaultTrash {
         fun visit(id: String) {
             if (!seen.add(id)) return
             val node = byId[id] ?: return
-            if (node.isDirectory) folders++ else { files++; bytes += node.size.coerceAtLeast(0L) }
+            if (node.isDirectory) folders++ else {
+                files++
+                val s = node.size.coerceAtLeast(0L)
+                bytes = if (bytes > Long.MAX_VALUE - s) Long.MAX_VALUE else bytes + s
+            }
             children[id].orEmpty().forEach { visit(it.id) }
         }
         visit(rootId)

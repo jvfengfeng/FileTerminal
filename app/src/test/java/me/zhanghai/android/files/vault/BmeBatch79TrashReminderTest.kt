@@ -33,7 +33,7 @@ class BmeBatch79TrashReminderTest {
         assertTrue(VaultTrash.isExpired(now - 30L * dayMs, now))
         assertFalse(VaultTrash.isExpired(now - 29L * dayMs, now))
         assertFalse(VaultTrash.isExpired(now + dayMs, now))
-        assertFalse(VaultTrash.isExpired(0L, now))
+        assertTrue(VaultTrash.isExpired(0L, now))
         assertEquals(30, VaultTrashReminder.ageDays(now - 30L * dayMs, now))
         assertEquals(29, VaultTrashReminder.ageDays(now - 29L * dayMs - 3600000L, now))
         assertEquals(0, VaultTrashReminder.ageDays(now + dayMs, now))
