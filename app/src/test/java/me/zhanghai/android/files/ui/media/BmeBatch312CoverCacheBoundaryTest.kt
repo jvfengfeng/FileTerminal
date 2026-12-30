@@ -43,6 +43,6 @@ class BmeBatch312CoverCacheBoundaryTest {
         assertFalse(CoverFileNames.isOrphanCoverFileName("cover_a.jpg", live))
         assertTrue(CoverFileNames.isOrphanCoverFileName("cover_old.jpg", live))
         assertTrue(CoverFileNames.isOrphanCoverFileName("cover_a.jpg", emptySet()))
-        assertEquals("cover_f__a_mp4_" + CoverFileNames.shortHash("f:/a.mp4") + ".jpg", CoverFileNames.coverFileName("f:/a.mp4"))
+        assertEquals("cover_f__a.mp4_" + CoverFileNames.shortHash("f:/a.mp4") + ".jpg", CoverFileNames.coverFileName("f:/a.mp4"))
     }
 }
