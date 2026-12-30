@@ -74,4 +74,22 @@ object AudioPlaybackGuard {
     fun shouldPauseOnBecomingNoisy(isPlaying: Boolean, becameNoisy: Boolean): Boolean =
         becameNoisy && isPlaying
 
+    // 第310批：同条目内倍速保持纯判定。切歌（同步切集 seek）不重建播放器，ExoPlayer 倍速是
+    // 会话级属性而非条目级，切歌本身不改倍速；此口径仅供调用方与单测把「切歌期间原速不变、
+    // 长按加速中不降速、被释放后不套用」三段语义对账：长按中保留有效倍速（忽略新原速套用），
+    // 未按住时跟随菜单原速（经 PlaybackSpeed.restore 钳档后比较由调用方负责）。
+    fun shouldKeepSpeedAcrossItemChange(pressed: Boolean, released: Boolean): Boolean =
+        !released && pressed
+
+    // 第310批：睡眠定时跨切歌重置判定纯逻辑。轮询按「媒体键变化」侦测切歌：首次观测（上次键为空）
+    // 只记账不重置；键变化且分钟档启用时重置冻结剩余（新条目从全额剩余起算，旧集剩余不在新集
+    // 继续走）；键变化但未启用分钟档时不干预。调用方在进度轮询开头调用。
+    fun shouldResetSleepOnItemChange(
+        previousMediaKey: String?,
+        currentMediaKey: String?,
+        sleepOption: Int
+    ): Boolean =
+        previousMediaKey != null && currentMediaKey != null &&
+            previousMediaKey != currentMediaKey && SleepTimer.isTimedMinutes(sleepOption)
+
 }

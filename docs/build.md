@@ -5473,3 +5473,15 @@ BMEOF
 - 新增 viewer/text/BmeBatch309ViewerBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算打开与保存上限同为 1048576 及旧写法数值 1073741824 的错位证据、UTF-16LE 无 BOM 与 BOM 剥离与 GBK 四字节的共享解码结果、EXIF 角度与翻转与采样 8192 边 2048 得 4 的既有映射对账。既有第 95、151、225 与 287 批断言逐值兼容。局部变量先声明后用，跨包仅为 VaultActivity 新增 TextEncodingRules 一条 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（未新增数据类构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：1MiB 到 1GiB 区间文本打开被拒且文案数值正确、无 BOM UTF-16 与 BOM 文本在保险箱预览显示正常、大图与动图与 EXIF 口径不变、未保存确认不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.196/351、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（采样上限、EXIF 映射、编码识别顺序与既有小文件口径逐值不变，仅打开上限生效数值与保险箱预览识别两处对齐）。
+
+### 第310批：音频播放与媒体会话边界复查（1.10.197/352）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（PlayerActivity 音频播放媒体会话后台通知连播队列、音频焦点耳机拔出睡眠定时倍速保险箱上锁停止）与 explain PlayerActivity 定位 AudioPlaybackGuard、SleepTimer、PlaybackSpeed 与 LongPressSpeed、VideoQueue 及 PlayerActivity 播放器链路，再回源码核对后台通知与锁屏控制、耳机拔出暂停、焦点丢失恢复、连播切歌进度保存、保险箱上锁停止与临时文件清理、倍速与睡眠定时跨切歌一致性。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-睡眠定时跨切歌结转误触发】PlayerActivity 进度轮询的冻结与重建只按播放态沿墙钟截止走，切歌（同步 seekTo 切集、片尾自动切集、队列同步重建）无任何重置：旧集以剩余 1 秒冻结暂停时，下集恢复播放会从四舍五入不足 1 秒的旧剩余起算而近乎立即到时（或旧截止在新集落到过去后 resumeDeadlineMs 重建 0 截止随即 shouldFireOnPoll 到时暂停），文案「睡眠定时到时」与刚切歌矛盾。修法：AudioPlaybackGuard 新增 shouldResetSleepOnItemChange 纯判定（首次观测不重置、键不变不重置、仅分钟档启用时才重置），轮询开头以 player.currentMediaItem.mediaId 变化侦测切歌，重置为新条目全额剩余（播放中立即重建截止、暂停中待恢复播放重建），并复位上次播放态与媒体键账目；倍速为 ExoPlayer 会话级属性同步 seek 切歌不改倍速这一语义收进 shouldKeepSpeedAcrossItemChange 纯判定对账（长按中保留、释放后跟随菜单原速）。
+2. 【核查合格不改-焦点、拔出、连播、倍速、保险箱与后台口径】焦点与会话：ExoPlayer 以 AudioAttributes USAGE_MEDIA 并传 handleAudioFocus=true（来电与他应用抢焦点自动暂停、恢复焦点自动续播由 Media3 处理），无自维护 MediaSessionService 与后台通知链（本应用为前台 Activity 播放器，锁屏控制与后台持续播放不归本播放器托管，文件任务前台服务为另一链路且有既有权限口径）；耳机拔出：ACTION_AUDIO_BECOMING_NOISY 广播经 shouldPauseOnBecomingNoisy 判定后 pause，API 33 显式导出标志与低版本三参回退并 try 兜底；连播与进度：切集前 saveProgress、轮询 4 秒与 ON_STOP 立即存、切集落点经 clampResumeSeekMs 与 residualResumeSeekMs 钳尾距，播完本集定时在自动过渡被消费后清 option 与冻结；倍速：菜单档经 restore 钳最近档写入 prefs、LaunchedEffect(speed) 单写套用点，长按加速不写记忆且松开恢复原速；保险箱：锁定经 shouldReleaseWhenLocked 先存进度再 pause 与 release 并 onExit，不落临时明文文件（vault 数据源流式解密内存块），DisposableEffect 退出亦存进度与释放。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch310AudioSessionTest（4 test，纯逻辑无需 Robolectric）：手工复算切歌重置四分支（首次观测、键相同、键变化分钟档、关与播完本集不重置）、重置全额 15 分钟 900000 与 60 分钟 3600000 与 now 1000000 时截止 1900000、长按中（原速 1.0 按下 2.0、菜单改 3.0 不降、松开 3.0）与倍速保持判定、焦点与拔出与上锁既有判定回归。既有第 127、152、176 与 224 与 288 批断言逐值兼容。局部变量先声明后用（lastSleepMediaKey 在 sleepOption 同区声明、用前于轮询定义），同包无新增 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（未新增数据类构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：设 15 分钟后手动或自动切下一集不再在新集近立即到时暂停、暂停中切歌重置在新集恢复播放后从全额起算、倍速与长按加速切歌口径不变、焦点恢复与拔出暂停与保险箱锁定停止不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.197/352、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（焦点、拔出、倍速记忆、连播与进度保存口径逐值不变，仅睡眠定时跨切歌一处由结转改为新条目全额重置）。

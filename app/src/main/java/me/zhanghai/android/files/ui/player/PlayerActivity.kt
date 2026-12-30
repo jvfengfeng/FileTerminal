@@ -569,6 +569,8 @@ private fun PlayerRoot(
     // 第127批：睡眠定时冻结剩余（-1=未启用；暂停时捕获、恢复播放重建截止，暂停期间不流逝）
     var sleepFrozenRemainingMs by remember { mutableStateOf(-1L) }
     var sleepWasPlaying by remember { mutableStateOf(false) }
+    // 第310批：进度轮询内切歌侦测的上次媒体键（null 表示尚未观测，首次观测只记账不重置睡眠定时）
+    var lastSleepMediaKey by remember { mutableStateOf<String?>(null) }
     var showGroups by remember { mutableStateOf(false) }
     var userSeeking by remember { mutableStateOf(false) }
     var sliderValue by remember { mutableStateOf(0f) }
@@ -1043,6 +1045,18 @@ private fun PlayerRoot(
             // 第127批：睡眠定时按播放态冻结——暂停瞬间捕获剩余、恢复播放重建截止（旧墙钟口径暂停跨截止后恢复即被误判到时）
             val nowMs = System.currentTimeMillis()
             val playingNow = player.isPlaying
+            // 第310批：切歌瞬间把分钟睡眠定时的一拍冻结与恢复重建对齐到新条目：
+            // 键变化（同步 seek 切集或自动下一集）时先以新条目全额剩余重置（isTimedMinutes 才走），
+            // 并复位上次播放态，避免旧集冻结剩余被带到新集继续走、或旧截止在新集到期误触发后立即重建。
+            // 倍速为 ExoPlayer 会话级属性，同步 seek 切歌不改倍速（长按中不降速、松开恢复原速不变）。
+            val sleepMediaKey310 = player.currentMediaItem?.mediaId
+            if (AudioPlaybackGuard.shouldResetSleepOnItemChange(lastSleepMediaKey, sleepMediaKey310, sleepOption)) {
+                sleepFrozenRemainingMs = SleepTimer.initialRemainingMs(sleepOption)
+                sleepDeadlineMs = if (playingNow) SleepTimer.resumeDeadlineMs(sleepFrozenRemainingMs, nowMs) else 0L
+                if (playingNow) sleepFrozenRemainingMs = -1L
+                sleepWasPlaying = playingNow
+            }
+            lastSleepMediaKey = sleepMediaKey310
             if (sleepOption != SleepTimer.OFF && SleepTimer.isTimedMinutes(sleepOption)) {
                 if (playingNow && !sleepWasPlaying && sleepFrozenRemainingMs >= 0L) {
                     sleepDeadlineMs = SleepTimer.resumeDeadlineMs(sleepFrozenRemainingMs, nowMs)
