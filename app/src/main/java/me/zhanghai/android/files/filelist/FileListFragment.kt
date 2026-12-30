@@ -1490,15 +1490,31 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         // 复制同目录走既有自动编号名「副本」不短路。预检只读 exists，不写盘、不动 Job 冲突流。
         val sourcePaths = makePathListForJob(pasteState.files)
         val isCut = !pasteState.copy
+        var staleMissingCount = 0
+        var firstStaleName: String? = null
+        var firstStaleIsCut = false
         val effective = sourcePaths.filterNot { src ->
             val looped = isCut && PastePrecheck.isCutPasteIntoSameDirectory(src.parent?.toString(), src.parent?.isLinuxPath == true, targetDirectory.toString())
             val stale = PastePrecheck.isLocalSourceMissing(src.isLinuxPath, src.exists())
             if (stale) {
-                // 第231批：剪切源缺失（已删或已改名）文案区分复制缺失，调用点与 PastePrecheck.isStaleCutSource 同口径。
-                val staleRes = if (PastePrecheck.isStaleCutSource(isCut, src.isLinuxPath, src.exists())) R.string.file_list_paste_cut_source_missing_format else R.string.file_list_paste_source_missing_format
-                showToast(getString(staleRes, src.name), android.widget.Toast.LENGTH_LONG)
+                // 第294批：多源缺失只计数不逐源弹 Toast，统一以一行汇总呈现（计数见 PastePrecheck.pasteSummaryLine）；
+                // 首缺失源名仅供汇总不足时回退到第231批单源文案口径（剪切与复制缺失区分不变）。
+                staleMissingCount++
+                if (firstStaleName == null) {
+                    firstStaleName = src.name
+                    firstStaleIsCut = PastePrecheck.isStaleCutSource(isCut, src.isLinuxPath, src.exists())
+                }
             }
             looped || stale
+        }
+        if (staleMissingCount > 0) {
+            // 第231批单源文案口径保留：仅一个源时逐字呈现该源名，多个源改汇总行避免连弹多条 Toast。
+            if (sourcePaths.size == 1 && firstStaleName != null) {
+                val staleRes = if (firstStaleIsCut) R.string.file_list_paste_cut_source_missing_format else R.string.file_list_paste_source_missing_format
+                showToast(getString(staleRes, firstStaleName), android.widget.Toast.LENGTH_LONG)
+            } else {
+                showToast(PastePrecheck.pasteSummaryLine(sourcePaths.size, staleMissingCount, effective.size), android.widget.Toast.LENGTH_LONG)
+            }
         }
         if (effective.isEmpty()) {
             viewModel.clearPasteState()

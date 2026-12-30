@@ -26,4 +26,17 @@ object PastePrecheck {
      *  仅本地 Linux 路径参与（归档内同 146 批放行）。 */
     fun isStaleCutSource(isCut: Boolean, isLinuxPath: Boolean, exists: Boolean): Boolean =
         isCut && isLocalSourceMissing(isLinuxPath, exists)
+
+    // 第294批：粘贴一半源失效时的残留计数纯逻辑。原预检按 filterNot 逐源弹 Toast 后整批清状态：
+    // 多源时每缺失源各弹一次同类提示且用户无法从提示知晓入队与失效各自几项，此口径仅供调用点汇总展示：
+    // 入参为源总数、缺失数与入队数，复检后 caller 以一行汇总呈现（不再逐源 Toast）。计数钳制：负数按 0、
+    // 缺失与入队之和不超总数时以入参为准，超总数按总数截缺失侧（预检结果至多出现一次矛盾，两侧同源同数）。
+    fun pasteSummaryLine(totalSources: Int, missingCount: Int, effectiveCount: Int): String {
+        val total = totalSources.coerceAtLeast(0)
+        var missing = missingCount.coerceAtLeast(0)
+        if (missing > total) missing = total
+        val effective = effectiveCount.coerceAtLeast(0)
+        val eff = if (effective > total) total else effective
+        return if (missing == 0) "" else "已跳过 " + missing + " 个已失效源，继续粘贴 " + eff + " 项（共 " + total + " 项）"
+    }
 }
