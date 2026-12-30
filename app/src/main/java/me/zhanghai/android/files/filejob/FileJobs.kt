@@ -31,6 +31,7 @@ import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.runBlocking
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.BackgroundActivityStarter
+import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.library.MediaLibrary
@@ -435,6 +436,15 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
         private set
     var transferredSize = 0L
         private set
+    // 第313批：批量跳过账本（只记经对话框明确跳过与全部跳过的条目，与进度分母减法同口径）
+    var skippedFileCountField = 0
+        private set
+
+    fun recordSkippedFile() {
+        ++skippedFileCountField
+    }
+
+    fun skippedFileCount(): Int = skippedFileCountField
 
     private var lastNotificationTimeMillis = 0L
 
@@ -454,6 +464,7 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     }
 
     fun skipFile(path: Path) {
+        recordSkippedFile()
         --fileCount
         try {
             size -= path.readAttributes(
@@ -495,6 +506,7 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     }
 
     fun skipFileIgnoringSize() {
+        recordSkippedFile()
         --fileCount
     }
 
@@ -819,6 +831,10 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
             copyRecursively(source, target, isExtract, transferInfo, actionAllInfo)
             throwIfInterrupted()
         }
+        // 第313批：批量复制完成汇总——有跳过时明确报跳过数，避免用户以为整批已复制
+        if (transferInfo.skippedFileCount() > 0) {
+            service.showToast("部分文件已跳过：共 " + FileJobSpaceRules.clampedSkippedCount(transferInfo.skippedFileCount(), scanInfo.fileCount) + " 项未复制")
+        }
     }
 
     @Throws(IOException::class)
@@ -1134,6 +1150,10 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
             }
             throwIfInterrupted()
         }
+        // 第313批：批量彻底删除完成汇总——有跳过时明确报跳过数，避免用户以为整批已删除
+        if (transferInfo.skippedFileCount() > 0) {
+            service.showToast("部分文件未删除：共 " + FileJobSpaceRules.clampedSkippedCount(transferInfo.skippedFileCount(), scanInfo.fileCount) + " 项已跳过")
+        }
     }
 
     @Throws(IOException::class)
@@ -1228,13 +1248,8 @@ private fun FileJob.delete(path: Path, transferInfo: TransferInfo?, actionAllInf
                     }
                     return
                 }
-                FileJobErrorAction.CANCELED -> {
-                    if (transferInfo != null) {
-                        transferInfo.skipFileIgnoringSize()
-                        postDeleteNotification(transferInfo, path)
-                    }
-                    return
-                }
+                // 第313批：弹窗被关闭按取消整批处理（与复制错误分支一致），不再把一次关闭当跳过当前项继续其余删除
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
                 else -> throw AssertionError(result.action)
             }
@@ -1285,6 +1300,10 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 movedPairs.add(source to target)
             }
             throwIfInterrupted()
+        }
+        // 第313批：批量移动完成汇总——有跳过时明确报跳过数，避免用户以为整批已移动（源保留）
+        if (transferInfo.skippedFileCount() > 0) {
+            service.showToast("部分文件已跳过：共 " + FileJobSpaceRules.clampedSkippedCount(transferInfo.skippedFileCount(), scanInfo.fileCount) + " 项未移动，源文件保留")
         }
         // 第208批：移动成功后同步媒体库 f: key（仅本地 linux 路径；targetTaken 等冲突由 migrateLocalKey 内部判重跳过）
         for ((src, dst) in movedPairs) {
@@ -1451,11 +1470,8 @@ private fun FileJob.copyOrMove(
                 postCopyMoveNotification(transferInfo, source, type)
                 false
             }
-            FileJobErrorAction.CANCELED -> {
-                transferInfo.skipFile(source)
-                postCopyMoveNotification(transferInfo, source, type)
-                false
-            }
+            // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余复制移动
+            FileJobErrorAction.CANCELED -> throw InterruptedIOException()
             FileJobErrorAction.NEGATIVE -> throw InterruptedIOException()
             else -> throw AssertionError(result.action)
         }
@@ -1491,11 +1507,8 @@ private fun FileJob.copyOrMove(
                 postCopyMoveNotification(transferInfo, source, type)
                 false
             }
-            FileJobErrorAction.CANCELED -> {
-                transferInfo.skipFile(source)
-                postCopyMoveNotification(transferInfo, source, type)
-                false
-            }
+            // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余复制移动
+            FileJobErrorAction.CANCELED -> throw InterruptedIOException()
             FileJobErrorAction.NEGATIVE -> throw InterruptedIOException()
             else -> throw AssertionError(result.action)
         }
@@ -1680,11 +1693,8 @@ private fun FileJob.copyOrMove(
                     postCopyMoveNotification(transferInfo, source, type)
                     false
                 }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFile(source)
-                    postCopyMoveNotification(transferInfo, source, type)
-                    false
-                }
+                // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余复制移动
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
             }
         }
@@ -1982,11 +1992,8 @@ private fun FileJob.restoreSeLinuxContext(
                     postRestoreSeLinuxContextNotification(transferInfo, path)
                     return
                 }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFileIgnoringSize()
-                    postRestoreSeLinuxContextNotification(transferInfo, path)
-                    return
-                }
+                // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余文件
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
                 else -> throw AssertionError(result.action)
             }
@@ -2106,11 +2113,8 @@ private fun FileJob.setGroup(
                     postSetGroupNotification(transferInfo, path)
                     return
                 }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFileIgnoringSize()
-                    postSetGroupNotification(transferInfo, path)
-                    return
-                }
+                // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余文件
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
                 else -> throw AssertionError(result.action)
             }
@@ -2252,11 +2256,8 @@ private fun FileJob.setMode(
                     postSetModeNotification(transferInfo, path)
                     return
                 }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFileIgnoringSize()
-                    postSetModeNotification(transferInfo, path)
-                    return
-                }
+                // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余文件
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
                 else -> throw AssertionError(result.action)
             }
@@ -2372,11 +2373,8 @@ private fun FileJob.setOwner(
                     postSetOwnerNotification(transferInfo, path)
                     return
                 }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFileIgnoringSize()
-                    postSetOwnerNotification(transferInfo, path)
-                    return
-                }
+                // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余文件
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
                 else -> throw AssertionError(result.action)
             }
@@ -2502,11 +2500,8 @@ private fun FileJob.setSeLinuxContext(
                     postSetSeLinuxContextNotification(transferInfo, path)
                     return
                 }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFileIgnoringSize()
-                    postSetSeLinuxContextNotification(transferInfo, path)
-                    return
-                }
+                // 第313批：弹窗被关闭按取消整批处理，不再把一次关闭当跳过当前项继续其余文件
+                FileJobErrorAction.CANCELED -> throw InterruptedIOException()
                 FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
                 else -> throw AssertionError(result.action)
             }

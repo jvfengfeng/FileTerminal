@@ -5513,3 +5513,18 @@ BMEOF
 - 新增 ui/media/BmeBatch312CoverCacheBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算失败账本上限 512 的触发与未触发边界及退避 0 次 60 秒、1 次 120 秒回归；自动键前缀对旧指纹变体命中、新键精确匹配、异条目与异类型不命中、自定义归属排除与 v 条目前缀对账；孤儿判定存活内不孤儿、集合外孤儿、空集合全孤儿与 coverFileName 派生对账。既有第 112、132、202、215、281 批断言逐值兼容。局部变量先声明后用，跨包仅测试内引用-coverFileNames 与 MediaLibrary 内同包调用无新增 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（未新增数据类构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：删条目或崩后重启 coversDir 孤儿被清且存活封面完好、源文件替换后旧图不再串回且长会话失败账本有界、保险箱锁定时封面内存仍清空）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.199/354、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（合法封面与存活文件逐值不变，仅孤儿回收、旧指纹淘汰与失败账本有界三处收紧）。
+
+### 第313批：文件操作复制移动删除边界复查（1.10.200/355）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（file job copy move paste delete conflict cross volume rollback、trash delete permanently batch failure summary space check cancel progress）与 explain FileJobs 定位 FileJobs、FileJobSpaceRules、FileJobConflictAction、FileJob、FileJobService、PastePrecheck、LinuxCopyMove、ForeignCopyMove 与 InputStreamExtensions 链路，再回源码核对同名冲突处理口径、跨卷移动失败回滚、删除进回收站与彻底删除、批量操作部分失败的汇总提示、大文件复制进度与取消、目标空间不足预检。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-错误弹窗关闭当跳过继续整批】FileJobs.kt 共 8 处错误对话框分支（delete、copyOrMove 的 copy-into/over-itself 两处与通用错误分支、RestoreSeLinuxContext、SetGroup、SetMode、SetOwner、SetSeLinuxContext）把用户关闭弹窗回传的 CANCELED 与明确点跳过的 NEGATIVE 同等处理为跳过当前一项并继续其余项，用户只关掉一次弹窗却发现整批仍在继续删除或复制，与弹窗上取消按钮的预期相反。修法：这 8 处 CANCELED 改为抛 InterruptedIOException 中止整批，新增 FileJobSpaceRules.shouldAbortOnDismiss 纯判定对账该口径；保留 NEGATIVE 为明确跳过（含全部跳过），POSITIVE 重试、NEUTRAL 取消不变；冲突对话框的 CANCELED 仍为跳过当前项（该弹窗另有冲突取消动作 CANCEL 中止整批，两动作语义不同，不动）。
+2. 【真实，已修-批量部分跳过无完成汇总】CopyFileJob、MoveFileJob、DeleteFileJob 在逐项弹窗跳过或全部跳过后直接正常结束，FileJob.runOn 对成功路径无任何提示（TODO Toast 从未补），用户无从得知整批中其实有文件被跳过、源仍保留或文件未删。修法：TransferInfo 新增 skippedFileCountField 账本，skipFile 与 skipFileIgnoringSize 同步记账（与进度分母减法同口径），三个批量任务收尾时以 service.showToast 报跳过数（经 FileJobSpaceRules.clampedSkippedCount 钳到总量不溢出），文案明确未复制、未移动源保留或未删除；无跳过时不提示。
+3. 【核查合格不改-跨卷回滚、进度取消、空间预检、回收站分流】同名冲突：同目录复制自动编号、否则冲突弹窗 merge、replace、rename、skip、cancel 五动作且全部勾选记忆、rename 归一并顺延首个空闲名、跳过子树计数一次扣完（第276批）；跨卷移动：先原子移动，失败才在空间预检后逐文件 copy 加删源，LinuxCopyMove 失败删半成品目标、ForeignCopyMove 删目标并回滚、删源失败删目标副本，源未删绝不迁移媒体库 key（源不存在且目标存在才同步）；大文件进度与取消：Linux sendfile 与 InputStream.copyTo 均逐块检查中断并删半成品，进度通知按字节缩放钳制；空间预检：普通复制写入前以扫描总字节比目标可用（未知不判、恰等可写），跨卷移动仅回退子集预检，FAT32 单文件上限写入前逐项拒绝；删除分流：本地默认进回收站（原子 rename、跨卷拷贝校验后删源、中断丢弃半成品条目），非本地回退彻底删，彻底删逐项错误弹窗可重试或跳过。均成立，不硬改。
+#### 说明-替换已有文件失败时的半成品
+LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件，期间失败会删掉新写的残片（已不存在的旧文件无可回滚，与异构复制同口径）；源文件全程只读不受影响，冲突弹窗的 replace 语义本身即接受旧目标被替换，此点在代码注释中留痕，不新建备份恢复机制以免超本批范围。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch313CopyMoveDeleteBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 CANCELED 含小写与空白变体、空与 null 兜底判中止，NEGATIVE、POSITIVE、CANCEL 不中止；跳过数负数归零、超总量钳到总量、0 总量边界；空间预检与 FAT32 上限回归逐值。既有第 211、276 批断言逐值兼容。局部变量先声明后用，跨包仅 FileJobs 新增 showToast 导入（Context.showToast 既有扩展），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，未新增数据类构造。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量中关弹窗整批停、跳过后汇总 Toast 出现、无跳过不提示、跨卷移动中止后源完好且目标无半成品）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.200/355、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（明确跳过、重试、冲突全部语义逐值不变，仅弹窗关闭由续跑收紧为中止整批并新增跳过汇总）。

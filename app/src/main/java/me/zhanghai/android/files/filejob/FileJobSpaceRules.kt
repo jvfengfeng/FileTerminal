@@ -32,6 +32,18 @@ object FileJobSpaceRules {
     fun needsCrossVolumeSpacePrecheck(sameVolumeAtomic: Boolean, sourceVolumeId: Int, targetVolumeId: Int, neededBytes: Long, availableBytes: Long): Boolean =
         !sameVolumeAtomic && sourceVolumeId != targetVolumeId && isSpaceInsufficient(neededBytes, availableBytes)
 
+    // 第313批：错误对话框动作口径纯逻辑。弹窗由 onCancel 或 onFinish 回传 CANCELED 时，用户实际意图是中止整批，
+    // 不是跳过当前一项；仅当同一错误上有明确的跳过按钮动作才计跳过。本判定供复制删除等错误分支区分两种动作，
+    // 空白动作名按中止处理避免兜底错位。
+    fun shouldAbortOnDismiss(actionName: String?): Boolean = actionName == null || actionName.trim().uppercase(Locale.ROOT) == "CANCELED"
+
+    // 第313批：批量任务部分跳过汇总纯逻辑。跳过数是任务账本减法结果，负数归零；全跳过、部分跳过、
+    // 无跳过三口径由调用方按此值选汇总文案，本函数只保证非负与上限钳制不溢出。
+    fun clampedSkippedCount(skippedCount: Int, totalCount: Int): Int {
+        val total = totalCount.coerceAtLeast(0)
+        return skippedCount.coerceIn(0, total)
+    }
+
     /** 空间不足预检文案（字节数直显，与保险箱导入预检同口径，非空保证调用方不显空白）。 */
     fun insufficientSpaceMessage(neededBytes: Long, availableBytes: Long): String =
         "磁盘空间不足：需要约 " + neededBytes.coerceAtLeast(0L) + " 字节，可用 " + availableBytes.coerceAtLeast(0L) + " 字节，目标文件未写入"

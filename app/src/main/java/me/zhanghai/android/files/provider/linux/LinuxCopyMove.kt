@@ -113,6 +113,8 @@ internal object LinuxCopyMove {
                     } catch (e: SyscallException) {
                         throw e.toFileSystemException(target.toString())
                     } finally {
+                        // 第313批：失败时按 successful 标志删残片；替换已有文件时旧目标已在打开前删除，
+                        // 此时 remove 一次是幂等兜底（无可回滚内容），源文件只读不受影响。
                         if (!successful) {
                             try {
                                 Syscall.remove(target)
