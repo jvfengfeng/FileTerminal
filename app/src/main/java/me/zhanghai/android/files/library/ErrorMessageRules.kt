@@ -34,7 +34,7 @@ object ErrorMessageRules {
     /** 第149批：归档密码类关键字（密码错误或缺失以下载侧为 libarchive 英文原串归一）。
      *  浏览目录读取加密归档时经此归类给出「密码不正确或缺失」明确提示，
      *  不再落到损坏类误报格式损坏；文件任务链的密码对话框入口保持不变。） */
-    private val PASSWORD_KEYWORDS = listOf("passphrase", "incorrect password", "密码不正确", "密码错误", "需要密码")
+    private val PASSWORD_KEYWORDS = listOf("passphrase", "incorrect password", "密码不正确", "密码错误", "需要密码", "encrypted", "decrypt")
 
     /**
      * 分类纯判定：按异常类型与消息关键字归类。

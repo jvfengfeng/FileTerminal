@@ -44,6 +44,10 @@ object ZipArchiveRules {
         return if (isDir) joined + '/' else joined
     }
 
+        /** 第285批：解压总量超限整包中止文案（含上限数值，口径与条目数超限一致）。 */
+    fun extractTotalLimitMessage(): String =
+        "解压总大小超过上限（" + (MAX_EXTRACT_TOTAL_BYTES / (1024L * 1024L * 1024L)).toString() + "GB），已中止解压"
+
     fun isDirectoryEntry(raw: String): Boolean = normalizeSeparators(raw).endsWith('/')
 
     // 第212批：解压冲突弹窗改名只作单级文件名使用，净化口径与复制移动冲突改名一致：

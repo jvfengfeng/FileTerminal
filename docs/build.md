@@ -5139,3 +5139,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 settings/BmeBatch284SettingsDefaultsTest（3 test，纯逻辑无需 Robolectric）：手工复算枚举序数恢复五档与自动上锁归一十二档（合法三档、0 不自动 null、120 与 299 落 60、600 与 899 落 300、超大钳 900、负值与过小回 60、判定仍排倒计时）及第222批 999 回归；旧第213批坏值回退与第222批节流判定断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（SettingLiveDatas 与 SettingValueRules 同包、VaultAutoLock 无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经各枚举与 entryValues 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：旧 120 秒延迟升级后按 60 秒档生效不意外变快、超大值钳 900、枚举默认资源坏值不崩设置页、损坏备份整包拒绝且现有媒体库不变、导出文件无保险箱标题备注标签明文）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.171/326、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅归一与默认钳制纯逻辑、导出过滤口径不变）、向后兼容（合法档位与合法默认值原样，仅旧档间值与坏默认收口）。
+
+### 第285批：归档解压路径穿越与冲突边界修复（1.10.172/327）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查 ZIP/RAR/7z 解压：路径穿越条目拦截、绝对路径与盘符条目、同名覆盖冲突、解压失败部分文件残留、超大解压总量上限提示、加密归档密码错误文案。先用 graphify query 归档解压路径穿越与冲突与 explain ZipArchiveRules 定位，再回源码核对 ZipArchiveRules 路径口径、ZipArchiveJobs 解压回滚与冲突备份、MangaBooks 编号缓存写盘与 ArchiveLimits 浏览口径及 ErrorMessageRules 归类。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-非 IO 异常解压失败半成品与覆盖原件不回滚】ZipExtractFileJob.run 仅 catch InterruptedIOException 与 IOException 时清理已建文件并还原覆盖备份，运行时异常（坏包解析或库异常）会穿出导致已解出半成品残留且被覆盖原件不还原。修法：新增 catch Exception 分支同样 cleanupCreated 并 restoreBackups 后包装为 IOException 重抛（中断位恢复），finally 仍删备份目录；成功路径与既有 IO 回滚口径不变。
+2. 【真实，已修-超大总量超限文案无上限数值】ZipArchiveRules.totalExceedsLimit 与 4GiB 上限已有，但中止文案仅「解压总大小超过上限，已中止解压」无数值，用户不知上限口径。修法：新增纯逻辑 extractTotalLimitMessage 以 MAX_EXTRACT_TOTAL_BYTES 折算 GB 数值（4294967296 字节除 1GiB 得 4），文案为「解压总大小超过上限（4GB），已中止解压」，Job 调用点改走该纯函数。
+3. 【真实，已修-加密归档密码错误文案误归损坏类】ErrorMessageRules 的 PASSWORD_KEYWORDS 已含 passphrase 与 incorrect password，但 encrypted 与 decrypt 类原串（7z 与部分 zip 库的加密条目报错）无关键字且类名不含 password 时落到 CORRUPT 报格式损坏误导用户。修法：关键字补 encrypted 与 decrypt，密码检查先于损坏检查故含 zip 的加密串仍归 PASSWORD 给出「密码不正确或缺失」指引；纯损坏串（Invalid zip file）仍归 CORRUPT 不变，空间与权限等更高优先级不变。
+4. 【核查合格不改-穿越严格口径与绝对路径与盘符与冲突与 RAR7z 缓存】safeExtractPath 对任一回退段、绝对路径、盘符（含 UNC 双斜杠归一后绝对）及超 255 字节段严格返回空，与第67/139/200批口径一致，内部合法回退亦拒系有意严格策略且 Job 另有 canonicalPath 二次校验与改名后复核，不放宽为折叠；同名冲突已有跳过、覆盖备份还原、自动重命名首个空闲与改名净化；RAR 与 7z 漫画路径只写编号缓存名（p_ 固定前缀加序号）不使用条目名落盘，条目名仅排序筛选且带单页、总量、页数上限与失败删目录；浏览侧 ArchiveLimits 以父引用逃出根丢弃、条目数上限明确错误、加密条目展示标记，均成立。不硬改。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch285ArchiveBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算严格穿越六拒与合法两通、总量上限 4294967296 与文案折算 4GB、encrypted 与 decrypt 与 passphrase 归 PASSWORD 及纯损坏归 CORRUPT 对照；旧第67/139批穿越与冲突断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（测试对 ErrorMessageRules 与 IOException 已补 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经 PlanEntry 与分类既有表核对；字符串反斜杠已双写（UNC 用例四斜杠转义）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：坏包运行时异常后无半成品残留且覆盖原件还原、总量超限文案含 4GB、加密条目报错提示密码而非损坏、内部回退条目被跳过计数、RAR 与 7z 加密或损坏包失败删缓存目录）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.172/327、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅回滚与文案归类纯逻辑）、向后兼容（合法路径与纯损坏归类与成功覆盖口径不变，仅异常回滚与超限及加密文案收口）。

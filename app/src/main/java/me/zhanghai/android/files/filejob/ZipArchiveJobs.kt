@@ -300,7 +300,7 @@ class ZipExtractFileJob(
                                 // 第139批：按实际写入字节累计总量，超上限整包中止并回滚已解出内容（不信条目头声明）
                                 writtenTotal += n.toLong()
                                 if (ZipArchiveRules.totalExceedsLimit(writtenTotal)) {
-                                    throw IOException("解压总大小超过上限，已中止解压")
+                                    throw IOException(ZipArchiveRules.extractTotalLimitMessage())
                                 }
                                 // 第 173 批：解压无整包预检（条目头大小不可信），写流中按目标卷实际可用空间中止；可用未知（负数）不判。不另做半成品清理:外层 catch 统一回滚
                                 if (writtenTotal % (4L * 1024L * 1024L) == 0L) {
@@ -335,6 +335,12 @@ class ZipExtractFileJob(
             cleanupCreated(createdFiles)
             restoreBackups(overwrittenBackups)
             throw e
+        } catch (e: Exception) {
+            // 第285批：非 IO 异常（坏包 ZipException 等已归 IO，此处为运行时坏包/库异常）亦须回滚已建文件并还原备份，避免半成品残留
+            cleanupCreated(createdFiles)
+            restoreBackups(overwrittenBackups)
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            throw IOException(e.message ?: "解压失败", e)
         } finally {
             // 第212批：失败或取消时已还原备份、备份目录必须一并清理，否则覆盖恢复后的备份副本残留在目标目录（含被覆盖原件明文副本）
             try { deleteRecursively67(backupDir) } catch (e: Exception) { e.printStackTrace() }
