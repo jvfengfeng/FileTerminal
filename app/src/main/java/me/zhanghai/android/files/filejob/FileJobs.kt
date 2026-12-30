@@ -2605,7 +2605,7 @@ private fun FileJob.postWriteNotification(transferInfo: TransferInfo) {
         R.string.file_job_transfer_size_notification_text_one_format, transferredSizeString,
         sizeString
     )
-    val max = size.toInt()
-    val progress = transferredSize.toInt()
+    // 第296批：字节进度经钳制纯逻辑（超 2GiB 直转溢出负数、已传超总量则进度超上限，统一钳到合法区间）
+    val (max, progress) = FileJobNotificationRules.clampedProgress(size, transferredSize)
     postNotification(title, text, null, null, max, progress, false, true)
 }

@@ -5288,3 +5288,16 @@ BMEOF
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多项失效仅一条汇总 Toast 且计数真实、单项仍显名称、无失效不弹、卸载卷抽屉不再出现、拒绝后同会话不重弹）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.182/337、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅失效汇总纯逻辑）、向后兼容（单项提示逐字不变、无失效时零提示）。
 BMEOF
+### 第296批：通知与文件任务进度边界修复（1.10.183/338）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查文件任务通知与进度：任务取消后通知残留、进度百分比倒退或超100、失败通知文案类别、保险箱任务通知不泄露文件名、多任务并发计数。先用 graphify query 文件任务通知进度取消定位，再回源码核对 FileJob.runOn 的 finally 取消通知、ForegroundNotificationManager 前台切换、postWriteNotification 字节直转、cancelJob 先摘登记后取消 Future 的时序与失败文案门控。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-单文件写入进度超2GiB溢出负数且可超上限】postWriteNotification 将 size 与 transferredSize 直转 Int 作 max 与 progress：总量超 2GiB 时转负、进度条 max 为负行为未定义；扫描后源增长使已传超总量时进度超 100 同样异常。修法：新增纯逻辑 clampedProgress（总量钳到 [0, Int.MAX_VALUE]、已传钳到 [0, 总量]），写入进度改走该口径，与 scaledProgress 同源；文案中的字节格式化仍以原 Long 呈现，不改计数。
+2. 【真实，已修缺口-进度单调性无纯口径保障】跳过子树与并发写入后总数与已传可能短暂回退，通知进度条倒退易误导为任务重启；现有 scaledProgress 仅钳界不保单调。修法：新增纯逻辑 monotonicProgress（不小于上次已报、负值按 0），供后续按字节与按计数进度复用并锁定口径；本批仅新增纯函数与写入钳制接线，不改通知节流与任务调度。
+3. 【核查合格不改-取消残留与并发及失败类别】FileJob.runOn 在 finally 中 notificationManager.cancel(id)，取消经 Future.cancel(true) 中断任务线程后收尾，前台通知在多任务时切换至其余任务通知而不残留空前台；任务编号原子递增跳过 0（溢出重绕从 1）防并发共用通知 id；失败文案经 ErrorMessageRules.describeFailure 后以 isStructuredFeedback 门控，非结构化回退通用中文提示（第158批）；保险箱任务不走本地文件任务通知且锁屏可见性已设 PRIVATE（第230批），不泄露文件名。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch296NotificationBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算正常区间、负值归零、已传超总量钳制、超 2GiB 钳到 Int.MAX_VALUE、单调进度四档，以及结构化失败门控、scaledProgress 与前台服务起始版本回归；旧断言路径兼容。局部变量先声明后用，跨包 import 已核（同包无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐（钳制全程 Long 后转 Int），参数表经既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超 2GiB 单文件写入通知进度非负且不超上限、取消后通知及时消失、多任务前台切换不残留、失败提示为结构化中文）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.183/338、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅本地任务进度钳制）、向后兼容（正常区间进度值不变）。
+BMEOF

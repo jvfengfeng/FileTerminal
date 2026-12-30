@@ -74,6 +74,20 @@ object FileJobNotificationRules {
         return "\u2026" + raw.takeLast(limit - 1)
     }
 
+    // 第296批：进度条钳制纯逻辑。大文件字节数直转 Int 时超 2GiB 溢出为负、进度条 max 为负系统行为未定义；
+    // 已传字节超总量（如扫描后源文件增长）时进度超 100 同样异常。此口径把 max 与 progress 钳到 [0, Int.MAX]
+    // 且 progress 不超 max，负值归零；与 scaledProgress 同源供所有按字节进度通知复用。
+    fun clampedProgress(totalBytes: Long, transferredBytes: Long): Pair<Int, Int> {
+        val total = totalBytes.coerceIn(0L, Int.MAX_VALUE.toLong())
+        val done = transferredBytes.coerceIn(0L, total)
+        return Pair(total.toInt(), done.toInt())
+    }
+
+    // 第296批：进度单调不倒退纯逻辑。源文件扫描总数与已传在多线程或跳过子树后可能短暂回退，
+    // 通知进度条倒退会误导用户以为任务重启；此口径返回不小于上次已报进度的值（上次为负按 0）。
+    fun monotonicProgress(previousReported: Int, currentProgress: Int): Int =
+        maxOf(previousReported.coerceAtLeast(0), currentProgress.coerceAtLeast(0))
+
     fun isStructuredFeedback(text: String?): Boolean {
         val safe = text.orEmpty()
         return safe.contains("失败")
