@@ -5340,3 +5340,17 @@ BMEOF
 - 新增 library/BmeBatch299LocaleSizeBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 TB 进位两档、TB 以下与 format 逐字一致、未知返空、TB 区间判定，以及 formatBytes 的 TB 进位与 GB 两位小数回归，相对时间自然日差零与一日、未知返空回归；旧第198与164批断言路径兼容。局部变量先声明后用，跨包 import 已核（MediaSize 同包新增纯函数，三处 Locale 改用既有 import 的常量无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经既有表核对；ROOT 口径保持（数值格式化仍 Locale.ROOT）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超大文件与保险箱行显示 TB 而非千位 GB、泰语默认地区下行年份为公历、相对时间跨夏令时不误判）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.186/341、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅大小纯逻辑与行时间区域口径）、向后兼容（TB 以下大小文案逐字不变、公历拉丁数字下行时间不变）。
+
+### 第300批：视频播放器字幕音轨与续播边界修复（1.10.187/342）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查 PlayerActivity、MediaTracks、MediaLibrary 进度与 VaultDataSource，再回源码核对字幕与音轨选择记忆、字幕延迟与开关恢复、续播位置保存恢复、连播切集偏好是否串台、保险箱视频解密临时文件清理。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-队列重建与同步切集续播未判已播完残留】PlayerActivity 的 rebuildPlayerFromQueue 与 pendingQueueSync 过渡分支直接用 progressStore 保存位置落点，保存位置已在总长尾距内或文件被替换更短时可达总长触发 ENDED 被误标已播完。修法：新增纯逻辑 AudioPlaybackGuard.residualResumeSeekMs（总长已知且保存已到尾距回零、未知仅钳非负、非正回零），两处落点改以 MediaLibrary.getProgress 的已存 total 作已知总长判定；切集 switchItem 原 Timeline 钳制口径不变。
+2. 【真实，已修-pendingQueueSync 切集选轨覆盖与来源模式未复位串台】onMediaItemTransition 的 pendingQueueSync 分支提前 return，未走普通切集的清音轨字幕覆盖、来源模式与已加载标志复位，上一集 groupIndex 与 trackIndex 下标可套到下一集同位置轨道。修法：该分支落位后补同口径清 AUDIO 与 TEXT 覆盖、重置来源模式与外挂已加载标志，并新增纯逻辑 SubtitleSourceMode.shouldClearOverridesOnTransition 集中口径。
+3. 【真实，已修-字幕开关关闭时选轨仍可新建覆盖】applyTextTrackSelection 在 subtitleEnabled 为关时仍新建内嵌轨覆盖，开关恢复后字幕可见性与覆盖状态不一致。修法：新增纯逻辑 SubtitleToggle.isEffective，开关关且选内嵌轨时直接提示字幕关并返回，不建覆盖；关闭字幕入口与外挂选择口径不变。
+4. 【核查合格不改-字幕延迟与音轨记忆及保险箱临时文件】SubtitleDelay 按 scopeKey 隔离记忆、clamp 与 snap 口径成立；VaultDataSource 经内存分块解密、VaultFileReader close 清零明文块，无临时文件落盘，退出与切集经播放器 release 与 DataSource close 释放引用；外挂 shifted 副本仅本地 cacheDir，与保险箱无关。续播提示、片头片尾、连播普通切集清覆盖均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch300PlayerTracksResumeTest（3 test，纯逻辑无需 Robolectric）：手工复算已播完残留回零门槛、尾距前一毫秒原值、总长未知与非正回零，以及字幕开关生效门禁与切集清覆盖口径；旧第205与288批续播断言路径兼容。局部变量先声明后用，跨包 import 已核（新增函数均同包或既有 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：队列移除当前集播完后跳下一集不串音轨、已播完残留进度切集回零从头播放、字幕关闭时选轨提示不建覆盖）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.187/342、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅内存续播判定与选轨复位）、向后兼容（普通切集与手动选轨口径不变）。

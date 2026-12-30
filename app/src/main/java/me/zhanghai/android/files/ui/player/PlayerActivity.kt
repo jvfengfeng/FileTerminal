@@ -661,7 +661,7 @@ private fun PlayerRoot(
     fun rebuildPlayerFromQueue(preservePosition: Boolean) {
         val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
         if (cur < 0) return
-        val pos = if (preservePosition) player.currentPosition.coerceAtLeast(0L) else progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L)
+        val pos = if (preservePosition) player.currentPosition.coerceAtLeast(0L) else AudioPlaybackGuard.residualResumeSeekMs(progressStore.get(keyOf(queueIds[cur])), MediaLibrary.getProgress(keyOf(queueIds[cur]))?.total ?: 0L)
         val wasReady = player.playWhenReady
         player.setMediaItems(buildMediaItems(null), cur, pos)
         player.prepare()
@@ -737,6 +737,7 @@ private fun PlayerRoot(
 
     // 第 63 批：音轨/内嵌字幕选轨（选内嵌停外挂、选外挂停内嵌；关字幕两者皆停）
     fun applyTextTrackSelection(embeddedTrack: MediaTracks.TrackInfo?) {
+        if (!SubtitleToggle.isEffective(subtitleEnabled) && embeddedTrack != null) { hint = SubtitleToggle.label(subtitleEnabled); return }
         val builder = player.trackSelectionParameters.buildUpon()
         if (embeddedTrack == null) {
             // 关闭内嵌字幕：外挂模式下不改变外挂选择；非外挂模式清空内嵌字幕选择并禁用文本轨
@@ -902,7 +903,8 @@ private fun PlayerRoot(
                     if (SleepTimer.isEndOfEpisode(sleepOption)) { sleepOption = SleepTimer.OFF; sleepDeadlineMs = 0L; sleepFrozenRemainingMs = -1L; hint = "播完本集，睡眠定时到时已暂停" }
                     val cur = VideoQueue.clampIndex(currentIndex, queueIds.size)
                     if (cur >= 0) {
-                        player.setMediaItems(buildMediaItems(null), cur, progressStore.get(keyOf(queueIds[cur])).coerceAtLeast(0L))
+                        val targetKey = keyOf(queueIds[cur])
+                        player.setMediaItems(buildMediaItems(null), cur, AudioPlaybackGuard.residualResumeSeekMs(progressStore.get(targetKey), MediaLibrary.getProgress(targetKey)?.total ?: 0L))
                         player.prepare()
                         if (stopHere) player.pause() else player.play()
                         currentIndex = cur
@@ -910,6 +912,19 @@ private fun PlayerRoot(
                     outroSkipFired = false
                     clearSegmentLoop()
                     interactionTick++
+                    // 第300批：队列同步切集同样清上一集音轨字幕覆盖与来源模式，防止跨集下标串台
+                    runCatching {
+                        val resetBuilder2 = player.trackSelectionParameters.buildUpon()
+                        resetBuilder2.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                        resetBuilder2.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                        resetBuilder2.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                        resetBuilder2.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        player.setTrackSelectionParameters(resetBuilder2.build())
+                    }
+                    subtitleSourceMode = SubtitleSourceMode.MODE_NONE
+                    chosenEmbeddedText = null
+                    externalSubtitleLoaded = false
+                    currentTrackInfos = emptyList()
                     return
                 }
                 // 连播关且单曲循环关时，播完当前条目不自动切下一集：回到上一集结尾暂停（互斥口径见 VideoAutoNext）

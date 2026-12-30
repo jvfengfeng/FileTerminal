@@ -61,6 +61,15 @@ object AudioPlaybackGuard {
         return savedPositionMs >= durationMs - 1000L
     }
 
+    // 第300批：无玩家总长时仍要落媒体库进度（调用方传入的已存总长）：已存总长已知且保存位置已到尾距内时视为已播完残留，不直接落点，应回零从头；总长未知（落盘 0）按保存原值钳非负续播；保存非正恒回零。仅纯判定，不触播放器与存储。
+    fun residualResumeSeekMs(savedPositionMs: Long, knownTotalMs: Long): Long {
+        val pos = savedPositionMs.coerceAtLeast(0L)
+        if (pos <= 0L) return 0L
+        if (knownTotalMs <= 0L) return pos
+        if (savedPositionIsCompleted(pos, knownTotalMs)) return 0L
+        return clampResumeSeekMs(pos, knownTotalMs)
+    }
+
     // 拔出暂停判定（纯判定）：拔出事件到达且正在播放时暂停；未播放不干预（与无播时无异）。
     fun shouldPauseOnBecomingNoisy(isPlaying: Boolean, becameNoisy: Boolean): Boolean =
         becameNoisy && isPlaying

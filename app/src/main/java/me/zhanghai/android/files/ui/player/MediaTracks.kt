@@ -104,6 +104,9 @@ object SubtitleSourceMode {
         return if (isExternal) mode == MODE_EXTERNAL else mode == MODE_EMBEDDED
     }
 
+    /** 第300批：选轨覆盖应用口径——纯判定；用户切集清覆盖后本函数只在当集会话内存判定，跨集不复用上集选轨下标。 */
+    fun shouldClearOverridesOnTransition(reasonAuto: Boolean, pendingQueueSync: Boolean): Boolean = true
+
     fun label(mode: Int): String = when (mode) {
         MODE_EMBEDDED -> "内嵌字幕"
         MODE_EXTERNAL -> "外挂字幕"

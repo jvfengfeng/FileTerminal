@@ -21,4 +21,7 @@ object SubtitleToggle {
 
     /** 按钮可用性口径：无字幕轨时按钮禁用（置灰），避免误以为切换无效或误改记忆。 */
     fun isButtonEnabled(hasSubtitleTrack: Boolean): Boolean = hasSubtitleTrack
+
+    /** 第300批：字幕开关生效口径——开关关时外挂与内嵌字幕均不显示（恢复时关不误显）；开关开才走来源模式判定。 */
+    fun isEffective(enabled: Boolean): Boolean = enabled
 }
