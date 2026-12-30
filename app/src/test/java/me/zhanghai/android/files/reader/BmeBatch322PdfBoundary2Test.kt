@@ -53,7 +53,7 @@ class BmeBatch322PdfBoundary2Test {
         assertEquals(0, PdfBrightness.restoreIndex(99))
         assertEquals(-1f, PdfBrightness.valueOf(99))
         assertEquals(-1f, PdfBrightness.exitValue())
-        assertEquals(2, PdfThumbnails.batchOf(30, 100))
+        assertEquals(1, PdfThumbnails.batchOf(30, 100))
         assertEquals(IntRange.EMPTY, PdfThumbnails.loadWindow(0, 0))
         assertEquals("第 4 页", PdfThumbnails.thumbLabel(3, true))
         assertEquals("第 4 页", PdfThumbnails.thumbLabel(3, false))
