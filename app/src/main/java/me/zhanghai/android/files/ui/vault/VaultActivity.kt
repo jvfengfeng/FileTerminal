@@ -2300,6 +2300,9 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
         onDispose {
             bitmap?.recycle()
             bitmap = null
+            // 第287批：文本明文与位图同口径清理，上锁卸载组合时清单文本状态不靠 GC 悬留
+            text = null
+            textTruncated = false
         }
     }
 

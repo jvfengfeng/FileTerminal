@@ -142,6 +142,21 @@ class TextEditorViewModel(file: Path) : ViewModel() {
             val bytes = withContext(Dispatchers.Default) {
                 text.toByteArray(encoding.value)
             }
+            // 第287批：保存前纯逻辑拦截不可映射字符与超限，避免问号替换静默乱码与超大写盘；
+            // 以真实异常进 Error 状态，由 Fragment 经 ErrorMessageRules 透出类别（见下）。
+            val charsetName = encoding.value.name()
+            val unmappableMessage = TextEncodingRules.unmappableSaveMessage(text, charsetName)
+            if (unmappableMessage.isNotEmpty()) {
+                _writeFileState.value = ActionState.Error(argument, IllegalStateException(unmappableMessage))
+                return@launch
+            }
+            if (TextEncodingRules.exceedsSaveLimit(bytes.size.toLong())) {
+                _writeFileState.value = ActionState.Error(
+                    argument,
+                    IllegalStateException(TextEncodingRules.saveTooLargeMessage(bytes.size.toLong()))
+                )
+                return@launch
+            }
             FileJobService.write(path, bytes, context) { successful ->
                 if (successful) {
                     loadJob?.cancel()?.also { loadJob = null }

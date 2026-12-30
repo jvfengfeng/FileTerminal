@@ -5167,3 +5167,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 viewer/image/BmeBatch286ImageViewerBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算双击钳制九档（非正、NaN、无穷、小于 1、等于 1 与 3、中间 2、超限回 3）与边界提示十档（空与单页、未落回、首页、末页、中间页、越界钳首尾）及既有大图判定与删除钳制回归；旧第150、223、240、263批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（Fragment 新增仅用已导入的 showToast 与 ViewPager2、BOM 2024.02.02 的 SCROLL_STATE 常量），未用 produceState 与 java.time 与新图标，注释无块定界字面序列，Int 与 Float 对齐，未改 Manifest 计数清单（仅补 configChanges 属性）。
 - 沙箱无 Gradle 分发包未跑单测（gradlew 下载 SSL 失败），需 CI 复核（重点：长图双击不脱整图、普通大图双击可达 3 倍、首页末页拖拽落回提示首尾、中间页不弹、旋转后缩放保留、保险箱预览上锁位图回收）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.173/328、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅缩放钳制与边界提示纯逻辑及清单属性）、向后兼容（合法 cropScale 在区间内原样、翻页成功不弹、仅旋转重建路径收口）。
+
+### 第287批：文本编辑器保存与编码边界修复（1.10.174/329）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查文本编辑器：未保存修改退出提示、保存失败文案透出类别、GBK/UTF-8编码保存不乱码、超大文本截断提示、保险箱文本上锁清理明文。先用 graphify query 文本编辑器保存编码与 explain TextEditorActivity、TextEncodingRules 定位，再回源码核对 ViewModel 写盘前编码、WriteFileJob 错误弹窗与 Fragment 的 Error 分支、超大打开上限与保险箱预览 DisposableEffect。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-GBK 等编码保存静默问号替换乱码】TextEditorViewModel.writeFile 以 toByteArray(Charset) 编码，含表情等不可映射字符时静默替换为问号落盘且成功提示，用户不知内容已损。修法：新增纯逻辑 TextEncodingRules.unmappableSaveMessage 以严格编码器试编（GBK 可表示汉字与 ASCII 返空、不可映射返提示常量），ViewModel 保存前拦截并以真实 IllegalStateException 进 ActionState.Error 不落盘；合法文本口径不变。
+2. 【真实，已修-保存失败类别无透出且超限无拦截】Fragment 的 Error 分支原仅 finishWritingFile 假定服务 Toast，WriteFileJob 侧 IO 弹窗外编码拦截与失败无类别文案；保存侧无上限校验，编辑后超 1 MiB 可直接写盘。修法：新增纯逻辑 exceedsSaveLimit 与 saveTooLargeMessage（上限 1048576 与打开上限同值），ViewModel 超限拦截进 Error；Fragment Error 分支改经 ErrorMessageRules.describeFailure 透出保存与文件名类别短文案，并保持未保存标记待重试，IO 失败服务弹窗口径不变。
+3. 【真实，已修-保险箱文本明文上锁未清单】VaultActivity PreviewScreen 的 DisposableEffect 仅 recycle 位图清 bitmap，文本明文 text 与 textTruncated 在上锁卸载组合时靠 GC 悬留，与第223批位图口径不一致。修法：onDispose 同步 text 置空与 textTruncated 复位；预览仍内存读取与既有 2 MiB 截断提示不变。
+4. 【核查合格不改-未保存退出与打开编码与超大打开】未保存时返回键与菜单回退均走 ConfirmCloseDialogFragment 确认（onBackPressedCallback 仅未改时禁用），打开超 1 MiB 以 tooLargeMessage 明确拒绝（第225批），初始编码按 BOM 与严格 UTF-8 与 GBK 识别且副标题显示当前编码（第151与241批），均成立。不硬改。
+
+#### 单测与约束核对
+- 新增 viewer/text/BmeBatch287TextEditorBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 GBK 与 UTF-8 可表示与表情不可映射两档、保存上限 1048576 等值与加一及文案全串、describeFailure 含保存与文件名及 GBK 与 UTF-8 识别回归；旧第151、225、241批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（Fragment 新增经全限定名引用 library 的已存在 ErrorMessageRules 无新增 import 行、同包 TextEncodingRules 直达；VaultActivity 无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐（bytes.size 转 Long），参数表经 ActionState.Error 与 describeFailure 既有表核对。
+- 沙箱无 Gradle 分发包未跑单测，需 CI 复核（重点：GBK 文件含表情保存被拦截提示且文件不变、UTF-8 保存含表情正常、超限保存拦截提示未保存仍标记、IO 失败类别文案透出、保险箱文本预览上锁后文本清零）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.174/329、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅编码拦截与状态清单纯逻辑）、向后兼容（可表示文本与合法大小保存路径原样，仅不可映射、超限与失败文案收口）。

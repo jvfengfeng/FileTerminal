@@ -268,8 +268,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 viewModel.finishWritingFile()
                 viewModel.isTextChanged.value = false
             }
-            // The error will be toasted by service so we should never show it in UI.
-            is ActionState.Error -> viewModel.finishWritingFile()
+            // 第287批：保存失败（含编码不可映射与超限拦截）在此透出类别；
+            // FileJob 侧 IO 失败仍由服务弹窗说明，此处以 ErrorMessageRules 收口为短文案，
+            // 并保持未保存标记（不回写 isTextChanged=false），用户可改编码或删减后重试。
+            is ActionState.Error -> {
+                val throwable = state.throwable
+                val fileName = viewModel.file.value.fileName?.toString()
+                showToast(me.zhanghai.android.files.library.ErrorMessageRules.describeFailure("保存", fileName, throwable))
+                viewModel.finishWritingFile()
+            }
         }
     }
 

@@ -128,6 +128,35 @@ object TextEncodingRules {
         return String(bytes, skip, bytes.size - skip, charset)
     }
 
+    // 第287批：编码保存不乱码纯逻辑。菜单可把当前 GBK 文件改为任意编码，ViewModel 原以
+    // String.toByteArray(Charset) 静默替换不可映射字符为问号，含表情或特殊符号的内容保存后
+    // 静默丢失且用户无感知；此口径编码前以严格编码器试编，含不可映射字符时返明确文案常量，
+    // 调用方据此拒绝保存或提示，不落损坏文件。合法文本返空串。
+    const val UNMAPPABLE_SAVE_MESSAGE: String = "当前内容含所选编码无法表示的字符，请切换为 UTF-8 后再保存"
+
+    fun unmappableSaveMessage(text: String, charsetName: String): String {
+        val charset = charsetOrDefault(charsetName)
+        return try {
+            val encoder = charset.newEncoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            encoder.encode(java.nio.CharBuffer.wrap(text))
+            ""
+        } catch (e: Exception) {
+            UNMAPPABLE_SAVE_MESSAGE
+        }
+    }
+
+    // 第287批：超大文本保存上限纯逻辑。打开上限 1 MiB 已拒，此口径管保存侧：编辑后内容
+    // 编码字节超上限时返明确文案，避免用户以为已保存实际写超大文件或被 IO 截断；
+    // 上限与打开上限同值（TextEditorViewModel.MAX_FILE_SIZE 1 MiB），字节计数走 Long。
+    const val MAX_SAVE_BYTES: Long = 1024L * 1024L
+
+    fun exceedsSaveLimit(byteCount: Long): Boolean = byteCount > MAX_SAVE_BYTES
+
+    fun saveTooLargeMessage(byteCount: Long): String =
+        "保存内容过大（" + byteCount + " 字节），超过编辑上限 " + MAX_SAVE_BYTES + " 字节，无法保存"
+
     /** 编码名转 Charset，未知或非法名回退 UTF-8（菜单选择项均来自可用编码表，正常不命中）。 */
     fun charsetOrDefault(charsetName: String): Charset =
         try {
