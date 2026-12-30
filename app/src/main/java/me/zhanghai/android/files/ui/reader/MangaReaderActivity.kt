@@ -195,9 +195,11 @@ private fun loadPageBitmap(book: MangaBook, cache: LruCache<Int, Bitmap>, index:
         cache.evictAll()
         PageLoadResult(null, "设备内存不足")
     } catch (e: IOException) {
-        PageLoadResult(null, e.message ?: "读取失败")
+        // 第302批：损坏页走统一归类文案并附截断细节，不再把底层拼接串或英文异常原样透出（可能含保险箱页名或本地全路径）
+        val detail = ErrorMessageRules.truncateDetail(e.message)
+        PageLoadResult(null, if (detail.isEmpty()) "读取失败" else ErrorMessageRules.describeFailure("读取本页", null, e))
     } catch (e: Exception) {
-        PageLoadResult(null, "读取失败")
+        PageLoadResult(null, ErrorMessageRules.describeFailure("读取本页", null, e))
     }
 }
 
@@ -353,7 +355,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         if (pageCount <= 0) return
         MediaLibrary.setProgress(
             key, MediaLibrary.TYPE_MANGA, current.title.ifBlank { name },
-            currentPage.toLong(), null, current.pageCount.toLong()
+            MangaPaging.progressValueForSave(currentPage, current.pageCount), null, current.pageCount.toLong()
         )
     }
 
@@ -419,9 +421,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     LaunchedEffect(key) {
         try {
             val loaded = withContext(Dispatchers.IO) { MangaBooks.open(context, key, name) }
-            val saved = MediaLibrary.getProgress(key)?.value?.toInt() ?: 0
+            val saved = MediaLibrary.getProgress(key)?.value ?: 0L
             pageCount = loaded.pageCount
-            currentPage = ReaderBounds.pageIndexClamped(saved, loaded.pageCount)
+            currentPage = MangaPaging.resumePageFromSaved(saved, loaded.pageCount)
             book = loaded
             ready = true
         } catch (e: IOException) {

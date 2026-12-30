@@ -75,6 +75,20 @@ object MangaPaging {
     fun displayPage(zeroBased: Int, total: Int): Int =
         if (total <= 0) 1 else zeroBased.coerceIn(0, total - 1) + 1
 
+    /** 第302批：进度落盘值纯逻辑。漫画下标为 0 基页码，停在最后一页时直接存下标会让媒体库百分比只到略低于 100 且 MangaPageSpeed 判定未读完；最后一页补存总量、全书读完才到 100。存量恰为总量的旧记录恢复时钳到末页，中间页逐值不变。 */
+    fun progressValueForSave(currentPage: Int, total: Int): Long {
+        val t = total.toLong()
+        if (t <= 0L) return 0L
+        val p = currentPage.toLong().coerceIn(0L, t - 1L)
+        return if (p >= t - 1L) t else p
+    }
+
+    fun resumePageFromSaved(savedValue: Long, total: Int): Int {
+        if (total <= 0) return 0
+        val s = savedValue.coerceIn(0L, total.toLong())
+        return if (s >= total.toLong()) total - 1 else s.toInt()
+    }
+
     /** programmatic 跳转时，pager 回写 currentPage 只有在到达目标 spread 后才采纳，避免动画中间 spread 拉回旧值。 */
     fun shouldAcceptPagerReport(currentPage: Int, reportedPage: Int, programmaticTargetPage: Int?): Boolean {
         if (programmaticTargetPage == null) return reportedPage != currentPage

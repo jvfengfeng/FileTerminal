@@ -5367,3 +5367,16 @@ BMEOF
 - 新增 reader/BmeBatch301NovelProgressTest（2 test，纯逻辑无需 Robolectric）：手工复算 10 章第 3 章章内零与半程百分比、新章刚入上取整进位、末章读完 100 与九成 99，以及空书、NaN、负比例、超界比例与超界章号回归；旧第 13 批 percent 向下整除断言路径兼容。局部变量先声明后用，跨包 import 已核（新增函数同包，调用点复用既有文件符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：书签跳转后旧章不再被迟滞保存覆盖、旧章朗读停止、目录剩余随章内滚动递减、最后一章读完预计剩余归零）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.188/343、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅进度百分比纯逻辑与跳转前存进度接线）、向后兼容（旧 percent 口径逐字保留、书签落点不变）。
+
+### 第302批：漫画阅读器页序与预加载边界修复（1.10.189/344）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查 MangaReaderActivity、MangaBooks、MangaPaging、MangaPreload 与 MediaLibrary 进度链路，再回源码核对页序排序、双页与条漫、预加载并发读归档、进度保存恢复、保险箱临时明文清理与损坏页提示。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-最后一页进度永远到不了已读完】ui/reader/MangaReaderActivity.saveProgress 以 0 基当前页直接存进度，读完最后一页时 value 为总量减一，媒体库百分比与 MangaPageSpeed.isFinished 均判定未读完，续播也停在末页入口。修法：reader/MangaPaging 新增 progressValueForSave 与 resumePageFromSaved 纯逻辑，最后一页补存总量、存量恰为总量时恢复钳末页，中间页逐值不变；旧存量等于总量的记录向后兼容。
+2. 【真实，已修-损坏页错误透出底层拼接串】ui/reader/MangaReaderActivity.loadPageBitmap 的 IOException 分支原样回显 e.message，本地全路径或保险箱页文件名可经损坏页提示外泄，且英文异常无归类。修法：IOException 与其他 Exception 改走 ErrorMessageRules.describeFailure 归类文案加截断细节（空细节回落读取失败），页内显示为第 N 页加载失败后附归类句；解码失败与内存不足口径不变。
+3. 【核查合格不改-页序与预加载并发及保险箱清理】本地文件夹与保险箱文件夹、ZIP、RAR、7z 五路均以 NaturalOrder 按完整条目名排序，资源叉与零字节过滤共用 isMangaPageEntryName 与 pageRejectReason，封面单独一页仅页组排版不改书源序；RAR 与 7z 先解包为单页文件再以 FileListMangaBook 或 EncryptedPagesMangaBook 按页独立开流，保险箱 ZIP 走 ZipFileMangaBook.ioLock 串行化同病已在第249批修复，预加载经 LaunchedEffect 随翻页取消过期任务；保险箱 ZIP 临时明文 livePlainTemps 注册、reader DisposableEffect(book) 关书删除清零，RAR 与 7z 临时明文 try finally 删除，解包页全部加密落盘。不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch302MangaProgressTest（2 test，纯逻辑无需 Robolectric）：手工复算 10 页最后一页存总量与恢复末页、中间页原样、单页书、空书与越界钳制，并以 MediaEntry.percent 与 MangaPageSpeed.isFinished 互证 100 与已读完；损坏页归类与截断细节、归档损坏标签用既有纯函数复算（细节截断为 60 字加省略号共 61）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读完最后一页后媒体库显示已读完与 100、重进停在末页、中间页续播不变、损坏页仅归类文案无路径）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.189/344、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（损坏页提示不再透出页名与路径）、向后兼容（中间页进度与页序、预加载窗口、缓存格式逐值不变，仅末页完成值与损坏页文案两处收紧）。
