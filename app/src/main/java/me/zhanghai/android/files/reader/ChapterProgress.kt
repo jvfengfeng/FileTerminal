@@ -43,4 +43,15 @@ object ChapterProgress {
         val cur = currentIndex.coerceIn(0, chapterCount - 1)
         return (cur * 100) / chapterCount
     }
+
+    /** 第301批：含当前章内比例的全书进度百分比。旧 percent 只按章序号向下整除，读到最后一章中段仍显示低一章档位，与媒体库卡片按章加章内比例口径不一致。修法：章内比例钳 0..1、NaN 与无穷回落同章序号口径，整体 = (cur加比例) 占总章数四舍五入钳 0..100；ceil 保证最后一章读完为 100、非末章刚翻入不跳到下一章整档。 */
+    fun overallPercent(currentIndex: Int, chapterCount: Int, withinChapterFraction: Float): Int {
+        if (chapterCount <= 0) return 0
+        val cur = currentIndex.coerceIn(0, chapterCount - 1)
+        val frac = if (withinChapterFraction.isNaN() || withinChapterFraction.isInfinite()) 0f else withinChapterFraction.coerceIn(0f, 1f)
+        if (frac <= 0f) return (cur * 100) / chapterCount
+        val done = cur.toFloat() + frac
+        val pct = kotlin.math.ceil(done * 100f / chapterCount.toFloat()).toInt()
+        return pct.coerceIn(0, 100)
+    }
 }

@@ -1197,7 +1197,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(visibleNotes, key = { it.positionKey }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showNotes = false }.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { stopSpeaking(); saveProgress(); val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showNotes = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 " + (b.chapterIndex + 1) + " 章" + if (b.paragraphIndex >= 0) " · 第 " + (b.paragraphIndex + 1) + " 段" else "")
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -1224,7 +1224,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showBookmarks = false }.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { stopSpeaking(); saveProgress(); val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
@@ -1327,7 +1327,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             text = {
                 Column {
                     val totalChars = remember(current) { var t = 0L; for (i in 0 until current.chapterCount) t += current.chapterText(i).length; t }
-                    val est = ReadingTimeEstimate.estimate(totalChars, if (current.chapterCount > 0) (chapterIndex.coerceIn(0, current.chapterCount - 1) + 1).toFloat() / current.chapterCount.toFloat() else 0f, ReadingSpeed.cpmOf(readingSpeedIndex))
+                    val withinFraction = if (scrollState.maxValue > 0) (scrollState.value.toFloat() / scrollState.maxValue.toFloat()).coerceIn(0f, 1f) else 0f
+                    // 第301批：剩余估算进度改含当前章内比例，避免刚翻入新章即按整章已读低估剩余（与 ChapterProgress.overallPercent 同口径）
+                    val estFraction = if (current.chapterCount > 0) (chapterIndex.coerceIn(0, current.chapterCount - 1).toFloat() + withinFraction) / current.chapterCount.toFloat() else 0f
+                    val est = ReadingTimeEstimate.estimate(totalChars, estFraction, ReadingSpeed.cpmOf(readingSpeedIndex))
                     val chapterChars = remember(current, chapterIndex) { if (chapterIndex in 0 until current.chapterCount) current.chapterText(chapterIndex).length.toLong() else 0L }
                     val chapterLine = ReadingTimeEstimate.chapterLine(ReadingTimeEstimate.chapterMinutes(chapterIndex, current.chapterCount, chapterChars, ReadingSpeed.cpmOf(readingSpeedIndex)))
                     Text(

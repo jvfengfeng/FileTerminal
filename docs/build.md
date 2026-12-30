@@ -5354,3 +5354,16 @@ BMEOF
 - 新增 ui/player/BmeBatch300PlayerTracksResumeTest（3 test，纯逻辑无需 Robolectric）：手工复算已播完残留回零门槛、尾距前一毫秒原值、总长未知与非正回零，以及字幕开关生效门禁与切集清覆盖口径；旧第205与288批续播断言路径兼容。局部变量先声明后用，跨包 import 已核（新增函数均同包或既有 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：队列移除当前集播完后跳下一集不串音轨、已播完残留进度切集回零从头播放、字幕关闭时选轨提示不建覆盖）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.187/342、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅内存续播判定与选轨复位）、向后兼容（普通切集与手动选轨口径不变）。
+
+### 第301批：小说阅读器章节进度与书签一致性边界修复（1.10.188/343）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查 NovelReaderActivity、NovelBookmarks、TtsPlaybackGuard 与 MediaLibrary 书签链路，再回源码核对章节进度保存恢复、书签去重与跳转、保险箱摘录加密与上锁清理、TTS 与进度同步、目录跳转百分比口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-书签与笔记跳转未先存进度未停朗读】NovelReaderActivity 书签行与笔记行点击直接改 chapterIndex 并跳滚动，未先 stopSpeaking 与 saveProgress，与目录跳转、搜索跳转、上一下一章口径不一致，跳转瞬间滚动迟滞保存可把旧章进度回写覆盖或让旧章朗读继续出声。修法：两处点击补 stopSpeaking 与 saveProgress 后再走既有 restoreTarget 与 anchoredFraction 跳转，章内落点不变。
+2. 【真实，已修-目录剩余估算按整章已读口径】目录头预计剩余用 (当前章加一) 除总章数作进度，刚翻入新章即按整章已读低估剩余，且与 ChapterProgress.percent 的章序号整除口径同源偏高。修法：新增纯逻辑 ChapterProgress.overallPercent（含章内比例、NaN 与无穷回落章序号口径、向上取整钳 0 到 100），目录估算改用当前章序号加章内滚动比例除总章数，最后一章读完为 100。
+3. 【核查合格不改-进度保存时机与保险箱摘录及 TTS 同步】切章经上一下一章、目录、搜索均先存进度；滚动 900ms 迟滞加 ON_STOP 与 onDispose 双存，进程被杀前 onStop 必达不回退；书签按 positionKey 去重、anchoredFraction 按段落锚点恢复；保险箱摘录落盘只写 excerptEnc、noteEnc，上锁先补密文缓存再清内存明文；TTS 切章经 LaunchedEffect chapterIndex 统一停旧章，与手动停同一路径。ReaderBounds 章节钳制与 FullTextSearch fraction 口径成立，不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch301NovelProgressTest（2 test，纯逻辑无需 Robolectric）：手工复算 10 章第 3 章章内零与半程百分比、新章刚入上取整进位、末章读完 100 与九成 99，以及空书、NaN、负比例、超界比例与超界章号回归；旧第 13 批 percent 向下整除断言路径兼容。局部变量先声明后用，跨包 import 已核（新增函数同包，调用点复用既有文件符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：书签跳转后旧章不再被迟滞保存覆盖、旧章朗读停止、目录剩余随章内滚动递减、最后一章读完预计剩余归零）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.188/343、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅进度百分比纯逻辑与跳转前存进度接线）、向后兼容（旧 percent 口径逐字保留、书签落点不变）。
