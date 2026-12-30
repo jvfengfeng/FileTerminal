@@ -95,6 +95,27 @@ object ZipArchiveRules {
     }
 
     const val MAX_EXTRACT_ENTRIES: Int = 50000
+
+    /** 第307批：单条目解压体积上限——与总量上限的八分之一（512MiB）同数量级，单条全零炸弹在写满总量前先整包中止回滚，不靠总量触发。 */
+    const val MAX_EXTRACT_SINGLE_BYTES: Long = 512L * 1024L * 1024L
+
+    /** 单条目实际写入字节是否超单条上限：恰等不超、负值不超。 */
+    fun singleExceedsLimit(entryWrittenBytes: Long): Boolean = entryWrittenBytes > MAX_EXTRACT_SINGLE_BYTES
+
+    /** 单条目超限文案（含上限数值 MB）。 */
+    fun extractSingleLimitMessage(): String =
+        "单个条目解压大小超过上限（" + (MAX_EXTRACT_SINGLE_BYTES / (1024L * 1024L)).toString() + "MB），已中止解压"
+
+    /** 第307批：流中每 N 字节复查一次目标卷可用空间的间隔（4MiB）；累计写入在间隔边界内复查，写满剩余空间也不会远超才被发现。 */
+    const val SPACE_CHECK_INTERVAL_BYTES: Long = 4L * 1024L * 1024L
+
+    /** 是否在本次写入后轮到空间复查：上次复查点之后写入跨过间隔边界即复查；间隔非正恒不复查（禁用）。 */
+    fun shouldCheckSpace(lastCheckedTotal: Long, writtenTotalAfter: Long, intervalBytes: Long): Boolean {
+        if (intervalBytes <= 0L) return false
+        val last = lastCheckedTotal.coerceAtLeast(0L)
+        val now = writtenTotalAfter.coerceAtLeast(0L)
+        return now / intervalBytes > last / intervalBytes
+    }
     const val MAX_EXTRACT_TOTAL_BYTES: Long = 4L * 1024L * 1024L * 1024L
 
     fun entryCountExceeded(count: Int): Boolean = count > MAX_EXTRACT_ENTRIES

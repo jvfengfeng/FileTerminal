@@ -5433,3 +5433,16 @@ BMEOF
 - 新增 filelist/BmeBatch306ListBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 applyOrder 的 MIN_VALUE 降序钳 MAX、升序原样与其余逐值不变；hiddenOnlyEmptyHint 逐字与真空/搜索/筛选三口径互异；visibleCount 全隐藏为 0 与混合原样、displayedCount 钳制。既有第117批 emptyHint 与第160批 applyOrder 断言路径兼容。局部变量先声明后用，跨包符号均同包既有 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：搜索中系统返回上级后搜索框收起且列表为上级目录全量、同名异路径排序稳定、全隐藏目录显示专属提示、降序排序无异常）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.193/348、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（名称链、降序反转、真空文案三口径逐值不变，仅返回重置、全隐藏文案与路径兜底三处收紧）。
+
+### 第307批：归档浏览与解压冲突边界复查（1.10.194/349）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查 ArchiveFileSystemProvider、ArchiveReader、ZipArchiveRules、FileJobs 解压冲突链路与保险箱归档链路，再回源码核对嵌套归档、加密归档密码提示、条目数与单条上限、解压同名冲突口径、路径穿越、空间不足回滚与保险箱不落明文。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-本地 Zip 专用解压无单条上限】ZipArchiveJobs.ZipExtractFileJob 只按条目数 50000 与流式总量 4GiB 拦截（第139批），无单条口径：单个全零条目声明小而实际解出近总量时，要写满 4GiB 才触发回滚，取消前半成品与覆盖备份长时间占盘；通用解压链（FileJobs copyOrMove）经归档浏览索引亦无单条上限可援。修法：ZipArchiveRules 新增 MAX_EXTRACT_SINGLE_BYTES（512MiB）与 singleExceedsLimit/extractSingleLimitMessage 纯逻辑，ZipExtractFileJob 按 entryWritten307 流式计数（不信条目头声明）超限整包中止，外层 catch 既有 cleanupCreated 与 restoreBackups 回滚不改。
+2. 【真实，已修-空间复查触发条件失效】ZipExtractFileJob 原以 writtenTotal 取模 4MiB 等于 0 判复查：单次读块 64KiB 后累计值恰为 4MiB 倍数的概率小，多数写入永不复查可用空间，空间不足要等写盘 ENOSPC 异常才中止且文案非空间专门口径。修法：ZipArchiveRules 新增 shouldCheckSpace 纯逻辑（区间跨界即复查，lastSpaceCheckTotal307 先声明后更新），复查点每越 4MiB 边界触发一次，跨多界只查一次；未知可用不判、不足文案与既有 insufficientSpaceMessage 不变。
+3. 【核查合格不改-穿越、密码、冲突、嵌套与保险箱】路径穿越：浏览侧 ArchiveReader 先 ArchiveLimits.entryNameStaysUnderRoot 拦截根逃逸再 normalize 后判根下与空名，解压侧 ZipArchiveRules.safeExtractPath 严格拒含内部父引用段并经 canonicalPath 二次核验、段超 255 字节跳过计数，全路径不安全整包失败（第285批断言逐值不变）；密码：ArchiveExceptionExtensions 将 Incorrect passphrase 与 Passphrase required 归为 ArchivePasswordRequiredException 弹密码对话框（wrong 可重试追加密码），浏览列表错误经 ErrorMessageRules PASSWORD 归类文案而非损坏误报，本地 Zip 无密码入口口径与既有 ErrorMessageRules 加密归类一致（加密 Zip 经 zip.getInputStream 抛加密异常走回滚并原文案透出，但无输入密码入口属既有设计非新功能）；同名冲突：解压专用路 REPLACE 先备份后写、SKIP 跳过、RENAME 净化单级名后首个空闲编号，通用路 copyOrMove 改名走 FileJobConflictRenameRules 同口径净化加编号，覆盖/跳过/改名三路一致；嵌套归档：ArchivePath 以归档文件为根逐层打开，条目内再含归档可继续以 archive 路径浏览（createDummyArchiveRoot 同口径），无递归深度专门上限但由各层条目数上限与列表失败链兜底；保险箱：VaultActivity 无归档专属解压入口，保险箱文件打开阅读器经内存解密，导出走既有 export，不在归档解压链落明文。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch307ArchiveBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算单条上限 512MiB 恰等不超与文案逐字、shouldCheckSpace 的 4MiB 边界恰达触发/边界内不重查/跨多界一次/间隔非正禁用/负上次点钳零、总量 4GiB 与空包文案逐值不变。既有第139与285批断言路径兼容。局部变量先声明后用，跨包符号均同包既有 import（ZipExtractFileJob 与 ZipArchiveRules 同包，FileJobSpaceRules 既有 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单条超 512MiB 整包回滚且备份还原、空间不足在中途以空间文案中止并回滚、正常小包解压与冲突三口径不变、加密密码重试仍走对话框）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.194/349、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（条目数 50000、总量 4GiB、冲突备份与回滚口径逐值不变，仅单条上限与空间复查触发两处收紧）。

@@ -163,6 +163,8 @@ class ZipExtractFileJob(
 ) : FileJob() {
     // 第 158 批：解压进度通知节流（此前每条目无节流刷一发通知栏）
     private var lastExtractNotifyMillis = 0L
+    // 第307批：空间复查的上次累计写入点（区间跨界判定用，初值 0）
+    private var lastSpaceCheckTotal307 = 0L
 
     @Throws(IOException::class)
     override fun run() {
@@ -289,6 +291,8 @@ class ZipExtractFileJob(
                     // 第 173 批：新建目标在开写前即登记，写到一半空间不足/上限中止时由外层 catch 的 cleanupCreated 一并删除半成品（源压缩包只读不删）
                     // 第212批：改名目标为新建文件亦在此登记，中止时与半成品一并回滚删除
                     if (isNew) createdFiles.add(dest)
+                    // 第307批：单条目实际写入计数（不信条目头声明），超单条上限整包中止并回滚
+                    var entryWritten307 = 0L
                     zip.getInputStream(entry).use { input ->
                         val fos = FileOutputStream(dest)
                         try {
@@ -298,15 +302,20 @@ class ZipExtractFileJob(
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 // 第139批：按实际写入字节累计总量，超上限整包中止并回滚已解出内容（不信条目头声明）
+                                entryWritten307 += n.toLong()
+                                if (ZipArchiveRules.singleExceedsLimit(entryWritten307)) {
+                                    throw IOException(ZipArchiveRules.extractSingleLimitMessage())
+                                }
                                 writtenTotal += n.toLong()
                                 if (ZipArchiveRules.totalExceedsLimit(writtenTotal)) {
                                     throw IOException(ZipArchiveRules.extractTotalLimitMessage())
                                 }
                                 // 第 173 批：解压无整包预检（条目头大小不可信），写流中按目标卷实际可用空间中止；可用未知（负数）不判。不另做半成品清理:外层 catch 统一回滚
-                                if (writtenTotal % (4L * 1024L * 1024L) == 0L) {
-                                    val avail173 = try { targetDirectory.toFile().usableSpace } catch (e: Exception) { -1L }
-                                    if (FileJobSpaceRules.isSpaceInsufficient(1L, avail173)) {
-                                        throw IOException(FileJobSpaceRules.insufficientSpaceMessage(writtenTotal, avail173.coerceAtLeast(0L)))
+                                if (ZipArchiveRules.shouldCheckSpace(lastSpaceCheckTotal307, writtenTotal, ZipArchiveRules.SPACE_CHECK_INTERVAL_BYTES)) {
+                                    lastSpaceCheckTotal307 = writtenTotal
+                                    val avail307 = try { targetDirectory.toFile().usableSpace } catch (e: Exception) { -1L }
+                                    if (FileJobSpaceRules.isSpaceInsufficient(1L, avail307)) {
+                                        throw IOException(FileJobSpaceRules.insufficientSpaceMessage(writtenTotal, avail307.coerceAtLeast(0L)))
                                     }
                                 }
                                 fos.write(buffer, 0, n)
