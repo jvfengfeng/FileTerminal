@@ -28,4 +28,11 @@ object MangaAutoPage {
      *  到末页返回 false 自动停；条漫恒 false。计时重置由调用方在 currentPage 变化时重启 LaunchedEffect 实现。 */
     fun shouldAdvance(enabled: Boolean, mode: Int, currentPage: Int, totalPages: Int, paused: Boolean): Boolean =
         enabled && mode != 2 && !paused && totalPages > 0 && currentPage in 0 until totalPages - 1
+
+    // Batch 321: spread-aware auto-advance for dual-page mode. shouldAdvance works
+    // in page indices; in dual-page the pager advances by spread, so on the last
+    // spread (whose first page is before total-1) auto-page must stop instead of
+    // trying to scroll past the end. Callers pass the current spread and count.
+    fun shouldAdvanceSpread(enabled: Boolean, mode: Int, currentSpread: Int, spreadCount: Int, paused: Boolean): Boolean =
+        enabled && mode != 2 && !paused && spreadCount > 0 && currentSpread in 0 until spreadCount - 1
 }

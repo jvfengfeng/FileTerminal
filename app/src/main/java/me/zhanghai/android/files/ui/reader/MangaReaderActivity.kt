@@ -355,7 +355,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         if (pageCount <= 0) return
         MediaLibrary.setProgress(
             key, MediaLibrary.TYPE_MANGA, current.title.ifBlank { name },
-            MangaPaging.progressValueForSave(currentPage, current.pageCount), null, current.pageCount.toLong()
+            MangaPaging.progressValueForSpreadSave(currentPage, current.pageCount, if (mode == 1) 2 else 1, coverAlone), null, current.pageCount.toLong()
         )
     }
 
@@ -625,7 +625,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LaunchedEffect(currentPage, mode, autoPageEnabled, autoPageIntervalIndex, showSettings, showPageJump, showGroups, showMangaBookmarks) {
                             if (!MangaAutoPage.shouldAdvance(autoPageEnabled, mode, currentPage, total, showSettings || showPageJump || showGroups || showMangaBookmarks)) return@LaunchedEffect
                             delay(MangaAutoPage.secondsOf(autoPageIntervalIndex) * 1000L)
-                            if (MangaAutoPage.shouldAdvance(autoPageEnabled, mode, currentPage, total, showSettings || showPageJump || showGroups || showMangaBookmarks) && pagerState.currentPage < spreadCount - 1) {
+                            if (MangaAutoPage.shouldAdvanceSpread(autoPageEnabled, mode, pagerState.currentPage, spreadCount, showSettings || showPageJump || showGroups || showMangaBookmarks)) {
                                 scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
                             }
                         }

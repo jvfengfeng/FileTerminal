@@ -83,6 +83,25 @@ object MangaPaging {
         return if (p >= t - 1L) t else p
     }
 
+    /** Batch 321: spread-aware finish detection for progress save. In dual-page
+     *  mode the pager reports the FIRST page of the visible spread; when that
+     *  spread is the last one and covers every remaining page, the user has
+     *  effectively finished the book, so save the total (100 percent) instead
+     *  of the first-page index which understates progress. Mid-book spreads
+     *  save their first page exactly as before. */
+    fun spreadIsLast(currentPage: Int, total: Int, perSpread: Int, coverAlone: Boolean): Boolean {
+        if (total <= 0) return false
+        val per = perSpread.coerceAtLeast(1)
+        val s = spreadOfPage(currentPage, per, coverAlone)
+        return s >= spreadCount(total, per, coverAlone) - 1
+    }
+
+    fun progressValueForSpreadSave(currentPage: Int, total: Int, perSpread: Int, coverAlone: Boolean): Long {
+        if (total <= 0) return 0L
+        if (spreadIsLast(currentPage, total, perSpread, coverAlone)) return total.toLong()
+        return progressValueForSave(currentPage, total)
+    }
+
     fun resumePageFromSaved(savedValue: Long, total: Int): Int {
         if (total <= 0) return 0
         val s = savedValue.coerceIn(0L, total.toLong())

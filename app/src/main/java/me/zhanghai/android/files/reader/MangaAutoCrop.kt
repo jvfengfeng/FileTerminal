@@ -65,6 +65,10 @@ object MangaAutoCrop {
         if (left < 0) return full
         val cw = right - left + 1
         val ch = bottom - top + 1
+        // Batch 321: a rect keeping almost the whole frame is a scan border, not
+        // meaningful margin; trimming a 1-2px sliver only shifts the page and can
+        // clip edge art. Keep the full frame when both dimensions keep >=95%.
+        if (cw >= w * 0.95f && ch >= h * 0.95f) return full
         if (cw < w * input.minSizeRatio || ch < h * input.minSizeRatio) return full
         if (cw.toLong() * ch.toLong() < w.toLong() * h.toLong() * input.minAreaRatio) return full
         return CropRect(left, top, cw, ch)

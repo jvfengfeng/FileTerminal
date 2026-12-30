@@ -5639,3 +5639,18 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 ui/player/BmeBatch320PlayerQueueTest（4 test，纯逻辑无需 Robolectric）：手工复算 delta 零无动作与正负步进回归、片头仅首集可跳三分支、未观测武装重置六分支与既有键变化对账、片尾与连播及睡眠全额回归。既有第 127、133、205、310 批断言须 CI 复核逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：队列编辑移除当前集后的落位、重建队列后睡眠不误触发、连播开关下片尾自动切集）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.207/362、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（非零步长、首集片头、已观测切集逐值不变）。
+
+
+### 第321批：漫画双页条漫与缩放边界复查（1.10.208/363）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（manga two page spread cover RTL reading direction、manga webtoon strip scroll progress zoom double tap、manga auto page timer margin trim white border crop）与 explain MangaAutoCrop、MangaZoomLock、MangaAutoPage 定位 MangaPaging、MangaAutoCrop、MangaZoomLock、MangaAutoPage、MangaTapZone、GestureSwipeGate 与 MangaReaderActivity 链路，再回源码核对双页配对与封面单独一页、RTL 翻页、条漫连续滚动进度映射、缩放锁定与双击缩放、自动翻页计时与手动翻页冲突、页边距裁白边误裁。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-双页末跨页进度低估】reader/MangaPaging.progressValueForSave 按页索引存值，双页时分页器回写的是末跨页首页（如 5 页书停在第 4 页已同屏看完 4、5 页仍只存 3），媒体库百分比只到六成且误判未读完。修法：新增跨页感知落盘（末跨页覆盖全部剩余页时存总量、中间跨页存首页逐值不变），saveProgress 按当前模式的每跨页数与封面单独开关接线；单页与条漫口径不变。
+2. 【真实，已修-近全幅裁剪切边风险】reader/MangaAutoCrop.computeCrop 对仅内缩一两像素的扫描边框也会裁剪，平移页面且可能切到边缘画面。修法：内容矩形两维均保留九成五以上时回整幅不裁，实质白边不受影响。
+3. 【真实，已修-双页自动翻页末跨页判定错位】ui/reader/MangaAutoPage.shouldAdvance 以页索引判末页，双页末跨页首页未到末页索引仍尝试向后滚动。修法：新增跨页级判定（当前跨页小于总数减一才推进），自动翻页落点改以当前跨页接线；单页旧判定逐值不变。
+4. 【核查合格不改-RTL、条漫映射、缩放锁定与门禁】RTL 经 reverseLayout 与双页左右镜像、点击热区镜像三路同口径；条漫以首可见项映射进度、滑条回滚经跳转守卫、末项完整可见才算到底；缩放锁定翻页保持倍率、双击在 1 与双倍间切换、放大时禁横滑与禁点翻页均成立。均不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch321MangaSpreadTest（4 test，纯逻辑无需 Robolectric）：手工复算封面单独末跨页存总量与中间跨页存首页、单页回归、近全幅回整幅与实质白边仍裁双分支、跨页自动翻页末跨页停与条漫恒停三分支、既有配对回归。既有 MangaPaging、BmeBatch60、BmeBatch20 与第302批断言须 CI 复核逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：5 页双页封面单独读至末跨页的媒体库百分比、自动翻页在双页末跨页停住、近全幅页开启裁白边不位移）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.208/363、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（单页、中间跨页、实质白边逐值不变）。
