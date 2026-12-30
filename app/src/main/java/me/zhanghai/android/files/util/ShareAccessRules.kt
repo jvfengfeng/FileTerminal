@@ -47,4 +47,29 @@ object ShareAccessRules {
     }
 
     fun shouldKeepSelection(outcome: ShareOutcome): Boolean = outcome == ShareOutcome.FAILED
+
+
+    // 第292批：分享标题截断与特殊字符纯逻辑。chooser 标题取首文件名为宜：单文件直接用文件名，
+    // 多文件用首文件名加等 N 个文件，避免长路径或多文件全名挤压系统分享面板标题行；
+    // 文件名含换行或控制字符时折为单行空格（标题不跨行），其余原样。长度沿用全应用 24 字截断口径
+    // （ImageViewerRules.TITLE_MAX_LENGTH），超长保留前 23 字加省略号共 24 字，不引入第二套上限。
+    const val SHARE_TITLE_MAX_CHARS: Int = 24
+    fun shareTitle(firstName: String?, totalCount: Int): String {
+        var base = firstName.orEmpty().map { ch ->
+            val code = ch.code
+            if (code < 32 || code == 127) ' ' else ch
+        }.joinToString("")
+        base = base.trim()
+        val count = totalCount.coerceAtLeast(0)
+        val full = if (count > 1) base + " 等" + count + " 个文件" else base
+        return shareTitleEllipsized(full)
+    }
+
+    /** 标题单行截断（纯）：不超上限原样，超长保留前 23 字加省略号共 24 字；空返空不伪造标题。 */
+    fun shareTitleEllipsized(title: String?): String {
+        val text = title.orEmpty()
+        if (text.length <= SHARE_TITLE_MAX_CHARS) return text
+        return text.take(SHARE_TITLE_MAX_CHARS - 1) + "…"
+    }
+
 }

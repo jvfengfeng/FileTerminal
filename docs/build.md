@@ -5236,3 +5236,16 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：展示截断 33 字符、复制完整 64 位、保险箱敏感剪贴板、混合尺寸不误计可释放）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.178/333、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容。
 BMEOF
+### 第292批：分享与外部打开边界修复（1.10.179/334）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查分享与外部打开：保险箱文件分享不落明文临时文件、分享失败文案类别、大文件分享进度与取消、无可用应用时提示、文件名特殊字符分享标题截断。先用 graphify query 分享外部打开保险箱文件与源码核对 shareFiles 与 ImageViewerFragment 分享、ShareAccessRules 授权与结果口径、VaultActivity 无分享入口。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-单文件分享无应用时无明确类别且选择集静默清空】FileListFragment 经 shareFiles(FileItemSet) 多选分享已走失败提示并保留选择集（第219批），但单文件 shareFile 路径直接 startActivitySafe 吞 ActivityNotFoundException 仅走通用「无可用应用」资源串，未以 ShareAccessRules.shareResultLine 的「分享失败，未找到可打开的应用」类别呈现，亦无标题。修法：底层 shareFiles 改走 shareTitle 标题并显式捕获未找到应用以 shareResultLine 呈现；多选路径仍保留选择集成功清选口径不变。
+2. 【真实，已修-分享标题缺失且长名特殊字符挤压标题行】chooser 以 null 标题启动，系统面板只显示默认分享字样；多文件分享无首文件名与总数提示，含换行控制字符的文件名会把标题折多行。修法：新增纯逻辑 ShareAccessRules.shareTitle（控制字符折空格、trim、单文件用文件名、多文件加「 等N 个文件」、空返空）与 shareTitleEllipsized（沿用 24 字上限，超长留前 23 字加省略号共 24 字），shareFiles 以首文件 Path.name 生成标题传入 withChooser。
+3. 【核查合格不改-保险箱不落明文与大文件分享】保险箱界面无分享或外部打开入口，vault 文件仅经导出写 Download（明示动作）或内置阅读器打开，不产生明文临时文件分享面；本地大文件分享走 FileProvider URI 流式授权（系统选择器自带进度与取消），应用内无落盘拷贝，无需伪造进度条。外部打开查看只读、编辑授写口径（第148批）不改。
+
+#### 单测与约束核对
+- 新增 util/BmeBatch292ShareBoundaryTest（2 test，纯逻辑无需 Robolectric）：手工复算单文件与多文件标题、空名返空、控制字符折空格单行、26 字名截为 24 字以省略号结尾及上限常量 24；旧第148、178、219批断言路径兼容。局部变量先声明后用，跨包 import 已核（ShareAccessRules 调用以全限定名，与文件既有多选分享同口径，无新增 import 行；Path.name 扩展在同包 PathExtensions），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单文件无应用时提示分享失败类别、多选失败仍保留选择集、chooser 标题为首文件名且多文件带总数、长名 24 字截断、保险箱仍无分享入口不落明文）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.179/334、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅标题与失败文案纯逻辑）、向后兼容（系统默认标题仅在空名时保留）。
+BMEOF

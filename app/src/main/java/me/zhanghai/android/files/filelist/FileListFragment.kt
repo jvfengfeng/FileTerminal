@@ -1849,9 +1849,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>) {
         val uris = paths.map { it.fileProviderUri }
+        // 第292批：chooser 标题取首文件名（多文件标注总数）经 ShareAccessRules 截断，
+        // 不以 null 标题只显示系统默认分享字样；无应用时走既有活动未找到提示（单文件亦明确类别）
+        val firstName = paths.firstOrNull()?.name?.toString()
+        val title = me.zhanghai.android.files.util.ShareAccessRules.shareTitle(firstName, paths.size)
         val intent = uris.createSendStreamIntent(mimeTypes)
-            .withChooser()
-        startActivitySafe(intent)
+            .withChooser(title.ifEmpty { null })
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            showToast(me.zhanghai.android.files.util.ShareAccessRules.shareResultLine(me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.FAILED, paths.size))
+        }
     }
 
     override fun copyPath(file: FileItem) {
