@@ -5097,3 +5097,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 ui/media/BmeBatch281CoverCacheBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算裸键门禁四档、失败退避七档（0 次 60 秒、1 次 120 秒、2 次 240 秒、3 次 480 秒、4 次封顶 900 秒、30 次封顶、负值钳首次）、采样双约束五档（8000x6000 边 32 与双约束 32、420x20000 边 64 与双约束 64、小图 1、损坏尺寸回退 1），期望逐字对账新增口径；旧 BmeBatch112 与 BmeBatch202 指纹与保险箱判定断言经未改函数保持兼容。局部变量先声明后用，跨包 import 已核（接入均为既有符号与同包/reader 对象，未新增导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，参数表经 TrackInfo 无关、CoverCacheKeys 与 ImageDecodeRules 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：同尺寸替换文件后封面换新图不串旧图、窄长条大图封面内存受控、损坏条目连败后重试间隔拉长且刷新封面可立即重试、保险箱上锁后封面不显且不落明文）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.168/323、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅内存缓存门禁与退避、解密与不回填路径不变）、向后兼容（指纹键与自定义哈希键与保险箱判定流程不变，仅裸键回退、采样预算与失败退避收口）。
+
+### 第282批：回收站删除恢复与过期清理边界修复（1.10.169/324）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查本地与保险箱回收站：删除恢复同名冲突、过期清理计数口径、恢复后媒体库条目关联、批量恢复部分失败、回收站占用统计与实际不一致。先用 graphify query 回收站删除恢复过期清理与 explain TrashStore、VaultTrashReminder 定位，再回源码核对本地 TrashStore 与 TrashRules、保险箱 VaultTrash/VaultTrashReminder/VaultManager.restoreFromTrash 与 TrashActivity/VaultActivity 恢复入口。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-本地回收站占用与容量淘汰只看元数据登记值】TrashStore.enforceCapacity 以 Entry.size 登记值计划淘汰，登记与磁盘实际不一致（目录条目、损坏中途修改、旧版登记缺失）时超限不淘或误淘；TrashRules.totalSize 同口径。修法：TrashRules 新增 actualTotalSize（实际字节饱和汇总）与 planCapacityEvictionByActual（按实际字节淘汰最旧、最新永不淘汰）；TrashStore.enforceCapacity 实测各条目 payload 字节（复用 payload 入口、dirSize 递归对符号链接不跟随并按 canonicalPath 去环、溢出饱和），以实际计划终判，计划为空时回退登记计划防实测异常漏淘。
+2. 【真实，已修-保险箱占用统计字节可溢出回绕成负数】VaultTrashReminder.summarize 与 summarizeWithSubtrees 对占用字节与过期字节用普通加法，单条目 size 异常或子树求和过大时可回绕成负，界面误显小占用。修法：新增 saturatingAdd 纯逻辑（负值入参先钳 0、溢出钳 Long.MAX），两处汇总四处累加全改饱和加。
+3. 【真实，已修-恢复改名后媒体库标题不跟随】本地 TrashActivity.restoreEntry 以 restoreTargetName 避让编号恢复，媒体库 f: 键仍指向原路径（键已失效且标题为原名）；保险箱 VaultManager.restoreFromTrash 以 uniqueRestoreName 改名恢复，媒体库 v:<id> 键不变但标题仍为原名。修法：本地改名恢复后调用既有 MediaLibrary.migrateLocalKey 迁键（目标键被占用或无条目安全无操作、自定义标题内部保留）；保险箱在 VaultActivity 恢复成功后以 findNode 取新名，仅当库内标题仍是原名时调用既有 renameDisplayName 跟随（自定义显示名不覆盖、未登记条目安全拒改）。纯逻辑门禁 TrashRules.restoreTitleNeedsUpdate 同批补齐。
+4. 【核查合格不改-冲突命名与过期清理与批量部分失败】本地 restoreTargetName 与保险箱 uniqueRestoreName 均为编号避让且互斥；过期判定恰满 30 天算过期、时钟回拨不算逾期两套一致；本地清空 clearAllOutcome 与保险箱 emptyTrashOutcome/purgeExpiredTrashOutcome 均逐项汇总成功名单并只清成功项的媒体库记录，部分失败如实提示；保险箱占用已走子树口径（第129批），本次只补溢出钳制。不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch282TrashBoundaryTest（4 test，纯逻辑无需 Robolectric）：手工复算实际汇总 150 与溢出钳 MAX、按实际淘汰最新保留（实测 300 上限 250 淘 a 后剩 200）、未超限返空与缺失按 0、恢复标题三档（需更新/同名/无标题）、保险箱饱和加三档与 summarize 溢出钳 MAX；旧第196批登记口径与第79/129批汇总断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（接入均为既有符号，TrashActivity 与 VaultActivity 各新增一处 library import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经 Entry 与 Reminder 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：改名恢复后本地条目在媒体库新键可见、保险箱自定义显示名不被覆盖、登记偏小而实际超限时按实际淘汰、占用显示不回绕为负、批量部分失败仍逐项如实）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.169/324、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅标题跟随走既有加密标题通道、容量实测只读元数据与私目录 payload 长度）、向后兼容（登记计划与既有过期/逐项汇总与冲突命名不变，仅终判口径与溢出与标题跟随收口）。

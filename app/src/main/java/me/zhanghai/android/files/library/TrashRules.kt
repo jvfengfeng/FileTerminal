@@ -285,4 +285,34 @@ object TrashRules {
             operator fun invoke(s: String): JsonLite? = JsonLite(s)
         }
     }
+    /** 第282批：回收站实际占用口径——以各条目实际 payload 字节（调用方实测传入，缺失按 0）汇总，与元数据登记 totalSize 分工：登记值仅作计划粗筛，界面占用与容量淘汰终判用实际值。负值钳 0、溢出钳 Long.MAX。 */
+    fun actualTotalSize(actualBytesById: Map<String, Long>): Long {
+        var total = 0L
+        for ((_, b) in actualBytesById) {
+            val s = b.coerceAtLeast(0L)
+            total = if (total > Long.MAX_VALUE - s) Long.MAX_VALUE else total + s
+        }
+        return total
+    }
+
+    /** 第282批：按实际字节重算容量淘汰计划——以实际字节排序逐个淘汰最旧直至回落上限，最新一条（删除时间最大、并列 id 大）永不入选；与登记口径 planCapacityEviction 并行，终判用实际。 */
+    fun planCapacityEvictionByActual(entries: List<Entry>, actualBytesById: Map<String, Long>, maxBytes: Long = MAX_TRASH_BYTES): List<Entry> {
+        if (entries.isEmpty()) return emptyList()
+        val cap = maxBytes.coerceAtLeast(0L)
+        if (actualTotalSize(actualBytesById) <= cap) return emptyList()
+        val newest = entries.maxWithOrNull(compareBy<Entry> { it.deletedAt }.thenBy { it.id }) ?: return emptyList()
+        val candidates = entries.filter { it !== newest }.sortedWith(compareBy<Entry> { it.deletedAt }.thenBy { it.id })
+        val evict = ArrayList<Entry>()
+        var remaining = actualTotalSize(actualBytesById)
+        for (cand in candidates) {
+            if (remaining <= cap) break
+            evict.add(cand)
+            remaining -= (actualBytesById[cand.id] ?: 0L).coerceAtLeast(0L)
+        }
+        return evict
+    }
+
+    /** 第282批：恢复后媒体库标题是否需更新——恢复改名（避让编号）后条目标题应跟新名；原名恢复不更新。 */
+    fun restoreTitleNeedsUpdate(restoredName: String, libraryTitle: String?): Boolean =
+        libraryTitle != null && restoredName != libraryTitle
 }

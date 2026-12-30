@@ -109,7 +109,13 @@ object TrashStore {
     /** 第196批：容量上限淘汰接线（打开回收站与启动清理共用）：先解析现有条目计划，再逐个删淘汰目录。 */
     fun enforceCapacity(context: Context): Int {
         val entries = listEntries(context)
-        val plan = TrashRules.planCapacityEviction(entries)
+        // 第282批：以实际 payload 字节终判容量（登记值与实际不符时按实际淘汰），回退登记计划防实测异常漏淘
+        val actual = HashMap<String, Long>()
+        for (e in entries) {
+            val payload = payload(context, e)
+            actual[e.id] = try { dirSize(payload) } catch (ex: Exception) { 0L }
+        }
+        val plan = TrashRules.planCapacityEvictionByActual(entries, actual).ifEmpty { TrashRules.planCapacityEviction(entries) }
         var removed = 0
         for (e in plan) {
             if (deleteEntry(context, e)) removed++
@@ -125,5 +131,24 @@ object TrashStore {
         }
         ok = file.delete() && ok
         return ok
+    }
+    /** 第282批：条目实际占用字节——文件用 length，目录递归求和（符号链接不跟随，读失败该支按 0）。 */
+    fun dirSize(file: File): Long {
+        if (!file.exists()) return 0L
+        if (!file.isDirectory) return file.length().coerceAtLeast(0L)
+        var total = 0L
+        val stack = arrayListOf(file)
+        val seen = HashSet<String>()
+        while (stack.isNotEmpty()) {
+            val cur = stack.removeAt(stack.size - 1)
+            val path = try { cur.canonicalPath } catch (e: Exception) { cur.absolutePath }
+            if (!seen.add(path)) continue
+            if (cur.isDirectory) {
+                cur.listFiles()?.forEach { stack.add(it) }
+            } else {
+                total = if (total > Long.MAX_VALUE - cur.length().coerceAtLeast(0L)) Long.MAX_VALUE else total + cur.length().coerceAtLeast(0L)
+            }
+        }
+        return total
     }
 }

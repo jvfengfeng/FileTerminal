@@ -1369,7 +1369,16 @@ private fun VaultBrowserScreen(
                                 Text((if (node.isDirectory) "文件夹" else formatSize(node.size)) + " · 删除于 " + delText + " · " + VaultTrash.remainingText(node.trashedAt, nowForTrash), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             TextButton(onClick = {
-                                if (VaultManager.restoreFromTrash(node.id)) { trashSeq++; scope.launch { snackbarHostState.showSnackbar("已恢复") } }
+                                val oldName = node.name
+                                if (VaultManager.restoreFromTrash(node.id)) {
+                                    // 第282批：恢复改名时标题跟随（仅当库内标题还是原名，自定义显示名不覆盖）；解锁态才可改名
+                                    val restored = VaultManager.findNode(node.id)
+                                    if (restored != null) {
+                                        val key = "v:" + node.id
+                                        val libTitle = MediaLibrary.titleOf(key)
+                                        if (TrashRules.restoreTitleNeedsUpdate(restored.name, libTitle) && libTitle == oldName) MediaLibrary.renameDisplayName(key, restored.name)
+                                    }
+                                    trashSeq++; scope.launch { snackbarHostState.showSnackbar("已恢复") } }
                                 else scope.launch { snackbarHostState.showSnackbar("恢复失败，请检查存储空间") }
                             }) { Text("恢复") }
                             TextButton(onClick = { purgeTrashNode = node }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }

@@ -49,11 +49,11 @@ object VaultTrashReminder {
             val size = entry.size.coerceAtLeast(0L)
             if (!entry.isDirectory) {
                 fileCount++
-                bytes += size
+                bytes = saturatingAdd(bytes, size)
             }
             if (VaultTrash.isExpired(entry.trashedAt, nowMs)) {
                 expiredCount++
-                if (!entry.isDirectory) expiredBytes += size
+                if (!entry.isDirectory) expiredBytes = saturatingAdd(expiredBytes, size)
             }
             val age = ageDays(entry.trashedAt, nowMs)
             if (age > oldest) oldest = age
@@ -89,10 +89,10 @@ object VaultTrashReminder {
                 1
             }
             fileCount += files
-            bytes += size
+            bytes = saturatingAdd(bytes, size)
             if (VaultTrash.isExpired(entry.trashedAt, nowMs)) {
                 expiredCount++
-                expiredBytes += size
+                expiredBytes = saturatingAdd(expiredBytes, size)
             }
             val age = ageDays(entry.trashedAt, nowMs)
             if (age > oldest) oldest = age
@@ -179,5 +179,11 @@ object VaultTrashReminder {
     fun formatBytes(bytes: Long): String {
         val value = bytes.coerceAtLeast(0L)
         return String.format(Locale.ROOT, "%d B", value)
+    }
+    /** 第282批：占用字节饱和加——负值入参先钳 0，溢出钳 Long.MAX，避免回绕成负数误判占用为小。纯逻辑。 */
+    fun saturatingAdd(a: Long, b: Long): Long {
+        val x = a.coerceAtLeast(0L)
+        val y = b.coerceAtLeast(0L)
+        return if (x > Long.MAX_VALUE - y) Long.MAX_VALUE else x + y
     }
 }

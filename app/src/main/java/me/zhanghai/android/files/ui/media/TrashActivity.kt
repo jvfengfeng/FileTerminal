@@ -45,6 +45,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.core.ui.AppTheme
 import me.zhanghai.android.files.filejob.TrashStore
 import me.zhanghai.android.files.library.CacheUsage
+import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.library.TrashRules
 import java.io.File
 import java.text.SimpleDateFormat
@@ -247,6 +248,8 @@ private fun restoreEntry(context: Context, entry: TrashRules.Entry): String {
     val target = File(parent, targetName)
     return try {
         moveFile(payload, target, entry.isDirectory)
+        // 第282批：恢复改名时迁移媒体库本地键（原路径键会失效）；目标键已被占用或无条目时 migrateLocalKey 安全无操作，自定义标题由其内部保留
+        if (targetName != entry.name) MediaLibrary.migrateLocalKey(entry.originalPath, target.absolutePath)
         TrashStore.deleteEntry(context, entry)
         if (targetName == entry.name) "已恢复“" + entry.name + "”" else "已恢复为“" + targetName + "”（原名已存在）"
     } catch (e: Exception) {
