@@ -63,9 +63,9 @@ object StorageAccessRules {
         val lost = lostGrantCount(totalDocumentTrees, lostNames?.size ?: 0)
         if (lost == 0) return ""
         val first = lostNames.orEmpty().firstOrNull()?.trim().orEmpty()
-        val more = if (lost > 1) " 等 " + lost + " 项" else ""
+        val more = if (lost > 1) "等 " + lost + " 项" else "的"
         return if (first.isEmpty()) lost.toString() + " 项存储授权已失效，请重新授权后使用"
-        else "“" + first + "”" + more + "的授权已失效，请重新授权后使用"
+        else "“" + first + "”" + more + "授权已失效，请重新授权后使用"
     }
 
     /** 媒体部分授权判定（仅部分照片）：系统仅授予少部分媒体时库只显示已授权部分，不误报为空或报错。 */
