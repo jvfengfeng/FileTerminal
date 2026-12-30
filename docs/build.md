@@ -5275,3 +5275,16 @@ BMEOF
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多源失效仅一行汇总 Toast、单源仍显源名与剪切复制区分、其余有效源照常入队、同名冲突流不变、保险箱仍无粘贴落盘面）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.181/336、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅预检汇总纯逻辑）、向后兼容（单源提示逐字不变、同名与取消口径不变）。
 BMEOF
+### 第295批：存储权限与外部存储卷边界修复（1.10.182/337）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查存储权限与外部存储卷：权限被拒后界面状态与重试入口、SD卡与USB卷卸载后路径残留、SAF授权失效提示、无权限目录计数口径。先用 graphify query 存储权限外部卷授权定位，再回源码核对 ensureStorageAccess 节流、StorageListFragment 失效提示、StorageVolumeRules 挂载判定、NavigationItems 已挂载过滤与受限目录口径。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-SAF授权失效提示只报首项且无总数】StorageListFragment.onStorageListChanged 逐条检测 DocumentTree 授权失效后仅 Toast 首个失效存储并 break，其余失效项无提示、用户不知共几项需重新授权。修法：新增纯逻辑 StorageAccessRules.lostGrantCount 与 lostGrantSummary（上限 3 名，计数钳制至总数），调用点一次性统计失效总数并以首名加「等 N 项」汇总 Toast（无失效不弹）；名称截断不影响真实计数。
+2. 【核查合格不改-权限拒绝后状态与重试】ensureStorageAccess 经 shouldPromptAgain 同会话仅引导一次（第157批钳制计数），拒绝后 onResume 不重弹死循环，重试入口为设置内存储列表与系统设置页直达，口径成立；本批不放宽节流。
+3. 【核查合格不改-卷卸载残留与无权限目录计数】导航抽屉经 StorageVolumeListLiveData 过滤未挂载卷（isMounted），StorageVolumeRules.isOnMountedVolume 对未知根集合返 false 交上层待复核而非误判失效，保险箱私有路径与外部卷无关；受限目录计数以 isRestrictedAndroidDir 区分本应用子路径与系统限制目录，提示走 restrictedHint 不误报损坏，均不硬改。
+
+#### 单测与约束核对
+- 新增 storage/BmeBatch295StorageBoundaryTest（2 test，纯逻辑无需 Robolectric）：手工复算无失效返空、单项与三项汇总逐字、越界计数钳制，以及提示节流上限、授权失效判定、部分媒体与卷挂载与保险箱私有路径回归；旧第157批断言路径兼容。局部变量先声明后用，跨包 import 已核（StorageAccessRules 与调用方同包 storage 无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：多项失效仅一条汇总 Toast 且计数真实、单项仍显名称、无失效不弹、卸载卷抽屉不再出现、拒绝后同会话不重弹）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.182/337、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅失效汇总纯逻辑）、向后兼容（单项提示逐字不变、无失效时零提示）。
+BMEOF

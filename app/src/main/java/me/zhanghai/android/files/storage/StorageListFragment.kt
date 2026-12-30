@@ -86,14 +86,27 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener {
         adapter.replace(storages)
         // 第 157 批：SAF 授权失效提示（已保存存储但持久化授权不在系统列表中时，点编辑可移除或重新添加授权）
         val persisted = DocumentTreeUri.persistedUris.map { it.value.toString() }.toSet()
+        // 第295批：失效授权一次性汇总提示（总数与失效项数经纯逻辑拼装），不再逐条 Toast 且不只报首项
+        val lostNames = ArrayList<String>()
+        var docTreeTotal = 0
+        var lostNamesAllCount = 0
         for (storage in storages) {
             if (storage is DocumentTree) {
+                docTreeTotal++
                 val present = storage.uri.value.toString() in persisted
                 if (StorageAccessRules.isGrantLost(true, present)) {
-                    showToast(StorageAccessRules.lostGrantHint(storage.getName(requireContext())), android.widget.Toast.LENGTH_LONG)
-                    break
+                    lostNamesAllCount++
+                    if (lostNames.size < StorageAccessRules.MAX_LOST_GRANT_NAMES) {
+                        lostNames.add(storage.getName(requireContext()))
+                    }
                 }
             }
+        }
+        val lostTotal = lostNamesAllCount
+        if (lostTotal > 0) {
+            // 名称列表已截断至上限，计数以 lostTotal 为准：补足空名占位使汇总计数与真实失效数一致
+            val paddedNames = lostNames + List((lostTotal - lostNames.size).coerceAtLeast(0)) { "" }
+            showToast(StorageAccessRules.lostGrantSummary(docTreeTotal, paddedNames), android.widget.Toast.LENGTH_LONG)
         }
     }
 

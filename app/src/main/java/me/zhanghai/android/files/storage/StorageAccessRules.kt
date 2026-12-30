@@ -52,6 +52,22 @@ object StorageAccessRules {
         return "该目录受系统分区存储限制，只能访问本应用自己的子目录，请用系统文件选择器重新授权或改用其他目录"
     }
 
+    // 第295批：SAF 授权失效的存储计数纯逻辑。原 onStorageListChanged 逐条 Toast 且仅报首个失效存储，
+    // 全部失效时用户不知共几项需重新授权；此口径仅计数与文案拼装：总数、失效数与已失效名称列表
+    //（调用方传入已截断名称或由本函数截断前 3 项），文案明确计数与首项名称，不重复弹多条。
+    const val MAX_LOST_GRANT_NAMES: Int = 3
+    fun lostGrantCount(totalDocumentTrees: Int, lostCount: Int): Int =
+        lostCount.coerceIn(0, totalDocumentTrees.coerceAtLeast(0))
+
+    fun lostGrantSummary(totalDocumentTrees: Int, lostNames: List<String>?): String {
+        val lost = lostGrantCount(totalDocumentTrees, lostNames?.size ?: 0)
+        if (lost == 0) return ""
+        val first = lostNames.orEmpty().firstOrNull()?.trim().orEmpty()
+        val more = if (lost > 1) " 等 " + lost + " 项" else ""
+        return if (first.isEmpty()) lost + " 项存储授权已失效，请重新授权后使用"
+        else "“" + first + "”" + more + "授权已失效，请重新授权后使用"
+    }
+
     /** 媒体部分授权判定（仅部分照片）：系统仅授予少部分媒体时库只显示已授权部分，不误报为空或报错。 */
     // 第227批：新增 SAF 存储的前置判定——系统持久化授权保存失败时不应把存储加入书签
     //（原代码忽略 takePersistable 返回值，授权未落盘也入库，后续每次访问才以底层错误失败）。
