@@ -12,13 +12,13 @@ class BmeBatch109NameConflictsTest {
     @Test fun reservedAndSingleName() {
         assertTrue(FileNameRules.isReservedName("."))
         assertTrue(FileNameRules.isReservedName(".."))
-        assertFalse(FileNameRules.isReservedName("..."))
+        assertTrue(FileNameRules.isReservedName("...")) // 第314批尾点保留
         assertFalse(FileNameRules.isValidSingleName("."))
         assertFalse(FileNameRules.isValidSingleName(".."))
         assertFalse(FileNameRules.isValidSingleName(""))
         assertFalse(FileNameRules.isValidSingleName("a/b"))
         assertFalse(FileNameRules.isValidSingleName("a\u0000b"))
-        assertTrue(FileNameRules.isValidSingleName("..."))
+        assertFalse(FileNameRules.isValidSingleName("...")) // 第314批尾点保留
         assertTrue(FileNameRules.isValidSingleName("a b.txt"))
     }
 

@@ -24,7 +24,7 @@ class BmeBatch220CreateNameBoundaryTest {
         // 常规与既有保留名回归锁定
         assertFalse(FileNameRules.isValidSingleName("."))
         assertFalse(FileNameRules.isValidSingleName(".."))
-        assertTrue(FileNameRules.isValidSingleName("..."))
+        assertFalse(FileNameRules.isValidSingleName("...")) // 第314批尾点保留
         assertTrue(FileNameRules.isValidSingleName("a b.txt"))
     }
 
