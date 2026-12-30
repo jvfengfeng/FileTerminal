@@ -6,16 +6,8 @@ object VaultAutoLock {
     const val DEFAULT_SEC = 60L
     val OPTIONS_SEC = listOf(60L, 300L, 900L, 0L)
 
-    /** 第284批：归一口径——合法档位原样（0 不自动除外）；2 分钟档（120）等档间旧值向下取最近启用档（不静默变快）；负值与 1 秒级过小值回默认 60；超过最大档钳最大档。 */
-    fun normalize(rawSec: Long): Long {
-        if (rawSec == 0L) return 0L
-        if (rawSec < 0L) return DEFAULT_SEC
-        if (rawSec in OPTIONS_SEC) return rawSec
-        if (rawSec < DEFAULT_SEC) return DEFAULT_SEC
-        val enabled = OPTIONS_SEC.filter { it > 0L }.sorted()
-        if (rawSec >= enabled.last()) return enabled.last()
-        return enabled.lastOrNull { it <= rawSec } ?: DEFAULT_SEC
-    }
+    /** 未知/非法值回退默认 60 秒（安全优先，不因旧备份异常值拉长自动上锁）。 */
+    fun normalize(rawSec: Long): Long = if (rawSec in OPTIONS_SEC) rawSec else DEFAULT_SEC
 
     /** 返回毫秒延迟；不自动上锁（0）返回 null。 */
     fun delayMsFor(rawSec: Long): Long? {

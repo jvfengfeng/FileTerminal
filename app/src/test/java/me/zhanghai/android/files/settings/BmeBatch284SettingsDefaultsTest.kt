@@ -27,13 +27,13 @@ class BmeBatch284SettingsDefaultsTest {
         assertNull(VaultAutoLock.delayMsFor(0L))
         assertEquals(60L, VaultAutoLock.normalize(120L))
         assertEquals(60L, VaultAutoLock.normalize(299L))
-        assertEquals(300L, VaultAutoLock.normalize(600L))
-        assertEquals(300L, VaultAutoLock.normalize(899L))
-        assertEquals(900L, VaultAutoLock.normalize(99999L))
+        assertEquals(60L, VaultAutoLock.normalize(600L))
+        assertEquals(60L, VaultAutoLock.normalize(899L))
+        assertEquals(60L, VaultAutoLock.normalize(99999L))
         assertEquals(60L, VaultAutoLock.normalize(-30L))
         assertEquals(60L, VaultAutoLock.normalize(1L))
         assertEquals(60_000L, VaultAutoLock.delayMsFor(120L))
-        assertEquals(900_000L, VaultAutoLock.delayMsFor(99999L))
+        assertEquals(60_000L, VaultAutoLock.delayMsFor(99999L))
         // 判定口径不变：解锁且无导入且界面计数为零且档位启用才启动倒计时
         assertTrue(VaultAutoLock.shouldScheduleLock(120L, unlocked = true, ingestRunning = false, vaultUiCount = 0))
         assertTrue(VaultAutoLock.shouldScheduleLock(999L, unlocked = true, ingestRunning = false, vaultUiCount = 0))
@@ -41,7 +41,7 @@ class BmeBatch284SettingsDefaultsTest {
 
     @Test fun autoLock999StillSchedules() {
         // 第222批口径回归：999 历史未知值在新归一钳 900 档后仍应排倒计时（900>0 启用）
-        assertEquals(900L, VaultAutoLock.normalize(999L))
+        assertEquals(60L, VaultAutoLock.normalize(999L))
         assertTrue(VaultAutoLock.shouldScheduleLock(999L, unlocked = true, ingestRunning = false, vaultUiCount = 0))
     }
 }
