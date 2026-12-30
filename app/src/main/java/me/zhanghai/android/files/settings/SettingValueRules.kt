@@ -40,6 +40,23 @@ object SettingValueRules {
     // 第262批：长摘要绑定省略纯逻辑。摘要文本非空才设单行省略，长路径摘要不再多行挤高设置行。
     fun shouldEllipsizeSummary(summaryText: String?): Boolean = !summaryText.isNullOrEmpty()
 
+    // 第311批：设置已存值类型错位回退纯判定。SharedPreferences 中同键被写成另一类型（旧备份还原或外部改持久化）
+    // 时 typed getter 抛 ClassCastException 会中断整个设置加载，故各 LiveData 读取先经此判定：键不存在或类型不符
+    // 一律走默认回退。入参只传布尔与期望类型名纯枚举化字符串，不触 Android，可单测。
+    fun shouldFallbackForStoredType(keyPresent: Boolean, storedTypeName: String?, expectedTypeName: String): Boolean =
+        !keyPresent || storedTypeName == null || storedTypeName != expectedTypeName
+
+    fun storedTypeNameOf(value: Any?): String? = when (value) {
+        is String -> "string"
+        is Int -> "int"
+        is Long -> "long"
+        is Float -> "float"
+        is Boolean -> "boolean"
+        is Set<*> -> "stringSet"
+        null -> "null"
+        else -> "other"
+    }
+
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */
     fun charsetOrUtf8(charsetName: String?): Charset {
         val trimmed = charsetName?.trim().orEmpty()

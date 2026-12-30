@@ -19,10 +19,14 @@ object StandardDirectoryPaths {
             if (line.isEmpty()) continue
             val index = line.indexOf(FIELD_SEPARATOR)
             if (index <= 0 || index >= line.length - 1) continue
-            val key = line.substring(0, index)
-            val path = line.substring(index + 1).trim()
+            // 第311批：键两端空白（备份往返或手改行尾带空格）视为同键归一，路径尾随回车（CRLF 换行）一并剥离；
+            // 同键同路径重复行只留首条，避免导航层出现重复地址行。
+            val key = line.substring(0, index).trim()
+            if (key.isEmpty()) continue
+            val path = line.substring(index + 1).trim().trimEnd('\r')
             if (path.isEmpty()) continue
-            result.getOrPut(key) { ArrayList() }.add(path)
+            val list = result.getOrPut(key) { ArrayList() }
+            if (path !in list) list.add(path)
         }
         return result
     }

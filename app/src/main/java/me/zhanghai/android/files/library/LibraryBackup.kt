@@ -109,7 +109,8 @@ object LibraryBackupJson {
             }
             if (item.favorite) o.put("favorite", true)
             // 第169批：自定义封面文件名/大小/最近打开随本机备份导出（仅文件名与数字，无图像内容）；旧版本忽略此三字段，新版本缺字段按默认读。
-            item.customCover?.let { if (it.isNotEmpty()) o.put("customCover", it) }
+            // 第311批：保险箱条目的自定义封面文件名不导出（与标题、备注、标签同口径，文件名由真实标题派生带离设备即泄露）；本地条目照常导出供换机恢复。
+            if (!item.key.startsWith("v:")) item.customCover?.let { if (it.isNotEmpty()) o.put("customCover", it) }
             if (item.sizeBytes >= 0L) o.put("sizeBytes", item.sizeBytes)
             if (item.lastOpenedAt > 0L) o.put("lastOpenedAt", item.lastOpenedAt)
             item.readOverride?.let { o.put("read", it) }
@@ -182,7 +183,8 @@ object LibraryBackupJson {
             val addedVal = o.optLong("addedAt", 0L)
             if (o.has("addedAt") && !o.isNull("addedAt") && addedVal != numField(o, "addedAt")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 addedAt）")
             if (o.has("customCover") && !o.isNull("customCover") && o.opt("customCover") !is String) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 customCover）")
-            val customCoverVal = if (o.isNull("customCover")) null else EntryNotes.normalizeCoverName(o.optString("customCover"))
+            // 第311批：保险箱条目导入时恒丢弃 customCover（旧导出或外部构造备份带了该字段也不得把裸文件名挂到保险箱条目上），本地条目照常归一恢复。
+            val customCoverVal = if (key.startsWith("v:") || o.isNull("customCover")) null else EntryNotes.normalizeCoverName(o.optString("customCover"))
             val sizeVal = o.optLong("sizeBytes", -1L)
             if (o.has("sizeBytes") && !o.isNull("sizeBytes") && sizeVal != numField(o, "sizeBytes")) throw IllegalArgumentException("备份字段类型错误（第 ${i + 1} 项 sizeBytes）")
             val openedVal = o.optLong("lastOpenedAt", 0L)

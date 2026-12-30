@@ -5485,3 +5485,17 @@ BMEOF
 - 新增 ui/player/BmeBatch310AudioSessionTest（4 test，纯逻辑无需 Robolectric）：手工复算切歌重置四分支（首次观测、键相同、键变化分钟档、关与播完本集不重置）、重置全额 15 分钟 900000 与 60 分钟 3600000 与 now 1000000 时截止 1900000、长按中（原速 1.0 按下 2.0、菜单改 3.0 不降、松开 3.0）与倍速保持判定、焦点与拔出与上锁既有判定回归。既有第 127、152、176 与 224 与 288 批断言逐值兼容。局部变量先声明后用（lastSleepMediaKey 在 sleepOption 同区声明、用前于轮询定义），同包无新增 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（未新增数据类构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：设 15 分钟后手动或自动切下一集不再在新集近立即到时暂停、暂停中切歌重置在新集恢复播放后从全额起算、倍速与长按加速切歌口径不变、焦点恢复与拔出暂停与保险箱锁定停止不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.197/352、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（焦点、拔出、倍速记忆、连播与进度保存口径逐值不变，仅睡眠定时跨切歌一处由结转改为新条目全额重置）。
+
+### 第311批：设置备份恢复与默认值边界复查（1.10.198/353）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（设置备份导出导入损坏旧版本敏感暗码、设置默认值非法值回退自动上锁标准目录）与 explain StandardDirectoryPaths 定位 Settings 与 SettingLiveData 与 SettingValueRules、LibraryBackup 与 BackupImportPreview 及标准目录解析链路，再回源码核对损坏与旧版本备份的校验与回滚、保险箱相关设置是否泄露暗码等敏感项、自动上锁时长等非法值回退、设置变更即时生效、标准目录多地址解析边界。BME 分支操作，master 未动，未 commit 未 push。本应用设置备份即媒体库备份（无独立的整机设置导出导入面），暗码本身不入任何设置项存储。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-保险箱条目备份仍导出自定义封面文件名】LibraryBackupJson.toJson 对保险箱条目已统统不导标题、备注、标签，唯 customCover 独漏：封面文件名按真实路径派生（如 cover_v 加节点路径转义），导出文件可被带离设备，等于泄露保险箱内真实文件名；导入侧 parse 也照收该字段，外部构造备份可把裸文件名挂到保险箱条目。修法：toJson 对 v 条目跳过 customCover，parse 对 v 条目恒丢弃为 null，本地条目导出导入逐值不变。
+2. 【真实，已修-设置已存值类型错位中断设置加载】SettingLiveDatas 各 typed getter 直接按期望类型读：同键被旧备份还原或外部改持久化写成另一类型（字符串键存了整型等）时 SharedPreferences 抛 ClassCastException，SettingLiveData.init/loadValue 无兜底，单点坏键可中断整个设置链（含 VAULT_AUTO_LOCK_DELAY_SEC 的 String 读取，自动上锁已在 VaultManager 侧按类型读并回退默认，设置侧同键却会崩）。修法：新增 SettingValueRules 纯判定 storedTypeNameOf 与 shouldFallbackForStoredType，字符串与集合与整型与长整与浮点与布尔及 Enum 与 ResourceId 七类 reads 先判类型，不符或无键回退默认，类型对齐时走原 getter 逐值不变；Parcel 类原已 try 兜底不改。
+3. 【真实，已修-标准目录多地址解析不去重与键不归一】StandardDirectoryPaths.parse 对同键同路径重复行照单全收（导航层出现重复地址行），键尾随空格（备份往返或手改）被当新键导致自定义地址静默失效回退默认，CRLF 换行路径尾随回车带入路径串。修法：键 trim 后为空跳过，路径 trim 后剥尾回车，同键同路径只留首条；既有跳过坏行与 setPaths 去重口径不变。
+4. 【核查合格不改-备份校验回滚、自动上锁、即时生效与暗码隔离】备份：LibraryBackupJson.parse 对版本、app 标识、超大整包、条目与分组与进度字段类型错误整包拒绝（带项号），parse 在导入的 IO 线程先行完成且失败提示现有数据未改动，确认后 importBackupData 经 BackupImportPreview 预演计数并在锁内一次性合并，取消直接丢弃待导入数据，旧版本缺字段按默认读向后兼容；保险箱条目标题备注标签恒空占位，titles 表亦剔 v 键，无暗码或密钥字段入备份，节流与解锁日志为应用私有文件不入备份。自动上锁：VaultAutoLock.normalize 对未知与非法档位回退默认 60 秒（120、999、负值、1 秒级均回默认，0 档不自动上锁原样），VaultManager 按已存类型读并经同一归一，设置变更经 SharedPreferences 监听 rescheduleAutoLock 即时重排（新档位生效或取消），界面计数与导入中不启动倒计时的四条件判定不变。标准目录：getPaths 自定义为空回默认，setPaths 归一、去重、等于默认则移除自定义项，编辑对话框保存即 putValue 经 LiveData 监听即时刷新摘要。均成立，不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch311SettingsBackupBoundaryTest（3 test，引 org.json 加 Robolectric 运行器）：手工复算 v 条目 toJson 不带 customCover 与标题、f 条目原样往返、外部备份 v 条目擅带字段恒丢弃；类型名映射六类与不符无键回退对账及自动上锁 120 与 999 与负值回默认 60 与 0 原样回归；标准目录同键同路径去重留首条、键尾随空格归一、路径尾回车剥离与坏行跳过对账。既有第 99、137、169、213、222、284 批断言逐值兼容。局部变量先声明后用，跨包仅测试内全限定名引用 Settings 与 VaultAutoLock，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 与 Long 对齐，构造参数表经既有核对（MediaItem 与 LibraryBackupData 仅用已核参数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱备份文件不含封面名与标题、错类型设置键打开设置页不崩且回默认、自动上锁档位切换即时生效、标准目录重复行与键带空格不再失效）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.198/353、暗码 6 位与节流保留、无新增网络权限与依赖、无新增设置项、保险箱不落明文、向后兼容（合法备份与合法设置值逐值不变，仅保险箱封面名剔除、错类型回退、解析去重三处收紧）。

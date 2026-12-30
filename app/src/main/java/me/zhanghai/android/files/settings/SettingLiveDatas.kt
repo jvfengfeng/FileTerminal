@@ -27,6 +27,14 @@ import me.zhanghai.android.files.util.toBase64
 import me.zhanghai.android.files.util.toByteArray
 import me.zhanghai.android.files.util.use
 
+// 第311批：同键已存值类型与期望类型不一致（旧备份还原或外部改持久化写错类型）时 typed getter 会抛 ClassCastException
+// 中断整个设置加载，故读取先经 SettingValueRules 纯判定，不符或无键一律回退默认；类型对齐时走原 typed getter 保持既有口径。
+private fun storedTypeMismatch(prefs: SharedPreferences, key: String, expected: String): Boolean {
+    if (!prefs.contains(key)) return true
+    val raw = try { prefs.all[key] } catch (e: Exception) { null }
+    return SettingValueRules.shouldFallbackForStoredType(true, SettingValueRules.storedTypeNameOf(raw), expected)
+}
+
 class StringSettingLiveData(
     nameSuffix: String?,
     @StringRes keyRes: Int,
@@ -48,7 +56,7 @@ class StringSettingLiveData(
         sharedPreferences: SharedPreferences,
         key: String,
         defaultValue: String
-    ): String = sharedPreferences.getString(key, defaultValue)!!
+    ): String = if (storedTypeMismatch(sharedPreferences, key, "string")) defaultValue else sharedPreferences.getString(key, defaultValue)!!
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: String) {
         sharedPreferences.edit { putString(key, value) }
@@ -76,7 +84,7 @@ class StringSetSettingLiveData(
         sharedPreferences: SharedPreferences,
         key: String,
         defaultValue: Set<String>
-    ): Set<String> = sharedPreferences.getStringSet(key, defaultValue)!!
+    ): Set<String> = if (storedTypeMismatch(sharedPreferences, key, "stringSet")) defaultValue else sharedPreferences.getStringSet(key, defaultValue)!!
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: Set<String>) {
         sharedPreferences.edit { putStringSet(key, value) }
@@ -104,7 +112,7 @@ class IntegerSettingLiveData(
         sharedPreferences: SharedPreferences,
         key: String,
         defaultValue: Int
-    ): Int = sharedPreferences.getInt(key, defaultValue)
+    ): Int = if (storedTypeMismatch(sharedPreferences, key, "int")) defaultValue else sharedPreferences.getInt(key, defaultValue)
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: Int) {
         sharedPreferences.edit { putInt(key, value) }
@@ -133,7 +141,7 @@ class LongSettingLiveData(
         key: String,
         defaultValue: Long
     ): Long =
-        sharedPreferences.getLong(key, defaultValue)
+        if (storedTypeMismatch(sharedPreferences, key, "long")) defaultValue else sharedPreferences.getLong(key, defaultValue)
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: Long) {
         sharedPreferences.edit { putLong(key, value) }
@@ -161,7 +169,7 @@ class FloatSettingLiveData(
         sharedPreferences: SharedPreferences,
         key: String,
         defaultValue: Float
-    ): Float = sharedPreferences.getFloat(key, defaultValue)
+    ): Float = if (storedTypeMismatch(sharedPreferences, key, "float")) defaultValue else sharedPreferences.getFloat(key, defaultValue)
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: Float) {
         sharedPreferences.edit { putFloat(key, value) }
@@ -189,7 +197,7 @@ class BooleanSettingLiveData(
         sharedPreferences: SharedPreferences,
         key: String,
         defaultValue: Boolean
-    ): Boolean = sharedPreferences.getBoolean(key, defaultValue)
+    ): Boolean = if (storedTypeMismatch(sharedPreferences, key, "boolean")) defaultValue else sharedPreferences.getBoolean(key, defaultValue)
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: Boolean) {
         sharedPreferences.edit { putBoolean(key, value) }
@@ -234,6 +242,7 @@ class EnumSettingLiveData<E : Enum<*>?>(
         defaultValue: E
     ): E {
         // 第184批：已存序号串非数字（降级读新枚举值或旧损坏值）回退默认值，不抛 NumberFormatException 中断设置加载。
+        if (storedTypeMismatch(sharedPreferences, key, "string")) return defaultValue
         val storedOrdinalText = sharedPreferences.getString(key, null) ?: return defaultValue
         val valueOrdinal = storedOrdinalText.toIntOrNull() ?: return defaultValue
         return if (valueOrdinal in enumValues.indices) enumValues[valueOrdinal] else defaultValue
@@ -266,6 +275,7 @@ class ResourceIdSettingLiveData(
         key: String,
         @AnyRes defaultValue: Int
     ): Int {
+        if (storedTypeMismatch(sharedPreferences, key, "string")) return defaultValue
         val valueString = sharedPreferences.getString(key, null) ?: return defaultValue
         val value = application.resources.getIdentifier(valueString, null, application.packageName)
         return if (value != 0) value else defaultValue
