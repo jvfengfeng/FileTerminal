@@ -2662,8 +2662,13 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
                             }
                             if (res.issues.isNotEmpty()) {
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                                    res.issues.forEach { issue ->
+                                    // 第290批：问题行展示经 displayIssues 上限截断，摘要计数仍以 issues.size 为准
+                                    VaultIntegrity.displayIssues(res.issues).forEach { issue ->
                                         Text(VaultIntegrity.issueLine(issue), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    val truncLine = VaultIntegrity.truncatedIssueLine(res.issues)
+                                    if (truncLine.isNotEmpty()) {
+                                        Text(truncLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -2672,8 +2677,13 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
                             Text("已取消：检了 ${res.checkedFiles}/${res.totalFiles}")
                             if (res.issues.isNotEmpty()) {
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                                    res.issues.forEach { issue ->
+                                    // 第290批：问题行展示经 displayIssues 上限截断，摘要计数仍以 issues.size 为准
+                                    VaultIntegrity.displayIssues(res.issues).forEach { issue ->
                                         Text(VaultIntegrity.issueLine(issue), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    val truncLine = VaultIntegrity.truncatedIssueLine(res.issues)
+                                    if (truncLine.isNotEmpty()) {
+                                        Text(truncLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }

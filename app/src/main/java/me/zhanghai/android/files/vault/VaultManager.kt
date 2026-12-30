@@ -1616,16 +1616,12 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     /** 清理不在索引中的孤儿密文（以及 blobs 目录内非 .bin 的遗留文件）。 */
     private fun cleanupOrphanBlobsLocked(idx: VaultIndex) {
         runCatching {
-            val nodes = idx.allNodes()
-            val referenced = HashSet<String>(nodes.size * 2)
-            nodes.forEach { referenced.add(it.id) }
-            blobsDir.listFiles()?.forEach { f ->
-                if (!f.isFile) return@forEach
-                val isBlob = f.name.endsWith(".bin")
-                val id = if (isBlob) f.name.removeSuffix(".bin") else ""
-                if (!isBlob || id !in referenced) {
-                    runCatching { f.delete() }
-                }
+            val referenced = idx.allNodes().map { it.id }
+            val names = blobsDir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
+            // 第290批：待删集经 VaultIntegrity.orphanBlobNames 纯判定（索引全节点 id 保留，
+            // 含回收站待恢复节点；绝不删目录与索引引用 blob，防时序漂移误删有效数据）
+            for (name in VaultIntegrity.orphanBlobNames(names, referenced)) {
+                runCatching { File(blobsDir, name).delete() }
             }
         }
     }

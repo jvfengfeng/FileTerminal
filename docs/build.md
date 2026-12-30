@@ -5209,3 +5209,17 @@ CI 修复（#199）：`BmeBatch109NameConflictsTest#vaultBatchControlCharsReject
 - 新增 library/BmeBatch289MediaBatchBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算保序去重五档（null、空、重复三键、单键重复、大小写敏感）与 renamed 六档（合并同名、源缺失、同名、空目标、改到已存在、原位改新名）及分组重名与计数行与进度批量计数回归；旧第131、217批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（MediaLibrary 与 BatchClearProgress、BatchTags 同包无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 MediaLibraryAddResult 与 BatchEditReport 既有表核对。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：重复选集批量标签不重复计数、删组后条目变未分组不消失、Tech 改 tech 合并一份、保险箱条目标签落盘为密文、上锁后标签内存清零）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.176/331、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅去重与标签合并纯逻辑）、向后兼容（无重入参批量路径原样，仅重复入参与同义改名收口）。
+
+### 第290批：保险箱完整性校验与孤儿清理边界修复（1.10.177/332）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查保险箱完整性校验：孤儿密文清理误删风险、索引与文件不一致报告口径、校验取消后状态、损坏条目标记与媒体库关联、校验结果长列表截断。先用 graphify query 保险箱完整性校验孤儿清理与 explain VaultManager 定位，再回源码核对 verifyIntegrity 只读与取消口径、orphanIssues 父子判定、cleanupOrphanBlobsLocked 解锁清理、VaultVerifyDialog 展示与损坏条目媒体库关联。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-孤儿判定漏环形父子链】orphanIssues 仅判直接父缺失或父为文件或自引用，A 指 B 且 B 指 A 的环形链两节点互为目录父不被判孤儿，校验报告漏报且界面行无处落。修法：沿 parentId 上溯并以 seen 集防死循环，遇环或缺父或文件父即判环上及链上节点孤儿；正常根为 null 链不误报，第271批口径不变。
+2. 【真实，已修-解锁孤儿清理与纯判定未收口防误删】cleanupOrphanBlobsLocked 循环内联判定（非 bin 或 id 不在索引即删），与校验纯逻辑双标且无统一保留集口径，时序漂移时有误删风险。修法：新增纯逻辑 VaultIntegrity.orphanBlobNames 以索引全节点 id（allNodes 含回收站待恢复节点）为保留集判定待删名并排序，VaultManager 改走该纯函数且仅删普通文件；保留集外才删，绝不删目录与索引引用 blob。
+3. 【真实，已修-校验长问题列表全量渲染】VaultVerifyDialog 在 Complete 与 Cancelled 两分支均全量 forEach 渲染问题行，长列表滚动区遍历全部行卡顿。修法：新增纯逻辑 displayIssues 上限 200 与 truncatedIssueCount 与 truncatedIssueLine（另有 N 个未逐一显示），两分支改走展示集并追加截断行；摘要计数仍以真实 issues.size 为准，不以展示集替代总数。
+4. 【核查合格不改-校验只读与取消与损坏关联】verifyIntegrity 只读流式解密不写盘、取消检查在每文件前返 Cancelled 且上锁返 NotUnlocked、进度每文件回调，口径成立；损坏条目在媒体库以 v: key 关联且上锁走占位与孤儿密文 liveKeys 清理（第131与161批），校验不改索引与媒体库，不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch290VaultIntegrityBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算孤儿保留集六档（索引保留、孤儿待删、null 与空、无索引全待删、空名跳过）与孤儿链判定（正常链零误报、缺父与文件父链、环与自指）及展示上限 200（250 截余 50、恰 200 不截、null 空集）；旧第271、207批断言经未改路径保持兼容。局部变量先声明后用，跨包 import 已核（VaultManager 与 VaultIntegrity 同包、VaultActivity 既有 VaultIntegrity 引用无新增行），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 IntegrityNodeView 与 Result.Complete/Cancelled 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：环形父子链校验报孤儿不死循环、正常链零误报、解锁不删索引与回收站 blob、超 200 问题时摘要计数真实且截断行出现、取消与上锁中止口径不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.177/332、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（校验只读且清理仅删保留集外孤儿）、向后兼容（正常链与合法保留 blob 不动，仅环形孤儿、清理收口与长列表展示截断）。
