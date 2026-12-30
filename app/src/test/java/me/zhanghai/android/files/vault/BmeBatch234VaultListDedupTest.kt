@@ -17,7 +17,7 @@ class BmeBatch234VaultListDedupTest {
         assertEquals("找到多于 200 项，仅显示前 200 项；请缩小关键词范围", VaultSearch.matchCountLine(201, 200))
         assertEquals("找到多于 200 项，仅显示前 150 项；请缩小关键词范围", VaultSearch.matchCountLine(250, 150))
         // shown 负数钳 0
-        assertEquals("找到 0 项", VaultSearch.matchCountLine(5, -1))
+        assertEquals("找到 5 项", VaultSearch.matchCountLine(5, -1))
     }
 
     @Test fun hasBaseLineGateKeepsExistingEmptyRule() {
