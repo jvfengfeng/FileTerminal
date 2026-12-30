@@ -64,7 +64,7 @@ object StorageAccessRules {
         if (lost == 0) return ""
         val first = lostNames.orEmpty().firstOrNull()?.trim().orEmpty()
         val more = if (lost > 1) " 等 " + lost + " 项" else ""
-        return if (first.isEmpty()) lost + " 项存储授权已失效，请重新授权后使用"
+        return if (first.isEmpty()) lost.toString() + " 项存储授权已失效，请重新授权后使用"
         else "“" + first + "”" + more + "授权已失效，请重新授权后使用"
     }
 
