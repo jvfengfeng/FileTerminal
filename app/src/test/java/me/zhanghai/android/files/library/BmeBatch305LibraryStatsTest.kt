@@ -13,7 +13,7 @@ class BmeBatch305LibraryStatsTest {
         assertEquals(1L, MediaLibraryQuery.novelProgressValueForSave(0, 1))
         assertEquals(0L, MediaLibraryQuery.novelProgressValueForSave(0, 0))
         assertEquals(0L, MediaLibraryQuery.novelProgressValueForSave(-2, 10))
-        assertEquals(9L, MediaLibraryQuery.novelProgressValueForSave(99, 10))
+        assertEquals(10L, MediaLibraryQuery.novelProgressValueForSave(99, 10))
         // 与条目完成口径互证：落盘总量时 percent 为 100、readState 为 FINISHED；中间章为 READING
         val done = MediaEntry(MediaItem(key = "f:/n.txt", type = "novel", title = "n", addedAt = 0L), MediaProgress(key = "f:/n.txt", type = "novel", title = "n", value = MediaLibraryQuery.novelProgressValueForSave(9, 10), extra = null, updatedAt = 0L, total = 10L))
         assertEquals(100, done.percent)
