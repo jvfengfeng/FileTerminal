@@ -85,13 +85,13 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             }
             if (file.attributes.isDirectory) {
                 val textView = addItemView(
-                    R.string.file_properties_basic_contents, getDirectoryContentsText(0, 0)
+                    R.string.file_properties_basic_contents, getDirectoryContentsText(0, 0, 0)
                 )
                 contentJob = viewLifecycleOwner.lifecycleScope.launch {
                     getDirectoryContents(
                         path,
                         GET_DIRECTORY_CONTENTS_INTERVAL_MILLIS
-                    ) { (count, size) -> textView.text = getDirectoryContentsText(count, size) }
+                    ) { (count, size, failed) -> textView.text = getDirectoryContentsText(count, size, failed) }
                 }
             } else {
                 addItemView(R.string.file_properties_basic_size, getSizeText(file))
@@ -117,7 +117,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     private suspend fun getDirectoryContents(
         directory: Path,
         intervalMillis: Long,
-        listener: (Pair<Int, Long>) -> Unit
+        listener: (Triple<Int, Long, Int>) -> Unit
     ) {
         withContext(Dispatchers.IO) {
             var count = 0
@@ -130,10 +130,11 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                 //mainExecutor.execute {
                 runBlocking(Dispatchers.Main.immediate) {
                     if (this@withContext.isActive) {
-                        listener(count to size)
+                        listener(Triple(count, size, failedCount))
                     }
                 }
             }
+            var failedCount = 0
             Files.walkFileTree(directory, object : FileVisitor<Path> {
                 private var lastTimeMillis = System.currentTimeMillis()
 
@@ -168,9 +169,17 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                     if (path == directory) {
                         return FileVisitResult.CONTINUE
                     }
-                    path?.let { ++count }
-                    attributes?.let { size = FilePropertiesText.saturatingAdd(size, it.size()) }
-                    exception?.printStackTrace()
+                    if (exception != null) {
+                        failedCount++
+                    }
+                    // A failed entry has no reliable attributes; do not count it as contents.
+                    if (FilePropertiesText.countsAsContents(exception != null)) {
+                        path?.let { ++count }
+                        // Directory sizes are platform dependent and would inflate contents; only files count toward size.
+                        if (attributes != null && !attributes.isDirectory) {
+                            size = FilePropertiesText.saturatingAdd(size, FilePropertiesText.folderFileSizeContribution(attributes.isDirectory, attributes.size()))
+                        }
+                    }
                     val currentTimeMillis = System.currentTimeMillis()
                     if (currentTimeMillis >= lastTimeMillis + intervalMillis) {
                         notifyListener()
@@ -183,8 +192,8 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
         }
     }
 
-    private fun getDirectoryContentsText(count: Int, size: Long): String =
-        if (FilePropertiesText.isEmptyContents(count)) {
+    private fun getDirectoryContentsText(count: Int, size: Long, failedCount: Int = 0): String =
+        if (FilePropertiesText.isEmptyContents(count) && failedCount <= 0) {
             getString(R.string.empty)
         } else {
             // 第145批：文件夹总量大小走与占用分析同源的 FilePropertiesText 口径（原走 FileSize.formatHumanReadable
@@ -192,9 +201,10 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             // 含子目录与文件、符号链接目标跟随走 BasicFileAttributes.size）与占用分析的链接不跟随快照口径不同，
             // 属性页为「当前树实时汇总」语义，不在此统一遍历策略，仅收紧大小格式化与空夹文案范围。
             val sizeText = FilePropertiesText.folderSizeText(size)
-            getQuantityString(
+            val baseText = getQuantityString(
                 R.plurals.file_properties_basic_contents_format, count, count, sizeText
             )
+            baseText + FilePropertiesText.failedNote(failedCount)
         }
 
     private fun getSizeText(file: FileItem): String {

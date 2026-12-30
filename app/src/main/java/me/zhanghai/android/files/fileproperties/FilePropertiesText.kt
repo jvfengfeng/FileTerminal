@@ -81,4 +81,16 @@ object FilePropertiesText {
     }
 
     fun sumFolderSizes(sizes: Collection<Long>): Long = sizes.fold(0L) { acc, s -> saturatingAdd(acc, s) }
+
+    // Folder contents size contribution (batch 316): directories contribute 0 (platform dependent),
+    // files contribute their own size, failed or negative sizes contribute 0.
+    fun folderFileSizeContribution(isDirectory: Boolean, size: Long): Long =
+        if (isDirectory || size <= 0L) 0L else size
+
+    // Whether a traversal entry should be counted as contents: failed entries are excluded.
+    fun countsAsContents(hasFailure: Boolean): Boolean = !hasFailure
+
+    // Trailing note for partial folder traversal; empty when nothing failed.
+    fun failedNote(failedCount: Int): String =
+        if (failedCount <= 0) "" else "（" + failedCount + " 项无法访问，未计入）"
 }

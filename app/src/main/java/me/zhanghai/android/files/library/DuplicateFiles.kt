@@ -169,4 +169,11 @@ object DuplicateFiles {
      *  避免以枚举旧路径哈希新内容或按旧路径批量删除已改名文件。exists 由调用方以 File.exists 现测传入。 */
     fun isEntryPathStale(entryPath: String, existsNow: Boolean): Boolean =
         entryPath.isNotEmpty() && !existsNow
+
+    // Batch 316: zero-read guard for sample reads. A read returning 0 mid-range is not EOF;
+    // only a bounded run of zero reads is tolerated before treating the entry as changed or unreadable.
+    const val MAX_CONSECUTIVE_ZERO_READS = 1000
+
+    fun shouldAbortZeroReads(consecutiveZeroReads: Int): Boolean =
+        consecutiveZeroReads > MAX_CONSECUTIVE_ZERO_READS
 }

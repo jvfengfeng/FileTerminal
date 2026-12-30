@@ -370,12 +370,20 @@ private fun sampleHash(file: File, size: Long): String? {
             for (range in DuplicateFiles.sampleRanges(size)) {
                 channel.seek(range.first)
                 var remaining = (range.last - range.first + 1L).toInt()
+                var zeroReads = 0
                 while (remaining > 0) {
                     val read = channel.read(buffer, 0, remaining)
                     if (read < 0) break
+                    if (read == 0) {
+                        zeroReads++
+                        if (DuplicateFiles.shouldAbortZeroReads(zeroReads)) return null
+                        continue
+                    }
+                    zeroReads = 0
                     digest.update(buffer, 0, read)
                     remaining -= read
                 }
+                if (remaining > 0) return null
             }
         }
         val closedLength = try { file.length() } catch (e: Exception) { -1L }
@@ -400,11 +408,17 @@ private fun fullHashChecked(file: File, expectedSize: Long): String? {
         var done = 0L
         FileInputStream(file).use { input ->
             val buffer = ByteArray(64 * 1024)
+            var zeroReads = 0
             while (true) {
                 if (Thread.currentThread().isInterrupted) return null
                 val read = input.read(buffer)
                 if (read < 0) break
-                if (read == 0) continue
+                if (read == 0) {
+                    zeroReads++
+                    if (DuplicateFiles.shouldAbortZeroReads(zeroReads)) return null
+                    continue
+                }
+                zeroReads = 0
                 digest.update(buffer, 0, read)
                 done += read.toLong()
             }

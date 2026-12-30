@@ -5556,3 +5556,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 util/BmeBatch315ShareExternalBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算分享上限 100 边界（99 与 100 不截断、101 余 1、250 余 150、负数归零）与截断文案，外部打开四式（Linux 存活放行、已删拒绝、归档放行、非 Linux 存活拒绝、空路径拒绝）加三参回归锁定，授写与通配回归锁定。既有第 148、178、190、219、292、297 批断言逐值兼容。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：选中 101 项分享仅前 100 项并提示余 1、导出入口带远程路径调起被拒并提示、Provider 查询不再返回 DATA 列）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.202/357、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（未超限分享、桌面快捷自建入口、Provider 其余列逐值不变；仅超限批量收紧、非 Linux 外部调起收紧、DATA 列不再回填）。
+
+
+### 第316批：文件详情与哈希重复查找边界复查（1.10.203/358）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（file details size time permission folder size calculation、hash checksum verification large file algorithm、duplicate files finder same size hash group delete）与 explain DuplicateFiles、FileHashDialog 定位 FilePropertiesBasicTabFragment 与 FilePropertiesText、FileHashDialog 与 FileHash、DuplicateFiles 与 DuplicateFilesActivity、FolderUsage 与 CacheUsage，再回源码核对。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-详情文件夹大小计入子目录自身且部分失败静默】FilePropertiesBasicTabFragment.getDirectoryContents 累加含子目录的每个访问项 size，子目录自身条目大小平台相关会灌高总量，与占用分析只计文件字节冲突；exception 分支继续计数仅 printStackTrace，失败项被当内容且零提示。修法：FilePropertiesText 新增 folderFileSizeContribution（目录 0、文件自身、非正 0）、countsAsContents 排除失败、failedNote 尾缀；基本页 Triple 回传失败数，正常全成功逐值不变。
+2. 【真实，已修-重复样本短读当完整且零读空转】DuplicateFilesActivity.sampleHash 短读区间未读满仍拼摘要，fullHashChecked 零读无界空转。修法：DuplicateFiles 新增 MAX_CONSECUTIVE_ZERO_READS 与 shouldAbortZeroReads（1000 同 FileHash 口径），样本零读超限或未读满整项跳过，fullHashChecked 零读超限返回 null。
+3. 【核查合格不改】详情时间 formatLong 同源；权限 toModeString 三组与特殊位完整、八进制附值、链接禁改模式；哈希 computeSha256 分块流式、查取消与解锁、保险箱解密流不落明文；重复预筛、主导尺寸、硬链接去重、keepPath 规则、回收站复核均成立。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch316DetailHashDuplicateTest（4 test，纯逻辑无需 Robolectric）：手工复算目录贡献、失败尾缀、零读守卫、FileHash 零读抛 IOException。既有 138、232、291 批兼容。
+- 沙箱无 Gradle 未跑单测，需 CI 复核。
+- 硬约束：BME、master 未动、未 commit 未 push、版本 1.10.203/358、暗码 6 位节流保留、无新增网络权限、保险箱不落明文、向后兼容。
