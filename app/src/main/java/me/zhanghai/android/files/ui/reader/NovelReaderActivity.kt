@@ -1420,4 +1420,3 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
 /** 第323批：分段纯逻辑收口至 TtsSegments（换行优先、句末标点次之、小数点不算句末）；此处仅保留转发以兼容既有调用点。 */
 private fun splitForTts(text: String, limit: Int): List<String> = TtsSegments.split(text, limit)
-}
