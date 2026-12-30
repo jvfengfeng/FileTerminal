@@ -26,7 +26,7 @@ class BmeBatch323TtsSegmentsTest {
 
     @Test fun splitDecimalPointIsNotSentenceEnd() {
         assertFalse(TtsSegments.isSentenceEnd("价格3.14元。", 3))
-        assertTrue(TtsSegments.isSentenceEnd("价格3.14元。", 6))
+        assertTrue(TtsSegments.isSentenceEnd("价格3.14元。", 7))
         assertTrue(TtsSegments.isSentenceEnd("Hello world.", 11))
         assertFalse(TtsSegments.isSentenceEnd("abc", 9))
         val text = "3.14" + "y".repeat(120)
