@@ -122,6 +122,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
         withContext(Dispatchers.IO) {
             var count = 0
             var size = 0L
+            var failedCount = 0
             fun notifyListener() {
                 // kotlinc: Suspension functions can be called only within coroutine body
                 //withContext(Dispatchers.Main.immediate) {
@@ -134,7 +135,6 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                     }
                 }
             }
-            var failedCount = 0
             Files.walkFileTree(directory, object : FileVisitor<Path> {
                 private var lastTimeMillis = System.currentTimeMillis()
 
