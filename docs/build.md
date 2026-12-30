@@ -5249,3 +5249,16 @@ BMEOF
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单文件无应用时提示分享失败类别、多选失败仍保留选择集、chooser 标题为首文件名且多文件带总数、长名 24 字截断、保险箱仍无分享入口不落明文）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.179/334、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅标题与失败文案纯逻辑）、向后兼容（系统默认标题仅在空名时保留）。
 BMEOF
+### 第293批：新建文件文件夹与批量重命名边界修复（1.10.180/335）
+> 暂停新大功能，不加字号间距类设置，保险箱不落明文；只查新建文件与文件夹、批量重命名：非法字符与保留名校验、批量重命名序号冲突与回滚、扩展名保留规则不一致、长文件名截断、保险箱内新建同名处理。先用 graphify query 新建重命名校验与 explain CreateFileDialogFragment 定位，再回源码核对 FileNameDialogFragment 与 ClipboardPasteRules 归一、BatchRename 与 VaultBatchRename 双口径、FileExtensionRules 末尾点、VaultManager.createDirectory 与 uniqueName。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-本地批量新名无长度上限直达执行才失败】BatchRename.isValidName 仅判非空、保留名与分隔符控制字符，不判 255 UTF-8 字节上限；前缀后缀或序号叠加可产出超长新名，预览不标红、执行到 rename 才抛 ENAMETOOLONG 且结果文案无类别。保险箱 VaultBatchRename.isValidName 已有同口径上限（第200批），本地侧不一致。修法：新增 Issue.TOO_LONG 与纯逻辑 isWithinMaxBytes，buildPlan 优先级在 EMPTY_NAME 后、INVALID_CHARS 前判过长并标红阻断整批，文案「新名过长」；既有冲突与未变跳过口径不变。
+2. 【真实，已修-末尾点扩展名拆分与全局口径不一致】BatchRename.extensionOf 与 baseOf 以 dot>0 即切分，a. 会拆出基名 a 与扩展名单点，与 FileExtensionRules（末尾点扩展为空）及 VaultBatchRename.splitName（末尾点整名作基名）不一致；后缀模式会把尾点名拆空再拼点产游离尾点。修法：两函数补 dot<length-1 条件，末尾点整名作基名、扩展为空；正常 .txt、隐藏名 .hidden 与无扩展名口径不变。
+3. 【核查合格不改-新建归一与保险箱同名】新建与单改经 ClipboardPasteRules.toSingleLineName 折空白并按字节截断至 255，FileNameDialogFragment 再以原名判 isTooLong 与控制字符拦截，非法字符与保留名（点与双点、全角空格归一）口径与 FileNameRules.isValidSingleName 一致；保险箱 createDirectory 与 rename 均 trim 后判空、保留名、分隔符、控制字符与 255 字节上限，同名经 uniqueName 编号（保 255 上限）且回滚一致，故不硬改。批量执行逐项失败不中断并报告明细（既有设计），序号钳制与保险箱同口径（第140批），不改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch293RenameBoundaryTest（3 test，纯逻辑无需 Robolectric）：手工复算 255 与 256 字节、三字节字符 85 与 86 个的字节界、250 前缀加 6 字基名加 .txt 共 260 字节判 TOO_LONG 并阻断、末尾点与隐藏名基名扩展拆分、前后缀对尾点名生成、合法判定、序号补零与批内重复回归；旧第140、253批断言路径兼容（Issue 新增枚举值不破坏既有 when 穷尽处均已补分支）。局部变量先声明后用，跨包 import 已核（同包无新增 import），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释无块定界字面序列，Int 对齐，参数表经 Rule 既有表核对。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超长新名预览标红「新名过长」并阻断、尾点名批量后缀不产游离点、既有批内重复与未变跳过不变、保险箱新建重名编号不变）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.180/335、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（仅本地批量纯逻辑）、向后兼容（合法长度与正常扩展名整批路径不变）。
+BMEOF

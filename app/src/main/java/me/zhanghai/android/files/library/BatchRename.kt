@@ -18,7 +18,7 @@ object BatchRename {
         val digits: Int = 2
     )
 
-    enum class Issue { EMPTY_NAME, INVALID_CHARS, DUPLICATE_IN_BATCH, EXISTS_IN_DIRECTORY, UNCHANGED }
+    enum class Issue { EMPTY_NAME, INVALID_CHARS, TOO_LONG, DUPLICATE_IN_BATCH, EXISTS_IN_DIRECTORY, UNCHANGED }
 
     /** 计划中的一项：旧名、新名、冲突（null=可执行；UNCHANGED=跳过）。 */
     data class PlanEntry(val oldName: String, val newName: String, val issue: Issue? = null) {
@@ -39,15 +39,17 @@ object BatchRename {
     fun seqValue(startIndex: Int, index: Int): Int =
         normalizeSeq(startIndex, 1).first + index.coerceAtLeast(0)
 
-    /** 扩展名（含点，如 ".txt"；无扩展名或点在开头时为 ""）。 */
+    /** 扩展名（含点，如 ".txt"；无扩展名、点在开头或点在末尾时为 ""）。
+     *  第293批：末尾点号（如 a.）不再把单点当扩展名，与 FileExtensionRules（末尾点扩展为空）
+     *  及保险箱 VaultBatchRename.splitName（末尾点整名作基名）同口径，避免后缀模式把 a. 拆出空基名再拼点产出游离尾点名。 */
     fun extensionOf(name: String): String {
         val dot = name.lastIndexOf('.')
-        return if (dot > 0) name.substring(dot) else ""
+        return if (dot > 0 && dot < name.length - 1) name.substring(dot) else ""
     }
 
     fun baseOf(name: String): String {
         val dot = name.lastIndexOf('.')
-        return if (dot > 0) name.substring(0, dot) else name
+        return if (dot > 0 && dot < name.length - 1) name.substring(0, dot) else name
     }
 
     /** 按规则生成单个新名；[index] 为该项在批次中的序号（SEQUENCE 模式用）。 */
@@ -70,10 +72,15 @@ object BatchRename {
     fun isValidName(name: String): Boolean =
         name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it.code < 0x20 }
 
+    // 第293批：批量新名合法性补 255 UTF-8 字节上限（纯逻辑，与 FileNameRules 及保险箱 VaultBatchRename 同口径）。
+    // 原仅判字符合法，序号加长或前缀后缀叠加可产出超长新名直达执行才抛 ENAMETOOLONG 且无明细。
+    fun isWithinMaxBytes(name: String): Boolean = name.toByteArray(Charsets.UTF_8).size <= 255
+
     /** 冲突原因的界面文案（与单测逐字对齐）。 */
     fun issueText(issue: Issue): String = when (issue) {
         Issue.EMPTY_NAME -> "新名为空"
         Issue.INVALID_CHARS -> "新名含非法字符"
+        Issue.TOO_LONG -> "新名过长"
         Issue.DUPLICATE_IN_BATCH -> "批内新名重复"
         Issue.EXISTS_IN_DIRECTORY -> "同目录已有同名文件"
         Issue.UNCHANGED -> "名称未变，将跳过"
@@ -97,7 +104,7 @@ object BatchRename {
      * @param oldNames 原文件名（顺序即预览顺序）
      * @param dirKeys 每项所属目录的键（多个目录批量时分别判重；同目录才互查）
      * @param existingByDir 每目录现有文件名集合（含被改名项自身的旧名）
-     * 优先级：EMPTY_NAME > INVALID_CHARS > UNCHANGED > DUPLICATE_IN_BATCH > EXISTS_IN_DIRECTORY。
+     * 优先级：EMPTY_NAME > TOO_LONG > INVALID_CHARS > UNCHANGED > DUPLICATE_IN_BATCH > EXISTS_IN_DIRECTORY。
      * UNCHANGED（新名与旧名相同）不算冲突，执行时跳过。
      * 第140批 CI #249：批内重复计数只统计会改名项（新名 != 旧名），未改名项不入批内统计——
      * 否则「a→b」与未动的 b 本身同名会被误标 DUPLICATE_IN_BATCH，遮蔽更准确的 EXISTS_IN_DIRECTORY
@@ -120,6 +127,7 @@ object BatchRename {
             val newName = newNames[i]
             val issue = when {
                 newName.isEmpty() -> Issue.EMPTY_NAME
+                !isWithinMaxBytes(newName) -> Issue.TOO_LONG
                 !isValidName(newName) -> Issue.INVALID_CHARS
                 newName == old -> Issue.UNCHANGED
                 (counts[dir to newName] ?: 0) > 1 -> Issue.DUPLICATE_IN_BATCH
