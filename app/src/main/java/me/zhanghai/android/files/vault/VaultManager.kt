@@ -314,7 +314,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             val obj = org.json.JSONObject(f.readText(Charsets.UTF_8))
             unlockFailureCount = obj.optInt("failures", 0).coerceAtLeast(0)
             unlockNextAllowedAtMs = obj.optLong("nextAllowedAtMs", 0L).coerceAtLeast(0L)
-            unlockHighWaterMs = UnlockThrottle.highWaterMs(obj.optLong("highWaterAtMs", 0L).coerceAtLeast(0L), System.currentTimeMillis())
+            unlockHighWaterMs = UnlockThrottle.highWaterMs(UnlockThrottle.recoveredHighWaterMs(obj.optLong("highWaterAtMs", 0L).coerceAtLeast(0L), unlockNextAllowedAtMs), System.currentTimeMillis())
         } catch (e: Exception) {
             // 第167批：节流文件损坏时保留当前内存计数与到期时间（不静默清零绕过节流；与 PasscodeInputRules 同口径）。
             // 第180批：前置清零会使此回退恒为零而失效，故先读文件、读失败才走回退（保留进入本函数前的内存值）。
@@ -340,8 +340,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         // 基线用高水位时刻：墙钟被回拨后新失败的到期时间仍不早于历史最高时刻+退避；
         // 第180批：回拨期间多次失败时到期时间须随失败次数单调前进，避免退避档位保持不变而到期原地不动。
         unlockHighWaterMs = UnlockThrottle.highWaterMs(unlockHighWaterMs, System.currentTimeMillis())
-        val candidate = if (delay > 0) unlockHighWaterMs + delay else 0L
-        unlockNextAllowedAtMs = if (delay > 0) maxOf(candidate, unlockNextAllowedAtMs) else 0L
+        unlockNextAllowedAtMs = UnlockThrottle.nextAllowedAfterFailure(unlockNextAllowedAtMs, unlockHighWaterMs, delay)
         // 第222批：同步记单调锚点（进程内）。退避跨档时锚点随本次失败刷新，单调剩余以本次 delay 为准。
         if (UnlockThrottle.shouldAnchorMonotonic(delay)) {
             unlockMonotonicAnchorMs = android.os.SystemClock.elapsedRealtime()

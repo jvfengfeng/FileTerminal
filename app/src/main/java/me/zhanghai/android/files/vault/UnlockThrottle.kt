@@ -64,4 +64,20 @@ internal object UnlockThrottle {
 
     /** 失败后单调锚点是否应记录：仅有实际退避（delay 大于 0）时记，自由试错期锚点清零避免误保底。 */
     fun shouldAnchorMonotonic(delayMs: Long): Boolean = delayMs > 0L
+
+    /** 第304批：正常时钟下到期时间单调前进纯逻辑。回拨期间到期取大已在第180批收口；正常时钟时新到期为高水位加退避、须与上次到期取大，避免节流文件被手工改小 nextAllowedAtMs 时把退避缩短。墙钟前跳合法到期不被旧值钳制（candidate 更大时取 candidate）。 */
+    fun nextAllowedAfterFailure(previousNextAllowedAtMs: Long, highWaterMs: Long, delayMs: Long): Long {
+        if (delayMs <= 0L) return 0L
+        val candidate = highWaterMs + delayMs
+        return maxOf(candidate, previousNextAllowedAtMs.coerceAtLeast(0L))
+    }
+
+    /** 第304批：节流文件高水位自愈纯逻辑。加载时高水位须至少覆盖到期时间减最大退避下界，避免损坏或手工改小的节流文件把高水位拉低后回拨可提前到期；合法文件（高水位已不低于到期减封顶退避）原样返回，旧文件缺字段按 0 兼容时不虚抬。 */
+    fun recoveredHighWaterMs(loadedHighWaterMs: Long, loadedNextAllowedAtMs: Long): Long {
+        val hw = loadedHighWaterMs.coerceAtLeast(0L)
+        val na = loadedNextAllowedAtMs.coerceAtLeast(0L)
+        if (na <= 0L) return hw
+        val floor = na - MAX_DELAY_MS
+        return if (floor > hw) floor else hw
+    }
 }

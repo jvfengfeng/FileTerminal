@@ -5393,3 +5393,16 @@ BMEOF
 - 新增 reader/BmeBatch303PdfProgressTest（2 test，纯逻辑无需 Robolectric）：手工复算 10 页最后一页存总量与恢复末页、中间页原样、单页书、空书与越界钳制，并以 MediaEntry.percent 与 PdfReadingStats 互证 100 与已读完；打开失败三类归类句与含路径串不透出。第279批既有恢复页与缩略图失败占位断言路径兼容，仅 pdfOpenErrorLine 期望同步收紧。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：读完最后一页后媒体库显示已读完 100、重进停在末页、中间页续播不变、损坏或加密 PDF 仅归类文案无路径）。
 - 硬约束：master 未动、未 commit 与未 push、版本 1.10.190/345、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（损坏提示不再透出路径与页名）、向后兼容（中间页进度与页序、书签阈值、节流 700ms 口径逐值不变，仅末页完成值与错误文案两处收紧）。
+
+### 第304批：保险箱解锁与自动上锁边界复查（1.10.191/346）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query/explain 查保险箱解锁失败节流退避、自动上锁计时上锁清理、改暗码旧数据可读与生物识别回退，定位 vault/VaultManager.kt、vault/UnlockThrottle.kt、vault/VaultAutoLock.kt、vault/PasscodeChange.kt、vault/PasscodeInputRules.kt 与 vault/VaultHeader.kt，再回源码核对节流计数持久化与时间回拨、自动上锁界面计数与导入保护、上锁内存清理顺序、改暗码主密钥保留、生物识别面存在性。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-节流到期可被手工改小缩短】vault/VaultManager.kt 的 recordUnlockFailureLocked 原以高水位加本次退避定 candidate 再与上次到期取大；高水位本身已是历史最高墙钟，手工改小 throttle.json 的 nextAllowedAtMs 后下一次失败的 candidate 仍按高水位加档位退避，旧到期失去兜底，退避可被文件篡改缩短。修法：vault/UnlockThrottle 新增 nextAllowedAfterFailure 纯逻辑（delay 小于等于 0 返回 0；否则取高水位加退避与上次到期下钳零后的大者），recordUnlockFailureLocked 改走该口径；墙钟前跳的合法更大到期不被旧值钳制。
+2. 【真实，已修-节流文件高水位被拉低可配合回拨提前到期】vault/VaultManager.kt loadThrottleLocked 原直接采信文件内 highWaterAtMs；该值被损坏或手工改小后，系统时间回拨时有效剩余按虚低高水位计，可提前到期绕过退避。修法：UnlockThrottle 新增 recoveredHighWaterMs 纯逻辑，加载时高水位至少抬到 nextAllowedAtMs 减 MAX_DELAY_MS 下界（到期为 0 时仅钳非负），再与当前墙钟取大；合法文件高水位不低于该下界时逐值不变，旧文件缺字段按 0 兼容不虚抬。
+3. 【核查合格不改-自动上锁与改暗码与上锁清理、无生物识别面】VaultAutoLock.shouldFireScheduledLock 已由第275批代次门控挡掉快速进出界面的竞态，vaultUiCount 归零后 60 秒在后台线程上锁、导入中不启动计时（ingestRunning）且导入中显式上锁取消导入并标记 lockAfterIngest，重新进入界面清除标记；changePasscode 经 VaultHeader.rewrapMasterKey 仅换盐与 KEK、保留同一主密钥，旧数据仍可读，节流在改暗码成功后清零；lockLocked 先清主密钥与索引、同步跑清缓存钩子再起后台清理、翻转 unlocked 后 bump 并通知元数据密文，顺序成立；全仓无 Biometric 与 USE_BIOMETRIC 引用、无生物识别解锁面，暗码仍是唯一解锁门，与第180批结论一致，无第三处真实缺陷，不硬改。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch304UnlockThrottleTest（5 test，纯逻辑无需 Robolectric）：手工复算 nextAllowedAfterFailure 的无退避清零、candidate 与旧到期取大、文件改小不缩短、负旧到期钳零、墙钟前跳合法到期；recoveredHighWaterMs 的下界抬升、合法值原样、恰达下界不虚抬、无到期与负值与短到期不虚抬，并以 remainingMs 互证回拨剩余 60000 不被提前。既有 UnlockThrottleTest 退避档位与剩余钳制口径逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：连续错码退避秒数与文案一致、改小节流文件后退避不缩短、回拨墙钟不提前到期、改暗码后旧文件可解锁、阅读与播放中不误锁）。
+- 硬约束：master 未动、未 commit 与未 push、版本 1.10.191/346、暗码下限 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（退避档位 FREE_FAILURES 3 与封顶 60 秒、自由试错期、单调锚点口径逐值不变，仅文件篡改与高水位自愈两处收紧）。
