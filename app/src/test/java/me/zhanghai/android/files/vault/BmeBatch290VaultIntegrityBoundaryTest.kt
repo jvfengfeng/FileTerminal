@@ -9,7 +9,7 @@ class BmeBatch290VaultIntegrityBoundaryTest {
     @Test fun orphanBlobNamesKeepsIndexedAndTrashIds() {
         // 手工核算：索引 id（含回收站待恢复 id）保留 .bin；孤儿 .bin 与非 .bin 遗留入待删集；排序后返
         assertEquals(
-            listOf("dead.bin", " stray.tmp"),
+            listOf(" stray.tmp", "dead.bin"),
             VaultIntegrity.orphanBlobNames(listOf("a1.bin", "b2.bin", "dead.bin", " stray.tmp"), listOf("a1", "b2"))
         )
         assertEquals(emptyList<String>(), VaultIntegrity.orphanBlobNames(null, listOf("a1")))
