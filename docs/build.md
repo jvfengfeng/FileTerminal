@@ -5668,3 +5668,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 reader/BmeBatch322PdfBoundary2Test（4 test，纯逻辑无需 Robolectric）：手工复算超限归类优先序（密码优先、超限次于密码先于损坏）、跳转 acceptsInput 九分支与溢出串不可提交、方向恢复与设置钳制回归、亮度恢复与缩略图批次回归。既有第126、279、303批与 BmeBatch8、BmeBatch21 断言须 CI 复核逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：超 128 MB 的保险箱 PDF 打开显示超限文案、跳转框留空点跳转对话框保持打开并可继续输入、竖横切换后停在原页）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.209/364、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（超限仍内存读上限拦截）、向后兼容（密码与损坏归类、九位内钳制、方向恢复逐值不变）。
+
+### 第323批：小说TTS朗读边界复查（1.10.210/365）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（novel TTS text to speech segment sentences chunk、TTS progress chapter resume pause speech rate pitch、TTS follow page scroll reading position sync）与 explain TtsSpeed、TtsPlaybackGuard、Books 定位 TtsSpeed（TtsSettings）、TtsPlaybackGuard、TtsSleepTimer、Books 的 TxtChunkRules 与 NovelReaderActivity 朗读主链，再回源码核对分段切分、朗读与阅读进度同步、切章续读、暂停恢复位置、语速音调记忆、朗读时翻页跟随。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-长句无换行分段只认换行】ui/reader/NovelReaderActivity.splitForTts 超限只在窗口内找最后换行，长段落无换行时整段在 2800 字硬切截断句子，引擎异常停顿且断句在词中。修法：新增 ui/reader/TtsSegments 纯逻辑收口分段（换行优先窗口后半段，其次句末标点含英文句号、小数点三点一四不算句末、收尾引号归入本段、拼接恒等于原文），原 splitForTts 转发接线既有调用点。
+2. 【真实，已修-中途段错误误停整章】NovelReaderActivity 的 UtteranceProgressListener.onError 任意段错误即停整章，与 onDone 只认末段口径不一致；中途某段出错时引擎本可跳过续读后续队列段。修法：onError 改只认末段错误才停（复用 lastUtteranceId 同口径记忆），中途错误不再误停。
+3. 【核查合格不改-切章停靠、语速音调记忆、睡眠定时、暂停恢复位置】切章经 LaunchedEffect(chapterIndex) 与 TtsPlaybackGuard.shouldStopOnChapterChange 同章滚动不触发、真切章停靠成立；语速音调经 TtsSettings restoreSpeechRate/restorePitch 钳合法档位并持久化重新打开恢复、非法存量回退默认成立；睡眠定时到时停并提示、stopSpeaking 清截止成立；暂停手动停后重听从当前章起播口径与段内进度不可得的引擎现状一致（段级续听锚点由 TtsSegments.resumeCharPos 提供纯逻辑，本批不新增恢复点 UI）。均不硬改。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch323TtsSegmentsTest（6 test，纯逻辑无需 Robolectric）：手工复算换行后半段断开、句末后半段断开与前段句号不选、 小数点不算句末且英文句号算句末、段索引与续读字符位九分支、utterance 段索引解析与末段判定及朗读占比、语速音调恢复与切章守卫回归。既有第3、171批断言须 CI 复核逐值不变。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：无换行长段落听书时在句号处自然停顿不截断、中途段出错后续段继续朗读、切章后听书按钮状态正确）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.210/365、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（换行断点与四千字无章分块、语速音调档位、切章停靠逐值不变）。

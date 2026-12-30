@@ -390,7 +390,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                activity.runOnUiThread { speaking = false }
+                // 第323批：仅末段错误才停（中途某段出错由引擎跳过继续；旧口径任意段错误即停整章）
+                if (utteranceId == lastUtteranceId) {
+                    activity.runOnUiThread { speaking = false }
+                }
             }
         })
         onDispose {
@@ -1415,19 +1418,6 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 }
 
-/** 按 2800 字左右切分，优先在换行处断开，供 TTS 队列朗读。 */
-private fun splitForTts(text: String, limit: Int): List<String> {
-    if (text.isEmpty()) return emptyList()
-    val chunks = ArrayList<String>()
-    var start = 0
-    while (start < text.length) {
-        var end = minOf(text.length, start + limit)
-        if (end < text.length) {
-            val newline = text.lastIndexOf('\n', end - 1)
-            if (newline > start + limit / 2) end = newline + 1
-        }
-        chunks.add(text.substring(start, end))
-        start = end
-    }
-    return chunks
+/** 第323批：分段纯逻辑收口至 TtsSegments（换行优先、句末标点次之、小数点不算句末）；此处仅保留转发以兼容既有调用点。 */
+private fun splitForTts(text: String, limit: Int): List<String> = TtsSegments.split(text, limit)
 }
