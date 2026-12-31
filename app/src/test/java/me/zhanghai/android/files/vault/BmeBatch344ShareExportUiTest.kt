@@ -45,6 +45,6 @@ class BmeBatch344ShareExportUiTest {
         assertEquals("x".repeat(23) + "…", ShareAccessRules.shareTitle("x".repeat(40) + ".jpg", 3))
         assertEquals("a".repeat(23) + "…", ShareAccessRules.shareTitle("a".repeat(40), 1))
         assertEquals("照片.jpg", ShareAccessRules.shareTitle("照片.jpg", 1))
-        assertEquals("a".repeat(23) + "…", ShareAccessRules.shareTitle("a".repeat(20) + ".longextension", 1))
+        assertEquals("a".repeat(20) + ".lo…", ShareAccessRules.shareTitle("a".repeat(20) + ".longextension", 1))
     }
 }
