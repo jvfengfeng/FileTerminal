@@ -6227,3 +6227,18 @@ CI修复（1.10.248 第361批编译失败 CI #549）：TransferInfo 新增构造
 - 新增 library/BmeBatch362CoverPlaceholderTest（2 test，纯逻辑无需 Robolectric）：手工复算占位状态文案（漫加载中只短名、漫失败短名加分隔符加加载失败、PDF 失败、视频加载中、小说与未知类型失败回媒体加失败字样）与小说封面标题口径（显示时去空白保原标题、空回未命名、隐藏恒回小说字样含空标题）。局部变量先声明后用，跨分支共用变量 failureVersion362 在 LaunchedEffect 键中统一声明不在分支内另立，跨包 import 已核（CircularProgressIndicator 与 size 均补 material3 与 foundation.layout import 于 MediaThumbnails.kt，MediaThumbnail 形参 showCoverTitle 同包调用方透传无新增跨包符号，LayoutDirection 未读、graphicsLayer 未触），未用 produceState 与 java.time 与新图标（仅转圈元件与文案口径，图标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列，Int 与 Long 对齐（退避毫秒 Long 与既有 failureRetryMs 同口径、失败计数 Int），构造数据类参数表已核（MediaThumbnail 与 NovelCover 与 PlaceholderCover 形参表已对齐调用方，新增形参均带默认值兼容旧调用）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：漫画或视频封面加载中显转圈加短名、失败退避窗内显短名加加载失败不转圈且失败记账后已显示占位能重组转口径、书架卡片小说封面不再双报标题而拼贴格小说仍显标题、GroupPicker 候选行小封面不双报标题、快速滚动占位与真实封面同盒不跳动、保险箱封面仍内存解码不落盘）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.249/404、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅新增只读失败标记与失败文案、封面解密仍内存不写盘）、向后兼容（MediaThumbnail/NovelCover/PlaceholderCover 新增形参带默认值、失败退避与手动刷新口径不变、拼贴格与真实位图封面不变）。
+
+
+### 第363批：保险箱解锁与暗码键盘 UI 复查（1.10.250/405）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（保险箱解锁 暗码键盘 圆点 错误提示 节流倒计时 指纹/VaultActivity passcode unlock keyboard dots error throttle biometric fingerprint）与 explain VaultManager 定位到 VaultActivity.kt（VaultRoot/SetupPasscodeScreen/UnlockScreen/ChangePasscodeDialog）、PasscodeInputRules.kt、UnlockThrottle.kt 与第116/167/188/268批既有口径，再逐项核对暗码圆点与错误提示重叠、数字键盘与系统键盘双出、节流倒计时与错误文案同义双报、指纹入口与确认按钮重复、小屏横屏键盘遮挡。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-节流错误先报暗码错误再报节流同义双报】VaultManager.unlock 在节流期内直接以 tooManyAttemptsLine 的请稍后再试句回填 error，但此前界面在节流句之外仍以暗码不正确、请 X 秒后再试两句同义拼出（268批仅去掉括号内次数但双句骨架未收口），错误行先显暗码错误再显节流等待像两件事。修法：PasscodeInputRules 新增 unlockFailureLine 单句口径（节流只回等待秒数单句、余分支原样），VaultRoot 改走该口径回填 error；unlockRemainingSeconds、节流计数、审计与指数退避语义不变（116批口径）。
+2. 【真实，已修-键盘 Done 与解锁按钮双确认入口可重复提交】解锁屏系统键盘 Done 动作与解锁按钮为并列确认入口，此前键盘 Done 在 passcode 非空即派发、按钮亦可随手指在同一轮连按触发第二次 onUnlock，节流期内第二次只会再记一条节流审计并刷新错误句（168批只在 VaultRoot 以 busy 防重命名派发，键盘 Done 与按钮在 busy 落起前仍有同帧双派发窗口）。修法：PasscodeInputRules 新增 shouldSubmitUnlock363 纯闸（空、busy、已在途三者任一为真不提交），UnlockScreen 新增本轮 unlockInFlight363 在途标记与 dispatchUnlock363 共用闸（Done 与按钮同走），busy 落回 false 时 LaunchedEffect 清标记；节流与下限 6 位校验不变。
+3. 【核查合格不改-暗码圆点与错误提示无结构重叠】无自绘圆点键盘：三屏均 OutlinedTextField 加 PasswordVisualTransformation 系统键盘单一入口（Password 键盘自带圆点掩码由系统绘制，错误行在字段下方顺序流排列，滚动列内不存在圆点区与错误行同坐标叠放面）；无自绘数字键盘入口（268批结论复核：键盘类型均为 Password，非 Numeric 自绘网格）。不硬改。
+4. 【核查合格不改-指纹入口不存在故无重复、横屏为竖屏锁定】全仓无生物识别依赖与入口（解锁仅暗码一入口，确认按钮唯一）；VaultActivity Manifest 为 screenOrientation portrait 锁定竖屏（横屏由系统不翻转兜底），解锁与设置两滚动列均 imePadding 加 verticalScroll（188批），小屏上键盘弹出时字段与错误行可随滚动避让、按钮在滚动流内不被固定遮挡；竖屏锁定亦保暗码字段布局不因横屏挤压。systemBars/ime 的 insets 口径已在 188 批锁定不重复施工。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch363UnlockUi363Test（2 test，纯逻辑无需 Robolectric）：手工复算单句口径九档（节流 42 秒、0 秒、负数钳零、余四分支原样、NONE 与空回暗码不正确）与提交闸五档（可提交、空、忙碌、在途、全阻断）。局部变量先声明后用，跨分支共用变量 unlockInFlight363 与 canSubmitUnlock363 在 UnlockScreen 顶部统一声明（所有分支之前），跨包 import 已核（PasscodeInputRules 以既有完整限定引用接入未新增导入，LaunchedEffect 与 mutableStateOf 等为文件既有导入），未用 produceState 与 java.time 与新图标（仅提交闸与文案口径），未改 Manifest 计数清单（VaultActivity 竖屏与 adjustResize 原状），注释均为行注无块定界字面序列，Int 与 Long 对齐（剩余秒数 Long 与 unlockRemainingSeconds 同口径、失败计数 Int），构造数据类参数表已核（unlockFailureLine 以枚举 name 入参避免跨包枚举形参，余形参表对齐调用方）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：节流拦截时错误行只显等待单句、键盘 Done 与按钮连按只提交一次且节流审计不重复记、暗码下限 6 位与粘贴拒绝语义不变、竖屏小屏键盘让位、保险箱不落明文）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.250/405、暗码 6 位与节流保留（下限与退避未触）、无新增网络权限与依赖、保险箱不落明文（仅展示与提交闸收口）、向后兼容（解锁与改密流程、Argon2 口径、错误行其余分支不变）。

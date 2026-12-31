@@ -21,6 +21,21 @@ object PasscodeInputRules {
 
     // 第268批：新暗码标签去重纯逻辑——标签不再内嵌长度提示（长度以错误行唯一口径呈现），其余标签原样
     fun newPasscodeLabel(secret: String): String = secret
+
+    // 第363批：解锁结果单句口径纯逻辑。节流错误句本身已含请稍候再试语义，此前界面拼上暗码不正确组成两句同义双报；
+    // 此口径节流时只回单句等待提示（秒数由 tooManyAttemptsLine 唯一承载），余分支保持一字一句原样。
+    fun unlockFailureLine(unlockErrorName363: String, remainingSeconds: Long): String = when (unlockErrorName363) {
+        "TOO_MANY_ATTEMPTS" -> tooManyAttemptsLine(remainingSeconds)
+        "UNSUPPORTED" -> "\u4fdd\u9669\u7bb1\u7248\u672c\u6216\u52a0\u5bc6\u53c2\u6570\u4e0d\u53d7\u652f\u6301"
+        "OUT_OF_MEMORY" -> "\u8bbe\u5907\u53ef\u7528\u5185\u5b58\u4e0d\u8db3\uff0c\u65e0\u6cd5\u89e3\u9501\u4fdd\u9669\u7bb1"
+        "CORRUPTED" -> "\u4fdd\u9669\u7bb1\u6570\u636e\u635f\u574f\u6216\u7248\u672c\u4e0d\u652f\u6301"
+        else -> "\u6697\u7801\u4e0d\u6b63\u786e"
+    }
+
+    // 第363批：确认入口去重纯逻辑。键盘 Done 与解锁按钮同为确认入口，此前键盘 Done 派发后按钮随输入清空或解锁开始可被连按触发第二次（节流期内第二次只会再记一条节流审计并刷新错误句）；
+    // 此口径同口径校验（空或忙碌不可提交）与防重锁：调用方在提交瞬间先置在途标志再检查本口径，不满足只跳过。busy 为提交后 busy 态，inFlight 为本轮已派发标记。
+    fun shouldSubmitUnlock363(passcodeEmpty: Boolean, busy: Boolean, inFlight: Boolean): Boolean =
+        !passcodeEmpty && !busy && !inFlight
     /** 节流文件解析失败回退：保留内存计数与高水位（不静默清零绕过节流）。返回三元组（failures, nextAllowedAtMs, highWaterAtMs）。 */
     fun throttleFallbackOnParseFailure(currentFailures: Int, currentNextAllowedAtMs: Long, currentHighWaterAtMs: Long): Triple<Int, Long, Long> =
         Triple(currentFailures.coerceAtLeast(0), currentNextAllowedAtMs.coerceAtLeast(0L), currentHighWaterAtMs.coerceAtLeast(0L))

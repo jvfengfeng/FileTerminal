@@ -309,15 +309,8 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
                             }
                             busy = false
                             if (!ok) {
-                                error = when (VaultManager.lastUnlockError) {
-                                    VaultUnlockError.UNSUPPORTED -> "保险箱版本或加密参数不受支持"
-                                    VaultUnlockError.OUT_OF_MEMORY -> "设备可用内存不足，无法解锁保险箱"
-                                    VaultUnlockError.CORRUPTED -> "保险箱数据损坏或版本不支持"
-                                    VaultUnlockError.TOO_MANY_ATTEMPTS ->
-                                        // 第 116 批：文案秒数与实际等待一致；第268批：括号内失败次数与主句同义双显故去掉（节流计数与审计不变）
-                                        me.zhanghai.android.files.vault.PasscodeInputRules.tooManyAttemptsLine(VaultManager.unlockRemainingSeconds())
-                                    else -> "暗码不正确"
-                                }
+                                // 第363批：解锁失败收口单句——节流时不再拼暗码不正确同义双报，余文案原样（节流秒数与审计口径不变）
+                                error = me.zhanghai.android.files.vault.PasscodeInputRules.unlockFailureLine(VaultManager.lastUnlockError.name, VaultManager.unlockRemainingSeconds())
                             }
                         }
                     }
@@ -436,6 +429,18 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
 @Composable
 private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Unit) {
     var passcode by remember { mutableStateOf("") }
+    // 第363批：本轮提交在途标记（键盘 Done 与解锁按钮共用同一闸，双入口连按只提交一次；busy 落回 false 时由下方 LaunchedEffect 清标记）
+    var unlockInFlight363 by remember { mutableStateOf(false) }
+    val canSubmitUnlock363 = me.zhanghai.android.files.vault.PasscodeInputRules.shouldSubmitUnlock363(passcode.isEmpty(), busy, unlockInFlight363)
+    fun dispatchUnlock363() {
+        if (canSubmitUnlock363) {
+            unlockInFlight363 = true
+            onUnlock(passcode)
+        }
+    }
+    LaunchedEffect(busy) {
+        if (!busy) unlockInFlight363 = false
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -455,7 +460,7 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (passcode.isNotEmpty() && !busy) onUnlock(passcode) }),
+            keyboardActions = KeyboardActions(onDone = { dispatchUnlock363() }),
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -464,8 +469,8 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             Text(VaultRowInfo.unlockErrorText333(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
         }
         Button(
-            onClick = { onUnlock(passcode) },
-            enabled = passcode.isNotEmpty() && !busy,
+            onClick = { dispatchUnlock363() },
+            enabled = canSubmitUnlock363,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (busy) {
