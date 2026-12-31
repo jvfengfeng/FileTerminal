@@ -6104,3 +6104,5 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch354RtlMirrorTest（3 test，纯逻辑无需 Robolectric）：手工复算镜像判定（LTR 不镜像与 RTL 镜像二值）、缩放因子（1 与 -1 与判定同源）、绝对值恒 1 不缩放大小。局部变量先声明后用，跨包 import 已核（九文件补 LocalLayoutDirection 与 LayoutDirection 与 graphicsLayer 与 DisplayScaleRules，未用 AutoMirrored 新图标符号与 produceState 与 java.time，未改 Manifest 计数清单（仅改图标 modifier，控件 id 不变），注释均为行注无块定界字面序列，Float 对齐，构造数据类参数表已核（无新增数据类，mirroringNeeded354 与 mirrorScaleX354 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：RTL 系统语言下返回与翻页箭头指向正确、LTR 原样不翻转、Vault 安全口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.241/396、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改图标镜像方向、未触加密与落盘）、向后兼容（按钮动作、描述与翻页切集口径均不变）。
+
+CI修复（1.10.241 第354批编译失败）：将 13 处 graphicsLayer lambda 内的 LocalLayoutDirection 读取上移到图标所在 Composable lambda 作用域先声明 isRtl354 再传入 mirrorScaleX354（DuplicateFilesActivity、LargeFileCleanActivity、MediaLibraryActivity、TrashActivity 各1处，PlayerActivity 与 MangaReaderActivity 各3处，NovelReaderActivity 与 PdfReaderActivity 各1处，VaultActivity 2处），消除 @Composable invocations 只能在 Composable 函数内发生的编译错误，RTL 镜像行为、版本号与功能不变；BME 分支未 commit 未 push，master 未动，暗码6位与节流保留，无新增网络权限，保险箱不落明文，向后兼容。

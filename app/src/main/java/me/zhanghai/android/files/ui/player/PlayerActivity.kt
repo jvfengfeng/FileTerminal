@@ -1339,7 +1339,8 @@ private fun PlayerRoot(
                     touch()
                     onExit()
                 }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                    val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                 }
                 Text(
                     text = queueNames.getOrNull(currentIndex) ?: "",
@@ -1449,9 +1450,10 @@ private fun PlayerRoot(
                                 onClick = { switchItem(-1) },
                                 enabled = currentIndex > 0
                             ) {
+                                val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
                                 Icon(
                                     Icons.Filled.KeyboardArrowLeft,
-                                    contentDescription = "上一个", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) },
+                                    contentDescription = "上一个", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) },
                                     tint = if (currentIndex > 0) Color.White else Color(0xFFE0E0E0)
                                 )
                             }
@@ -1459,9 +1461,10 @@ private fun PlayerRoot(
                                 onClick = { switchItem(1) },
                                 enabled = currentIndex < queueIds.size - 1
                             ) {
+                                val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight,
-                                    contentDescription = "下一个", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) },
+                                    contentDescription = "下一个", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) },
                                     tint = if (currentIndex < queueIds.size - 1) Color.White else Color(0xFFE0E0E0)
                                 )
                             }

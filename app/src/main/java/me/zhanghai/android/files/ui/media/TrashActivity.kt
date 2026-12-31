@@ -111,7 +111,8 @@ private fun TrashRoot(onExit: () -> Unit) {
                 title = { Text("回收站") },
                 navigationIcon = {
                     IconButton(onClick = onExit) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                        val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                     }
                 },
                 actions = {

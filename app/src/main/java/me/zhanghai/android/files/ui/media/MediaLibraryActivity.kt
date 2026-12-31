@@ -589,7 +589,8 @@ private fun MediaLibraryRoot(
                         if (selectedSmartKind != null) selectedSmartKind = null
                         else if (selectedGroupId != null) selectedGroupId = null else onExit()
                     }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                        val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                     }
                 },
                 actions = {

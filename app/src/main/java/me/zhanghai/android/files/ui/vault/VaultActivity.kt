@@ -760,7 +760,8 @@ private fun VaultBrowserScreen(
                         if (selectionMode) {
                             Icon(Icons.Filled.Close, contentDescription = "退出多选")
                         } else {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                            val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                         }
                     }
                 },
@@ -2382,7 +2383,8 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
                 title = { Text(DialogText.dialogTitleText(node.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                        val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(

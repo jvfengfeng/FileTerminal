@@ -729,7 +729,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             saveProgress()
                             onExit()
                         }) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                            val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                         }
                         Text(
                             text = currentBook.title.ifBlank { name },
@@ -808,8 +809,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 enabled = currentPage > 0,
                                 onClick = { currentPage = (currentPage - 1).coerceAtLeast(0) }
                             ) {
+                                val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
                                 Icon(
-                                    Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) },
+                                    Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) },
                                     tint = if (currentPage > 0) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }
@@ -830,8 +832,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 enabled = currentPage < total - 1,
                                 onClick = { currentPage = (currentPage + 1).coerceAtMost(total - 1) }
                             ) {
+                                val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
                                 Icon(
-                                    Icons.Filled.KeyboardArrowRight, contentDescription = "下一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) },
+                                    Icons.Filled.KeyboardArrowRight, contentDescription = "下一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) },
                                     tint = if (currentPage < total - 1) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }

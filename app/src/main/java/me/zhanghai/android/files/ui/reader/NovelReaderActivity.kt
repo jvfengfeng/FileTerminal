@@ -783,7 +783,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 stopSpeaking()
                                 onExit()
                             }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
+                                val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
+                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) })
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
