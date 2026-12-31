@@ -118,6 +118,13 @@ object VideoQueue {
     /** 第133批：模式切换回退口径——effectiveMode 冲突时循环优先（既有规则不变），此处集中供 UI 回退校验复用。 */
     fun normalizedMode(autoNext: Boolean, loopOne: Boolean): VideoPlayMode = VideoAutoNext.effectiveMode(autoNext, loopOne)
 
+    // 第340批：队列行时长副行纯逻辑——队列与选集行此前径直以当前色整行显长曲名，唯有相对时长并入副行后，长名行在窄屏与三枚行内钮同排可开始可辨；
+    // 此口径未知或零时长时不拼副行（未知时长不冒充零），已拼时长串由调用方格式化传入。
+    fun queueRowMetaText340(durationText: String?): String = durationText?.trim().orEmpty()
+
+    /** 第340批：当前行标记文案纯逻辑——当前条目只此一处显「正在播放」且以强调色与行内序号同色同读；非当前条目空串不渲染占位。 */
+    fun queueCurrentMarker340(isCurrent: Boolean): String = if (isCurrent) "正在播放 ▶" else ""
+
     fun canManage(size: Int): Boolean = size > 1
 
     fun emptyText(size: Int): String = when {

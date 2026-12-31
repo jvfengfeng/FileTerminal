@@ -31,6 +31,12 @@ object PlaybackSpeed {
     // 第242批：底栏倍速按钮文案纯逻辑。长按加速期间中央提示已显示「加速中 Nx」，
     // 底栏按钮不再重复显示加速中有效倍速，改显示松开后返回的原倍速（1.0 显示「倍速」），
     // 同一有效倍速只出现一处；未加速时按钮即原倍速本身。
+    // 第340批：倍速菜单项文案纯逻辑——选中项加对勾，未选仅档位文案；1.0 档保留既有「（正常）」注记。
+    fun menuItemText340(value: Float, selected: Boolean): String {
+        val label = if (value == 1.0f) "1.0x（正常）" else formatSpeedLabel(value) + "x"
+        return if (selected) label + "  ✓" else label
+    }
+
     fun buttonText(baseSpeed: Float, boosting: Boolean): String {
         val base = if (baseSpeed.isFinite()) baseSpeed else DEFAULT_SPEED
         return if (base == 1.0f) "倍速" else formatSpeedLabel(base) + "x"
