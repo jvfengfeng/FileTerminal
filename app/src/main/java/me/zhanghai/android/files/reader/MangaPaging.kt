@@ -108,6 +108,29 @@ object MangaPaging {
         return if (s >= total.toLong()) total - 1 else s.toInt()
     }
 
+    // 第367批：双页底栏上一页与下一页步进口径——按可见 spread 整步而非单页步进。
+    // 双页时 currentPage 为当前 spread 首页，单页步进会落进同跨页第二页、被 pager 回写钳回首页而原地不动；
+    // 本口径按 spreadOfPage 算当前 spread 后整步一格（delta 正进、负退、零原地），末格钳住不越界；
+    // 单页与条漫传 perSpread=1 时退化为逐页步进与旧口径一致。total<=0 回 0。
+    fun stepPage367(currentPage: Int, total: Int, perSpread: Int, coverAlone: Boolean, delta: Int): Int {
+        if (total <= 0) return 0
+        val per = perSpread.coerceAtLeast(1)
+        val count = spreadCount(total, per, coverAlone)
+        if (count <= 0) return 0
+        val cur = currentPage.coerceIn(0, total - 1)
+        val s = spreadOfPage(cur, per, coverAlone).coerceIn(0, count - 1)
+        val target = (s + delta).coerceIn(0, count - 1)
+        return firstPageOfSpread(target, per, total, coverAlone)
+    }
+
+    // 第367批：步进钮可用性与 stepPage367 同源——目标页与钳后当前页不同才可步进；
+    // 双页末跨页时单页口径下一页钮会亮着却无处可去，本口径与落点一致。
+    fun canStep367(currentPage: Int, total: Int, perSpread: Int, coverAlone: Boolean, delta: Int): Boolean {
+        if (total <= 0) return false
+        val cur = currentPage.coerceIn(0, total - 1)
+        return stepPage367(cur, total, perSpread, coverAlone, delta) != cur
+    }
+
     /** programmatic 跳转时，pager 回写 currentPage 只有在到达目标 spread 后才采纳，避免动画中间 spread 拉回旧值。 */
     fun shouldAcceptPagerReport(currentPage: Int, reportedPage: Int, programmaticTargetPage: Int?): Boolean {
         if (programmaticTargetPage == null) return reportedPage != currentPage

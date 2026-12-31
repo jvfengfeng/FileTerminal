@@ -858,18 +858,23 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            // 第367批：步进钮按可见 spread 整步（双页时整跨页进退，单页退化逐页），可用性与落点同源
+                            val mangaPerSpread367 = if (mode == 1) 2 else 1
+                            val mangaCanPrev367 = MangaPaging.canStep367(currentPage, total, mangaPerSpread367, coverAlone, -1)
+                            val mangaCanNext367 = MangaPaging.canStep367(currentPage, total, mangaPerSpread367, coverAlone, 1)
                             IconButton(
-                                enabled = currentPage > 0,
-                                onClick = { currentPage = (currentPage - 1).coerceAtLeast(0) }
+                                enabled = mangaCanPrev367,
+                                onClick = { currentPage = MangaPaging.stepPage367(currentPage, total, mangaPerSpread367, coverAlone, -1) }
                             ) {
                                 val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
                                 Icon(
                                     Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) },
-                                    tint = if (currentPage > 0) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
+                                    tint = if (mangaCanPrev367) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }
                             if (MangaPageLabel.shouldShow(pageLabelEnabled)) Text(
-                                ReaderPageLine.lastPageLine(currentPage, total, ReaderPageLine.merged(currentPage, total, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex)))),
+                                // 第367批：双页显跨页区间页码、单页与条漫回落既有合并行
+                                ReaderPageLine.spreadPageLabel367(currentPage, total, mangaPerSpread367, coverAlone, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex))),
                                 color = Color.White,
                                 fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
                                 maxLines = 1,
@@ -882,13 +887,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 Text(mangaSpeedLine, color = Color.White, fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             }
                             IconButton(
-                                enabled = currentPage < total - 1,
-                                onClick = { currentPage = (currentPage + 1).coerceAtMost(total - 1) }
+                                enabled = mangaCanNext367,
+                                onClick = { currentPage = MangaPaging.stepPage367(currentPage, total, mangaPerSpread367, coverAlone, 1) }
                             ) {
                                 val isRtl354 = LocalLayoutDirection.current == LayoutDirection.Rtl
                                 Icon(
                                     Icons.Filled.KeyboardArrowRight, contentDescription = "下一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(isRtl354) },
-                                    tint = if (currentPage < total - 1) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
+                                    tint = if (mangaCanNext367) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }
                         }

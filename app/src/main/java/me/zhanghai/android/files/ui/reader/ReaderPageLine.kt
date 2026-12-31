@@ -1,5 +1,7 @@
 package me.zhanghai.android.files.ui.reader
 
+import me.zhanghai.android.files.reader.MangaPaging
+
 /** 第 84 批漫画/PDF 阅读器布局纯逻辑：底栏页码行合并、顶栏次要按钮溢出分组。只决定显示文案与分组。 */
 object ReaderPageLine {
 
@@ -46,6 +48,27 @@ object ReaderPageLine {
         if (cur != total - 1) return mergedLine
         return (cur + 1).toString() + " / " + total
     }
+    // 第367批：双页页码口径——可见跨页两页时页码显区间（如 3-4 / 20）而非仅首页，
+    // 与单页 merged 同尾口径（预计时间优先于剩余页数），末跨页尾巴收口只显页码（第266批末页口径推广到末跨页）；
+    // 单页或跨页仅一页时回落 merged 原样，total<=0 回空串。
+    fun spreadPageLabel367(pageIndex: Int, total: Int, perSpread: Int, coverAlone: Boolean, remainingPagesLine: String, remainingTimeLine: String): String {
+        if (total <= 0) return ""
+        val per = perSpread.coerceAtLeast(1)
+        val spread = MangaPaging.spreadOfPage(pageIndex.coerceIn(0, total - 1), per, coverAlone)
+        val pages = MangaPaging.pagesOfSpread(spread, per, total, coverAlone)
+        if (pages.size < 2) return merged(pageIndex, total, remainingPagesLine, remainingTimeLine)
+        val first = pages.first()
+        val last = pages.last()
+        val head = (first + 1).toString() + "-" + (last + 1).toString() + " / " + total
+        if (last >= total - 1) return head
+        val tail = when {
+            remainingTimeLine.isNotBlank() -> remainingTimeLine.trim()
+            remainingPagesLine.isNotBlank() -> remainingPagesLine.trim()
+            else -> ""
+        }
+        return if (tail.isEmpty()) head else head + " · " + tail
+    }
+
     /** 漫画顶栏溢出菜单项：导出本页与加入分组收进「更多」，收藏/书签列表/设置常驻。 */
     fun mangaTopOverflowKeys(): List<String> = listOf("导出本页", "加入分组")
 
