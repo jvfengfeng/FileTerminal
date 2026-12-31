@@ -6065,3 +6065,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch351A11yTargetTest（3 test，纯逻辑无需 Robolectric）：手工复算标题钳制（空与短标题原样、恰 28 字原样、超 28 字首 13 加省略号加尾 14 共 28 字、描述整串 33 字）与页码滑杆朗读（首末页、越界钳制、总页为空）。局部变量先声明后用，跨包 import 已核（A11yLabels 在 library 包由两阅读器新增引用，semantics 与 stateDescription 在 androidx.compose.ui.semantics 已补 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改描述拼装与滑杆语义，控件 id 不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，itemMoreTitle351 与 pageSliderLabel351 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：卡片更多描述长标题钳制后整串 33 字、两页码滑杆状态朗读、锁定态封面不读出标题）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.238/393、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅描述拼装长度钳制与滑杆语义补报、锁定态展示口径不变）、向后兼容（按钮动作、开关与页码跳转口径均不变）。
+
+### 第352批：横屏与大屏分栏布局 UI 复查（1.10.239/394）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（landscape large screen two pane grid columns ResponsiveLayout configuration orientation）与 explain ResponsiveLayout 定位响应式链路 ResponsiveLayout 纯逻辑（columnsForWidth 与 effectiveWidthDp 与 needsCentering 与 dialogMaxHeightDp 与 dialogListMaxHeightDp 与 readingTextWidthDp）、MediaLibrary 三网格（主网格与智能分组与分组详情）、Vault 与 Player 与 Pdf 阅读器对话框、六界面 adjustResize 软键盘模式；再回源码核对横屏顶底栏遮挡与对话框溢出、大屏网格挤压、分栏标题重复、键盘遮挡、深浅色对比度。第155与186与192批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-横屏矮高对话框列表固定高限溢出挤出底部按钮】MediaLibraryActivity 统计总览（原 420dp）与最近观看（原 420dp）、VaultActivity 解锁记录（原 420dp）与空间分析最大文件（原 380dp）、PdfReaderActivity 页面缩略图（原 480dp）、PlayerActivity 连播队列（原 420dp）：高限为固定值，横屏屏高约 360dp 时内层列表高限大于可用高，对话框总高超屏高、底部关闭按钮挤出不可达（列表本身可滚但按钮在对话框外不可见）。修法：六处改走既有纯逻辑 ResponsiveLayout.dialogListMaxHeightDp(期望值, screenHeightDp)（56% 钳制下限 240dp），横屏落 240dp、高屏 800dp 时 420 与 380 原样、480 取 448；不改期望值与滚动口径。Vault 解锁记录与空间分析两处在已解锁保险箱界面内，仅改高度钳制未触 FLAG_SECURE 与会话计数。
+2. 【核查合格不改-大屏网格挤压与居中收窄】MediaLibrary 主网格、智能分组、分组详情三网格：第155批窄宽降列、第186批大屏有效宽钳 840dp 并 widthIn 收窄居中、列数不暴增；横屏宽大时列数不变卡片不拉长，标题在卡内单行省略不重叠。无真实问题不硬改。统一口径：本应用无双栏分栏界面，分屏小窗走窄宽降列（columnsForWidth 保证最小卡宽 120dp）。
+3. 【核查合格不改-键盘遮挡输入框】六界面（Manga 与 Pdf 与 Novel 阅读器、MediaLibrary、Player、Vault）Manifest 均为 adjustResize（行 161 与 170 与 179 与 208 与 217 与 226），系统窗口重排让出键盘区，搜索框与对话框输入框靠系统上推口径可达；Compose 层无 imePadding 但 adjustResize 已处理，未动。深浅色次要文字走 onSurfaceVariant 主题色两模式可辨（PDF 缩略图页码第121批已用主题色不可用白字）。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch352LandscapeDialogTest（3 test，纯逻辑无需 Robolectric）：手工复算矮高钳制（360 屏高期望 420 与 380 与 480 均落 240 下限、高屏 800 时 420 原样与 380 原样与 480 取 448 与期望 460 在 900 屏高原样、未测量回退期望、极小屏高与极小期望下限 240）。局部变量先声明后用，跨包 import 已核（六处调用文件 LocalConfiguration 与 ResponsiveLayout 均已导入，未改 Manifest 计数清单，未用 produceState 与 java.time 与新图标与新符号，注释均为行注无块定界字面序列，Int 对齐，构造数据类参数表已核（无新增数据类，dialogListMaxHeightDp 为既有纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：横屏 360 屏高六对话框列表落 240 不挤出底部按钮、高屏期望值不变、Vault 两处 FLAG_SECURE 与会话计数不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.239/394、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改对话框内列表高度钳制、未触加密与落盘）、向后兼容（对话框内容、滚动与按钮口径均不变）。

@@ -1726,7 +1726,7 @@ private fun PlayerRoot(
                 if (!VideoQueue.canManage(queueIds.size)) {
                     Text(VideoQueue.emptyText(queueIds.size))
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(queueIds.indices.toList(), key = { it }) { idx ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))

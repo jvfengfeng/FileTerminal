@@ -747,7 +747,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                         }
                         val windowPages: List<Int> = window.toList()
-                        if (windowPages.isEmpty()) Text("暂无页面。", color = MaterialTheme.colorScheme.onSurface) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 480.dp)) {
+                        if (windowPages.isEmpty()) Text("暂无页面。", color = MaterialTheme.colorScheme.onSurface) else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(480, LocalConfiguration.current.screenHeightDp).dp)) {
                             items(items = windowPages, key = { pg: Int -> pg }) { pg: Int ->
                                 val bmp = thumbBitmaps[pg]
                                 val isCurrent = pg == currentPage

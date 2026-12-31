@@ -1490,7 +1490,7 @@ private fun VaultBrowserScreen(
                         if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = { confirmClearUnlockLog = true }) { Text("清除记录", color = MaterialTheme.colorScheme.error) }
                     }
-                    if (logRecords.isEmpty()) Text("暂无解锁记录。") else LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    if (logRecords.isEmpty()) Text("暂无解锁记录。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(logRecords.reversed(), key = { it.atMs.toString() + ":" + it.result }) { rec ->
                             val timeText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(rec.atMs))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -1550,7 +1550,7 @@ private fun VaultBrowserScreen(
                         if (report.largest.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                             Text("最大的文件（点击定位）", style = MaterialTheme.typography.titleSmall)
-                            LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                            LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(380, LocalConfiguration.current.screenHeightDp).dp)) {
                                 items(report.largest, key = { it.id }) { entry ->
                                     val path = VaultManager.path(entry.parentId)
                                     val pathLabel = if (path.isEmpty()) "根目录" else path.joinToString("/") { it.name }
