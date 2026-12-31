@@ -65,6 +65,12 @@ data class FileSortOptions(
     // 第254批：排序方向菜单行文案纯逻辑。菜单只有「升序」一项带勾选，降序时该行未勾选读不出
     // 当前实为降序；此口径行文案直报当前方向（升序时「升序（当前）」、降序时「降序（当前）」），
     // 仍保留勾选态，方向切换口径（点击在升降序间翻转）不变。
+    // 第328批：排序方式行选中态文案纯逻辑——名称类型大小修改四行靠单选勾选区分，
+    // 勾选在溢出菜单里较难分辨；选中行标题追加当前标记（复用方向行的当前口径），
+    // 点击切换口径不变，恢复默认文案由调用方按未选中态传入。
+    fun sortByMenuLabel(isCurrent: Boolean, baseTitle: String): String =
+        if (isCurrent) baseTitle + "（当前）" else baseTitle
+
     fun sortOrderMenuLabel(order: Order): String = when (order) {
         Order.ASCENDING -> "升序（当前）"
         Order.DESCENDING -> "降序（当前）"

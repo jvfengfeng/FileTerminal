@@ -5735,3 +5735,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch327MediaGridDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算百分比门控五档（已报累计收口、未报累计保留进度与已读完与零进度）、percentText 钳制回归三档（负值钳0、超100钳已读完、33 原样）、统计行门控回归两档（多选隐藏、非多选显示）。局部变量先声明后用，跨包 import 已核（CardInfoDedup 与 TransientSelection 均为 library 包既有符号，UI 侧记性既有导入，无新增跨包符号；rememberScrollState 与 horizontalScroll 为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（百分比 Int、累计毫秒沿用既有 Long）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：窄屏多选批量条可横滑触达全部按钮且已选计数可见、未分组无进度有累计时长卡只报累计不双报百分比、退出多选后批量条与统计行恢复、角标与长标题省略不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.214/369、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层去重与横滑、选中集与批量动作口径不变）、向后兼容（多选进出、批量操作、进度条口径不变，仅批量条横滑与一处副行双报收口）。
+
+### 第328批：文件浏览器路径栏与排序菜单 UI 复查（1.10.215/370）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（file browser breadcrumb path toolbar sort menu view toggle current directory）与 explain BreadcrumbLiveData 定位 BreadcrumbLayout、TrailData、FileViewSortPathSpecificLiveData、排序菜单链路，再回源码核对文件浏览器主界面：路径面包屑长路径截断与省略、与搜索/排序/视图切换按钮是否重叠或重复显示当前目录名；排序菜单选中态是否分辨不清、菜单项文字截断；列表项名称与大小/日期副行是否重复或遮挡；空文件夹/无权限空状态文案是否重复。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-排序方式选中态难分辨】排序菜单四行（名称/类型/大小/最后修改）仅靠单选组勾选区分当前项，勾选在溢出菜单里分辨不清（方向行第254批已改直报当前文案，四行未跟随）。修法：FileSortOptions 新增 sortByMenuLabel 纯逻辑（选中追加当前标记、未选原样），updateViewSortMenuItems 以资源串为默认文案逐行接入，勾选态保留，点击切换口径不变；菜单项原单行短文案无截断问题。
+2. 【真实，已修-真空空状态文案与副标题双报】真空非搜索成功态下，空状态区显示单行空提示的同时工具栏副标题仍报 Empty（getSubtitle 空分支），同一空结果上下双报；搜索无命中已由第261批 searchedEmptyShouldClearSubtitle 清空，非搜索真空与全隐藏空两面漏清。修法：onFileListChanged 在 showEmpty 成立且非搜索时清空副标题，只留空状态区一处提示；有项、加载、失败与搜索态口径不变。
+3. 【核查合格不改-面包屑截断重叠、当前目录名双显、列表项副行】面包屑单项文本 ellipsize end 加单行并由横向滚动容器承载、自动滚至选中项，长路径任意深层级完整可达不压工具栏；面包屑在工具栏下方正常布局流，搜索与排序与视图按钮在工具栏行，当前目录名只在面包屑末项激活态出现一次，工具栏标题为文件列表固定名（拾取态为拾取文案），无当前目录名双显（第260批返回上级入口与根标记口径沿用不重复施工）；列表项名称单行省略截断由 FILE_NAME_ELLIPSIZE 设置驱动，文件副行时间加大小由 FileItemDescription 过滤空段拼接、目录项空描述自动隐藏，无重复无遮挡（名称列宽占剩余空间，菜单按钮独立触达区不压文本）；错误区详细错误与空状态区按成功失败态互斥显隐，无权限目录走 errorText 专属提示不双报。不硬改。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch328PathSortMenuTest（4 test，纯逻辑无需 Robolectric）：手工复算排序行选中四档（名称与最后修改选中、名称与大小未选）、空标题边界两档、方向行升降序回归两档、空状态副标题清空门控四档（真空成功显示、负量钳零显示、有项不显口径、失败不显口径）。局部变量先声明后用，跨包 import 已核（FileSortOptions 与 FileListDisplayRules 均为 filelist 包既有符号，FileListFragment 同包接入，无新增跨包符号；R 与 By 均为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数 Int），枚举参数已核。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：排序菜单选中行显当前标记且切换后标记随行移动、真空目录只见空状态单行提示副标题清空、面包屑长路径横滑与选中滚动不变、列表名称省略与副行拼接不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.215/370、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层文案与显隐、导航与排序口径不变）、向后兼容（面包屑跳转、排序切换、视图切换、搜索与空状态入口不变）。

@@ -717,6 +717,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         } else visibleCountNow
         val displayedCountNow = FileListDisplayRules.displayedCount(visibleCountNow, shownCountNow)
         val showEmptyNow = FileListDisplayRules.showEmpty(stateful is Success, displayedCountNow)
+        // 第328批：空状态区显示时工具栏副标题不再重复报空计数（真空报Empty与空状态文案同义双显），搜索无命中仍由 searchedEmptyShouldClearSubtitle 同口径清空
+        if (showEmptyNow && !isSearching) binding.toolbar.subtitle = null
         binding.swipeRefreshLayout.isRefreshing = stateful is Loading && (hasFiles || isSearching)
         binding.progress.fadeToVisibilityUnsafe(stateful is Loading && !(hasFiles || isSearching))
         binding.errorText.fadeToVisibilityUnsafe(stateful is Failure && !hasFiles)
@@ -988,6 +990,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             By.LAST_MODIFIED -> menuBinding.sortByLastModifiedItem
         }
         checkedSortByItem.isChecked = true
+        // 第328批：排序方式四行选中行标题直报当前（纯逻辑 sortByMenuLabel），未选中恢复默认文案靠资源串，不新增设置项
+        menuBinding.sortByNameItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.NAME, getString(R.string.file_list_action_sort_by_name))
+        menuBinding.sortByTypeItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.TYPE, getString(R.string.file_list_action_sort_by_type))
+        menuBinding.sortBySizeItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.SIZE, getString(R.string.file_list_action_sort_by_size))
+        menuBinding.sortByLastModifiedItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.LAST_MODIFIED, getString(R.string.file_list_action_sort_by_last_modified))
         menuBinding.sortOrderAscendingItem.isChecked = sortOptions.order == Order.ASCENDING
         // 第254批：方向行直报当前方向，降序时不再只靠未勾选反推
         menuBinding.sortOrderAscendingItem.title = FileSortOptions.sortOrderMenuLabel(sortOptions.order)
