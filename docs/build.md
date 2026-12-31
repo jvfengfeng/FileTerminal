@@ -6272,3 +6272,18 @@ CI修复（1.10.248 第361批编译失败 CI #549）：TransferInfo 新增构造
 - 新增 ui/reader/BmeBatch365PdfThumbJumpTest（2 test，纯逻辑无需 Robolectric）：手工复算跳转闸七档（可提交、已在途阻断、空、非数字、总页未知、null、超范围钳值可提交）与格式回归加高亮判定五档（当前开、邻页关、当前与非当前页码标签不变）。局部变量先声明后用，跨分支共用变量 jumpInFlight365 在跳转对话框顶部统一声明（所有派发点之前），跨包 import 已核（border 为 foundation.border 本批补入文件既有导入面，RoundedCornerShape 为文件既有导入，LayoutDirection 在别处 graphicsLayer lambda 外已先取值本批未触新读法），未用 produceState 与 java.time 与新图标（仅边框与提交闸口径，图标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列，Int 与 Long 对齐（页码与批数 Int，缩略尺寸像素 Int），构造数据类参数表已核（PdfPageJump 与 PdfThumbnails 新函数形参表对齐调用方，无新增数据类构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：键盘 Done 与跳转按钮连按只跳转一次且不可提交时对话框保持打开、缩略图当前格边框与蓝字底色同显且不覆页码文字、缩略对话框打开时底栏不可见、保险箱 PDF 缩略图仍内存渲染不落盘）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.252/407、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅内存缩略图边框与提交闸、PDF 渲染路径不变）、向后兼容（缩略图导航与分页、页码跳转钳制、滑条拖动态气泡均不变）。
+
+
+### 第366批：视频字幕与音轨菜单 UI 复查（1.10.253/408）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（视频字幕 音轨菜单 当前轨道 语言标签 外挂字幕 内嵌字幕/PlayerActivity subtitle track audio track menu speed menu selected language）与 explain PlayerActivity 定位到 PlayerActivity.kt 的六个下拉菜单（倍速/睡眠/字幕延迟/轨道/底栏更多/顶栏更多）、MediaTracks.kt 的 describe/menuItemText/embeddedTextMenuChecked 与 PlayerControlLayout.kt 的字幕底部留白，再逐项核对当前项标记与语言标签、内外同名分辨、延迟菜单与轨道列表、音轨与倍速同开遮挡、字幕预览与底栏重叠。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-六菜单独立布尔可同开互相遮挡】倍速/睡眠/字幕延迟/轨道/底栏更多/顶栏更多原为六个独立 mutableState 布尔，打开一菜单不关他菜单，根因（底栏横向滚动行与不同锚点）下不同菜单可在同行依次打开互相遮挡、旧菜单不自消。修法：PlayerControlLayout 新增菜单互斥纯逻辑（MENU_NONE366 六档常量、isMenuExpanded366 判定、dismissMenu366 仅当本菜单仍展开才清空防迟到收起覆盖新开），PlayerActivity 删六布尔改单 openMenu366 共用标记，六菜单 expanded 与 onDismissRequest 与各行点击收起全走同口径，打开即收其余；菜单项文案与点击动作口径不变。字幕延迟菜单并入互斥后不再与轨道菜单同开（延迟三行由字幕延迟按钮锚点弹出，轨道菜单由轨道按钮锚点弹出，原不在同一锚点列表内，互斥一并收口）。
+2. 【真实，已修-当前勾在行尾长轨名单行省略时被截且内外同语言难分来源】音轨行（经 menuItemText）与内嵌字幕行此前把选中勾拼在文案行尾，菜单行 Text 单行省略（329批）时语言与标签拼装较长则行尾勾被省略号截去不可见，当前轨在长名下不可辨；且内嵌行 describe 无来源后缀，内嵌轨与外挂行同语言时仅靠字幕轨前缀与外挂字幕泛称分来源。修法：MediaTracks 新增 menuText366 纯逻辑（勾改行首、内嵌字幕行追加来源后缀、音轨与外挂轨行描述不变）与 externalMenuText366（外挂行同走行首勾、仅外挂模式标勾），轨道菜单三类行改走新口径，内嵌勾仍经 embeddedTextMenuChecked 有效口径传入；选轨中央反馈沿用 329 批 menuItemText 同源口径不变。描述拼装（语言/标签/声道/角色/外挂后缀）与语言标签不重复口径不变。
+3. 【核查合格不改-字幕预览与底栏时序避让】字幕经 PlayerView 底部留白 subtitleBottomPaddingDp（控制栏可见时按底栏实高档位加间隔抬升，238批）避开底栏，控制栏隐藏时字幕回画面底不被遮；横滑预览在控制栏可见时仅显目标时间、隐藏时显完整行（329批核查口径），不在字幕上方同帧双行。菜单打开期控制栏保持可见但字幕已抬升至底栏上方，菜单自锚点向上弹出不覆字幕行。不硬改布局高度档位。
+4. 【核查合格不改-延迟入口与字幕开关分工】字幕延迟按钮仅在已加载外挂时可调（280批 isDelayAdjustableExternalLoaded 口径），禁用时菜单不可开、无与轨道列表同锚点叠放；字幕开关（SubtitleToggle）与轨道菜单内关闭字幕入口为不同动作（前者显隐字幕视图、后者清选轨模式），同为既有分工不双报。既有倍速按钮去重（242批加速中只由中央提示显）与睡眠菜单口径不变。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch366PlayerMenuTest（3 test，纯逻辑无需 Robolectric）：手工复算菜单互斥七档（当前展开、他菜单未展、NONE 恒关、收起清空、非当前收起保留新开、NONE 收起回 NONE）与行首勾加来源四档（音轨选中行首勾、音轨未选原样、内嵌选中行首勾加来源后缀、内嵌未选仅来源后缀、外挂轨描述含外挂后缀不变）与外挂行回归三档加延迟可调回归两档。局部变量先声明后用，跨分支共用变量 openMenu366 在 PlayerRoot 顶部统一声明（所有菜单打开关闭点之前），跨包 import 未新增（PlayerControlLayout 与 MediaTracks 同包既有符号，TextOverflow 为文件既有导入），未用 produceState 与 java.time 与新图标（菜单项文案与图标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列，Int 与 Long 对齐（菜单档位与轨道索引 Int，延迟步进 Int），构造数据类参数表已核（TrackInfo 十一参数与菜单常量形参表对齐调用方）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：依次点开倍速/轨道/延迟/更多任一菜单旧菜单即收、行尾收起后新开菜单不被迟到收起误关、长轨道名当前行行首勾可见且内外同语言来源后缀可分、字幕在控制栏可见时仍抬到底栏上方不被底栏遮）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.253/408、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅菜单显隐与行文案、字幕与选轨路径不变、保险箱视频不加载外挂字幕口径不变）、向后兼容（倍速/睡眠/延迟/轨道/更多菜单入口与动作、字幕显隐与选轨均不变）。

@@ -554,10 +554,8 @@ private fun PlayerRoot(
     var subtitleSourceMode by remember { mutableStateOf(SubtitleSourceMode.MODE_NONE) }
     var chosenEmbeddedText by remember { mutableStateOf<MediaTracks.TrackInfo?>(null) }
     var externalSubtitleLoaded by remember { mutableStateOf(false) }
-    var subtitleDelayMenu by remember { mutableStateOf(false) }
-    var trackMenu by remember { mutableStateOf(false) }
-    var playerMoreMenu by remember { mutableStateOf(false) }
-    var bottomMoreMenu by remember { mutableStateOf(false) }
+    // 第366批：六菜单互斥共用打开标记（任一菜单打开即收其余，防同行菜单互相遮挡）
+    var openMenu366 by remember { mutableStateOf(PlayerControlLayout.MENU_NONE366) }
     val currentSubtitleDelay: Int = subtitleDelayFor(queueIds.getOrElse(currentIndex) { ids[startIndex] })
     // 长按画面临时 2 倍速（不写入倍速记忆）；控制器保存原倍速，松开/取消恢复，菜单改档同步原倍速
     val longPressController = remember { LongPressSpeed.Controller(speed) }
@@ -570,8 +568,7 @@ private fun PlayerRoot(
     var videoResizeMode by remember { mutableStateOf(VideoResizeMode.restore(progressStore.prefs.getInt(VideoResizeMode.PREF_KEY, VideoResizeMode.MODE_FIT))) }
     // 本批新画面比例四档（适配/填充/16:9/4:3）替代旧拉伸入口，独立键 __aspect_index__，旧数据回退适配
     var aspectIndex by remember { mutableStateOf(VideoAspect.restoreIndex(progressStore.prefs.getInt(VideoAspect.PREF_KEY, VideoAspect.DEFAULT_INDEX))) }
-    var speedMenu by remember { mutableStateOf(false) }
-    var sleepMenu by remember { mutableStateOf(false) }
+    // 第366批：倍速与睡眠菜单并入上方共用打开标记（speedMenu/sleepMenu 布尔删除）
     // 睡眠定时（第 55 批）：仅当前会话内存状态，退出播放器随组合取消，不持久化、不后台残留；分钟定时为系统墙钟截止时刻（手动暂停不取消，到时暂停并清除；重新设档才再计时）
     var sleepOption by remember { mutableStateOf(SleepTimer.OFF) }
     var sleepDeadlineMs by remember { mutableStateOf(0L) }
@@ -789,7 +786,7 @@ private fun PlayerRoot(
         builder.addOverride(TrackSelectionOverride(tg, track.trackIndex))
         player.setTrackSelectionParameters(builder.build())
         // 第329批：选轨反馈与菜单行同源文案（menuItemText），中央提示与菜单行口径一致不另拼
-        hint = MediaTracks.menuItemText(track, track.trackIndex)
+        hint = MediaTracks.menuItemText(track, track.trackIndex) // 第366批注：选轨中央反馈沿用第329批同源口径（后缀勾），菜单行已改行首勾防长名截断
     }
     fun applySubtitleDelay(deltaSteps: Int) {
         val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
@@ -1386,10 +1383,10 @@ private fun PlayerRoot(
                     Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加时间书签", tint = Color.White)
                 }
                 Box {
-                    IconButton(onClick = { playerMoreMenu = true; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }
-                    DropdownMenu(expanded = playerMoreMenu, onDismissRequest = { playerMoreMenu = false }) {
-                        DropdownMenuItem(text = { Text("书签列表") }, onClick = { playerMoreMenu = false; showVideoBookmarks = true; touch() })
-                        DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { playerMoreMenu = false; showGroups = true; touch() })
+                    IconButton(onClick = { openMenu366 = PlayerControlLayout.MENU_TOP_MORE366; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = Color.White) }
+                    DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_TOP_MORE366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TOP_MORE366, openMenu366) }) {
+                        DropdownMenuItem(text = { Text("书签列表") }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TOP_MORE366, openMenu366); showVideoBookmarks = true; touch() })
+                        DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TOP_MORE366, openMenu366); showGroups = true; touch() })
                     }
                 }
                 TextButton(onClick = { showQueue = true; touch() }) {
@@ -1507,7 +1504,7 @@ private fun PlayerRoot(
                         }
                         Box {
                             TextButton(onClick = {
-                                speedMenu = true
+                                openMenu366 = PlayerControlLayout.MENU_SPEED366
                                 touch()
                             }) {
                                 Text(
@@ -1517,8 +1514,8 @@ private fun PlayerRoot(
                                 )
                             }
                             DropdownMenu(
-                                expanded = speedMenu,
-                                onDismissRequest = { speedMenu = false }
+                                expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_SPEED366, openMenu366),
+                                onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SPEED366, openMenu366) }
                             ) {
                                 SPEEDS.forEach { value ->
                                     DropdownMenuItem(
@@ -1531,7 +1528,7 @@ private fun PlayerRoot(
                                             speed = value
                                             progressStore.prefs.edit().putFloat(PlaybackSpeed.PREF_KEY, PlaybackSpeed.restore(value)).apply()
                                             player.setPlaybackSpeed(longPressController.onBaseSpeedChanged(value))
-                                            speedMenu = false
+                                            openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SPEED366, openMenu366)
                                             touch()
                                         }
                                     )
@@ -1539,10 +1536,10 @@ private fun PlayerRoot(
                             }
                         }
                         Box {
-                            TextButton(onClick = { sleepMenu = true; touch() }) {
+                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }) {
                                 Text(SleepTimer.buttonText(sleepOption, SleepTimer.remainingMs(sleepDeadlineMs, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
                             }
-                            DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_SLEEP366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SLEEP366, openMenu366) } {
                                 SleepTimer.OPTIONS.forEach { value ->
                                     DropdownMenuItem(
                                         text = { Text(SleepTimer.label(value) + if (value == sleepOption) "  ✓" else "") },
@@ -1553,7 +1550,7 @@ private fun PlayerRoot(
                                             sleepDeadlineMs = if (SleepTimer.isTimedMinutes(value) && player.isPlaying) SleepTimer.resumeDeadlineMs(sleepFrozenRemainingMs, System.currentTimeMillis()) else 0L
                                             if (SleepTimer.isTimedMinutes(value) && player.isPlaying) { sleepFrozenRemainingMs = -1L }
                                             sleepWasPlaying = player.isPlaying
-                                            sleepMenu = false
+                                            openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SLEEP366, openMenu366)
                                             hint = SleepTimer.label(value)
                                             touch()
                                         }
@@ -1587,74 +1584,74 @@ private fun PlayerRoot(
                             Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded) Color.White else Color(0xFFE0E0E0))
                         }
                         Box {
-                            TextButton(enabled = SubtitleDelay.isAdjustable(SubtitleSourceMode.isDelayAdjustableExternalLoaded(externalSubtitleLoaded)), onClick = { subtitleDelayMenu = true; touch() }) {
+                            TextButton(enabled = SubtitleDelay.isAdjustable(SubtitleSourceMode.isDelayAdjustableExternalLoaded(externalSubtitleLoaded)), onClick = { openMenu366 = PlayerControlLayout.MENU_DELAY366; touch() }) {
                                 Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFFA8C7FA) else Color.White)
                             }
-                            DropdownMenu(expanded = subtitleDelayMenu, onDismissRequest = { subtitleDelayMenu = false }) {
-                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1))) }, onClick = { applySubtitleDelay(-1); subtitleDelayMenu = false; touch() })
-                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1))) }, onClick = { applySubtitleDelay(1); subtitleDelayMenu = false; touch() })
-                                DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel()) }, onClick = { resetSubtitleDelay(); subtitleDelayMenu = false; touch() })
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_DELAY366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366) } {
+                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1))) }, onClick = { applySubtitleDelay(-1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1))) }, onClick = { applySubtitleDelay(1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel()) }, onClick = { resetSubtitleDelay(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
                             }
                         }
                         Box {
-                            TextButton(enabled = MediaTracks.isTrackMenuEnabled(currentTrackInfos), onClick = { trackMenu = true; touch() }) {
+                            TextButton(enabled = MediaTracks.isTrackMenuEnabled(currentTrackInfos), onClick = { openMenu366 = PlayerControlLayout.MENU_TRACK366; touch() }) {
                                 Text("轨道", color = if (MediaTracks.isTrackMenuEnabled(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0))
                             }
-                            DropdownMenu(expanded = trackMenu, onDismissRequest = { trackMenu = false }) {
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_TRACK366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) } {
                                 if (!MediaTracks.isTrackMenuEnabled(currentTrackInfos)) {
-                                    DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { trackMenu = false })
+                                    DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) })
                                 } else {
                                     MediaTracks.audioTracks(currentTrackInfos).forEachIndexed { idx, tr ->
-                                        DropdownMenuItem(text = { Text(MediaTracks.menuItemText(tr, idx), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyAudioTrackSelection(tr); trackMenu = false; touch() })
+                                        DropdownMenuItem(text = { Text(MediaTracks.menuText366(tr, idx, tr.isSelected), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyAudioTrackSelection(tr); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                     }
                                     MediaTracks.embeddedTextTracks(currentTrackInfos).forEachIndexed { idx, tr ->
-                                        DropdownMenuItem(text = { Text(MediaTracks.describe(tr, idx) + if (MediaTracks.embeddedTextMenuChecked(tr, subtitleSourceMode)) "  ✓" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyTextTrackSelection(tr); trackMenu = false; touch() })
+                                        DropdownMenuItem(text = { Text(MediaTracks.menuText366(tr, idx, MediaTracks.embeddedTextMenuChecked(tr, subtitleSourceMode)), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyTextTrackSelection(tr); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                     }
                                     if (externalSubtitleLoaded) {
-                                        DropdownMenuItem(text = { Text("外挂字幕" + if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "  ✓" else "") }, onClick = { applyExternalSubtitleSelection(); trackMenu = false; touch() })
+                                        DropdownMenuItem(text = { Text(MediaTracks.externalMenuText366(subtitleSourceMode)) }, onClick = { applyExternalSubtitleSelection(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                     }
-                                    DropdownMenuItem(text = { Text(if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "关闭内嵌字幕（外挂继续）" else "关闭字幕") }, onClick = { applyTextTrackSelection(null); trackMenu = false; touch() })
+                                    DropdownMenuItem(text = { Text(if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "关闭内嵌字幕（外挂继续）" else "关闭字幕") }, onClick = { applyTextTrackSelection(null); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                 }
                             }
                         }
                         Box {
-                            IconButton(onClick = { bottomMoreMenu = true; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多设置", tint = Color.White) }
-                            DropdownMenu(expanded = bottomMoreMenu, onDismissRequest = { bottomMoreMenu = false }) {
+                            IconButton(onClick = { openMenu366 = PlayerControlLayout.MENU_BOTTOM_MORE366; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多设置", tint = Color.White) }
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366) } {
                                 DropdownMenuItem(text = { Text(VideoLoop.label(loopEnabled)) }, onClick = {
-                                    bottomMoreMenu = false
+                                    openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     loopEnabled = VideoLoop.next(loopEnabled)
                                     if (loopEnabled) { autoNextEnabled = VideoAutoNext.autoNextAfterEnablingLoop(); progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply() }
                                     player.repeatMode = if (loopEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                                     progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
                                     hint = VideoAutoNext.effectiveLabel(autoNextEnabled, loopEnabled); touch()
                                 })
-                                DropdownMenuItem(text = { Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)) }, onClick = { bottomMoreMenu = false; clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() })
+                                DropdownMenuItem(text = { Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366); clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() })
                                 DropdownMenuItem(text = { Text(SubtitleTextSize.label(subtitleTextSizeIndex)) }, onClick = {
-                                    bottomMoreMenu = false
+                                    openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     subtitleTextSizeIndex = SubtitleTextSize.next(subtitleTextSizeIndex)
                                     progressStore.prefs.edit().putInt(SubtitleTextSize.PREF_KEY, subtitleTextSizeIndex).apply()
                                     hint = SubtitleTextSize.label(subtitleTextSizeIndex); touch()
                                 })
                                 DropdownMenuItem(text = { Text(OutroSkip.label(outroSkipIndex)) }, onClick = {
-                                    bottomMoreMenu = false
+                                    openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     outroSkipIndex = OutroSkip.step(outroSkipIndex, 1)
                                     progressStore.prefs.edit().putInt(OutroSkip.PREF_KEY, outroSkipIndex).apply()
                                     hint = OutroSkip.label(outroSkipIndex); touch()
                                 })
                                 DropdownMenuItem(text = { Text(IntroSkip.label(introSkipIndex)) }, onClick = {
-                                    bottomMoreMenu = false
+                                    openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     introSkipIndex = IntroSkip.step(introSkipIndex, 1)
                                     progressStore.prefs.edit().putInt(IntroSkip.PREF_KEY, introSkipIndex).apply()
                                     hint = IntroSkip.label(introSkipIndex); touch()
                                 })
                                 DropdownMenuItem(text = { Text(PlayerSettingRowHeight.label(settingRowHeightIndex)) }, onClick = {
-                                    bottomMoreMenu = false
+                                    openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     settingRowHeightIndex = PlayerSettingRowHeight.next(settingRowHeightIndex)
                                     progressStore.prefs.edit().putInt(PlayerSettingRowHeight.PREF_KEY, settingRowHeightIndex).apply()
                                     hint = PlayerSettingRowHeight.label(settingRowHeightIndex); touch()
                                 })
                                 DropdownMenuItem(text = { Text(if (autoNextEnabled && !loopEnabled) VideoAutoNext.LABEL_ON else VideoAutoNext.LABEL_OFF) }, onClick = {
-                                    bottomMoreMenu = false
+                                    openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     autoNextEnabled = !autoNextEnabled
                                     if (autoNextEnabled) { loopEnabled = VideoAutoNext.loopAfterEnablingAutoNext(); player.repeatMode = Player.REPEAT_MODE_OFF; progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply() }
                                     progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply()
