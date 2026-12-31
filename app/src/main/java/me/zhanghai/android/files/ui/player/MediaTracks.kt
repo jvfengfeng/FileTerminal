@@ -75,6 +75,16 @@ object MediaTracks {
     fun menuHint(tracks: List<TrackInfo>): String =
         if (isTrackMenuEnabled(tracks)) "" else "当前视频没有音轨/字幕轨可显示"
 
+    // 第329批：轨道菜单行文案纯逻辑——描述与选中勾同源：选中行追加双空格勾选标记（与倍速菜单同口径），未选中原样；
+    // 长轨道名由菜单项 Text 单行省略承载，本函数只拼文案不截断。
+    fun menuItemText(track: TrackInfo, fallbackIndex: Int): String =
+        describe(track, fallbackIndex) + if (track.isSelected) "  ✓" else ""
+
+    // 第329批：内嵌字幕菜单行有效选中判定纯逻辑——仅当外挂未激活且本轨被选中时标勾，
+    // 外挂模式下内嵌轨 isSelected 与会话模式不一致时不误标（与选轨生效口径同源）。
+    fun embeddedTextMenuChecked(track: TrackInfo, mode: Int): Boolean =
+        track.isSelected && SubtitleSourceMode.isEmbeddedActive(mode)
+
     fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
         textTracks(tracks).firstOrNull { it.isSelected }
 

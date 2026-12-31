@@ -5748,3 +5748,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filelist/BmeBatch328PathSortMenuTest（4 test，纯逻辑无需 Robolectric）：手工复算排序行选中四档（名称与最后修改选中、名称与大小未选）、空标题边界两档、方向行升降序回归两档、空状态副标题清空门控四档（真空成功显示、负量钳零显示、有项不显口径、失败不显口径）。局部变量先声明后用，跨包 import 已核（FileSortOptions 与 FileListDisplayRules 均为 filelist 包既有符号，FileListFragment 同包接入，无新增跨包符号；R 与 By 均为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数 Int），枚举参数已核。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：排序菜单选中行显当前标记且切换后标记随行移动、真空目录只见空状态单行提示副标题清空、面包屑长路径横滑与选中滚动不变、列表名称省略与副行拼接不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.215/370、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层文案与显隐、导航与排序口径不变）、向后兼容（面包屑跳转、排序切换、视图切换、搜索与空状态入口不变）。
+
+### 第329批：视频播放器控制栏与字幕音轨菜单 UI 复查（1.10.216/371）
+> 暂停新大功能，不加字号间距类设置，不改播放逻辑语义。先用 graphify query（video player controls subtitle audio track menu playback speed fullscreen lock gesture buffering error）与 explain PlayerActivity 定位 PlaybackSpeed、MediaTracks、PlayerControlLayout、GestureLevels 与 PlayerActivity 控制层，再回源码核对控制栏标题/时间/进度条/倍速/全屏按钮是否重叠或重复显示；字幕与音轨选择菜单选中态分辨、长轨道名截断省略；锁屏/手势提示与控制栏遮挡；缓冲提示与错误提示是否重复。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-轨道菜单长行无省略且文案双拼】音轨与内嵌字幕菜单行 Text 无 maxLines 与 Ellipsis，长语言名或标签名会把菜单撑宽或折行挤压同列其余行，且选中勾在两行内联拼接与中央反馈文案各写一份。修法：MediaTracks 新增 menuItemText 与 embeddedTextMenuChecked 纯逻辑（选中同源拼勾、内嵌有效勾仅内嵌模式），音轨行改走 menuItemText 且两行 Text 加单行省略，选轨中央反馈改走同源 menuItemText；选轨生效口径与外挂互斥不变。
+2. 【核查合格不改-控制栏重叠与全屏双钮】顶栏只显当前集名一次（单行省略）与队列计数不同信息，底栏时间行一处、滑杆状态描述走无障碍不另显第二时间，全屏无应用内第二钮（小窗与系统全屏分工），倍速按钮第242批已去重（加速中只由中央提示显有效倍速，按钮显原倍速），无同屏双显。不硬改。
+3. 【核查合格不改-手势提示遮挡、缓冲与错误双报】本播放器无锁屏层（保险箱锁定走根组合退出守卫）；亮度音量与长按加速中央提示居中反馈且播控钮在提示期隐藏（第238批）、缓冲期隐藏（第264批），字幕经底部留白避开底栏其余项均在正常布局流；错误文案与缓冲指示按播放态互斥（错误态走中央错误列且控制栏收起，缓冲指示只在播放中缓冲），无同屏双报；横滑预览在控制栏可见时只显目标位置，隐藏时显完整行（第82批口径）。不硬改。
+
+#### 单测与约束核对
+- 新增 ui/player/BmeBatch329PlayerTracksTest（4 test，纯逻辑无需 Robolectric）：手工复算轨道行文案选中与未选两档及描述拼装回归、内嵌有效勾四档（内嵌选中标、外挂模式不标、无字幕不标、未选不标）、倍速按钮回归两档（正常显倍速、加速中显原倍速）、中央钮缓冲门控回归三档。局部变量先声明后用，跨包 import 已核（MediaTracks 与 SubtitleSourceMode 同包，PlayerActivity 接入均为既有符号，TextOverflow 为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（轨道索引 Int），TrackInfo 参数表已核（kind/groupIndex/trackIndex/language/label/roleFlags/channelCount/sampleMimeType/isExternal/isSelected/isSupported）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长轨道名菜单行单行省略不撑宽、选中勾仅当前轨显示、选轨后中央反馈文案与菜单行一致、缓冲与错误互斥不变、倍速与底栏时间口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.216/371、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层文案与省略、选轨与播放口径不变）、向后兼容（倍速、全屏/小窗、字幕音轨选择、缓冲与手势口径不变）。

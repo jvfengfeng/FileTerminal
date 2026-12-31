@@ -779,7 +779,8 @@ private fun PlayerRoot(
         builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
         builder.addOverride(TrackSelectionOverride(tg, track.trackIndex))
         player.setTrackSelectionParameters(builder.build())
-        hint = MediaTracks.describe(track, track.trackIndex)
+        // 第329批：选轨反馈与菜单行同源文案（menuItemText），中央提示与菜单行口径一致不另拼
+        hint = MediaTracks.menuItemText(track, track.trackIndex)
     }
     fun applySubtitleDelay(deltaSteps: Int) {
         val id = queueIds.getOrElse(currentIndex) { ids[startIndex] }
@@ -1568,10 +1569,10 @@ private fun PlayerRoot(
                                     DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { trackMenu = false })
                                 } else {
                                     MediaTracks.audioTracks(currentTrackInfos).forEachIndexed { idx, tr ->
-                                        DropdownMenuItem(text = { Text(MediaTracks.describe(tr, idx) + if (tr.isSelected) "  ✓" else "") }, onClick = { applyAudioTrackSelection(tr); trackMenu = false; touch() })
+                                        DropdownMenuItem(text = { Text(MediaTracks.menuItemText(tr, idx), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyAudioTrackSelection(tr); trackMenu = false; touch() })
                                     }
                                     MediaTracks.embeddedTextTracks(currentTrackInfos).forEachIndexed { idx, tr ->
-                                        DropdownMenuItem(text = { Text(MediaTracks.describe(tr, idx) + if (tr.isSelected && SubtitleSourceMode.isEmbeddedActive(subtitleSourceMode)) "  ✓" else "") }, onClick = { applyTextTrackSelection(tr); trackMenu = false; touch() })
+                                        DropdownMenuItem(text = { Text(MediaTracks.describe(tr, idx) + if (MediaTracks.embeddedTextMenuChecked(tr, subtitleSourceMode)) "  ✓" else "", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyTextTrackSelection(tr); trackMenu = false; touch() })
                                     }
                                     if (externalSubtitleLoaded) {
                                         DropdownMenuItem(text = { Text("外挂字幕" + if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "  ✓" else "") }, onClick = { applyExternalSubtitleSelection(); trackMenu = false; touch() })
