@@ -1415,6 +1415,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 if (bottomActionMode.isActive) {
                     bottomActionMode.finish()
                 }
+                // 第357批：底栏未出现时恢复加速拨盘（与底栏活跃时隐藏互补，纯逻辑同源）
+                binding.speedDialView.visibility =
+                    if (me.zhanghai.android.files.library.ResponsiveLayout.speedDialVisibleWhenBottomBar(bottomActionMode.isActive))
+                        android.view.View.VISIBLE else android.view.View.GONE
                 return
             }
             bottomActionMode.setNavigationIcon(R.drawable.check_icon_control_normal_24dp)
@@ -1431,6 +1435,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 if (bottomActionMode.isActive) {
                     bottomActionMode.finish()
                 }
+                // 第357批：无粘贴底栏时恢复加速拨盘
+                binding.speedDialView.visibility =
+                    if (me.zhanghai.android.files.library.ResponsiveLayout.speedDialVisibleWhenBottomBar(bottomActionMode.isActive))
+                        android.view.View.VISIBLE else android.view.View.GONE
                 return
             }
             bottomActionMode.setNavigationIcon(R.drawable.close_icon_control_normal_24dp)
@@ -1456,7 +1464,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         if (!bottomActionMode.isActive) {
             bottomActionMode.start(object : ToolbarActionMode.Callback {
-                override fun onToolbarActionModeStarted(toolbarActionMode: ToolbarActionMode) {}
+                override fun onToolbarActionModeStarted(toolbarActionMode: ToolbarActionMode) {
+                    // 第357批：底栏出现即隐藏右下角加速拨盘，避免与底栏贴选按钮及粘贴按钮竖向重叠约 40dp
+                    binding.speedDialView.visibility = android.view.View.GONE
+                    // 第357批：拨盘打开时底栏_appear_顺手收起，避免展开项与底栏同屏遮挡列表
+                    if (binding.speedDialView.isOpen) {
+                        binding.speedDialView.close()
+                    }
+                }
 
                 override fun onToolbarActionModeItemClicked(
                     toolbarActionMode: ToolbarActionMode,
@@ -1483,6 +1498,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
 
     private fun onBottomActionModeFinished(toolbarActionMode: ToolbarActionMode) {
+        // 第357批：底栏收起后恢复右下角加速拨盘（与底栏活跃时隐藏互补）
+        binding.speedDialView.visibility = android.view.View.VISIBLE
         val pickOptions = viewModel.pickOptions
         if (pickOptions != null) {
             if (pickOptions.pickDirectory) {

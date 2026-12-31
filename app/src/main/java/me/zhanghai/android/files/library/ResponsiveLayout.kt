@@ -127,6 +127,38 @@ object ResponsiveLayout {
         return first.uppercase(java.util.Locale.ROOT)
     }
 
+    /**
+     * 第357批：列表底部为悬浮按钮让位（dp）：悬浮钮可见时需预留钮高加底边距再加间隙（默认钮高 56、间隙 16），
+     * 不可见回 0 不留白（与无拭指轨不占位同口径）；钮高非正回退默认 56，边距与间隙负数按 0。
+     * 例：可见 56 与 16 与 16 -> 88；不可见 -> 0；钮高 0 回退 56 后 88；边距 -4 按 0 后 72。
+     */
+    fun fabBottomPaddingDp(fabVisible: Boolean, fabHeightDp: Int, fabBottomMarginDp: Int, gapDp: Int): Int {
+        if (!fabVisible) return 0
+        val height = if (fabHeightDp <= 0) FAB_DEFAULT_HEIGHT_DP else fabHeightDp
+        val bottomMargin = if (fabBottomMarginDp < 0) 0 else fabBottomMarginDp
+        val gap = if (gapDp < 0) 0 else gapDp
+        return height + bottomMargin + gap
+    }
+
+    /** 第357批：悬浮钮默认高（dp）：材质标准悬浮钮尺寸与主列表 88dp 底部让位口径一致（56 加 16 加 16）。 */
+    const val FAB_DEFAULT_HEIGHT_DP: Int = 56
+
+    /** 第357批：底部栏出现时主列表加速拨盘是否显示：底栏活跃（粘贴或选目录工具栏）时隐藏拨盘避免压住底栏按钮，否则显示。 */
+    fun speedDialVisibleWhenBottomBar(bottomBarActive: Boolean): Boolean = !bottomBarActive
+
+    /**
+     * 第357批：悬浮钮与底部栏竖向重叠量（dp）：底栏自屏幕底起占高，悬浮钮底边距屏底，
+     * 重叠为底栏高减底边距并钳到钮高内；无底栏或底栏不高于底边距回 0。
+     * 例：底栏 56 边距 16 钮高 56 -> 40；底栏 0 -> 0；底栏 16 边距 16 -> 0；底栏 200 钳到钮高 56。
+     */
+    fun fabBottomBarOverlapDp(bottomBarHeightDp: Int, fabHeightDp: Int, fabBottomMarginDp: Int): Int {
+        val barHeight = bottomBarHeightDp.coerceAtLeast(0)
+        val height = if (fabHeightDp <= 0) FAB_DEFAULT_HEIGHT_DP else fabHeightDp
+        val bottomMargin = if (fabBottomMarginDp < 0) 0 else fabBottomMarginDp
+        val overlap = barHeight - bottomMargin
+        return overlap.coerceIn(0, height)
+    }
+
     /** 工具栏行是否需要横滑（窄屏）：控件需求宽 > 可用宽时需要横滑。需求<=0 或可用<=0 按可用测量回退不需要。 */
     fun needsHorizontalScroll(requiredWidthDp: Int, availableWidthDp: Int): Boolean {
         if (requiredWidthDp <= 0 || availableWidthDp <= 0) return false

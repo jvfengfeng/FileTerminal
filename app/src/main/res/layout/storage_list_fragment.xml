@@ -45,6 +45,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
+            android:paddingBottom="@dimen/list_bottom_padding_with_fab"
             android:scrollbars="vertical" />
 
         <!-- Additional layout to receive window insets as margin. -->
