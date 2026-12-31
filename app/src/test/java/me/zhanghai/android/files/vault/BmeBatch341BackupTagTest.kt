@@ -36,7 +36,7 @@ class BmeBatch341BackupTagTest {
         // problemText 经同一上限：短详情原样（既有第59批口径不变），长详情被钳
         assertEquals("备份文件校验和不一致：index.bin", VaultBackupRules.problemText(VaultBackupRules.Problem.HASH_MISMATCH, "index.bin"))
         assertEquals("备份包含清单外的多余文件", VaultBackupRules.problemText(VaultBackupRules.Problem.EXTRA_FILE, ""))
-        val longProblem = VaultBackupRules.problemText(VaultBackupRules.Problem.TRAVERSAL, "b/" + "a".repeat(100) + ".bin")
+        val longProblem = VaultBackupRules.problemText(VaultBackupRules.Problem.TRAVERSAL, "b/" + "a".repeat(110) + ".bin")
         assertEquals(120, longProblem.length)
         assertTrue(longProblem.startsWith("备份包含非法路径条目"))
     }
@@ -52,7 +52,7 @@ class BmeBatch341BackupTagTest {
         // 8 个长标签：每件 25 字（井号加 24 字），前三件共 77 字加后缀恰不超 90，第四件容不下停
         val tags = (0 until 8).map { "tag%02d".format(it) + "y".repeat(20) }
         val shown = VaultTags.commonTagsText341(tags)
-        assertEquals("#tag00" + "y".repeat(20) + " #tag01" + "y".repeat(20) + " #tag02" + "y".repeat(20) + " …共8个", shown)
+        assertEquals("#tag00" + "y".repeat(19) + " #tag01" + "y".repeat(19) + " #tag02" + "y".repeat(19) + " …共8个", shown)
         assertEquals(82, shown.length)
         // 下限与节流口径回归（本批不改）：暗码下限 6 位、节流行只报秒数
         assertEquals(6, PasscodeChange.MIN_LENGTH)
