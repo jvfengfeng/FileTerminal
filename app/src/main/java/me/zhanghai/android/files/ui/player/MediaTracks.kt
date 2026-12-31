@@ -85,7 +85,19 @@ object MediaTracks {
     fun embeddedTextMenuChecked(track: TrackInfo, mode: Int): Boolean =
         track.isSelected && SubtitleSourceMode.isEmbeddedActive(mode)
 
-    // 第366批：轨道菜单行文案纯逻辑——当前勾放行首（后缀勾在长轨名单行省略时被截不可见）；内嵌字幕行追加来源后缀与下方外挂行分清（同语言时此前仅靠字幕轨前缀与外挂字幕泛称难分来源）；\n    // 音轨与外挂字幕行描述口径不变。checked 由调用方按有效选中口径传入（内嵌经 embeddedTextMenuChecked）。\n    fun menuText366(track: TrackInfo, fallbackIndex: Int, checked: Boolean): String {\n        val base = describe(track, fallbackIndex)\n        val sourced = if (track.kind == KIND_TEXT && !track.isExternal) base + " \u00b7 \u5185\u5d4c" else base\n        return if (checked) "\u2713 " + sourced else sourced\n    }\n\n    // 第366批：外挂字幕行文案纯逻辑——与内嵌行同走行首勾口径，外挂模式才标勾，余行原样。\n    fun externalMenuText366(mode: Int): String =\n        if (SubtitleSourceMode.isExternalActive(mode)) "\u2713 \u5916\u6302\u5b57\u5e55" else "\u5916\u6302\u5b57\u5e55"\n\n    fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
+    // 第366批：轨道菜单行文案纯逻辑——当前勾放行首（后缀勾在长轨名单行省略时被截不可见）；内嵌字幕行追加来源后缀与下方外挂行分清（同语言时此前仅靠字幕轨前缀与外挂字幕泛称难分来源）；
+    // 音轨与外挂字幕行描述口径不变。checked 由调用方按有效选中口径传入（内嵌经 embeddedTextMenuChecked）。
+    fun menuText366(track: TrackInfo, fallbackIndex: Int, checked: Boolean): String {
+        val base = describe(track, fallbackIndex)
+        val sourced = if (track.kind == KIND_TEXT && !track.isExternal) base + " \u00b7 \u5185\u5d4c" else base
+        return if (checked) "\u2713 " + sourced else sourced
+    }
+
+    // 第366批：外挂字幕行文案纯逻辑——与内嵌行同走行首勾口径，外挂模式才标勾，余行原样。
+    fun externalMenuText366(mode: Int): String =
+        if (SubtitleSourceMode.isExternalActive(mode)) "\u2713 \u5916\u6302\u5b57\u5e55" else "\u5916\u6302\u5b57\u5e55"
+
+    fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
         textTracks(tracks).firstOrNull { it.isSelected }
 
     fun selectedAudioTrack(tracks: List<TrackInfo>): TrackInfo? =

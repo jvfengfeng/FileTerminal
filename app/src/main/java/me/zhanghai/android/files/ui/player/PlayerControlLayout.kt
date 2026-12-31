@@ -11,7 +11,21 @@ object PlayerControlLayout {
         return 48 + rowDp + 8 + 8
     }
 
-    // 第366批：下拉菜单互斥纯逻辑。倍速/睡眠/字幕延迟/轨道/底栏更多/顶栏更多原为六个独立布尔，开一菜单不关他菜单，不同锚点菜单可在同行互相遮挡；此口径同一时刻至多展开一个（NONE 为无展开）；\n    // 收起回调仅当本菜单仍为当前展开时才清空，避免收起迟到覆盖刚打开的新菜单。\n    const val MENU_NONE366 = 0\n    const val MENU_SPEED366 = 1\n    const val MENU_SLEEP366 = 2\n    const val MENU_DELAY366 = 3\n    const val MENU_TRACK366 = 4\n    const val MENU_BOTTOM_MORE366 = 5\n    const val MENU_TOP_MORE366 = 6\n\n    fun isMenuExpanded366(menu: Int, openMenu: Int): Boolean = openMenu == menu && menu != MENU_NONE366\n\n    fun dismissMenu366(menu: Int, openMenu: Int): Int = if (openMenu == menu) MENU_NONE366 else openMenu\n\n    // 第238批：中央提示与中央播放钮同位叠放门控——提示在显期间播放钮隐藏（提示本身即当前反馈），避免加速中/亮度音量提示与播控钮同位读两遍
+    // 第366批：下拉菜单互斥纯逻辑。倍速/睡眠/字幕延迟/轨道/底栏更多/顶栏更多原为六个独立布尔，开一菜单不关他菜单，不同锚点菜单可在同行互相遮挡；此口径同一时刻至多展开一个（NONE 为无展开）；
+    // 收起回调仅当本菜单仍为当前展开时才清空，避免收起迟到覆盖刚打开的新菜单。
+    const val MENU_NONE366 = 0
+    const val MENU_SPEED366 = 1
+    const val MENU_SLEEP366 = 2
+    const val MENU_DELAY366 = 3
+    const val MENU_TRACK366 = 4
+    const val MENU_BOTTOM_MORE366 = 5
+    const val MENU_TOP_MORE366 = 6
+
+    fun isMenuExpanded366(menu: Int, openMenu: Int): Boolean = openMenu == menu && menu != MENU_NONE366
+
+    fun dismissMenu366(menu: Int, openMenu: Int): Int = if (openMenu == menu) MENU_NONE366 else openMenu
+
+    // 第238批：中央提示与中央播放钮同位叠放门控——提示在显期间播放钮隐藏（提示本身即当前反馈），避免加速中/亮度音量提示与播控钮同位读两遍
     fun shouldShowCenterPlayButton(hintShowing: Boolean, seekPreviewShowing: Boolean): Boolean = !hintShowing && !seekPreviewShowing
 
     // 第264批：中央播控钮显隐纯逻辑（缓冲接入）。缓冲指示（PlayerView 的 SHOW_BUFFERING_WHEN_PLAYING）
