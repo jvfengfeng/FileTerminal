@@ -49,6 +49,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -780,7 +783,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 stopSpeaking()
                                 onExit()
                             }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(

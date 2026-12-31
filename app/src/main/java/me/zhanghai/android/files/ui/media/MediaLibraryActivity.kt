@@ -204,6 +204,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import me.zhanghai.android.files.library.DisplayScaleRules
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -585,7 +589,7 @@ private fun MediaLibraryRoot(
                         if (selectedSmartKind != null) selectedSmartKind = null
                         else if (selectedGroupId != null) selectedGroupId = null else onExit()
                     }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
                     }
                 },
                 actions = {

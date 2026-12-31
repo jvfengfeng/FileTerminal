@@ -6091,3 +6091,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch353LargeFontTest（3 test，纯逻辑无需 Robolectric）：手工复算显隐阈值（归一 1.0 与 1.3 与 1.5 可显、1.6 与 2.0 与 2.5 钳制后隐藏）、无副行恒隐藏与归一回退（0.85 与 NaN 与零与正无穷回 1.0 可显）、行高复算（双行 40sp 特比 1.5 得 60 与 2.0 得 80、主行独行 48 均与 64 容器比较）。局部变量先声明后用，跨包 import 已核（Vault 新增 LocalDensity 与 DisplayScaleRules import，TextOverflow 原已导入；未改 Manifest 计数清单，未用 produceState 与 java.time 与新图标与新符号，注释均为行注无块定界字面序列，Int 与 Float 对齐，构造数据类参数表已核（无新增数据类，topBarSubtitleVisible353 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：系统字号 2.0 时 Vault 顶栏只剩主行不裁切、字号 1.3 时副行仍显、空间分析容量仍可达、FLAG_SECURE 与会话计数不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.240/395、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改顶栏标题区显隐与行限、未触加密与落盘、锁定态仍不显数字）、向后兼容（主行标题、多选计数与对话框入口口径均不变）。
+
+### 第354批：RTL 布局方向与镜像图标 UI 复查（1.10.241/396）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（RTL layout direction mirrored icon back forward breadcrumb trail padding start end ArrowBack AutoMirrored）与 explain BreadcrumbLayout 与 explain AutoMirrorDrawable 定位老视图侧镜像（AutoMirrorDrawable 与 arrow_end_icon_white_24dp 的 autoMirrored）与面包屑（BreadcrumbLayout 与 breadcrumb_item.xml 的 start 与 end）、Compose 侧返回与翻页图标、滑杆；再回源码核对硬编码左右导致 RTL 重叠或顺序错乱、返回前进图标应镜像未镜像或误镜像、滑杆方向与文案矛盾、面包屑顺序、深浅色次要文字对比度。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-返回箭头在 RTL 下未镜像指向错误】Compose 侧十处返回图标（MediaLibrary 与 Trash 与 LargeFileClean 与 DuplicateFiles 与 Vault 两处与 Player 与 Manga 与 Novel 与 Pdf）均用 Icons.Filled.ArrowBack，该符号无自动镜像：RTL 下顶栏返回按钮虽随布局移到右侧，箭头仍指左，与返回语义矛盾（老视图侧箭头 drawable 已有 autoMirrored，此为 Compose 侧遗漏）。修法：DisplayScaleRules 新增纯逻辑 mirroringNeeded354 与 mirrorScaleX354（RTL 取 -1、LTR 取 1），十处返回图标加 graphicsLayer scaleX 翻转复用已导入图标（不新增图标符号、不引 AutoMirrored 变体），LTR 原样不变。Vault 两处在已解锁界面内仅改图标方向，未触 FLAG_SECURE 与会话计数。
+2. 【真实，已修-上一页与上一集等左右箭头在 RTL 下方向矛盾】Player 上一个（KeyboardArrowLeft）与下一个（KeyboardArrowRight）、Manga 上一页与下一页四处：Compose Row 随 RTL 自动反转排列，但图标图形不镜像，RTL 下上一页按钮显示在右侧却仍指左，与按钮描述与实际翻页方向矛盾。修法：四处同走上项 mirrorScaleX354 翻转（RTL 时左箭头指右、右箭头指左与排列一致），翻页与切集动作与禁用口径不变。
+3. 【核查合格不改-硬编码左右与面包屑与滑杆】全仓布局 XML 无 layout_alignParentLeft 与 Right 与 paddingLeft 与 Right 与 marginLeft 与 Right（均为 start 与 end 或相对约束），Compose 侧 padding 与 Alignment 均用 Start 与 End（TopStart 等随方向镜像），无 RTL 重叠；面包屑老视图 BreadcrumbLayout 用 paddingStart 与 scrollToSelectedItem 的 RTL 分支、箭头 drawable 已 autoMirrored，路径顺序在 RTL 下从右起读与系统惯例一致且选中滚动已分流；滑杆为 Material Slider 系统组件在 RTL 下自动反向填充且状态描述只报数值不报方向文案，与播放与页码文案不矛盾。本批未触滑杆与面包屑。深浅色次要文字走 onSurfaceVariant 主题色两模式可辨（方向图标走既有 tint 不变）。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch354RtlMirrorTest（3 test，纯逻辑无需 Robolectric）：手工复算镜像判定（LTR 不镜像与 RTL 镜像二值）、缩放因子（1 与 -1 与判定同源）、绝对值恒 1 不缩放大小。局部变量先声明后用，跨包 import 已核（九文件补 LocalLayoutDirection 与 LayoutDirection 与 graphicsLayer 与 DisplayScaleRules，未用 AutoMirrored 新图标符号与 produceState 与 java.time，未改 Manifest 计数清单（仅改图标 modifier，控件 id 不变），注释均为行注无块定界字面序列，Float 对齐，构造数据类参数表已核（无新增数据类，mirroringNeeded354 与 mirrorScaleX354 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：RTL 系统语言下返回与翻页箭头指向正确、LTR 原样不翻转、Vault 安全口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.241/396、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改图标镜像方向、未触加密与落盘）、向后兼容（按钮动作、描述与翻页切集口径均不变）。

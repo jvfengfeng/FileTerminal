@@ -88,6 +88,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import me.zhanghai.android.files.library.DisplayScaleRules
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -726,7 +729,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             saveProgress()
                             onExit()
                         }) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White)
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = Color.White, modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) })
                         }
                         Text(
                             text = currentBook.title.ifBlank { name },
@@ -806,7 +809,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 onClick = { currentPage = (currentPage - 1).coerceAtLeast(0) }
                             ) {
                                 Icon(
-                                    Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页",
+                                    Icons.Filled.KeyboardArrowLeft, contentDescription = "上一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) },
                                     tint = if (currentPage > 0) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }
@@ -828,7 +831,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 onClick = { currentPage = (currentPage + 1).coerceAtMost(total - 1) }
                             ) {
                                 Icon(
-                                    Icons.Filled.KeyboardArrowRight, contentDescription = "下一页",
+                                    Icons.Filled.KeyboardArrowRight, contentDescription = "下一页", modifier = Modifier.graphicsLayer { scaleX = DisplayScaleRules.mirrorScaleX354(LocalLayoutDirection.current == LayoutDirection.Rtl) },
                                     tint = if (currentPage < total - 1) Color.White else Color(ContrastFix153.PLAYER_DISABLED_GRAY)
                                 )
                             }

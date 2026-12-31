@@ -40,4 +40,13 @@ object DisplayScaleRules {
     /** 顶栏副行是否可显：归一字号不超1.5且确有副行内容时显；NaN与零负归一1.0按可显，超上限钳2.0按不可显。 */
     fun topBarSubtitleVisible353(fontScale: Float, hasSubtitle: Boolean): Boolean =
         hasSubtitle && normalizeFontScale(fontScale) <= 1.5f
+
+    // 第354批：RTL 图标镜像纯逻辑——返回箭头与上一页与上一集等方向性图标在 RTL 下需水平镜像（当前 Compose
+    // 侧 Icons.Filled.ArrowBack 与 KeyboardArrowLeft 与 KeyboardArrowRight 均无自动镜像，LTR 原样不翻）；
+    // 调用方读 LocalLayoutDirection 判定后以 scaleX -1 翻转已导入图标（不新增图标符号），非方向图标与滑杆不走此口径。
+    /** 当前布局是否为 RTL（调用方以 LocalLayoutDirection 是否 Rtl 传入），决定方向图标是否镜像。 */
+    fun mirroringNeeded354(isRtl: Boolean): Boolean = isRtl
+
+    /** 镜像后的水平缩放因子：需镜像取 -1（翻转），否则 1（原样），供 graphicsLayer scaleX 使用。 */
+    fun mirrorScaleX354(isRtl: Boolean): Float = if (mirroringNeeded354(isRtl)) -1f else 1f
 }
