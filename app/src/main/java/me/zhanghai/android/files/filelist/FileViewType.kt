@@ -21,6 +21,11 @@ object FileViewSortRestore {
     fun restoreSortOrder(ordinal: Int?): FileSortOptions.Order =
         enumValues<FileSortOptions.Order>().getOrNull(ordinal ?: -1) ?: FileSortOptions.Order.ASCENDING
 
+    // 第347批：视图行选中态文案纯逻辑——列表网格两行此前仅靠单选勾选，与第328批排序方式行在溢出菜单里同难分辨；
+    // 选中行追加当前标记（复用 FileSortOptions.sortByMenuLabel 同口径），未选中原样返回默认文案，点击切换口径不变。
+    fun viewTypeMenuLabel347(isCurrent: Boolean, baseTitle: String): String =
+        if (isCurrent) baseTitle + "（当前）" else baseTitle
+
     fun restoreSortOptions(byOrdinal: Int?, orderOrdinal: Int?, isDirectoriesFirst: Boolean): FileSortOptions =
         FileSortOptions(restoreSortBy(byOrdinal), restoreSortOrder(orderOrdinal), isDirectoriesFirst)
 }

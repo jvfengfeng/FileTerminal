@@ -5998,3 +5998,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filejob/BmeBatch346CreateCompressUiTest（3 test，纯逻辑无需 Robolectric）：手工复算错误细节钳制（空与短串原样、恰 120 字原样、121 字与长异常串首尾省略共 120 字）与目标名钳制回归（短名原样、长目标名 28 字省略号开头保 .zip）及多文件进度正文尾段名回归。局部变量先声明后用，跨包 import 已核（FileJobs 与 ZipArchiveJobs 同包 FileJobNotificationRules 沿用既有引用，新增纯逻辑无新增符号，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，jobErrorDetail346 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：压缩进度标题目标长名钳制且源名口径不变、创建与压缩失败长错误钳制 120 字且短串不变、新建归一与格式选中及密码字段显隐不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.233/388、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地新建与压缩展示层钳制、压缩落盘与权限口径不变）、向后兼容（新建与压缩入口、格式与密码、进度与错误重试入口均不变）。
+
+### 第347批：排序与视图模式菜单 UI 复查（1.10.234/389）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（sort menu ascending descending checked view mode grid list icon size show hidden files）与 explain FileSortOptions 定位排序与视图链路 FileSortOptions 与 FileViewType 及 FileViewSortRestore、FileListFragment 菜单同步 updateViewSortMenuItems 与 onOptionsItemSelected、菜单资源 file_list.xml 的 group_view 与 group_sort 单选组及顶层隐藏文件项；再回源码核对排序选中态与升降序标记、重复入口、网格列表与图标大小重复、隐藏文件开关文案一致、窄屏长文案截断与深浅色对比度。第254与328批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-方向行与文件夹优先行误入排序方式单选组致勾选互清】file_list.xml 中 group_sort 为 single 单选组，却同时含名称类型大小最后修改四行与升降序切换行及文件夹优先行；updateViewSortMenuItems 顺序先设排序方式行勾选再设方向与文件夹优先行勾选，Android 单选组后设真值会清除先设勾选，四行与两开关行勾选互相吞没，文件夹优先行无标题标记时勾选态不可靠（方向行靠第254批直报文案仍可分辨）。修法：方向行与文件夹优先行移出 single 组至独立无单选约束的 group_sort_toggles 组，保留四行单选；两行真实勾选态恢复可靠，点击分支按未勾选取反的既有翻转口径在独立组下不变（勾选由代码在 updateViewSortMenuItems 回写）。
+2. 【真实，已修-视图行无当前标记与排序方式第328批口径不一致】列表网格两行仅靠 single 组勾选表态，updateViewSortMenuItems 仅设 isChecked 无标题标记，溢出子菜单里勾选难分辨，与第328批排序方式行「（当前）」及方向行口径不一致。修法：FileViewSortRestore 新增纯逻辑 viewTypeMenuLabel347（选中追加当前标记，未选中原样默认文案），updateViewSortMenuItems 视图两行改走该口径，选中态勾选保留，点击切换口径不变。
+3. 【核查合格不改-重复入口与图标大小及隐藏文件一致性】排序与视图入口仅 action_view_sort 一处（搜索态经第239批 isVisible 隐藏），无第二入口；视图仅列表网格两项无图标大小项（本批不加字号间距类设置）；隐藏文件顶层开关文案固定「显示隐藏文件」靠勾选表态，onShowHiddenFilesChanged 经 Settings 观察回调 updateShowHiddenFilesMenuItem 在 onPrepareOptionsMenu 与设置变更时双同步 isChecked，与状态一致无第二处重复入口；菜单文案均为短串（选中后最长为仅用于此文件夹11字与方向行6字），系统菜单自动折行省略无撑框；系统菜单主题深浅两模式次要文字由系统承载均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch347SortViewMenuTest（3 test，纯逻辑无需 Robolectric）：手工复算视图行当前标记（列表网格选中加标记、未选中原样、空标题边界）与第328与254批排序方式方向行口径回归及视图恢复越界回默认。局部变量先声明后用，无新增跨包 import（FileListFragment 与 FileViewType 同包沿用既有引用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改菜单组归属，菜单项 id 与计数清单不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，viewTypeMenuLabel347 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：排序方式四行与方向及文件夹优先三处勾选不再互清、视图行当前标记、隐藏文件勾选与状态一致）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.234/389、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件列表菜单展示层调整、排序与视图持久化口径不变）、向后兼容（菜单项 id、排序与视图切换入口、升降序与文件夹优先开关语义均不变）。

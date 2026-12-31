@@ -51,6 +51,8 @@
                 <item
                     android:id="@+id/action_sort_by_last_modified"
                     android:title="@string/file_list_action_sort_by_last_modified" />
+            </group>
+            <group android:id="@+id/group_sort_toggles">
                 <item
                     android:id="@+id/action_sort_order_ascending"
                     android:checkable="true"

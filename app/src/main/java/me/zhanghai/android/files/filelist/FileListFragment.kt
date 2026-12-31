@@ -982,6 +982,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             FileViewType.GRID -> menuBinding.viewGridItem
         }
         checkedViewTypeItem.isChecked = true
+        // 第347批：视图两行选中标题直报当前（与第328批排序方式行同口径），未选中恢复默认文案靠资源串
+        menuBinding.viewListItem.title = FileViewSortRestore.viewTypeMenuLabel347(viewType == FileViewType.LIST, getString(R.string.file_list_action_view_list))
+        menuBinding.viewGridItem.title = FileViewSortRestore.viewTypeMenuLabel347(viewType == FileViewType.GRID, getString(R.string.file_list_action_view_grid))
         val sortOptions = viewModel.sortOptions
         val checkedSortByItem = when (sortOptions.by) {
             By.NAME -> menuBinding.sortByNameItem
