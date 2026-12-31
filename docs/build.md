@@ -6122,3 +6122,16 @@ CI修复（1.10.241 第354批编译失败）：将 13 处 graphicsLayer lambda �
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.242/397、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改播放器控制栏安全留白、未触加密与落盘、保险箱视频仍经内存解密播放）、向后兼容（顶底栏按钮、滑杆与手势口径均不变，竖屏原样）。
 
 CI修复（1.10.242 第355批编译失败）：PlayerActivity 补 import androidx.compose.foundation.layout.statusBars（此前仅 import displayCutout 与 systemBars 漏 statusBars 致 Unresolved reference），全仓核对 WindowInsets 各扩展属性用法与 import 一致后无其他缺失，行为与版本号不变；BME 分支未 commit 未 push，master 未动，暗码6位与节流保留，无新增网络权限，保险箱不落明文，向后兼容。
+
+### 第356批：列表快速滚动与字母索引 UI 复查（1.10.243/398）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（fast scroll scrollbar thumb alphabet index section indexer 与 LazyColumn scroll bubble current section header sticky date index）与 explain ThemedFastScroller 与 explain FileListAdapter 定位快速滚动链路：主文件列表 RecyclerView 经 ThemedFastScroller（Md2 样式拇指轨）加气泡 PopupTextProvider（FileListAdapter 按排序键回字母、扩展名、大小或日期短串）、文本编辑器 FastScrollNestedScrollView、其余 Compose 列表（Vault 与媒体库与阅读器对话框）无拇指轨与字母索引仅系统滚动；再回源码核对拇指与右侧字母或日期索引重叠、拖动气泡与顶栏或列表遮挡、索引过密与行末按钮重叠、滚到顶底与底部多选栏重叠、无索引时留白。第92与186与352批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-主列表拇指轨压行末更多按钮且气泡字母区域大写不合规】FileListFragment 主 RecyclerView 行末 menuButton 在 file_item_list 与 file_item_grid 右缘距仅 4dp 与 8dp，FastScroller Md2 拇指轨贴右缘恒占约 8dp 轨宽，长列表拖动时拇指直接压在更多钮上难分辨且易误触；同处气泡文案 getPopupText 按名称取首字以 Locale.getDefault 大写、按类型取扩展名同样默认区域大写，与同文件排序键已用 Locale.ROOT 口径不一致（土耳其区域 i 会变点式大写气泡字母错位）。修法：ResponsiveLayout 新增纯逻辑 fastScrollThumbInsetDp（项数达 20 取 8dp 轨宽、不足回 0、轨宽非正回退 8）与 popupTextForName（首字以 ROOT 大写、空回空串、与排序键同源），主列表 recyclerView 加 paddingEnd 8dp 右侧预留轨宽（clipToPadding 已为 false 内容滚动不被裁），气泡名称与类型两分支改走 ROOT 口径，大小与日期分支文案不变。Vault 两处列表在已解锁保险箱界面内本批仅核查无拇指轨，未触 FLAG_SECURE 与会话计数。
+2. 【核查合格不改-无拇指轨列表不占位与顶底栏】Compose 侧 Vault 主列表与搜索结果、媒体库三网格（总览与智能分组与分组详情）、三阅读器与播放器对话框列表均无自绘拇指轨与字母索引，仅系统滚动条（瞬时）不与行末按钮同驻，无右侧占位留白；顶部 SectionTitle 为网格内普通项随内容滚动非粘性头，不与顶栏叠加（滚出即离屏）。主列表气泡为库居中浮层不贴顶栏，滚到顶底时拇指轨经 ScrollingViewOnApplyWindowInsetsListener 已避底部安全区且内容底部已留 88dp FAB 垫，多选底栏为栏外独立布局不与轨重叠。不硬改，不新增网络权限与依赖。
+3. 【核查合格不改-文本编辑器拇指与左右留白】TextEditorFragment 的 FastScrollNestedScrollView 拇指轨贴右缘，编辑文本 padding 为 screen_edge_margin 16dp 左右对称，拇指轨 8dp 在右内边距内不压文字（文字右界距轨 16dp），无行末按钮可重叠；气泡在该端未设 PopupTextProvider 时库默认不显字母气泡，无重复信息。不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch356FastScrollTest（3 test，纯逻辑无需 Robolectric）：手工复算留白阈值（19 与 0 与负数回 0、20 与 21 与 500 取 8）、轨宽回退（自定义 12 原样、0 与负数回退 8、短列表恒 0 不生效）与气泡归一（a 与 apple 取 A、Z 保持、数字 9 与下划线保持、空回空串、CJK 首字保持）。局部变量全先声明后用，跨包 import 已核（ResponsiveLayout 在 library 包由 FileListAdapter 以全名引用无新增 import，Locale 原已导入且 TYPE 分支改 ROOT，paddingEnd 为布局属性无 import），未用 produceState 与 java.time 与新图标（仅拇指轨留白与气泡文案，控件 id 不变），未改 Manifest 计数清单（仅改 recyclerView 右侧 padding 与气泡文案拼装），注释均为行注无块定界字面序列，Int 对齐，构造数据类参数表已核（无新增数据类，fastScrollThumbInsetDp 与 popupTextForName 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长列表拖动拇指不压行末更多钮、名称气泡首字大写与排序一致、短列表右侧仅 8dp 留白无感、Vault 与媒体库无拇指轨列表不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.243/398、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改主列表拇指轨留白与气泡文案、未触加密与落盘、保险箱列表口径不变）、向后兼容（行菜单、排序、气泡四分支口径除区域大写归一外均不变）。

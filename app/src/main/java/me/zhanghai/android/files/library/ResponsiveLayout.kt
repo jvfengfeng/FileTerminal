@@ -97,6 +97,36 @@ object ResponsiveLayout {
     fun bottomSafeInsetDp(systemBarBottomDp: Int, cutoutBottomDp: Int): Int =
         maxOf(systemBarBottomDp.coerceAtLeast(0), cutoutBottomDp.coerceAtLeast(0))
 
+    /**
+     * 第356批：快速滚动拇指轨右侧留白（dp）：列表项数达到阈值（默认 20）时拇指轨恒显，
+     * 需给右侧预留轨宽（默认 8dp，与 Md2 拇指轨宽同量级）避免行末按钮与轨重叠；
+     * 项数不足回 0 不留白（短列表无快速滚动需求，与无索引不占位一致）。
+     * 例：项数 19 -> 0；20 -> 8；500 -> 8；负数按 0；轨宽非正按默认 8。
+     */
+    fun fastScrollThumbInsetDp(itemCount: Int, trackWidthDp: Int): Int {
+        if (itemCount < FAST_SCROLL_MIN_ITEMS) return 0
+        val track = if (trackWidthDp <= 0) FAST_SCROLL_TRACK_DP else trackWidthDp
+        return track
+    }
+
+    /** 第356批：快速滚动显形阈值（项数）：不足此数不显拇指轨也不留白。 */
+    const val FAST_SCROLL_MIN_ITEMS: Int = 20
+
+    /** 第356批：快速滚动拇指轨宽（dp）：Md2 样式轨宽量级，调用方以此为右侧预留。 */
+    const val FAST_SCROLL_TRACK_DP: Int = 8
+
+    /**
+     * 第356批：快速滚动气泡文案归一：按名称排序时仅取名称首字大写（已大写原样）用于气泡字母，
+     * 空名回退空串不显气泡；非名称排序文案原样（类型扩展名与大小与日期各走自身口径不在此钳）。
+     * 例：name 首字 a -> A；Z 开头 -> Z；数字 9 开头 -> 9；空 -> 空；CJK 保持原字。
+     * 调用方传原名由本函数以 ROOT 大写，禁止默认区域大写（土耳其 i 类问题）。
+     */
+    fun popupTextForName(name: String): String {
+        if (name.isEmpty()) return ""
+        val first = name.substring(0, 1)
+        return first.uppercase(java.util.Locale.ROOT)
+    }
+
     /** 工具栏行是否需要横滑（窄屏）：控件需求宽 > 可用宽时需要横滑。需求<=0 或可用<=0 按可用测量回退不需要。 */
     fun needsHorizontalScroll(requiredWidthDp: Int, availableWidthDp: Int): Boolean {
         if (requiredWidthDp <= 0 || availableWidthDp <= 0) return false
