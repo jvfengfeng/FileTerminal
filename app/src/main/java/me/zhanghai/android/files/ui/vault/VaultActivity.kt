@@ -20,6 +20,7 @@ import me.zhanghai.android.files.vault.VaultBackupRules
 import me.zhanghai.android.files.vault.VaultBatchOps
 import me.zhanghai.android.files.vault.VaultBatchRename
 import me.zhanghai.android.files.vault.VaultTags
+import me.zhanghai.android.files.vault.VaultTagUi377
 import me.zhanghai.android.files.vault.VaultImportCheck
 import me.zhanghai.android.files.vault.VaultExportCheck
 import me.zhanghai.android.files.library.FavoriteDirectories
@@ -524,6 +525,7 @@ private fun VaultBrowserScreen(
     var showBatchExportConfirm by remember { mutableStateOf(false) }
     var showBatchRename by remember { mutableStateOf(false) }
     var showBatchTagEdit by remember { mutableStateOf(false) }
+    var singleTagEditNodeId by remember { mutableStateOf<String?>(null) }
     var batchTagAddText by remember { mutableStateOf("") }
     var batchTagRemoveText by remember { mutableStateOf("") }
     var batchTagNoteText by remember { mutableStateOf("") }
@@ -1072,6 +1074,7 @@ private fun VaultBrowserScreen(
                                 }
                             },
                             onRename = { renameNode = node },
+                            onTagEdit = { singleTagEditNodeId = node.id },
                             onHashCheck = { hashNode = node },
                             onMove = { moveNodes = listOf(node) },
                             onDelete = { deleteNode = node },
@@ -1709,6 +1712,42 @@ private fun VaultBrowserScreen(
         )
     }
 
+    val singleTagNode377 = singleTagEditNodeId?.let { targetId -> children.firstOrNull { it.id == targetId } }
+    if (singleTagNode377 != null) {
+        var singleTagText377 by remember(singleTagNode377.id) { mutableStateOf(singleTagNode377.tags.joinToString(" ")) }
+        var singleNoteText377 by remember(singleTagNode377.id) { mutableStateOf(VaultTags.normalizeNote(singleTagNode377.note)) }
+        AlertDialog(
+            onDismissRequest = { singleTagEditNodeId = null },
+            title = { Text(VaultTagUi377.singleEditTitle377()) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(singleTagNode377.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(value = singleTagText377, onValueChange = { singleTagText377 = VaultTagUi377.clampTagInput377(it) }, label = { Text("标签（空格/逗号分隔，留空清空）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(value = singleNoteText377, onValueChange = { singleNoteText377 = it.take(VaultTags.MAX_NOTE_CHARS) }, label = { Text("备注（留空清除，至多200字）") }, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("标签与备注只保存在保险箱加密索引内，锁定后不可见；搜索可按标签命中。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val targetId377 = singleTagNode377.id
+                    val newTags377 = VaultTagUi377.replacementTags377(VaultTags.parseInput(singleTagText377))
+                    val newNote377 = VaultTags.normalizeNote(singleNoteText377)
+                    val oldTags377 = VaultTags.normalizeAll(singleTagNode377.tags)
+                    val oldNote377 = VaultTags.normalizeNote(singleTagNode377.note)
+                    singleTagEditNodeId = null
+                    scope.launch {
+                        val changed377 = withContext(Dispatchers.IO) {
+                            if (newTags377 == oldTags377 && newNote377 == oldNote377) 0 else VaultManager.batchEditTagsAndNote(listOf(targetId377), newTags377.filter { it !in oldTags377 }, oldTags377.filter { it !in newTags377 }, newNote377) }
+                        snackbarHostState.showSnackbar(if (changed377 > 0) "已更新标签/备注" else "标签/备注无变化")
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { singleTagEditNodeId = null }) { Text("取消") } }
+        )
+    }
     if (showBatchTagEdit) {
         val nodes = selectedNodes
         val ids = nodes.map { it.id }
@@ -1720,9 +1759,9 @@ private fun VaultBrowserScreen(
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     if (commonTags.isEmpty()) Text("已选条目暂无标签。") else Text("已有标签：" + VaultTags.commonTagsText341(commonTags), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(value = batchTagAddText, onValueChange = { batchTagAddText = it }, label = { Text("添加标签（空格/逗号分隔）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = batchTagAddText, onValueChange = { batchTagAddText = VaultTagUi377.clampTagInput377(it) }, label = { Text("添加标签（空格/逗号分隔）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(value = batchTagRemoveText, onValueChange = { batchTagRemoveText = it }, label = { Text("移除标签（留空不移除）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = batchTagRemoveText, onValueChange = { batchTagRemoveText = VaultTagUi377.clampRemoveInput377(it) }, label = { Text("移除标签（留空不移除）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = batchTagEditNote, onCheckedChange = { batchTagEditNote = it })
@@ -1734,7 +1773,8 @@ private fun VaultBrowserScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                val canSaveBatch377 = VaultTagUi377.canSaveBatch377(VaultTags.parseInput(batchTagAddText).size, VaultTags.parseInput(batchTagRemoveText).size, batchTagEditNote)
+                TextButton(enabled = canSaveBatch377, onClick = {
                     showBatchTagEdit = false
                     val addTags = VaultTags.parseInput(batchTagAddText)
                     val removeTags = VaultTags.parseInput(batchTagRemoveText)
@@ -2177,7 +2217,8 @@ private fun VaultNodeRow(
     onDelete: () -> Unit,
     onJoinGroup: (() -> Unit)? = null,
     onHashCheck: (() -> Unit)? = null,
-    onTogglePin: (() -> Unit)? = null
+    onTogglePin: (() -> Unit)? = null,
+    onTagEdit: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     // 第189批：鼠标悬停给出淡底分辨（选中态仍优先为次级容器色），右键等同长按打开同一菜单
@@ -2289,6 +2330,12 @@ private fun VaultNodeRow(
                         leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
                         onClick = { menu = false; onMove() }
                     )
+                    if (onTagEdit != null) {
+                        DropdownMenuItem(
+                            text = { Text("标签/备注") },
+                            onClick = { menu = false; onTagEdit() }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("重命名") },
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },

@@ -61,6 +61,7 @@ import me.zhanghai.android.files.library.RatingStats
 import me.zhanghai.android.files.library.GroupStats
 import me.zhanghai.android.files.library.TagStats
 import me.zhanghai.android.files.library.TagExportList
+import me.zhanghai.android.files.vault.VaultTags
 import me.zhanghai.android.files.library.VideoPlaylistExport
 import me.zhanghai.android.files.library.FavoriteStats
 import me.zhanghai.android.files.library.TypeCompletion
@@ -2948,11 +2949,14 @@ private fun TagEditDialog(item: MediaItem, onDismiss: () -> Unit) {
 private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
     var text by remember(keys) { mutableStateOf("") }
+    val existingTags377 = remember(keys) { BatchTags.normalizeAll(LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.libraryItems(tp, if (keys.any { it.startsWith("v:") }) MediaLibrary.SCOPE_VAULT else MediaLibrary.SCOPE_LOCAL) }.filter { it.key in keys }.flatMap { it.tags }) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("批量标签（已选 ${keys.size} 项）") },
         text = {
             Column {
+                if (existingTags377.isEmpty()) Text("已选条目暂无标签。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) else Text("已有标签：" + VaultTags.commonTagsText341(existingTags377), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("标签（逗号分隔）") }, singleLine = false, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(4.dp))
                 Text("最多 8 个，单标签 ≤24 字符；添加为与现有标签合并，移除为删去所列标签。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
