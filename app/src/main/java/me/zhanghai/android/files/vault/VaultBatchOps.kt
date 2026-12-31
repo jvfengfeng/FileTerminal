@@ -43,7 +43,7 @@ object VaultBatchOps {
             if (lines.isEmpty()) return ""
             val shown = lines.take(5).map { VaultBackupRules.displayFailure341(it) }
             val rest = lines.size - shown.size
-            return if (rest > 0) (shown + "另有 " + rest + " 项未列出").joinToString("\n") else shown.joinToString("\n")
+            return if (rest > 0) (shown + ("另有 " + rest + " 项未列出")).joinToString("\n") else shown.joinToString("\n")
         }
     }
 
