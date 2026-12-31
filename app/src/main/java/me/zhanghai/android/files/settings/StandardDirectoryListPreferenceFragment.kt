@@ -90,7 +90,7 @@ class StandardDirectoryListPreferenceFragment : PreferenceFragmentCompat(),
                     setTintCompat(secondaryTextColor)
                 }
                 title = standardDirectory.getTitle(context)
-                summary = StandardDirectoryPaths.getPaths(standardDirectory.key).joinToString("\n")
+                summary = StandardDirectoryPaths.displaySummary336(StandardDirectoryPaths.getPaths(standardDirectory.key))
                 isChecked = standardDirectory.isEnabled
             }
             preferenceScreen.addPreference(preference)
@@ -197,8 +197,10 @@ class StandardDirectoryListPreferenceFragment : PreferenceFragmentCompat(),
                 }
             }
         }
+        // 第336批：窄屏竖排添加与选择文件夹两按钮，避免宽按钮并排溢出对话框右界（宽屏仍横排，按钮文案与动作不变）
+        val screenWidthDp = context.resources.displayMetrics.widthPixels / density.coerceAtLeast(1f)
         val buttonsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (screenWidthDp < 360f) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             addView(
                 addButton,
                 LinearLayout.LayoutParams(
@@ -239,8 +241,9 @@ class StandardDirectoryListPreferenceFragment : PreferenceFragmentCompat(),
 
         AlertDialog.Builder(context)
             .setTitle(
-                context.getString(
-                    R.string.settings_standard_directory_edit_title,
+                // 第336批：对话框标题长名经纯逻辑截尾（28 字界），长自定义名不再撑出框外挤压确定与取消按钮
+                StandardDirectoryPaths.dialogTitle336(
+                    context.getString(R.string.settings_standard_directory_edit_title, "").removeSuffix(" · ").trim(),
                     standardDirectory.getTitle(context)
                 )
             )

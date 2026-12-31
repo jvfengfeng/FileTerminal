@@ -48,6 +48,14 @@ object StandardDirectoryPaths {
         return if (custom.isNullOrEmpty()) listOf(defaultPath(key)) else custom.toList()
     }
 
+    // 第336批：设置行摘要纯逻辑——多地址用「 · 」拼接，超 40 字保留尾段以省略号开头截断（与书签副行同界）。
+    // 摘要单行省略由绑定层负责，此函数保证多行地址拼接进单行前即收口为一段可读尾段。
+    fun displaySummary336(paths: List<String>): String {
+        val flat = paths.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
+        if (flat.length <= 40) return flat
+        return '…' + flat.takeLast(39)
+    }
+
     /** 把用户输入的地址规范化为绝对路径；不以 "/" 开头时视为相对内部存储根目录。 */
     fun normalizeInput(input: String): String {
         val trimmed = input.trim()
@@ -58,6 +66,15 @@ object StandardDirectoryPaths {
             val base = getExternalStorageDirectory("").trimEnd('/')
             "$base/${trimmed.trimStart('/')}".trimEnd('/')
         }
+    }
+
+    // 第336批：编辑对话框标题纯逻辑——标题后缀长名超 28 字截尾（与分组标题同界），空名只显前缀。
+    fun dialogTitle336(prefix: String, name: String?): String {
+        val safePrefix = prefix.trim()
+        val safeName = name?.trim().orEmpty()
+        if (safeName.isEmpty()) return safePrefix
+        if (safePrefix.isEmpty()) return if (safeName.length <= 28) safeName else safeName.take(27) + "…"
+        return safePrefix + " · " + if (safeName.length <= 28) safeName else safeName.take(27) + "…"
     }
 
     /** 保存某标准文件夹的自定义地址；为空或与默认地址一致时移除自定义项。 */

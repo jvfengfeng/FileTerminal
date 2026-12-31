@@ -7,6 +7,8 @@ package me.zhanghai.android.files.settings
 
 import android.content.Context
 import androidx.preference.PreferenceViewHolder
+import android.text.TextUtils
+import android.widget.TextView
 import androidx.preference.SwitchPreferenceCompat
 import me.zhanghai.android.files.R
 
@@ -19,6 +21,18 @@ class StandardDirectoryPreference(context: Context) : SwitchPreferenceCompat(con
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
+
+        // 第336批：标题与摘要非空单行省略（与 PathPreference 第262批摘要口径同源），长路径摘要去步进 icon/铅笔/开关不被挤出；空文本不设省略保原样。
+        val titleText = holder.findViewById(android.R.id.title) as? TextView
+        if (titleText != null && SettingValueRules.shouldEllipsizeSummary(titleText.text?.toString())) {
+            titleText.ellipsize = TextUtils.TruncateAt.END
+            titleText.isSingleLine = true
+        }
+        val summaryText = holder.findViewById(android.R.id.summary) as? TextView
+        if (summaryText != null && SettingValueRules.shouldEllipsizeSummary(summaryText.text?.toString())) {
+            summaryText.ellipsize = TextUtils.TruncateAt.END
+            summaryText.isSingleLine = true
+        }
 
         holder.findViewById(R.id.editButton)?.apply {
             isEnabled = this@StandardDirectoryPreference.isEnabled

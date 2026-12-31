@@ -5844,3 +5844,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 viewer/image/BmeBatch335ViewerUiTest（3 test，纯逻辑无需 Robolectric）：手工复算图片标题三档（长名保留 .jpg 前 19 字加省略号共 24、25 字无扩展名尾截、恰 24 与短名修剪原样）、两处失败 Toast 截断名拼入（24 与 28 字保留扩展名且短于全名拼入）、副标题与已改标记与编码副标题回归。局部变量先声明后用，跨包 import 已核（ImageViewerRules 与 displayTitle 均为同包或既有导入，describeFailure 沿用既有全限定与 import 引用未新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（标题长度 Int、文件大小仍 Long 由既有口径管），构造数据类未新增（沿用 IOException 既有异常类，未另行构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：图片长名顶栏保留扩展名且单行不挤副标题、删除与保存失败 Toast 内长名截断、文本加载错误三行省略不撑栏、保险箱图片预览走 VaultActivity 既有口径不受本批本地查看器改动影响）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.222/377、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地查看器展示层截断与布局省略、保险箱预览与解码口径不变）、向后兼容（顶栏标题与副标题、删除与保存失败文案类别、加载错误短文案均不改语义）。
+
+### 第336批：设置页与标准文件夹地址 UI 复查（1.10.223/378）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（settings page preference title summary switch edit standard directory paths editor dialog long path add remove about version drawer）与 explain StandardDirectoryPaths 定位 StandardDirectoryPaths、StandardDirectoryListPreferenceFragment、StandardDirectoryPreference、NavigationItems 抽屉地址与 AboutFragment，再回源码核对设置行标题摘要与开关、编辑对话框多行地址与按钮、关于页版本、抽屉多地址条目。第239/248/258/262批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-标准文件夹设置行标题与长路径摘要无省略且多地址换行撑高】StandardDirectoryPreference 未重写绑定，标题与摘要无单行省略；摘要以 getPaths 换行拼接，多地址时设置行被多行撑高且长路径挤压右侧铅笔与开关。修法：StandardDirectoryPaths 新增 displaySummary336 纯逻辑（多地址中点拼接一段、超 40 字保留尾段省略号开头），设置行摘要改走该口径；StandardDirectoryPreference 绑定层对标题与摘要走第262批既有门控设单行省略（空文本不设保原样）；地址权威数据、开关与编辑入口不变。
+2. 【真实，已修-地址编辑对话框窄屏添加与选择文件夹两按钮并排溢出】对话框内添加地址与选择文件夹两宽按钮横排放 WRAP_CONTENT，窄屏总宽超框右界被裁不可触达且与下方恢复默认按钮视觉粘连。修法：按钮行按屏宽小于 360dp 竖排（宽屏仍横排），按钮文案、动作与保存口径不变；多行地址区仍固定高纵滑、每行输入框权重占满加删除钮不遮挡。
+3. 【真实，已修-编辑地址对话框标题长自定义名撑框】对话框标题以模板拼入标准文件夹名，长自定义名撑出框外挤压确定与取消按钮。修法：StandardDirectoryPaths 新增 dialogTitle336 纯逻辑（后缀超 28 字截尾、空名只显前缀），标题改走该口径；标题资源串逐字保留（仅渲染层截尾），文件夹名权威数据不变。
+4. 【核查合格不改-设置摘要去重、关于页版本双显、抽屉多地址分辨、次要文字对比度】设置菜单类摘要重复由第262批 summaryDuplicatesEntryValues 与 PathPreference 单行省略承接，非标准文件夹行不在本批范围未重复施工；关于页版本标题与数值副行同义双显已由第258批 AboutInfoDedup 门控（副行非空时隐藏标题只留版本号），仓库行去重同批处理，无第二处更新信息；抽屉多地址条目标题为标准名加尾段（第248批 standardAddressTitle：首地址与同名尾段只显一份、异名尾段超 12 字省略号截尾），且仅启用项生成抽屉入口（开关状态由是否在抽屉出现分辨，无第二状态标记）；设置与对话框次要文字走 textColorSecondary 主题色，图标同色调，深浅两模式随系统主题切换均可辨。不硬改。
+
+#### 单测与约束核对
+- 新增 navigation/BmeBatch336SettingsStdTest（3 test，纯逻辑无需 Robolectric）：手工复算摘要五档（单地址原样、多地址中点拼接、空项过滤、空列表空串、长串尾段省略号共 40 字）、对话框标题四档（短名拼前缀、空名只前缀、空前缀只名、30 字长名截 27 字加省略号）、摘要门控与抽屉标题及 parse 回归。局部变量先声明后用，跨包 import 已核（StandardDirectoryPreference 本批补 TextUtils 与 TextView 导入、SettingValueRules 同 settings 包既有符号，StandardDirectoryListPreferenceFragment 沿用既有 StandardDirectoryPaths 与 LinearLayout 导入未新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度与宽度均 Int），构造数据类参数表已核（StandardDirectory 既有四参构造与 parse 返回 LinkedHashMap，未另行构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：标准文件夹设置行多地址单行不撑高且铅笔开关不被挤出、窄屏对话框两按钮竖排可触达且宽屏横排原样、长自定义名标题截尾可读、抽屉多地址条目与设置行开关状态不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.223/378、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅设置展示层拼接截断与布局竖排、地址持久化与 setPaths 口径不变）、向后兼容（设置行标题、编辑对话框地址行与保存、抽屉标准文件夹入口均不变）。
