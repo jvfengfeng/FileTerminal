@@ -69,6 +69,22 @@ object MangaBooks {
     fun isPrunableTempFile(file: File, livePlainPaths: Set<String>): Boolean =
         file.name.endsWith(".tmp") && file.absolutePath !in livePlainPaths
 
+    // 第326批：pruneCache 整目录淘汰前的活明文判定纯逻辑。目录内任一路径命中活文件集即整目录本轮保留，
+    // 防止 TTL 与容量淘汰整目录删除在用保险箱 ZIP 临时明文（第249批只保护了逐文件 .tmp 删除路径）。
+    fun dirContainsLivePlainTemp(filePaths: List<String>, livePlainPaths: Set<String>): Boolean =
+        filePaths.any { it in livePlainPaths }
+
+    // 第326批：页读取失败文案纯逻辑——无 message 时透出异常类名与 IO 阶段，不再笼统读取失败；
+    // 有可读中文细节时保留原细节（截断防超长），永不含本地全路径或保险箱页名。
+    fun pageReadFailureDetail(error: Throwable?): String {
+        val detail = (error?.message ?: "").trim()
+        if (detail.isNotEmpty() && error != null && error.javaClass.simpleName != "IOException" && detail == error.javaClass.simpleName) {
+            return detail
+        }
+        if (detail.isNotEmpty()) return detail.take(60)
+        return error?.javaClass?.simpleName?.ifEmpty { "IOException" } ?: "IOException"
+    }
+
     /** 点击直接进入漫画阅读器的归档格式（zip 保持文件管理器原有“打开为文件夹”行为）。 */
     fun isMangaArchive(name: String): Boolean = MediaFileClassifier.isMangaArchive(name)
 
@@ -551,7 +567,11 @@ object MangaBooks {
                 }
             }
             if (now - newest > CACHE_MAX_AGE_MS) {
-                runCatching { dir.deleteRecursively() }
+                // 第326批：整目录 TTL 淘汰同样跳过含活明文的目录，与逐文件 .tmp 清理同口径。
+                val liveNow = livePlainTempSnapshot()
+                val paths = ArrayList<String>()
+                dir.walkBottomUp().forEach { f -> if (f.isFile) paths.add(f.absolutePath) }
+                if (!dirContainsLivePlainTemp(paths, liveNow)) runCatching { dir.deleteRecursively() } else { total += size; live += dir to newest }
                 continue
             }
             total += size
@@ -561,6 +581,10 @@ object MangaBooks {
         live.sortedBy { it.second }.forEach { (dir, newest) ->
             if (total <= CACHE_MAX_BYTES) return@forEach
             if (now - newest < RECENT_CACHE_GUARD_MS) return@forEach
+            val liveNow = livePlainTempSnapshot()
+            val paths = ArrayList<String>()
+            dir.walkBottomUp().forEach { f -> if (f.isFile) paths.add(f.absolutePath) }
+            if (dirContainsLivePlainTemp(paths, liveNow)) return@forEach
             val size = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
             if (runCatching { dir.deleteRecursively() }.getOrDefault(false)) total -= size
         }

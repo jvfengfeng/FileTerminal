@@ -5708,3 +5708,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch325VaultMediaDedupTest（4 test，Robolectric）：手工复算未解锁批量加入内存占位且无真实名、同批同 key 只登记一次与重复加入计数、本地批量大小解析与重复加入保收藏进度、单条未解锁同口径占位。既有 MediaLibraryCompatTest 与第289、317批媒体库断言须 CI 复核逐值不变（正常解锁态真实标题、大小回填、重复计数口径不变）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱多选批量加入媒体库后上锁再解锁标题恢复、本地批量加入后卡片显大小、重复批量加入提示已存在数准确）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.212/367、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（本批正是收口批量明文路径）、向后兼容（解锁态登记、去重计数、进度收藏逐值不变）。
+
+### 第326批：保险箱媒体库 ZIP 漫画仍打不开复修（1.10.213/368）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（保险箱媒体库 ZIP 漫画阅读器打开 archive.vault MangaBooks ZipFile pageBytes）与 explain MangaBooks 定位 MangaBooks、ZipFileMangaBook、MediaLibraryActivity.openItem、MangaReaderActivity、MediaThumbnails.loadMangaCover 与 VaultManager sealStream/openStream 链路，再回源码全路径复查导入登记（key/nodeId/真实名回填、扩展名与媒体类型判定）、解密到缓存 archive 临时文件、ZipFile 打开与页列表生成、图片条目识别、pageBytes 读取、缓存代次与活文件登记、打开与页读失败文案透出。第249批已修并发读、prune 逐文件删在用临时明文与资源叉过滤，本批不重复，只修其未覆盖到的真实缺口。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-DisposableEffect 关书误关新书】ui/reader/MangaReaderActivity 的 DisposableEffect(book) 在 onDispose 中读当前 book 变量关书：新书先 open 并赋值给 book 后，旧书效应销毁时读到的已是新书实例，会把刚打开的新书关闭并删除其保险箱 ZIP 临时明文，随后阅读器打开即报读取失败，与用户实测打开即失败吻合。修法：效应按捕获的 disposableBook 实例关书（先声明 disposableBook = book 再 DisposableEffect(disposableBook)），销毁只关自己捕获的那本，正常退出关书与第204批临时明文清理口径不变。
+2. 【真实，已修-pruneCache 整目录淘汰绕过活文件登记】第249批只让逐文件 .tmp 删除跳过活文件，但 pruneCache 的 TTL 整目录删除与超容量整目录淘汰仍无条件 deleteRecursively：封面并发 open（MediaThumbnails.loadMangaCover）或阅读器再次 open 触发 prune 时，正在阅读的保险箱 ZIP 所在 varc 目录（其 newest 为缓存密文时间、非在用临时明文时间）超过 7 天或容量淘汰时会被整目录删掉，ZipFile 随后读页即失败。修法：新增 dirContainsLivePlainTemp 纯逻辑，TTL 与容量淘汰在删整目录前先扫目录文件路径，含活明文路径整目录本轮跳过（TTL 分支计入总量保留、容量分支跳过该目录），孤儿目录淘汰口径不变。
+3. 【真实，已修-页读失败空消息吞掉异常类型】loadPageBitmap 的 IOException 分支在 message 为空时只回读取失败，用户无法报出具体阶段与异常类型（本批背景亦是未提供新报错原文）。修法：新增 pageReadFailureDetail 纯逻辑（空消息透出异常类名如 ZipException/IOException、非空细节截断 60 字、恒不含路径），空消息文案改为读取失败（类名），有细节路径沿用 ErrorMessageRules.describeFailure 归类口径不变。
+4. 【核查合格不改-导入登记与扩展名与编码与缓存代次】MediaScanner.scanVault 对 zip 走 isMangaFile 判漫画、VaultActivity.vaultNodeMediaType 同口径、MediaLibraryActivity.actualName 以保险箱节点真实名回填扩展名，MangaBooks.open 保险箱分支以节点真实名判定 zip/cbz 并走 ensureVaultArchive→encryptedVaultArchive→CleanupZipMangaBook，临时明文虽为 .tmp 后缀但 ZipFile 不依赖扩展名、.tmp 亦不走错分支；sealStream/openStream 分块格式自洽且有长度上限校验；avif/heic 等无扩展名图片条目按既有 IMAGE_EXTS 口径不作漫画页（BitmapFactory 支持但归类口径为既有设计，不擅改）；GBK 编码条目名仍以 .jpg 等 ASCII 后缀被识别为页（Java ZipFile 按 UTF-8 解码条目名，中文名乱码不影响扩展名判定与 getInputStream 按 ZipEntry 对象读取）。均不硬改。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch326VaultZipMangaTest（4 test，纯逻辑加 ZIP 字节流构造无需 Robolectric）：手工复算整目录活明文判定四档（命中保留、未命中可删、空表、活集空）、页读失败细节五档（空 IOException 类名、空 ZipException 类名、null 兜底 IOException、非空细节原样、超长截断 60）、构造含中文嵌套与大写扩展名及资源叉的 ZIP 后按页口径复算 3 页并随机读回首字节、 无扩展名与大小写混合扩展名边界四档。局部变量先声明后用，跨包 import 已核（MangaBooks 同包、标准库 zip/io，阅读器侧 MangaBooks 为文件既有导入，无新增跨包符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（页数与长度 Int、缓存字节沿用既有 Long）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 ZIP 漫画从媒体库打开即读到首页、翻页与预加载并发不报读取失败、封面并发加载不删在用临时明文所在整目录、含中文嵌套与大写扩展名的 ZIP 页序正确、页读失败时可见异常类名）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.213/368、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（临时解密文件用后清理与活文件登记跳过口径不变，仅新增整目录淘汰跳过在用目录与关书捕获修正）、向后兼容（页序、上限与错误归类口径不变，仅三处真实失败源收口）。

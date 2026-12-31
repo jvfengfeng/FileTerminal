@@ -197,7 +197,7 @@ private fun loadPageBitmap(book: MangaBook, cache: LruCache<Int, Bitmap>, index:
     } catch (e: IOException) {
         // 第302批：损坏页走统一归类文案并附截断细节，不再把底层拼接串或英文异常原样透出（可能含保险箱页名或本地全路径）
         val detail = ErrorMessageRules.truncateDetail(e.message)
-        PageLoadResult(null, if (detail.isEmpty()) "读取失败" else ErrorMessageRules.describeFailure("读取本页", null, e))
+        PageLoadResult(null, if (detail.isEmpty()) "读取失败（" + MangaBooks.pageReadFailureDetail(e) + "）" else ErrorMessageRules.describeFailure("读取本页", null, e))
     } catch (e: Exception) {
         PageLoadResult(null, ErrorMessageRules.describeFailure("读取本页", null, e))
     }
@@ -433,11 +433,12 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         }
     }
 
-    DisposableEffect(book) {
+    val disposableBook = book
+    DisposableEffect(disposableBook) {
         onDispose {
             saveProgress()
             // 第204批：关书释放书源——关闭 ZipFile 句柄；保险箱 ZIP 临时明文在此删除清零（此前仅封面路径 close，阅读器退出不关致明文残留至 prune）
-            runCatching { book?.close() }
+            runCatching { disposableBook?.close() }
         }
     }
     // 第 115 批：切后台/按 Home 立即存页码（700ms 迟滞窗口内被杀进程会丢最后几页；旋转屏幕因 configChanges 不重建）
