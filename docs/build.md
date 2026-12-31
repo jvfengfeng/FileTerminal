@@ -5872,3 +5872,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch337SearchFileOpsTest（2 test，纯逻辑无需 Robolectric）：手工复算确认名五档（短名原样、恰 28 原样、长名保尾段加 .jpg 共 28、无扩展名尾截共 28、空回空串）、预览行同口径与多文件进度只报尾段名回归。局部变量先声明后用，跨包 import 已核（ConfirmDeleteFilesDialogFragment 本批补 DialogText 导入，FileJobConflictDialogFragment 本批补 TextUtils 导入、其余沿用既有导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int、大小字节仍 Long 由既有格式化管），构造数据类未新增（沿用 FileItemSet 既有集合与 plurals 资源，未另行构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单文件删除长名正文截尾可读且按钮不被挤压、重命名长名输入单行滚动编辑且错误提示可见、冲突对话框两副行等高单行可分辨、搜索计数与通知进度口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.224/379、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件对话框展示层截断与布局单行、删除重命名与冲突处理语义不变）、向后兼容（搜索结果、筛选入口、重命名与新建、删除确认、冲突三动作均不变）。
+
+### 第338批：归档浏览与文件详情对话框 UI 复查（1.10.225/380）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（archive browse compressed entry long name size subtitle breadcrumb properties dialog long path hash copy button extract progress result）与 explain FilePropertiesBasicTabFragment 定位 FilePropertiesTabFragment 与基本/权限/媒体/APK 页、ArchiveLimits 与 FileListAdapter 归档行、BreadcrumbLayout 与布局、FileHashDialog 与 FileHash、FileJobNotificationRules 解压进度，再回源码核对长条目名与副行、面包屑长段、详情长路径与长哈希与复制钮、详情行重复、解压结果长文案。第243/245/250/291批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-详情行长路径与长摘要无行数上限多行撑高】FilePropertiesTabFragment.ViewBuilder 以无 maxLines 与省略声明的只读输入框整值写入，长父目录路径、长归档条目全名、SELinux 上下文与多字符媒体字段可多行撑高详情框遮挡后续行（APK 摘要已由第245批 digestLine 只显首条，此处为各页通病收口）。修法：FilePropertiesText 新增 displayLineCount338 纯逻辑（56 字内一行、120 字内两行、其上三行封顶，手工复算分档），ViewBuilder 绑定层统一设行数上限与末尾省略；原值仍可选中复制语义与各页字段拼接口径不变。
+2. 【真实，已修-归档长条目名整名进固定高行与副行重叠】FileListAdapter 归档行只调 displayEntryName 取末段，长条目名整名进单行名行（布局 singleLine 但无字符截断，系统居中省略不可控且扩展名常被截），与下方时间加大小副行在固定高两行内互相挤压难分辨；既有 truncateEntryName 自第243批有单测但从未接入列表行。修法：ArchiveLimits 新增 displayListEntryName338（末段名再走既有截断、上限 48 字省略号开头保短扩展名），适配器归档分支改走该口径；短名与目录尾段、加密副行与大小口径不变。
+3. 【真实，已修-哈希结果长文件名与错误长路径消息无行数上限撑框】FileHashDialog 结果行以长文件名拼 resultText 后无行数上限整行显示，长名多行挤压复制钮与比对输入框；错误行直拼异常全量消息（含长绝对路径）同理撑高弹窗。修法：FileHash 新增 errorText338 纯逻辑（120 字内原样、超限保留首尾省略号连共 120 字），失败文案改走该口径；结果行与错误行均加三行椭圆上限，复制仍走完整十六进制串（第291批口径不变），复制钮本为独立行不与文本同行挤压无需改位。
+4. 【核查合格不改-面包屑长段、详情行重复、解压进度结果、次要文字对比度】面包屑项布局已声明单行末尾省略且 BreadcrumbLayout 为横滑容器并经第328批滚至选中项，长段横滑可达不撑栏；详情名称行与标题同名重复已由第245批 shouldOmitNameRow 门控、类型行第245批 typeLine 去重、APK 摘要多条第245批 digestLine 只显首条加计数、基本页归档文件行与归档条目行分工为容器与条目两层非同值重复；解压进度与结果已由第243/250批收口为正文只报尾段名、标题承载总数、单文件标题经 displaySourceName 截断保扩展名，无第二进度源双报与长路径全量；列表副行与详情行标签走 textColorSecondary 主题色，名行主色，深浅两模式随系统主题切换均可辨。不硬改。
+
+#### 单测与约束核对
+- 新增 fileproperties/BmeBatch338ArchiveDetailTest（3 test，纯逻辑无需 Robolectric）：手工复算详情行数分档（空与 56 一行、57 与 120 两行、121 与 500 三行）、归档列表名长条目截断（64 字经 48 上限省略号开头保 .txt 共 48 字）与短名回归、哈希错误文案截断（短原样、120 原样、121 与 127 字消息共 120 字含省略号且保留尾段）。局部变量先声明后用，跨包 import 已核（FileListAdapter 沿用既有 ArchiveLimits 导入，FilePropertiesTabFragment 同包 FilePropertiesText 既有符号，FileHashDialog 沿用既有 FileHash 与 TextOverflow 导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（字符数与字节数分开、计数 Int），构造数据类未新增（沿用 ArchiveLimits 既有纯函数与 FileHash 既有对象，未另行构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：详情页长路径行三行内椭圆不遮挡后续行且可复制原值、归档长条目列表行保扩展名可读且副行不被挤压、哈希长名结果与长路径错误三行内可读且复制得完整串、面包屑横滑与解压通知口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.225/380、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地与归档展示层截断与行数上限、哈希流式读取与敏感标记口径不变、详情与归档浏览语义不变）、向后兼容（归档浏览、面包屑导航、详情各页字段、哈希计算与比对均不变）。

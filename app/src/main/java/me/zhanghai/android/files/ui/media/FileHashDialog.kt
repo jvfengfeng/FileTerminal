@@ -132,7 +132,7 @@ object FileHashDialog {
                     errorText = "已取消计算"
                     progressText = null
                 } catch (e: Exception) {
-                    errorText = "计算失败：${e.message ?: "文件被删或读取出错"}"
+                    errorText = "计算失败：" + FileHash.errorText338(e.message ?: "文件被删或读取出错")
                     progressText = null
                 } finally {
                     computing = false
@@ -159,7 +159,7 @@ object FileHashDialog {
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { cancelCompute() }) { Text("取消计算") }
             } else if (resultHex != null) {
-                Text(FileHash.resultText(source.fileName, FileHash.displayHex(resultHex!!), resultSize), style = MaterialTheme.typography.bodySmall)
+                Text(FileHash.resultText(source.fileName, FileHash.displayHex(resultHex!!), resultSize), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 // 第194批：哈希结果经系统剪贴板复制（Compose ClipboardManager 不能写敏感标记）；保险箱来源标敏感，本地来源普通
                 Button(onClick = { clipboardManager.copyText(FileHash.copyHex(resultHex!!), clipboardContext, sensitive = me.zhanghai.android.files.util.ClipboardPasteRules.shouldMarkHashSensitive(source is HashSource.Vault)) }) { Text("复制") }
@@ -183,7 +183,7 @@ object FileHashDialog {
                 }
             } else {
                 if (errorText != null) {
-                    Text(errorText!!, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Text(errorText!!, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
                 }
                 Button(onClick = { startCompute() }) { Text("开始计算") }

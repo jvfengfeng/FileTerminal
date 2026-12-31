@@ -75,6 +75,12 @@ object ArchiveLimits {
         return if (cut.length > cap) (name.substring(0, cap - 1) + '\u2026') else cut
     }
 
+    // 第338批：归档列表行展示名纯逻辑——末段名再走既有单行截断，长条目名在固定高两行行内省略号开头保短扩展名，不再以整名撑开与副行重叠；短名与目录尾段口径不变。
+    const val LIST_ENTRY_NAME_MAX_CHARS: Int = 48
+
+    fun displayListEntryName338(entryName: String?): String =
+        truncateEntryName(displayEntryName(entryName), LIST_ENTRY_NAME_MAX_CHARS)
+
     /** 描述行尾加密标记文本：加密条目返回标记字（含既有锁形图标并行），普通条目为空串。 */
     fun encryptedSuffix(isEncrypted: Boolean): String = if (isEncrypted) " · 加密" else ""
 

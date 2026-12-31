@@ -379,7 +379,7 @@ class FileListAdapter(
             }
         }
         // 第243批：归档条目名只显末段（全相对路径行内截断不可读），普通路径原名不变
-        holder.nameText.text = if (path.isArchivePath) ArchiveLimits.displayEntryName(file.name) else file.name
+        holder.nameText.text = if (path.isArchivePath) ArchiveLimits.displayListEntryName338(file.name) else file.name
         holder.descriptionText?.text = if (isDirectory) {
             // 第243批：目录条目（归档内目录同口径）显子项计数文本由调用方计数口径传入时才有内容，
             // 本行无计数缓存时保持原空描述（AutoGoneTextView 自动隐藏），不以 0 项冒充未知

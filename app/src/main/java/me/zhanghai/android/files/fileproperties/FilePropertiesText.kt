@@ -80,6 +80,21 @@ object FilePropertiesText {
         return if (rest <= 0) first else first + " × " + (rest + 1) + " · 其余 " + rest
     }
 
+    // 第338批：详情行长值展示行数纯逻辑。长路径与长条目名与长签名摘要原以整值流入无行数上限的只读输入框多行撑高详情框并遮挡后续行；
+    // 此口径按字符数分档一行至三行，超出三行由绑定层椭圆化收口（可选中复制原值语义不变，只限展示行数）。
+    fun displayLineCount338(text: String?): Int {
+        val len = text?.length ?: 0
+        return when {
+            len <= DETAIL_LINE_ONE_MAX_CHARS -> 1
+            len <= DETAIL_LINE_TWO_MAX_CHARS -> 2
+            else -> DETAIL_LINE_MAX_LINES
+        }
+    }
+
+    const val DETAIL_LINE_ONE_MAX_CHARS: Int = 56
+    const val DETAIL_LINE_TWO_MAX_CHARS: Int = 120
+    const val DETAIL_LINE_MAX_LINES: Int = 3
+
     fun sumFolderSizes(sizes: Collection<Long>): Long = sizes.fold(0L) { acc, s -> saturatingAdd(acc, s) }
 
     // Folder contents size contribution (batch 316): directories contribute 0 (platform dependent),

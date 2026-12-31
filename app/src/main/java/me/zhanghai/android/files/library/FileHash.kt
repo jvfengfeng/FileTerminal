@@ -81,6 +81,18 @@ object FileHash {
     /** 复制口径：永远复制完整十六进制串（trim 后），不以展示截断串代替。 */
     fun copyHex(hex: String?): String = hex.orEmpty().trim()
 
+    // 第338批：哈希错误行展示纯逻辑。失败消息直拼异常全量文案（含长绝对路径）于无行数上限文本中撑高弹窗并挤压比对区；
+    // 此口径保留首尾各段（路径尾段最具可读性），超上限省略号连，短消息原样。
+    const val ERROR_TEXT_MAX_CHARS: Int = 120
+
+    fun errorText338(message: String?): String {
+        val raw = message?.trim().orEmpty()
+        if (raw.length <= ERROR_TEXT_MAX_CHARS) return raw
+        val head = (ERROR_TEXT_MAX_CHARS - 1) / 2
+        val tail = ERROR_TEXT_MAX_CHARS - 1 - head
+        return raw.substring(0, head) + '\u2026' + raw.substring(raw.length - tail)
+    }
+
     class CancelledException : Exception("哈希计算已取消")
     class LockedException : Exception("保险箱已上锁，哈希计算已中止")
 
