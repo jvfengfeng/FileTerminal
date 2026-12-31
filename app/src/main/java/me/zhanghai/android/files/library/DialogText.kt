@@ -83,6 +83,10 @@ object DialogText {
         return "\u2026" + raw.takeLast(limit - 1)
     }
 
+    // 第337批：删除确认正文长文件名纯逻辑——单文件删除正文拼入全名，超 28 字保尾段加短扩展名截断（与第253批预览行同口径）。
+    // 完整名仍在列表行与属性中可查，此函数只收口确认正文一段；短名与恰界原样，空回空串。
+    fun confirmNameText337(name: String?): String = previewNameText(name)
+
     // 第334批：对话框标题长名同源纯逻辑——标题后缀与组名拼装收口，组名超限截尾保标题可读（不改组名权威数据）。
     fun dialogTitleWithName(prefix: String, name: String?): String {
         val safePrefix = prefix.trim()

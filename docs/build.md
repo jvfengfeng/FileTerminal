@@ -5858,3 +5858,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 navigation/BmeBatch336SettingsStdTest（3 test，纯逻辑无需 Robolectric）：手工复算摘要五档（单地址原样、多地址中点拼接、空项过滤、空列表空串、长串尾段省略号共 40 字）、对话框标题四档（短名拼前缀、空名只前缀、空前缀只名、30 字长名截 27 字加省略号）、摘要门控与抽屉标题及 parse 回归。局部变量先声明后用，跨包 import 已核（StandardDirectoryPreference 本批补 TextUtils 与 TextView 导入、SettingValueRules 同 settings 包既有符号，StandardDirectoryListPreferenceFragment 沿用既有 StandardDirectoryPaths 与 LinearLayout 导入未新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度与宽度均 Int），构造数据类参数表已核（StandardDirectory 既有四参构造与 parse 返回 LinkedHashMap，未另行构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：标准文件夹设置行多地址单行不撑高且铅笔开关不被挤出、窄屏对话框两按钮竖排可触达且宽屏横排原样、长自定义名标题截尾可读、抽屉多地址条目与设置行开关状态不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.223/378、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅设置展示层拼接截断与布局竖排、地址持久化与 setPaths 口径不变）、向后兼容（设置行标题、编辑对话框地址行与保存、抽屉标准文件夹入口均不变）。
+
+### 第337批：搜索结果与文件操作对话框 UI 复查（1.10.224/379）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（search results long file name path subtitle result count filter rename dialog extension delete confirm long name list copy move progress conflict compare）与 explain FileListFragment 定位 SearchFilter、FileItemDescription、RenameFileDialogFragment 与 NameDialogFragment、ConfirmDeleteFilesDialogFragment、FileJobConflictDialogFragment 与布局、FileJobNotificationRules，再回源码核对搜索行名与路径、重命名输入、删除确认正文、复制移动通知进度、冲突两行对比。第117/239/243/248/250/253/261/283批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-单文件删除确认正文长文件名全量拼入撑框】ConfirmDeleteFilesDialogFragment 单文件分支以 getString 拼入完整 file.name，长名在正文无省略横贯对话框并挤压后续按钮行（多选分支只报计数无此问题）。修法：DialogText 新增 confirmNameText337 纯逻辑（转发第253批 previewNameText 同口径：超 28 字省略号开头保留尾段加短扩展名），单文件正文改走该口径；完整名仍在列表行可查，删除与永久删除动作、计数分支不变。
+2. 【真实，已修-重命名与新建名输入长名无限行可撑高对话框】共享 name_dialog_name_include 的 nameEdit 无 maxLines 与省略声明，粘贴或长默认名时输入框可多行撑高并挤压下方校验错误行与确定按钮（与冲突对话框 nameEdit 的 maxLines 1 口径不一致）。修法：输入框加 maxLines 1 与末尾省略（水平滚动编辑不受影响）；初选 baseName、错误洁净与归一校验（第159/314批）与创建归档共用同一 include 的口径不变。
+3. 【真实，已修-冲突对话框两文件副行缺绑定层单行收口】目标与源两行副行（时间加大小）在布局已声明末尾省略与单行，但绑定层未再收口，主题覆盖回归后副行可多行挤高固定高对比行、两行高度不对齐难分辨。修法：bindFileItem 对两副行统一设末尾省略与单行后再赋值，布局声明保留；标题中点省略区分、图标与角标、一行时间加大小拼接口径不变。
+4. 【核查合格不改-搜索行名路径与计数筛选、复制移动进度去重、次要文字对比度】搜索与普通列表共用同一行布局：名行单行省略（Lint 注 middle 省略不可达故单行行截）、副行时间加大小单行省略、归档名走第243批末段名，搜索结果无全路径副行与名行同词重复；结果计数由第239批 subtitleLine 只补符合数与筛选摘要、无筛选不重复报共项，第261批展开态标题收口、第283批计数钳制与路径去重在案；复制移动进度通知已由第243/250批收口为标题承载总数、正文只报当前尾段名、无速度剩余第二进度源，全仓无对话框内进度框与之双报；文件行与冲突副行走 textColorSecondary 主题色，名行主色，深浅两模式随系统主题切换均可辨。不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch337SearchFileOpsTest（2 test，纯逻辑无需 Robolectric）：手工复算确认名五档（短名原样、恰 28 原样、长名保尾段加 .jpg 共 28、无扩展名尾截共 28、空回空串）、预览行同口径与多文件进度只报尾段名回归。局部变量先声明后用，跨包 import 已核（ConfirmDeleteFilesDialogFragment 本批补 DialogText 导入，FileJobConflictDialogFragment 本批补 TextUtils 导入、其余沿用既有导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（长度 Int、大小字节仍 Long 由既有格式化管），构造数据类未新增（沿用 FileItemSet 既有集合与 plurals 资源，未另行构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：单文件删除长名正文截尾可读且按钮不被挤压、重命名长名输入单行滚动编辑且错误提示可见、冲突对话框两副行等高单行可分辨、搜索计数与通知进度口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.224/379、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件对话框展示层截断与布局单行、删除重命名与冲突处理语义不变）、向后兼容（搜索结果、筛选入口、重命名与新建、删除确认、冲突三动作均不变）。

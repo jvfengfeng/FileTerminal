@@ -14,6 +14,7 @@ import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.show
@@ -33,7 +34,7 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
             } else {
                 R.string.file_delete_message_trash_file_format
             }
-            getString(messageRes, file.name)
+            getString(messageRes, DialogText.confirmNameText337(file.name))
         } else {
             val allDirectories = files.all { it.attributesNoFollowLinks.isDirectory }
             val allFiles = files.none { it.attributesNoFollowLinks.isDirectory }

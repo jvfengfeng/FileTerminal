@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.text.TextUtils
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDialogFragment
@@ -205,6 +206,9 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             .formatShort(descriptionText.context)
         val size = attributes.fileSize.formatHumanReadable(descriptionText.context)
         val descriptionSeparator = getString(R.string.file_item_description_separator)
+        // 第337批：副行单行省略（布局已声明 end 省略与单行，此处绑定层再收口防主题覆盖后多行挤高对比区）
+        descriptionText.ellipsize = TextUtils.TruncateAt.END
+        descriptionText.isSingleLine = true
         descriptionText.text = listOf(lastModificationTime, size).joinToString(descriptionSeparator)
     }
 
