@@ -39,6 +39,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1328,11 +1332,17 @@ private fun PlayerRoot(
 
         if (controlsVisible && !inPip && errorText == null) {
             // 顶部栏
+            // 第355批：横屏挖孔在左短边时返回钮让位（竖屏回0且窗口已竖屏锁定不横屏的界面不受影响；状态栏顶距由 statusBars 兜底）
+            val playerSideInset355 = ResponsiveLayout.landscapeSafeInsetDp(
+                LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp,
+                WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(LayoutDirection.Ltr).value.toInt(),
+                WindowInsets.displayCutout.asPaddingValues().calculateRightPadding(LayoutDirection.Ltr).value.toInt()
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(start = (4 + playerSideInset355).dp, end = (4 + playerSideInset355).dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = {
@@ -1398,12 +1408,17 @@ private fun PlayerRoot(
             }
 
             // 底部栏
+            // 第355批：手势条/三键导航条与挖孔底部让位（bottomSafeInset 取较大），横屏挖孔侧左右同步留白
+            val playerBottomInset355 = ResponsiveLayout.bottomSafeInsetDp(
+                WindowInsets.systemBars.asPaddingValues().calculateBottomPadding().value.toInt(),
+                WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding().value.toInt()
+            )
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .padding(start = (12 + playerSideInset355).dp, end = (12 + playerSideInset355).dp, top = 4.dp, bottom = (4 + playerBottomInset355).dp)
             ) {
                 Slider(
                     value = if (userSeeking) sliderValue else position.coerceAtMost(

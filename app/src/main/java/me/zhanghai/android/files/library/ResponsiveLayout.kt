@@ -76,6 +76,27 @@ object ResponsiveLayout {
         return if (screenWidthDp <= 0) cap else minOf(screenWidthDp, cap)
     }
 
+    /**
+     * 第355批：系统栏与挖孔安全区横向留白（dp）：仅横屏且安全区在横向存在（left 或 right 非零）时取较大侧，
+     * 供播放器顶栏返回钮与底栏左右两端让位；竖屏（挖孔在顶部短边）或无横向挖孔时回 0。
+     * 调用方以 WindowInsets.displayCutout.getSafeInsetLeft/Right 的 dp 值（已钳非负）传入。
+     * 例：横屏左挖孔 88 right 0 -> 88；两边 40 与 64 -> 64；竖屏 0 与 0 -> 0；负数按 0。
+     */
+    fun landscapeSafeInsetDp(isLandscapeWidthGtHeight: Boolean, leftDp: Int, rightDp: Int): Int {
+        if (!isLandscapeWidthGtHeight) return 0
+        val left = leftDp.coerceAtLeast(0)
+        val right = rightDp.coerceAtLeast(0)
+        return maxOf(left, right)
+    }
+
+    /**
+     * 第355批：底部安全区让位（dp）：取系统栏与挖孔底部安全区的较大者并钳非负下限 0，
+     * 供播放器底部控制栏让开手势条/三键导航条；未测量或双负回 0。
+     * 例：手势条 16 挖孔底 0 -> 16；三键 48 挖孔底 12 -> 48；双 0 -> 0。
+     */
+    fun bottomSafeInsetDp(systemBarBottomDp: Int, cutoutBottomDp: Int): Int =
+        maxOf(systemBarBottomDp.coerceAtLeast(0), cutoutBottomDp.coerceAtLeast(0))
+
     /** 工具栏行是否需要横滑（窄屏）：控件需求宽 > 可用宽时需要横滑。需求<=0 或可用<=0 按可用测量回退不需要。 */
     fun needsHorizontalScroll(requiredWidthDp: Int, availableWidthDp: Int): Boolean {
         if (requiredWidthDp <= 0 || availableWidthDp <= 0) return false
