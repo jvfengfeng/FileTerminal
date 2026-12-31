@@ -88,6 +88,17 @@ object FileJobNotificationRules {
     fun monotonicProgress(previousReported: Int, currentProgress: Int): Int =
         maxOf(previousReported.coerceAtLeast(0), currentProgress.coerceAtLeast(0))
 
+    // 第346批：任务错误对话框技术细节纯逻辑——创建与压缩失败此前把异常全串直拼进消息，长异常可撑高对话框挤压按钮；
+    // 此口径 trim 后超 120 字首尾省略连（与第341批失败钳制同口径），短串与空串口径不变，完整异常仍在日志中可查。
+    const val MAX_JOB_ERROR_CHARS: Int = 120
+    fun jobErrorDetail346(message: String?): String {
+        val raw = message?.trim().orEmpty()
+        if (raw.length <= MAX_JOB_ERROR_CHARS) return raw
+        val head = (MAX_JOB_ERROR_CHARS - 1) / 2
+        val tail = MAX_JOB_ERROR_CHARS - 1 - head
+        return raw.substring(0, head) + "…" + raw.substring(raw.length - tail)
+    }
+
     fun isStructuredFeedback(text: String?): Boolean {
         val safe = text.orEmpty()
         return safe.contains("失败")

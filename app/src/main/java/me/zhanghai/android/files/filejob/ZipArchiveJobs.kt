@@ -121,7 +121,7 @@ class ZipCompressFileJob(
         val shown = FileJobNotificationRules.displaySourceName(curFile.name.ifEmpty { current })
         val scaled = FileJobNotificationRules.scaledProgress(total, transferred)
         postNotification(
-            getString(R.string.file_job_archive_notification_title_one_format, shown, target.fileName.toString()),
+            getString(R.string.file_job_archive_notification_title_one_format, shown, FileJobNotificationRules.displaySourceName(target.fileName.toString())),
             getString(R.string.file_job_transfer_size_notification_text_one_format, transferred.toString(), total.toString()),
             null, null,
             scaled.first,

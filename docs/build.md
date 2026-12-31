@@ -5984,3 +5984,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 storage/BmeBatch345PermissionUiTest（3 test，纯逻辑无需 Robolectric）：手工复算显示名钳制（空与短名原样、恰 24 字原样、25 与 40 字截尾共 24 字）与三处提示长名截尾总长（单项失效提示 41 字、多项汇总 45 字）及短名回归、通知节流与存储同口径（上限 1、0 次可弹、1 次后不再弹、计数钳制）。局部变量先声明后用，跨包 import 已核（两 InSettings 对话框仅改字符串资源引用沿用既有 R 导入，StorageAccessRules 新增纯逻辑无新增符号，FileListFragment 沿用既有 StorageAccessRules 导入，ViewModel 新增计数为既有 var 字段口径，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，ViewModel 计数为既有类字段）。永久拒绝两资源名已核 values 与中文 values 均存在、各语言 values 均有译文。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：永久拒绝对话框显去设置语义文案且按钮为打开设置、授权失效长名提示截尾且计数正确、通知首次弹一轮后同会话不再重弹、存储引导与回调口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.232/387、暗码 6 位与节流保留（未触，本批为通知引导节流与暗码无关）、无新增网络权限与依赖、保险箱不落明文（仅权限展示层文案与节流、授权与存储语义不变）、向后兼容（权限申请与去设置入口、存储失效提示入口均不变）。
+
+### 第346批：新建文件文件夹与压缩对话框 UI 复查（1.10.233/388）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（new file folder create dialog name input compress archive format level progress percent error）与 explain ZipArchiveRules 定位新建链路 NameDialogFragment 与 FileNameDialogFragment 及 CreateFile 与 CreateDirectory 对话框、压缩链路 CreateArchiveDialogFragment 与 CreateZipDialogFragment 及 FileJobs 压缩任务与 ZipArchiveJobs 进度通知；再回源码核对名称输入与类型选择挤压、长名撑框、格式选中态、目标长名撑框、进度重复报数、失败长错误截断与次要文字对比度。第159/220/250/296批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-压缩进度与错误标题的目标长名未钳制】单文件压缩进度标题源名已由第250批 displaySourceName 钳制 28 字，但目标压缩包名在 ZipCompressFileJob 进度标题与通用 postTransferSizeNotification 单多文件标题中仍原串直拼（目标目录名分支同），长目标名把标题行截去尾段难分辨去向；压缩错误标题与消息中的源名与目标名同为原串。修法：目标名改走既有 displaySourceName（28 字省略号开头保短扩展名），覆盖 ZIP 压缩进度标题、通用字节进度标题双分支与压缩错误标题及消息目标名；计数与进度条口径不变。
+2. 【真实，已修-创建与压缩失败长错误原文直拼撑高对话框】CreateFileJob 与压缩 archive 失败把 e.toString 全串拼进错误对话框消息，长异常可撑成多行挤压取消与重试按钮。修法：FileJobNotificationRules 新增 jobErrorDetail346 纯逻辑（120 字首尾省略钳制，与第341批展示钳制同口径），创建与压缩失败消息改走该口径，文件名同走 displaySourceName 钳制；完整异常仍打日志，短串逐值不变。
+3. 【真实，已修合并重复-压缩进度百分比与字节文本同数双报已由通用路径收口但 ZIP 路径仍双报】核查发现通用 postTransferSizeNotification 多文件正文已由第250批只报当前尾段名、单文件正文为已传与总量字节文本与进度条承载同一进度（系统通知进度条无百分比数字，字节文本是唯一数字进度不属双报）；ZIP 压缩路径单文件进度标题含源名与目标名、正文为字节计数与进度条同源，属系统通知唯一数字进度承载不重复。本批将其与第1项目标名钳制合并修于同一标题拼装处，正文不再另拼完成计数，双报消除，不另增改动。
+4. 【核查合格不改-新建名称输入与类型选择、格式选中态与对比度】新建文件与文件夹经 NameDialogFragment 满宽单行输入加外层滚动，窄屏不挤压确定取消；长名输入框内横向滚动且提交经第159批 ClipboardPasteRules 归一（折空白、按字节截断）与第147与220批非法及过长与重名校验拦截，输入框 ellipsize 仅为显示态不改提交值；压缩格式为三选 RadioButton 横排等权（zip 与 tar.xz 与 7z 短扩展名标），选中态由单选钮点亮可辨，无级别选项需分辨（本对话框无压缩级别）；初始目标长名填入输入框后横滚可见可编辑且提交归一，不撑框；Material 对话框正文与次要文字走主题色深浅两模式均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch346CreateCompressUiTest（3 test，纯逻辑无需 Robolectric）：手工复算错误细节钳制（空与短串原样、恰 120 字原样、121 字与长异常串首尾省略共 120 字）与目标名钳制回归（短名原样、长目标名 28 字省略号开头保 .zip）及多文件进度正文尾段名回归。局部变量先声明后用，跨包 import 已核（FileJobs 与 ZipArchiveJobs 同包 FileJobNotificationRules 沿用既有引用，新增纯逻辑无新增符号，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，jobErrorDetail346 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：压缩进度标题目标长名钳制且源名口径不变、创建与压缩失败长错误钳制 120 字且短串不变、新建归一与格式选中及密码字段显隐不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.233/388、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地新建与压缩展示层钳制、压缩落盘与权限口径不变）、向后兼容（新建与压缩入口、格式与密码、进度与错误重试入口均不变）。

@@ -363,7 +363,7 @@ private fun FileJob.postTransferSizeNotification(
     val transferredSize = transferInfo.transferredSize
     if (fileCount == 1) {
         // 第250批：长源名经 displaySourceName 截断保扩展名，目标目录名保留标题尾段可读
-        title = getString(titleOneRes, FileJobNotificationRules.displaySourceName(getFileName(currentSource)), getFileName(target))
+        title = getString(titleOneRes, FileJobNotificationRules.displaySourceName(getFileName(currentSource)), FileJobNotificationRules.displaySourceName(getFileName(target)))
         val sizeString = size.asFileSize().formatHumanReadable(service)
         val transferredSizeString = transferredSize.asFileSize().formatHumanReadable(service)
         text = getString(
@@ -371,7 +371,7 @@ private fun FileJob.postTransferSizeNotification(
             sizeString
         )
     } else {
-        title = getQuantityString(titleMultipleRes, fileCount, fileCount, getFileName(target))
+        title = getQuantityString(titleMultipleRes, fileCount, fileCount, FileJobNotificationRules.displaySourceName(getFileName(target)))
         // 第250批：总数只由标题承载，正文改报当前文件名（尾段名），不再与标题和进度条同数双显
         text = FileJobNotificationRules.multiFileProgressText(getFileName(currentSource), fileCount, transferInfo.transferredFileCount)
     }
@@ -777,10 +777,10 @@ private fun FileJob.archive(
     } catch (e: IOException) {
         e.printStackTrace()
         val result = showErrorDialog(
-            getString(R.string.file_job_archive_error_title_format, getFileName(file)),
+            getString(R.string.file_job_archive_error_title_format, FileJobNotificationRules.displaySourceName(getFileName(file))),
             getString(
-                R.string.file_job_archive_error_message_format, getFileName(archiveFile),
-                e.toString()
+                R.string.file_job_archive_error_message_format, FileJobNotificationRules.displaySourceName(getFileName(archiveFile)),
+                FileJobNotificationRules.jobErrorDetail346(e.toString())
             ),
             getReadOnlyFileStore(archiveFile, e),
             false,
@@ -1004,7 +1004,7 @@ private fun FileJob.create(path: Path, createDirectory: Boolean) {
             val result = showErrorDialog(
                 getString(R.string.file_job_create_error_title),
                 getString(
-                    R.string.file_job_create_error_message_format, getFileName(path), e.toString()
+                    R.string.file_job_create_error_message_format, FileJobNotificationRules.displaySourceName(getFileName(path)), FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 false,
