@@ -10,14 +10,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
-        android:id="@+id/action_delete"
-        android:orderInCategory="100"
-        android:title="@string/delete"
-        app:showAsAction="never" />
-
-    <item
         android:id="@+id/action_share"
         android:orderInCategory="100"
         android:title="@string/share"
+        app:showAsAction="never" />
+
+    <!-- 第374批：删除（危险操作）排溢出菜单末位，与分享等普通操作拉开距离防误触，分类口径见 ImageViewerRules.isDangerousAction374 -->
+    <item
+        android:id="@+id/action_delete"
+        android:orderInCategory="200"
+        android:title="@string/delete"
         app:showAsAction="never" />
 </menu>

@@ -92,6 +92,14 @@ object ImageViewerRules {
     // 单张不设副标题（页码 1/1 与文件名标题同为单图上下文，唯一价口径在此锁定）。
     fun shouldShowSubtitle(totalCount: Int): Boolean = totalCount > 1
 
+    // 第374批：查看器操作危险级分类纯逻辑——删除为危险操作（移入回收站），分享为普通操作；
+    // 此口径仅按菜单项 id 归类，界面据此把危险项排到溢出菜单末位并用危险色区分，普通项原样。
+    fun isDangerousAction374(itemId: Int, deleteItemId: Int): Boolean = itemId == deleteItemId
+
+    /** 第374批：查看器操作菜单项排序纯逻辑——普通项在前、危险项殿后（稳定排序保持同级相对序），供菜单定义顺序对齐。 */
+    fun sortActions374(itemIds: List<Int>, deleteItemId: Int): List<Int> =
+        itemIds.sortedWith(compareBy({ isDangerousAction374(it, deleteItemId) }, { itemIds.indexOf(it) }))
+
     // 第286批：双击缩放上限钳制纯逻辑。大图视图 onReady 后把双击缩放设为 cropScale（填充屏）；
     // 长图贴边填充时 cropScale 可能远小于 1，SubsamplingScaleImageView 默认上限 2 倍经其内部
     // 按 minScale 相对放大，长图双击可被放大到脱离整图可读范围且无回钳；此口径把双击倍率
