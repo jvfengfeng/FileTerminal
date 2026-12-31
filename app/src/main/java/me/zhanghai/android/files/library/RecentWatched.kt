@@ -47,5 +47,9 @@ object RecentWatched {
     fun forScope(entries: List<RecentWatchedEntry>, scope: String): List<RecentWatchedEntry> =
         entries.filter { MediaLibrary.keyScope(it.key) == scope }
 
+    // 第339批：视频最近观看清空确认文案纯逻辑——条数与进度一并清空的后果在执行前一次说清，避免误触无确认全清（分组与文件本身不受影响与清除最近浏览同口径）。
+    fun clearConfirmText339(count: Int): String =
+        "确定清空全部 " + count.coerceAtLeast(0) + " 条观看记录吗？每条的播放进度会一并清空回到未开始，分组和视频文件本身不受影响。"
+
     fun lineOf(entry: RecentWatchedEntry): String = if (entry.watched) "已看完" else "进度 " + entry.percent + "%"
 }

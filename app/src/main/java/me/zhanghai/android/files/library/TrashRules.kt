@@ -132,6 +132,18 @@ object TrashRules {
         return days.toInt().coerceIn(0, maxDays)
     }
 
+    // 第339批：回收站原父目录展示纯逻辑——父目录只显一行的既有省略在 Compose 端按尾截丢根段，本口径在纯逻辑层中段省略保首尾（根段与近端目录同读，总长 44）；
+    // 44 以内原样、空白回空串、单段路径原样，与 displayParentPath 分工：后者只定父目录，前者再定单行展示形态。
+    const val PARENT_PATH_MAX_CHARS: Int = 44
+
+    fun displayParentPath339(originalPath: String?): String {
+        val parent = displayParentPath(originalPath)
+        if (parent.length <= PARENT_PATH_MAX_CHARS) return parent
+        val head = (PARENT_PATH_MAX_CHARS - 1) / 2
+        val tail = PARENT_PATH_MAX_CHARS - 1 - head
+        return parent.substring(0, head) + '\u2026' + parent.substring(parent.length - tail)
+    }
+
     /** 删除时刻与剩余状态拼接纯逻辑：过期显已过期待清理，时钟回拨按已删除天数钳制不显负数，
      *  deletedAt 非正（未知时间）时仅显状态字，避免与既有未知时间文案叠床。 */
     fun deletedStatusText(deletedAtText: String?, isDirectory: Boolean, deletedAt: Long, nowMs: Long): String {

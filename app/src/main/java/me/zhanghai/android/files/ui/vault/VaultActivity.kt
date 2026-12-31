@@ -1403,7 +1403,7 @@ private fun VaultBrowserScreen(
         AlertDialog(
             onDismissRequest = { purgeTrashNode = null },
             title = { Text("彻底删除") },
-            text = { Text("确定彻底删除“" + node.name + "”吗？此操作不可恢复。") },
+            text = { Text("确定彻底删除“" + DialogText.confirmNameText337(node.name) + "”吗？此操作不可恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     purgeTrashNode = null

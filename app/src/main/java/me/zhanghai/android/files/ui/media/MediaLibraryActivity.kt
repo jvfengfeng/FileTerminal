@@ -317,6 +317,7 @@ private fun MediaLibraryRoot(
     var showTopOverflow by remember { mutableStateOf(false) }
     var showRandomOne by remember { mutableStateOf(false) }
     var showRecentWatched by remember { mutableStateOf(false) }
+    var confirmClearWatched by remember { mutableStateOf(false) }
     var randomOneEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var randomOneAllEntries by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
     var randomOneCandidates by remember { mutableStateOf<List<MediaEntry>>(emptyList()) }
@@ -934,14 +935,30 @@ private fun MediaLibraryRoot(
             confirmButton = {
                 Row {
                     if (list.isNotEmpty()) {
-                        TextButton(onClick = {
-                            if (MediaLibrary.clearRecentWatched(dataScope) > 0) notify("已清空全部观看记录")
-                            showRecentWatched = false
-                        }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+                        // 第339批：清空观看记录先确认再执行（与同页清除最近浏览同口径），避免误触全清进度不可恢复
+                        TextButton(onClick = { confirmClearWatched = true }) { Text("清空", color = MaterialTheme.colorScheme.error) }
                     }
                     TextButton(onClick = { showRecentWatched = false }) { Text("关闭") }
                 }
             }
+        )
+    }
+
+    if (confirmClearWatched) {
+        val watchedList = remember(version, dataScope) { MediaLibrary.recentWatchedOf(dataScope) }
+        AlertDialog(
+            onDismissRequest = { confirmClearWatched = false },
+            title = { Text("清空观看记录") },
+            text = { Text(RecentWatched.clearConfirmText339(watchedList.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearWatched = false
+                    val cleared = MediaLibrary.clearRecentWatched(dataScope)
+                    if (cleared > 0) notify("已清空全部观看记录")
+                    showRecentWatched = false
+                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearWatched = false }) { Text("取消") } }
         )
     }
 

@@ -162,7 +162,7 @@ private fun TrashRoot(onExit: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("彻底删除") },
-            text = { Text("确定彻底删除“" + DialogText.ellipsizeOneLine(entry.name) + "”吗？删除后无法恢复，媒体库中的过期记录将在下次检测时清除。") },
+            text = { Text("确定彻底删除“" + DialogText.confirmNameText337(entry.name) + "”吗？删除后无法恢复，媒体库中的过期记录将在下次检测时清除。") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
@@ -211,7 +211,7 @@ private fun TrashEntryRow(entry: TrashRules.Entry, deletedAtText: String, onRest
             Text(CacheUsage.format(entry.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
         // 第244批：第二行只显原父目录（尾段文件名已在上一行标题，避免同名双显与长路径截尾丢名）
-        Text(TrashRules.displayParentPath(entry.originalPath), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(TrashRules.displayParentPath339(entry.originalPath), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             // 第244批：删除时间后并排剩余天数/过期标记（过期条目与未过期同形不可分的问题文字化）
             Text(TrashRules.deletedStatusText(deletedAtText, entry.isDirectory, entry.deletedAt, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
