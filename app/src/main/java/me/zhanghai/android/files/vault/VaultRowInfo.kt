@@ -87,6 +87,21 @@ object VaultRowInfo {
      *  此口径副行尾追加置顶字与图标并行可分；未置顶空串，非置顶行逐字不变。 */
     fun pinnedSuffix(isPinned: Boolean): String = if (isPinned) " · 已置顶" else ""
 
+    // 第333批：多选顶栏窄屏横滑门控纯逻辑——顶栏动作总宽超可用宽时整行横滑触达远端按钮；本函数只判是否需要横滑。
+    fun shouldScrollSelectionBar333(contentWidthDp: Int, barWidthDp: Int): Boolean =
+        contentWidthDp.coerceAtLeast(0) > barWidthDp.coerceAtLeast(0) && barWidthDp > 0
+
+    // 第333批：解锁与创建长错误提示收口纯逻辑——只去首尾空白判空转发，不截断权威错误文案（截断交给调用方省略渲染）。
+    fun unlockErrorText333(error: String?): String = error?.trim().orEmpty()
+
+    // 第333批：导入进度当前文件名行文案纯逻辑——文件名与项序同源拼接，名缺失时只显项序；调用方对结果加省略渲染不撑框。
+    fun ingestCurrentLine333(currentName: String, index: Int, total: Int): String {
+        val safeIndex = index.coerceAtLeast(0) + 1
+        val name = currentName.trim()
+        val order = safeIndex.toString() + "/" + total.coerceAtLeast(0)
+        return if (name.isEmpty()) order else name + "（" + order + "）"
+    }
+
     /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
     fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
 }

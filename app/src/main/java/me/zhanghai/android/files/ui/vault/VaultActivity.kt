@@ -37,6 +37,7 @@ import me.zhanghai.android.files.vault.UnlockAuditLog
 import me.zhanghai.android.files.util.ClipboardPasteRules
 import me.zhanghai.android.files.vault.VaultSpaceAnalysis
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.Search
 import me.zhanghai.android.files.core.media.MediaFileClassifier
 import me.zhanghai.android.files.core.media.OpenRouteGuard
@@ -87,6 +88,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -390,8 +392,9 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
             Spacer(Modifier.width(12.dp))
             Text("显示暗码")
         }
-        if (error != null) {
-            Text(error, color = MaterialTheme.colorScheme.error)
+        if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
+            // 第333批：长错误提示两行省略加宽上限，长串不撑出屏外挤压下方按钮（错误文案与节流口径不变）
+            Text(VaultRowInfo.unlockErrorText333(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
         }
         Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -451,8 +454,9 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
-        if (error != null) {
-            Text(error, color = MaterialTheme.colorScheme.error)
+        if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
+            // 第333批：长错误提示两行省略加宽上限，长串不撑出屏外挤压下方按钮（错误文案与节流口径不变）
+            Text(VaultRowInfo.unlockErrorText333(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
         }
         Button(
             onClick = { onUnlock(passcode) },
@@ -752,6 +756,7 @@ private fun VaultBrowserScreen(
                     }
                 },
                 actions = {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     if (selectionMode) {
                         // 第122批：全选判定走纯函数（可见=当前 children 且无筛选叠加；搜索结果列表不走本栏全选），与 selectAll 并集口径同源，避免计数与实际选中大小在 selectedIds 含失效 id 时不一致（pruned 后 selectedNodes.size==children.size 才算全选）
                         val allSelected = TransientSelection.isAllSelected(selectedIds, children.map { it.id })
@@ -842,6 +847,7 @@ private fun VaultBrowserScreen(
                                 )
                             }
                         }
+                    }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -1108,7 +1114,7 @@ private fun VaultBrowserScreen(
                                     )
                                 } else {
                                     Text(
-                                        "${progress.currentName}（${progress.index + 1}/${progress.total}）",
+                                        VaultRowInfo.ingestCurrentLine333(progress.currentName, progress.index, progress.total),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
