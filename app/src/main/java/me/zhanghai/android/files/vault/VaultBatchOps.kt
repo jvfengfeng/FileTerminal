@@ -36,6 +36,15 @@ object VaultBatchOps {
             }
             if (r.reason.isEmpty()) "${r.name}：$kind" else "${r.name}：$kind，${r.reason}"
         }
+        // 第344批：批量结果明细展示纯逻辑——明细行此前全量拼接进 Snackbar，长文件名与失败原因可撑爆通知区且多项失败时整屏不可读；
+        // 此口径每行复用第341批失败钳制（120 字首尾省略），只列前 5 行，余项以未列出计数收尾；明细原始口径 detailLines 不变供对账。
+        fun detailDisplayText344(): String {
+            val lines = detailLines()
+            if (lines.isEmpty()) return ""
+            val shown = lines.take(5).map { VaultBackupRules.displayFailure341(it) }
+            val rest = lines.size - shown.size
+            return if (rest > 0) (shown + "另有 " + rest + " 项未列出").joinToString("\n") else shown.joinToString("\n")
+        }
     }
 
     /** 第182批：批量任务是否已请求取消（纯逻辑）：请求取消后剩余项不再执行。 */

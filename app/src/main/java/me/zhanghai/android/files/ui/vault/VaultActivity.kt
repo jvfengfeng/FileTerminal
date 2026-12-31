@@ -1823,7 +1823,8 @@ private fun VaultBrowserScreen(
                             selectionMode = false
                             selectedIds = emptySet()
                         }
-                        val lines = res.first.headline("删除") + res.first.detailLines().joinToString("\n") .let { if (it.isEmpty()) "" else "\n" + it }
+                        val detailText = res.first.detailDisplayText344()
+                        val lines = res.first.headline("删除") + if (detailText.isEmpty()) "" else "\n" + detailText
                         snackbarHostState.showSnackbar(lines)
                     }
                 }) { Text("删除", color = MaterialTheme.colorScheme.error) }
@@ -1905,7 +1906,7 @@ private fun VaultBrowserScreen(
                                 selectedIds = emptySet()
                             }
                             val preSummary = VaultExportCheck.summarize(checkedExportEntries, summary.success, summary.failedCount)
-                            val detail = summary.detailLines().joinToString("\n")
+                            val detail = summary.detailDisplayText344()
                             snackbarHostState.showSnackbar(preSummary.line() + if (detail.isEmpty()) "" else "\n" + detail)
                         }
                     }

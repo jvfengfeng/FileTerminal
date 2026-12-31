@@ -57,7 +57,8 @@ object LoadFeedback {
     /** 批量进度文案：done/total 在文本未出现前为 0/0 时只显示动词短语，避免「已处理 0/0」。 */
     fun batchProgressLabel(verb: String, done: Int, total: Int, currentName: String): String {
         if (total <= 0) return verb
-        val name = currentName.trim()
+        // 第344批：批量忙碌文案当前名此前原串直拼（节点长名可撑高忙碌对话框），改沿用第256批 28 字截尾口径
+        val name = backupProgressNameText(currentName)
         return if (name.isEmpty()) "$verb $done/$total 项" else "$verb $done/$total 项 · $name"
     }
 }

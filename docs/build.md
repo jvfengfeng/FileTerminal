@@ -5956,3 +5956,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 navigation/BmeBatch343BookmarkUiTest（3 test，纯逻辑无需 Robolectric）：手工复算列表名行（有效 28 字与超限 27 字加省略号、失效 23 字加后缀恰 28 与超限截尾保后缀、空名只显后缀）、编辑路径展示（短原样 trim、长路径中段省略共 64 字保首尾）、删除确认标题（28 字原样与超限省略号开头尾段共 28）及路径副行与抽屉标题回归。局部变量先声明后用，跨包 import 已核（Adapter 沿用既有 BookmarkEntryRules 导入并在绑定处局部判定存在性，Edit 对话框沿用既有 MaterialAlertDialogBuilder 与 BookmarkEntryRules 导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（BookmarkDirectory 既有构造未新增、确认框复用既有 remove 语义仅加前置确认）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：失效书签列表行显后缀且长名保后缀、编辑长路径中段省略首尾可读且保存路径不变、移除书签先确认后删且取消不删、拖动把手与副行去重不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.230/385、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅书签展示层截断与确认、书签存储与导航语义不变）、向后兼容（书签列表与编辑及移除入口、抽屉书签行均不变，删除由即时改为确认后执行）。
+
+### 第344批：打开方式与分享导出界面 UI 复查（1.10.231/386）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（open with chooser app list package name default app always once share export failure long error directory picker）与 explain IntentExtensions 定位系统打开方式链路 IntentExtensions.withChooser 与 FileListFragment.openFileWithIntent、分享链路 ShareAccessRules 与 FileListFragment.shareFiles、保险箱导出链路 VaultBatchOps 与 VaultActivity 批量导出；再回源码核对长应用名与包名副行、默认标记、始终仅此一次挤压、分享失败长错误、导出目录长路径与深浅色对比度。第292/315/341批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-批量导出与批量删除完成明细撑爆 Snackbar】VaultActivity 批量删除与批量导出完成 Snackbar 把 VaultBatchOps.Summary.detailLines 全量以换行拼接显出，长文件名与长失败原因逐项全量拼出可撑成整屏挤压（含原因原文无长度上限）。修法：VaultBatchOps.Summary 新增 detailDisplayText344 纯逻辑（每行复用第341批 displayFailure341 的 120 字首尾省略钳制、只列前 5 行、余项加「另有 N 项未列出」收尾），两处完成 Snackbar 改走该展示口径；原始 detailLines 口径与计数 headline 不变。
+2. 【真实，已修-批量导出与删除忙碌文案长名直拼】LoadFeedback.batchProgressLabel 把当前节点名原串直拼进忙碌对话框文案（节点长名可撑高对话框、挤压进度条区），与第256批备份进度名已截尾口径不一致。修法：batchProgressLabel 改经既有 backupProgressNameText 取名（28 字截尾、trim 后空回空），动词与计数口径不变；备份导出第341批口径不变。
+3. 【真实，已修-单文件分享标题尾截丢失扩展名】ShareAccessRules.shareTitle 超 24 字时保留前 23 字加省略号，单文件长名会把扩展名尾截丢掉，接收方难分辨类型。修法：shareTitle 增加单文件短扩展名保留分支（扩展名不超 8 字时名干截尾加省略号再拼扩展名、共 24 字），无扩展名与过长扩展名回退第292批尾截，多文件标题口径不变。
+4. 【核查合格不改-系统打开方式列表、分享失败文案、导出目录与对比度】打开方式列表（长应用名、包名副行、默认应用标记、始终仅此一次按钮）均由系统选择器承载，本软件以 withChooser 无标题重载进入系统面板、无自研列表可改，初始意图为编辑与以…打开入口（系统面板内短名）；分享失败 Toast 走 shareResultLine 固定文案「分享失败，未找到可打开的应用」不拼异常长串，第292批标题与第315批批量截断已封顶；导出确认目标固定传「Download」非长路径，预检列表行已在对话框内两行省略加外层滚动高限；系统面板次要文字由系统主题承载，本软件 Toast 与 Snackbar 走主题色深浅两模式均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 vault/BmeBatch344ShareExportUiTest（4 test，纯逻辑无需 Robolectric）：手工复算明细展示（短明细原样逐行与空明细回空串、长行钳制共 120 字首尾省略、8 项只列前 5 加未列出 3 项且 detailLines 仍全量、恰 5 行不加尾行）、批量忙碌文案（当前名 28 字截尾与短名空名回归）、分享标题（单文件保短扩展名共 24 字、多文件与无扩展名与过长扩展名回退第292批尾截）。局部变量先声明后用，跨包 import 已核（VaultBatchOps 沿用同包 VaultBackupRules，LoadFeedback 沿用同对象 backupProgressNameText，ShareAccessRules 无新增符号，VaultActivity 沿用既有 detailLines 调用点相邻改走，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（VaultBatchOps ItemResult 与 Summary 既有参数未新增）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量完成 Snackbar 长明细钳制且余项计数正确、忙碌文案长名截尾、单文件分享标题保扩展名且多文件口径不变、系统打开方式与分享失败文案及导出确认口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.231/386、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层钳制与计数收尾、导出明文落点与权限口径不变）、向后兼容（打开方式与分享入口、批量导出与删除及预检确认均不变）。

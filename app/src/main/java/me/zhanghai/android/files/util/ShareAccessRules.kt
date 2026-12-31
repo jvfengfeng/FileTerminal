@@ -75,6 +75,18 @@ object ShareAccessRules {
         base = base.trim()
         val count = totalCount.coerceAtLeast(0)
         val full = if (count > 1) base + " 等" + count + " 个文件" else base
+        // 第344批：单文件分享标题超 24 字时此前尾截会丢扩展名、接收方难分辨类型；此口径短扩展名恒保留在尾部（名干截尾加省略号），
+        // 无扩展名、隐藏名开头点与过长扩展名回退既有尾截，多文件标题口径不变
+        if (count <= 1 && full.length > SHARE_TITLE_MAX_CHARS) {
+            val dot = base.lastIndexOf('.')
+            if (dot > 0) {
+                val ext = base.substring(dot)
+                if (ext.length <= 8 && ext.length < SHARE_TITLE_MAX_CHARS) {
+                    val stemBudget = SHARE_TITLE_MAX_CHARS - ext.length
+                    return base.take(stemBudget - 1) + "…" + ext
+                }
+            }
+        }
         return shareTitleEllipsized(full)
     }
 
