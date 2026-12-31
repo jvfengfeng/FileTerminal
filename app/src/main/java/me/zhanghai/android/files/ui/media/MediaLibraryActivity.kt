@@ -35,6 +35,7 @@ import me.zhanghai.android.files.library.MonthlyReadingReport
 import me.zhanghai.android.files.library.MangaPageSpeed
 import me.zhanghai.android.files.library.RecentWatched
 import me.zhanghai.android.files.library.LibraryGlobalSearch
+import me.zhanghai.android.files.library.LibrarySearchBarUi
 import me.zhanghai.android.files.library.EntryNotes
 import me.zhanghai.android.files.library.MediaLibraryOverviewCalc
 import me.zhanghai.android.files.library.MediaReadState
@@ -766,6 +767,7 @@ private fun MediaLibraryRoot(
             title = { Text("全局搜索 · " + MediaLibraryQuery.globalSearchTitleCount(sections.map { it.hits.size }) + " 项") },
             text = {
                 Column {
+                    val showGlobalSearchClear375 = LibrarySearchBarUi.shouldShowSearchClear375(globalSearchFieldValue.text)
                     OutlinedTextField(
                         value = globalSearchFieldValue,
                         onValueChange = { field ->
@@ -775,7 +777,14 @@ private fun MediaLibraryRoot(
                         label = { Text("标题 / 分组名 / 标签") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (showGlobalSearchClear375) {
+                                IconButton(onClick = { globalSearchFieldValue = TextFieldValue(""); globalSearchQuery = ""; globalSearchSeq++ }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "清除搜索")
+                                }
+                            }
+                        }
                     )
                     Text(
                         if (vaultScope) "仅搜索保险箱媒体库（解锁后）；锁定时搜不到保险箱条目。" else "仅搜索本地媒体库，不包含保险箱条目。",
@@ -2733,12 +2742,20 @@ private fun LibraryToolsBar(
     onPickRandom: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
+        val showSearchClear375 = LibrarySearchBarUi.shouldShowSearchClear375(query.text)
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = LibrarySearchFontSize.spOf(searchFontSizeIndex).sp),
             placeholder = { Text("搜索标题…", fontSize = LibrarySearchFontSize.spOf(searchFontSizeIndex).sp) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "搜索") },
+            trailingIcon = {
+                if (showSearchClear375) {
+                    IconButton(onClick = { onQueryChange(TextFieldValue("")) }) {
+                        Icon(Icons.Filled.Close, contentDescription = "清除搜索")
+                    }
+                }
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp),
@@ -2789,7 +2806,7 @@ private fun LibraryToolsBar(
                 tagFilters.forEach { t ->
                     val n = TagFilter.normalize(t)
                     val c = MediaLibraryQuery.tagChipCount(tagCounts, t)
-                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text("# $t · $c", fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp) })
+                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text(LibrarySearchBarUi.tagChipLabel375(t, c), fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
                 if (selectedTags.isNotEmpty()) {
                     TextButton(onClick = { onClearTags() }) { Text(MediaLibraryQuery.clearTagsButtonText(selectedTags.size), style = MaterialTheme.typography.labelMedium) }
@@ -2799,7 +2816,7 @@ private fun LibraryToolsBar(
         if (groupFilterName != null) {
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("分组筛选：${groupFilterName}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("分组筛选：" + LibrarySearchBarUi.groupFilterName375(groupFilterName), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onGroupFilterChange(null) }) { Text("清除", style = MaterialTheme.typography.labelMedium) }
             }
         }
