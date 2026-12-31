@@ -23,7 +23,7 @@ class BmeBatch378SortViewMenuTest {
         assertEquals("", SortViewMenu378.ellipsizeMenuTitle378(""))
         assertEquals("名称", SortViewMenu378.ellipsizeMenuTitle378(" 名称 "))
         assertEquals("abcdefghijklmnopqrstuvwx", SortViewMenu378.ellipsizeMenuTitle378("abcdefghijklmnopqrstuvwx"))
-        assertEquals("abcdefghijklmnopqrstuvw…", SortViewMenu378.ellipsizeMenuTitle378("abcdefghijklmnopqrstuvwxyz0123"))
+        assertEquals("abcdefghijklmnopqrstuvwxyz0…", SortViewMenu378.ellipsizeMenuTitle378("abcdefghijklmnopqrstuvwxyz0123"))
         assertEquals("列表（当前）", FileViewSortRestore.viewTypeMenuLabel347(true, "列表"))
         assertEquals("名称（当前）", FileSortOptions.sortByMenuLabel(true, "名称"))
         assertEquals("大小", FileSortOptions.sortByMenuLabel(false, "大小"))

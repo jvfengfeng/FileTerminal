@@ -6482,3 +6482,12 @@ CI #570 报 replacementAndRegression AssertionError（expected sci-fi, novel but
 - 新增 filelist/BmeBatch378SortViewMenuTest（3 test，纯逻辑无需 Robolectric）：手工复算方向指示六档（升序为真与勾选为真、降序两假、方向文案两档原样）与视图图标名两档（列表与网格各一）与长文案六档（空入参与空串回空、首尾空白修剪、恰 24 字原样、30 字截为前 27 字加省略号共 28 字）及既有回归（347 批视图当前标记、328 批排序当前标记与未选中原样）。局部变量先声明后用，跨分支共用变量 center/contentWidth 未新增（方向行 isChecked 改走单源纯函数、无新增跨分支变量），跨包 import 未新增（SortViewMenu378 与 FileListFragment 同 filelist 包既有符号，LocalLayoutDirection 未读、graphicsLayer lambda 未触、WindowInsets 未新增成员），未用 produceState 与 java.time 与新图标（viewIconName378 仅锁定资源名口径、无新矢量资源），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列（本节文字在文档内，菜单 xml 注释为标准 xml 注释），Int 与 Long 对齐（菜单文案字数与序数恢复均为 Int，文件大小与修改时间 Long 走 FileSortOptions.compareBy 既有口径不变）、构造数据类参数表已核（FileSortOptions 三参数 by/order/isDirectoriesFirst 未增删，新函数形参表对齐调用方 Order 枚举口径）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：方向行升序勾选且文案升序（当前）、降序未勾选但文案降序（当前）可分辨、视图与排序方式单选组勾选加当前标记不变、长标题超 28 字尾截、工具栏排序图标恒一枚且无第二视图入口、保险箱文件列表排序与视图口径同源不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.265/420、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅方向判定收口与截断纯逻辑、比较器与偏好路径不变）、向后兼容（排序方式与方向翻转、文件夹优先、仅本文件夹、视图切换与首项恢复口径均不变）。
+
+### CI #572 修复：BmeBatch378 菜单长文案断言按上限复算更正（版本号不变 1.10.265/420）
+> 先用 graphify query（SortViewMenu378 ellipsizeMenuTitle378 BmeBatch378）定位到实现与测试，再逐字手工复算字符数。BME 分支操作，master 未动，未 commit 未 push，版本号保持 1.10.265/420 不变。
+
+#### 失败原因与修法
+CI #572 报 menuTitleEllipsizeRegression ComparisonFailure（expected abcdefghijklmnopqrstuvw加省略号 but was abcdefghijklmnopqrstuvwxyz0加省略号，省略号前差 xyz0 四字符）：实现口径无误、断言算错。ellipsizeMenuTitle378 上限为 28 字且含省略号（超 28 时保留前 27 字加省略号共 28 字，与 DialogText.ellipsizeOneLine 的 LONG_NAME_LIMIT 28 同口径：take(limit-1) 加省略号）；输入 abcdefghijklmnopqrstuvwxyz0123 共 30 字，前 27 字为 abcdefghijklmnopqrstuvwxyz0（26 个小写字母加数字 0），加省略号共 28 字即 CI actual。原断言 abcdefghijklmnopqrstuvw加省略号仅 24 字（23 字加省略号），属把上限误算为 24、少算省略号前四字符 xyz0。修法仅改该断言期望为 abcdefghijklmnopqrstuvwxyz0加省略号，SortViewMenu378 实现未动。328 与 347 批当前标记文案（sortByMenuLabel 与 viewTypeMenuLabel347）不涉及长度上限，与本截断口径无冲突、本次断言回归段保留其两档原样互证。
+
+#### 约束核对
+跑 python3 scripts/check_architecture.py 与 git diff --check 均通过，改完跑 graphify update . --no-cluster 更新图谱（graphify-out 未入 git）。沙箱无 Gradle 未跑单测，需 CI 复核 #572 红线是否解除（重点：menuTitleEllipsizeRegression 通过，其余两 test 不受影响）。硬约束保持：暗码 6 位与节流未触、无新增网络权限、保险箱不落明文（仅测试期望更正、排序与视图路径无改动）、向后兼容、版本号不变。
