@@ -5761,3 +5761,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 ui/player/BmeBatch329PlayerTracksTest（4 test，纯逻辑无需 Robolectric）：手工复算轨道行文案选中与未选两档及描述拼装回归、内嵌有效勾四档（内嵌选中标、外挂模式不标、无字幕不标、未选不标）、倍速按钮回归两档（正常显倍速、加速中显原倍速）、中央钮缓冲门控回归三档。局部变量先声明后用，跨包 import 已核（MediaTracks 与 SubtitleSourceMode 同包，PlayerActivity 接入均为既有符号，TextOverflow 为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（轨道索引 Int），TrackInfo 参数表已核（kind/groupIndex/trackIndex/language/label/roleFlags/channelCount/sampleMimeType/isExternal/isSelected/isSupported）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长轨道名菜单行单行省略不撑宽、选中勾仅当前轨显示、选轨后中央反馈文案与菜单行一致、缓冲与错误互斥不变、倍速与底栏时间口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.216/371、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层文案与省略、选轨与播放口径不变）、向后兼容（倍速、全屏/小窗、字幕音轨选择、缓冲与手势口径不变）。
+
+### 第330批：小说阅读器顶底栏与目录设置面板 UI 复查（1.10.217/372）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（novel reader top bar book title chapter title bottom bar progress toc settings TTS）与 explain NovelReaderActivity 定位 NovelTopInfo、ChapterProgress、TtsPlaybackGuard 与 NovelReaderActivity 顶底栏、目录与设置面板，再回源码核对顶栏书名与章节名、长名省略、底栏进度与翻章按钮、目录当前章标记、设置面板标签与数值、TTS 状态提示、深浅色次要文字对比度。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-顶栏窄屏图标挤占标题列】顶栏常驻 9 图标加返回在窄屏（如 360dp）把标题列挤至不足 72dp 可读宽，长书名即使单行省略也只剩零星字形，与同行图标争抢行宽。修法：NovelTopInfo 新增 shouldKeepResidentTopIcons 与 narrowOverflowLabels 纯逻辑，窄屏时记笔记与全文搜索收进「更多」菜单（入口不变、与常驻互斥不双显），宽屏原样常驻；不增删入口。
+2. 【真实，已修-设置面板宽行远端控件溢出不可达】字号/行距、语速/音调、自动滚动三行同行控件多于面板宽时右侧按钮被裁出屏外不可触达（面板本身仅纵滑）。修法：NovelTopInfo 新增 shouldScrollSettingRow 纯逻辑门控口径，三行 Row 加 horizontalScroll 后远端按钮可横滑触达，标签列宽与步进口径不变。
+3. 【真实，已修-底部提示长文案无省略撑出底栏】底部中央提示（复制/导出失败/TTS 事件等长文案）与自动滚动状态行均无 maxLines 与 Ellipsis，长提示会横向撑过屏幕两侧遮正文与底栏按钮。修法：两处提示 Text 加单行省略与 560dp 宽上限，文案口径与显隐时序不变。
+4. 【核查合格不改-书名章名双显、底栏进度双报、目录标记、TTS 状态与对比度】顶栏书名行与章名副行均单行省略，副行在正文标题在屏或翻章提示期已由第265批四参门控抑制、与书名同名或为空不渲染，无三处同名叠加；底栏仅上一章/章序/下一章一处计数，进度百分比仅存计算口径界面不显、无百分比与章码同屏双显；目录行标记符号加文字后缀为第235批既定口径（符号行首、文字行尾），章名单行省略、字数副行独立一行无重叠截断；TTS 状态仅顶栏听书钮 primary 色与无障碍描述区分，事件提示走底部短提示 2.5 秒自动消且设置面板打开时抬升避面板，不与顶栏重复显示也不长期遮正文；五档主题为显式色板（深色档文字为亮色、浅色档为深字），底栏禁用态半透明属禁用语义，次要文字无低对比覆盖。不硬改。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch330NovelBarPanelTest（4 test，纯逻辑无需 Robolectric）：手工复算顶栏保底门控六档（800 与边界 552 保留、551 与 360 与 0 与负值收起）、窄屏溢出文案一档、设置行横滑门控五档（超宽横滑、等宽与不足不滑、面板宽 0 不滑、负内容不滑）、顶栏副行回归三档（正文在屏抑制、滚出恢复、同名隐藏）。局部变量先声明后用，跨包 import 已核（NovelTopInfo 同包既有符号，LocalConfiguration 与 horizontalScroll 均为文件既有或同批补入的 foundation 导入，TextOverflow 为文件既有导入），未用 produceState 与 java.time 与新图标（菜单行复用文件已导入图标），未改 Manifest 计数清单（顶栏溢出既有清单函数未改，仅新增窄屏文案函数），注释均为行注无块定界字面序列，Int 与 Long 对齐（宽与计数均 Int），枚举参数已核。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：窄屏顶栏标题可读且记笔记与全文搜索在更多菜单可达、宽屏常驻不变、设置面板三行远端按钮可横滑触达、长提示单行省略不撑栏、保险箱小说翻章提示只显章号口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.217/372、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层省略与常驻/菜单分工、朗读与翻章口径不变、保险箱提示仍只显章号）、向后兼容（顶栏入口、底栏翻章、目录跳转、设置步进、TTS 均不变）。

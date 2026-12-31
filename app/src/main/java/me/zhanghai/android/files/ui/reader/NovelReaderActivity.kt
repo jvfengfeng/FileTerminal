@@ -61,6 +61,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
@@ -800,9 +801,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             IconButton(onClick = { addCurrentBookmark() }) { Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = palette.text) }
                             IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = palette.text) }
-                            IconButton(onClick = { addNoteOpen = true; addNoteText = "" }) { Icon(Icons.Filled.Edit, contentDescription = "记笔记", tint = palette.text) }
-                            IconButton(onClick = { showFullTextSearch = true }) {
-                                Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)
+                            // 第330批：窄屏标题保底不足时记笔记与全文搜索收进更多菜单（入口不变，仅常驻分工）
+                            val keepResident330 = NovelTopInfo.shouldKeepResidentTopIcons(LocalConfiguration.current.screenWidthDp, 72)
+                            if (keepResident330) {
+                                IconButton(onClick = { addNoteOpen = true; addNoteText = "" }) { Icon(Icons.Filled.Edit, contentDescription = "记笔记", tint = palette.text) }
+                            }
+                            if (keepResident330) {
+                                IconButton(onClick = { showFullTextSearch = true }) {
+                                    Icon(Icons.Filled.Search, contentDescription = "全文搜索", tint = palette.text)
+                                }
                             }
                             IconButton(onClick = { showCatalog = true }) {
                                 Icon(Icons.Filled.List, contentDescription = "目录", tint = palette.text)
@@ -839,6 +846,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 IconButton(onClick = { novelTopMoreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.text) }
                                 DropdownMenu(expanded = novelTopMoreMenu, onDismissRequest = { novelTopMoreMenu = false }) {
                                     DropdownMenuItem(text = { Text("笔记列表") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { novelTopMoreMenu = false; showNotes = true })
+                                    // 第330批：窄屏收起的记笔记与全文搜索入口在此保留（与常驻互斥不双显）
+                                    if (!keepResident330) {
+                                        DropdownMenuItem(text = { Text("记笔记") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { novelTopMoreMenu = false; addNoteOpen = true; addNoteText = "" })
+                                        DropdownMenuItem(text = { Text("全文搜索") }, leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, onClick = { novelTopMoreMenu = false; showFullTextSearch = true })
+                                    }
                                     DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { novelTopMoreMenu = false; showGroups = true })
                                 }
                             }
@@ -888,14 +900,16 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 hintText!!,
                                 color = palette.text.copy(alpha = 0.85f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 560.dp).align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         } else if (autoScrollEnabled) {
                             Text(
                                 if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
                                 color = palette.text.copy(alpha = 0.7f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 560.dp).align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -913,7 +927,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("字号", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = {
                                     fontSize = (fontSize - 1f).coerceIn(12f, 32f)
@@ -1046,7 +1060,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 Text(NovelFontWeight.label(fontWeightIndex), color = palette.text)
                                 TextButton(onClick = { fontWeightIndex = NovelFontWeight.step(fontWeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("自动滚动", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = {
                                     autoScrollSpeed = AutoScrollSettings.restoreSpeed(
@@ -1077,7 +1091,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     persistSettings()
                                 }) { Text(ChapterToast.label(chapterToastEnabled), color = if (chapterToastEnabled) MaterialTheme.colorScheme.primary else palette.text) }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("语速", color = palette.text, modifier = Modifier.width(52.dp))
                                 TextButton(onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate - 0.25f)

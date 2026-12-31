@@ -37,6 +37,23 @@ object NovelTopInfo {
         if (hintShowingChapterToast || bodyTitleVisible) return false
         return subtitleText(bookTitle, chapterTitle).isNotEmpty()
     }
+    // 第330批：顶栏窄屏标题保底纯逻辑——常驻图标固定占行宽，标题列取剩余空间后还须留可读最小宽，
+    // 不足时调用方收起低优先级常驻图标进更多菜单；本函数只做保底判定，不增删任何入口。
+    fun shouldKeepResidentTopIcons(screenWidthDp: Int, titleMinWidthDp: Int): Boolean {
+        val width = screenWidthDp.coerceAtLeast(0)
+        val minTitle = titleMinWidthDp.coerceAtLeast(0)
+        // 常驻图标约 9×48dp 加返回 48dp 与边距，标题保底按行宽减该占用判定
+        return width - 480 >= minTitle
+    }
+
+    // 第330批：设置面板宽行横滑门控纯逻辑——单行控件总宽超面板可用宽时整行横滑触达远端按钮，
+    // 标签列宽与步进控件口径不变；本函数只判是否需要横滑。
+    // 第330批：窄屏收进更多菜单的低优先级入口文案（与常驻互斥显隐由渲染点门控，本函数只给菜单行文案口径）。
+    fun narrowOverflowLabels(): List<String> = listOf("记笔记", "全文搜索")
+
+    fun shouldScrollSettingRow(rowContentWidthDp: Int, panelWidthDp: Int): Boolean =
+        rowContentWidthDp.coerceAtLeast(0) > panelWidthDp.coerceAtLeast(0) && panelWidthDp > 0
+
     /** 底部中央提示的底部留白（dp）：设置面板打开时抬到面板上方（面板上限 520dp + 底栏约 48dp，留 600dp），否则贴底栏上方 48dp。 */
     fun hintBottomPaddingDp(settingsOpen: Boolean): Int = if (settingsOpen) 600 else 48
 }
