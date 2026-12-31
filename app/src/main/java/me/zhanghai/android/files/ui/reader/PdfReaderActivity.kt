@@ -9,6 +9,9 @@ import me.zhanghai.android.files.library.MediaLibrary
 import me.zhanghai.android.files.ui.player.ContrastFix153
 import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.DisplayScaleRules
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import me.zhanghai.android.files.library.A11yLabels
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -833,7 +836,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 pdfView?.jumpTo(target, false)
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        // 第351批：页码滑杆状态描述报当前页与总页（标准 Slider 只报百分比，与播放滑杆第154批同口径）
+                        modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.pageSliderLabel351(currentPage, pageCount) }
                     )
                 }
             }

@@ -6052,3 +6052,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filejob/BmeBatch350NotificationUiTest（3 test，纯逻辑无需 Robolectric）：手工复算长名钳制回归（短名原样、长目标名 28 字省略号开头保 .zip）与多文件正文去重回归（尾段名、单文件空正文、解压尾段名）及进度钳制回归（超总量钳满、负值归零、缩放进度不回退）。局部变量先声明后用，跨包 import 已核（ZipArchiveJobs 新增 asFileSize import 在 file 包，displaySourceName 同包沿用既有引用，新增纯逻辑无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改 ZIP 路径正文格式化与解压标题拼装，通知 id 与渠道不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：ZIP 进度正文带单位短串与通用口径一致、解压标题长名钳制、进度去重与锁屏不可见口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.237/392、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地任务通知展示层格式化与钳制、保险箱导入界面内展示不变、加密不动）、向后兼容（通知渠道与 id、进度与取消入口、完成失败反馈入口均不变）。
+
+### 第351批：无障碍描述与触控目标 UI 复查（1.10.238/393）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（contentDescription icon button accessibility touch target switch slider semantics）与 explain DisplayScaleRules 定位无障碍链路 A11yLabels 纯逻辑（itemMoreLabel 与 groupMoreLabel 与 vaultNodeMoreLabel 与 switchStateLabel 与 playbackProgressLabel）、DisplayScaleRules 触控下限 48dp 纯判定、MediaLibraryActivity 与 VaultActivity 与 PlayerActivity 图标按钮描述、MediaThumbnails 封面描述、PDF 与漫画页码 Slider；再回源码核对图标按钮描述缺失或不一致与同屏重复、过小触控互相挤压、开关滑杆状态缺失、封面无描述或保险箱标题泄露、深浅色对比度。第90与154与187与199与298批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-卡片更多按钮描述长标题原串朗读重复且过长】MediaLibrary 与 Vault 卡片更多按钮经 A11yLabels.itemMoreLabel 与 groupMoreLabel 与 vaultNodeMoreLabel 拼对象名，长标题原串进读屏描述：与卡片可见标题同义重复播报且逐字朗读耗数十秒。修法：A11yLabels 新增纯逻辑 itemMoreTitle351（28 字上限首尾省略），三处更多描述改走该口径，短标题与空标题回退口径不变。
+2. 【真实，已修-PDF 与漫画页码滑杆缺状态朗读】PlayerActivity 播放滑杆第154批已补 playbackProgressLabel 状态描述，但 PdfReaderActivity 与 MangaReaderActivity 页码 Slider 未设 semantics，标准 Slider 只报百分比读不出当前页与总页。修法：A11yLabels 新增纯逻辑 pageSliderLabel351（当前页钳到总页内报第 X 页共 Y 页，总页为空只读当前页），两处滑杆补 stateDescription 接线（补 semantics 与 stateDescription import 及 A11yLabels 引用），翻页与跳转口径不变。
+3. 【核查合格不改-触控目标与开关描述及封面泄露与对比度】卡片更多按钮与队列上下移移除按钮及评分星均为 48dp 达标触控（DisplayScaleRules 下限口径），顶栏图标按钮为 Material IconButton 默认 48dp 不互相挤压；开关 Switch 两处（批量重命名包含扩展名与保险箱显示暗码）已经 switchStateLabel 补 stateDescription 报已开启已关闭；菜单 leadingIcon 的 null 为装饰图标与菜单项文字同行不重复朗读属正确口径；封面 contentDescription 为条目标题仅在已解锁媒体库界面内由 MediaThumbnails 内存位图承载，锁定态保险箱作用域不展示媒体库且界面计数归零自动上锁，读屏不读出保险箱标题明文；次要文字走主题色深浅两模式均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch351A11yTargetTest（3 test，纯逻辑无需 Robolectric）：手工复算标题钳制（空与短标题原样、恰 28 字原样、超 28 字首 13 加省略号加尾 14 共 28 字、描述整串 33 字）与页码滑杆朗读（首末页、越界钳制、总页为空）。局部变量先声明后用，跨包 import 已核（A11yLabels 在 library 包由两阅读器新增引用，semantics 与 stateDescription 在 androidx.compose.ui.semantics 已补 import，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改描述拼装与滑杆语义，控件 id 不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，itemMoreTitle351 与 pageSliderLabel351 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：卡片更多描述长标题钳制后整串 33 字、两页码滑杆状态朗读、锁定态封面不读出标题）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.238/393、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅描述拼装长度钳制与滑杆语义补报、锁定态展示口径不变）、向后兼容（按钮动作、开关与页码跳转口径均不变）。

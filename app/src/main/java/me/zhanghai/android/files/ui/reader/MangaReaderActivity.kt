@@ -15,6 +15,9 @@ import me.zhanghai.android.files.reader.MangaPreload
 import me.zhanghai.android.files.reader.MangaAutoCrop
 import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.ui.player.ContrastFix153
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import me.zhanghai.android.files.library.A11yLabels
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -790,7 +793,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             },
                             onValueChangeFinished = { saveProgress() },
                             valueRange = 1f..total.coerceAtLeast(1).toFloat(),
-                            modifier = Modifier.fillMaxWidth()
+                            // 第351批：页码滑杆状态描述报当前页与总页（标准 Slider 只报百分比，与播放滑杆第154批同口径）
+                            modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.pageSliderLabel351(currentPage, total) }
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),

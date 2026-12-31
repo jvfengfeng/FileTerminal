@@ -15,19 +15,31 @@ object A11yLabels {
 
     /** 条目「更多」按钮描述：标题空时回退通用「更多选项」，避免空白朗读。 */
     fun itemMoreLabel(title: String?): String {
-        val t = title.orEmpty().trim()
+        val t = itemMoreTitle351(title)
         return if (t.isEmpty()) "更多选项" else "更多选项：" + t
     }
 
+    // 第351批：卡片更多按钮描述里的条目标题钳制纯逻辑——长标题原串进读屏描述逐字朗读数十秒且与卡片可见标题同义重复播报；
+    // trim 后超 28 字首 13 加省略号加尾 14 共 28 字，短标题与空标题口径不变，实际条目不变。
+    const val MAX_ITEM_MORE_TITLE_CHARS: Int = 28
+    fun itemMoreTitle351(title: String?): String {
+        val raw = title?.trim().orEmpty()
+        if (raw.length <= MAX_ITEM_MORE_TITLE_CHARS) return raw
+        val head = (MAX_ITEM_MORE_TITLE_CHARS - 1) / 2
+        val tail = MAX_ITEM_MORE_TITLE_CHARS - 1 - head
+        return raw.substring(0, head) + "…" + raw.substring(raw.length - tail)
+    }
+
+
     /** 分组「更多」按钮描述。 */
     fun groupMoreLabel(groupName: String?): String {
-        val t = groupName.orEmpty().trim()
+        val t = itemMoreTitle351(groupName)
         return if (t.isEmpty()) "分组更多选项" else "分组更多选项：" + t
     }
 
     /** 保险箱节点行更多按钮描述：点明对象名，与置顶/类型朗读口径一致。 */
     fun vaultNodeMoreLabel(nodeName: String?): String {
-        val t = nodeName.orEmpty().trim()
+        val t = itemMoreTitle351(nodeName)
         return if (t.isEmpty()) "更多选项" else "更多选项：" + t
     }
 
@@ -63,6 +75,15 @@ object A11yLabels {
         return if (durationMs > 0L) "已播 " + pos + "，共 " + formatClock(durationMs)
         else "已播 " + pos + "，时长未知"
     }
+
+    // 第351批：页码滑杆状态朗读纯逻辑——标准 Slider 只报百分比，PDF 与漫画页码滑杆补「第X页，共Y页」口径；
+    // 当前页越界钳到页数内，总页为空（0 或负）时只读当前页，总页为已读口径不变。
+    fun pageSliderLabel351(currentPage: Int, totalPages: Int): String {
+        val total = totalPages.coerceAtLeast(0)
+        val current = if (total > 0) (currentPage + 1).coerceIn(1, total) else (currentPage + 1).coerceAtLeast(1)
+        return if (total > 0) "第" + current + "页，共" + total + "页" else "第" + current + "页"
+    }
+
 
     private fun formatClock(ms: Long): String {
         val totalSeconds = ms / 1000L
