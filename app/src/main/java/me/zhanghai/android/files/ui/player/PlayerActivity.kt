@@ -1268,6 +1268,8 @@ private fun PlayerRoot(
                             currentValue = startValue
                         },
                         onVerticalDrag = { change, dragAmount ->
+                            // 第369批：横滑预览在显时竖滑让位，不在预览下方另产亮度/音量反馈同框
+                            if (PlayerControlLayout.verticalGestureBlockedBySeekPreview369(seekPreviewMs != null)) return@detectVerticalDragGestures
                             if (!me.zhanghai.android.files.ui.reader.GestureSwipeGate.playerDragAllowsLayerGesture(userSeeking)) return@detectVerticalDragGestures
                             change.consume()
                             val ratio = PlayerSeekScrub.verticalDelta(dragAmount, size.height)
@@ -1284,8 +1286,9 @@ private fun PlayerRoot(
                                 hint = "音量 " + GestureLevels.percentText(currentValue, false)
                             }
                         },
-                        onDragEnd = { hint = null },
-                        onDragCancel = { hint = null }
+                        // 第369批：松手只清竖滑自身亮度/音量提示，长按加速等同槽其它文案保留至其自身释放口径
+                        onDragEnd = { hint = PlayerControlLayout.hintAfterVerticalDrag369(hint) },
+                        onDragCancel = { hint = PlayerControlLayout.hintAfterVerticalDrag369(hint) }
                     )
                 }
         )

@@ -32,6 +32,19 @@ object PlayerControlLayout {
     // 与中央播控钮同居中央：缓冲期间播控钮须隐藏（缓冲指示即当前反馈），且缓冲为播放中态与暂停双显冲突时只保留缓冲一处。
     fun shouldShowCenterPlayButton(hintShowing: Boolean, seekPreviewShowing: Boolean, buffering: Boolean): Boolean =
         !hintShowing && !seekPreviewShowing && !buffering
+    // 第369批：竖滑亮度音量提示归属纯逻辑——松手或取消只清本手势自己置的那条提示，
+    // 不清长按加速/菜单反馈等同槽其它归属文案（原竖滑 onDragEnd 无条件清 hint 会把长按加速提示一并抹掉）；
+    // 当前提示非竖滑归属（亮度/音量前缀）时保留原样，空回空串。
+    fun hintAfterVerticalDrag369(currentHint: String?): String? {
+        if (currentHint == null) return null
+        return if (currentHint.startsWith("亮度 ") || currentHint.startsWith("音量 ")) null else currentHint
+    }
+
+    // 第369批：横滑进度预览与竖滑亮度音量手势同区共存门控——横滑进行中预览气泡在显时，竖滑层竖滑判定
+    // 须让位预览（预览即用户当前操作口径），避免一根手指竖滑同时改亮度/音量在预览下方再产第二反馈条同框；
+    // 纯口径与 GestureSwipeGate.userSeeking 门控同源，本函数只判预览在显与否。
+    fun verticalGestureBlockedBySeekPreview369(seekPreviewShowing: Boolean): Boolean = seekPreviewShowing
+
     /** 字幕底部留白（dp）：控制栏可见且非画中画时把字幕抬到底栏上方，避免被控制栏遮挡；其余情况 0。 */
     fun subtitleBottomPaddingDp(controlsVisible: Boolean, inPip: Boolean): Int =
         if (controlsVisible && !inPip) 96 else 0
