@@ -358,38 +358,31 @@ private fun FileJob.postTransferSizeNotification(
     val title: String
     val text: String
     val fileCount = transferInfo.fileCount
+    val originalFileCount = transferInfo.originalFileCount()
     val target = transferInfo.target!!
     val size = transferInfo.size
     val transferredSize = transferInfo.transferredSize
     if (fileCount == 1) {
         // 第250批：长源名经 displaySourceName 截断保扩展名，目标目录名保留标题尾段可读
         title = getString(titleOneRes, FileJobNotificationRules.displaySourceName(getFileName(currentSource)), FileJobNotificationRules.displaySourceName(getFileName(target)))
-        val sizeString = size.asFileSize().formatHumanReadable(service)
-        val transferredSizeString = transferredSize.asFileSize().formatHumanReadable(service)
+        // 第361批：正文已传与总量经钳制同源（与进度条钳后口径一致，防正文大于总量而条已满打架）
+        val clampedText361 = FileJobNotificationRules.clampedByteText(size, transferredSize)
+        val sizeString = clampedText361.second.asFileSize().formatHumanReadable(service)
+        val transferredSizeString = clampedText361.first.asFileSize().formatHumanReadable(service)
         text = getString(
             R.string.file_job_transfer_size_notification_text_one_format, transferredSizeString,
             sizeString
         )
     } else {
-        title = getQuantityString(titleMultipleRes, fileCount, fileCount, FileJobNotificationRules.displaySourceName(getFileName(target)))
+        title = getQuantityString(titleMultipleRes, FileJobNotificationRules.transferTitleTotal(originalFileCount, fileCount), FileJobNotificationRules.transferTitleTotal(originalFileCount, fileCount), FileJobNotificationRules.displaySourceName(getFileName(target)))
         // 第250批：总数只由标题承载，正文改报当前文件名（尾段名），不再与标题和进度条同数双显
         text = FileJobNotificationRules.multiFileProgressText(getFileName(currentSource), fileCount, transferInfo.transferredFileCount)
     }
-    val max: Int
-    val progress: Int
-    if (size <= Int.MAX_VALUE) {
-        max = size.toInt()
-        progress = transferredSize.toInt()
-    } else {
-        var maxLong = size
-        var progressLong = transferredSize
-        while (maxLong > Int.MAX_VALUE) {
-            maxLong /= 2
-            progressLong /= 2
-        }
-        max = maxLong.toInt()
-        progress = progressLong.toInt()
-    }
+    // 第361批：字节进度统一走单调口径并回记上次已报（原内联缩放不防倒退，跳过扣字节后通知条可回退与正文已传数打架）
+    val byteProgress361 = FileJobNotificationRules.byteProgressMonotonic(size, transferredSize, transferInfo.lastReportedByteProgress361)
+    val max: Int = byteProgress361.first
+    val progress: Int = byteProgress361.second
+    transferInfo.recordByteProgress361(progress)
     postNotification(title, text, null, null, max, progress, false, true)
 }
 
@@ -408,6 +401,7 @@ private fun FileJob.postTransferCountNotification(
     val progress: Int
     val indeterminate: Boolean
     val fileCount = transferInfo.fileCount
+    val originalFileCount = transferInfo.originalFileCount()
     if (fileCount == 1) {
         // 第250批：单文件长名经 displaySourceName 截断保扩展名，避免标题行截去尾段不可读
         title = getString(titleOneRes, FileJobNotificationRules.displaySourceName(getFileName(currentPath)))
@@ -416,12 +410,15 @@ private fun FileJob.postTransferCountNotification(
         progress = 0
         indeterminate = true
     } else {
-        title = getQuantityString(titleMultipleRes, fileCount, fileCount)
+        title = getQuantityString(titleMultipleRes, FileJobNotificationRules.transferTitleTotal(originalFileCount, fileCount), FileJobNotificationRules.transferTitleTotal(originalFileCount, fileCount))
         val transferredFileCount = transferInfo.transferredFileCount
         // 第250批：总数只由标题承载，正文改报当前文件名（尾段名），不再与标题和进度条同数双显
         text = FileJobNotificationRules.multiFileProgressText(getFileName(currentPath), fileCount, transferredFileCount)
-        max = fileCount
-        progress = transferredFileCount
+        // 第361批：计数进度走单调口径并回记上次已报（跳过扣分母后比例不倒退，与字节进度同口径）
+        val countProgress361 = FileJobNotificationRules.countProgressMonotonic(fileCount, transferredFileCount, transferInfo.lastReportedCountProgress361)
+        max = countProgress361.first
+        progress = countProgress361.second
+        transferInfo.recordCountProgress361(progress)
         indeterminate = false
     }
     postNotification(title, text, null, null, max, progress, indeterminate, true)
@@ -439,12 +436,29 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     // 第313批：批量跳过账本（只记经对话框明确跳过与全部跳过的条目，与进度分母减法同口径）
     var skippedFileCountField = 0
         private set
+    // 第361批：各通知路径上次已报进度（字节与计数分开记，逐次经单调口径托住防倒退；计数与字节混记会串扰）
+    var lastReportedByteProgress361 = 0
+        private set
+    var lastReportedCountProgress361 = 0
+        private set
+
+    fun recordByteProgress361(progress: Int) {
+        lastReportedByteProgress361 = progress
+    }
+
+    fun recordCountProgress361(progress: Int) {
+        lastReportedCountProgress361 = progress
+    }
 
     fun recordSkippedFile() {
         ++skippedFileCountField
     }
 
     fun skippedFileCount(): Int = skippedFileCountField
+
+    // 第361批：扫描原始总数（标题口径）——当前分母已含跳过扣减，标题总数须以此为准防中途回退；
+    // 原始计数由 ScanInfo 快照保存，不随 fileCount 扣减变化。
+    fun originalFileCount(): Int = scanInfo.fileCount
 
     private var lastNotificationTimeMillis = 0L
 
@@ -2593,14 +2607,20 @@ private fun FileJob.postWriteNotification(transferInfo: TransferInfo) {
     // 第250批：写入单文件长名同口径截断保扩展名
     val title = getString(R.string.file_job_write_notification_title_format, FileJobNotificationRules.displaySourceName(getFileName(target)))
     val size = transferInfo.size
-    val sizeString = size.asFileSize().formatHumanReadable(service)
+    // 第361批：正文已传与总量经钳制同源（与进度条钳后口径一致）
+    val clampedWriteText361 = FileJobNotificationRules.clampedByteText(size, transferInfo.transferredSize)
+    val sizeString = clampedWriteText361.second.asFileSize().formatHumanReadable(service)
     val transferredSize = transferInfo.transferredSize
-    val transferredSizeString = transferredSize.asFileSize().formatHumanReadable(service)
+    val transferredSizeString = clampedWriteText361.first.asFileSize().formatHumanReadable(service)
     val text = getString(
         R.string.file_job_transfer_size_notification_text_one_format, transferredSizeString,
         sizeString
     )
     // 第296批：字节进度经钳制纯逻辑（超 2GiB 直转溢出负数、已传超总量则进度超上限，统一钳到合法区间）
-    val (max, progress) = FileJobNotificationRules.clampedProgress(size, transferredSize)
+    // 第361批：改走单调口径（先缩放再托住上次已报并回记，与复制移动压缩进度条同源防倒退；正文已传总量口径不变）
+    val writeProgress361 = FileJobNotificationRules.byteProgressMonotonic(size, transferredSize, transferInfo.lastReportedByteProgress361)
+    val max: Int = writeProgress361.first
+    val progress: Int = writeProgress361.second
+    transferInfo.recordByteProgress361(progress)
     postNotification(title, text, null, null, max, progress, false, true)
 }

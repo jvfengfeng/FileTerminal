@@ -53,7 +53,40 @@ object FileJobNotificationRules {
     // 与进度条 max/progress 三处同数叠床且当前文件名无处可读；此口径多文件正文只报当前文件尾段名
     // （复用 extractProgressText）、总数只由标题一处承载，进度条仍承载完成度；单文件正文分支不走此口径。
     fun multiFileProgressText(currentName: String?, fileCount: Int, transferredFileCount: Int): String =
-        if (fileCount <= 1) "" else extractProgressText(currentName)
+        if (fileCount <= 1) "" else displaySourceName(extractProgressText(currentName))
+
+    // 第361批：单文件字节正文与进度条同源口径。原正文已传与总量未钳（已传超总量时正文大于总量而进度条钳满，
+    // 两数打架分辨不清）；此口径已传钳到总量内、总量负数归零，正文与条同用钳后字节（格式化由调用方承接）。
+    fun clampedByteText(totalBytes: Long, transferredBytes: Long): Pair<Long, Long> {
+        val total = totalBytes.coerceAtLeast(0L)
+        val done = transferredBytes.coerceIn(0L, total)
+        return Pair(done, total)
+    }
+
+    // 第361批：多文件标题总数口径纯逻辑。跳过文件时分母 fileCount 已扣减，若标题直接用当前分母，
+    // 通知标题总数会中途从扫描总数回退（如 10 变 9），与扫描标题和用户预期不一致误以为任务重启；
+    // 此口径标题总数恒取扫描原始总数与当前分母的较大者（原始非正回退当前，负数归零），
+    // 进度条分母仍用扣减后口径保满格可达，标题与进度条分工不同不强求同数。
+    fun transferTitleTotal(originalFileCount: Int, currentFileCount: Int): Int =
+        maxOf(originalFileCount.coerceAtLeast(0), currentFileCount.coerceAtLeast(0))
+
+    // 第361批：字节进度单调口径纯逻辑。scaledProgress 只缩放不防倒退，源增长或跳过扣字节时已传/总量
+    // 可短暂回退使通知条倒退；此口径先缩放再经 monotonicProgress 托住上次已报值，分母因跳过缩小后
+    // 再钳回新上限（已报超新上限按上限计满不溢出），负上次按 0。调用方须逐次回传上次已得 progress。
+    fun byteProgressMonotonic(totalBytes: Long, transferredBytes: Long, previousReported: Int): Pair<Int, Int> {
+        val scaled = scaledProgress(totalBytes, transferredBytes)
+        val held = monotonicProgress(previousReported, scaled.second)
+        return Pair(scaled.first, held.coerceIn(0, scaled.first))
+    }
+
+    // 第361批：计数进度单调口径纯逻辑（与字节进度同源）。已完成计数本身不倒退，但跳过扣分母后
+    // 比例跳变与上次已报值需统一托底，调用方逐次回传上次 progress；总数非正回 0 且进度归 0。
+    fun countProgressMonotonic(totalCount: Int, transferredCount: Int, previousReported: Int): Pair<Int, Int> {
+        val total = totalCount.coerceAtLeast(0)
+        val done = transferredCount.coerceIn(0, total)
+        val held = monotonicProgress(previousReported, done)
+        return Pair(total, held.coerceIn(0, total))
+    }
 
     // 第250批：通知标题长名纯逻辑。单文件标题同时拼源名与目标目录名，长源名全量进标题使标题行
     // 省略截去尾段目标目录名不可分任务去向；此口径只截源名（省略号开头保留短扩展名，与第246批命中名同口径），
