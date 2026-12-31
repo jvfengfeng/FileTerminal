@@ -425,6 +425,8 @@ private fun FileJob.postTransferCountNotification(
 }
 
 private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
+    // 第361批：扫描原始总数快照（构造期定格，不随跳过扣减变化；CI #549 修复，函数体不可见构造参数故用属性承接）
+    private val originalFileCount361: Int = scanInfo.fileCount
     var fileCount: Int = scanInfo.fileCount
         private set
     var transferredFileCount = 0
@@ -456,9 +458,8 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
 
     fun skippedFileCount(): Int = skippedFileCountField
 
-    // 第361批：扫描原始总数（标题口径）——当前分母已含跳过扣减，标题总数须以此为准防中途回退；
-    // 原始计数由 ScanInfo 快照保存，不随 fileCount 扣减变化。
-    fun originalFileCount(): Int = scanInfo.fileCount
+    // CI #549：构造参数 scanInfo 非属性、成员函数体内不可见，原始总数改走构造期快照属性（初始化区已声明）。
+    fun originalFileCount(): Int = originalFileCount361
 
     private var lastNotificationTimeMillis = 0L
 
