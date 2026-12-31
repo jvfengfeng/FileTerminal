@@ -547,7 +547,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false)
+                        modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false).clickable { if (PdfPageJump.canOpenJump379(pageCount, barVisible)) showPageJump = true }
                     )
                 }
                 val measuredLine = PdfReadingStats.topSummaryLine(PdfReadingStats.statsOf(MediaLibrary.spentMsOf(key), currentPage, pageCount), pageCount > 0 && PdfBarVisible.shouldShow(barVisible))
@@ -718,7 +718,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Text("输入页码后点「跳转」；超出范围会自动钳到第一页或最后一页。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }, confirmButton = {
-                    TextButton(onClick = { submitJump110() }) { Text("跳转") }
+                    TextButton(enabled = PdfPageJump.jumpConfirmEnabled379(jumpText, pageCount, jumpInFlight365), onClick = { submitJump110() }) { Text("跳转") }
                 }, dismissButton = { TextButton(onClick = { showPageJump = false }) { Text("取消") } })
             }
 
@@ -825,7 +825,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 val target = editingPdfBookmark!!
                 var noteText by remember(target.pageIndex, target.note) { mutableStateOf(target.note) }
                 AlertDialog(onDismissRequest = { editingPdfBookmark = null }, title = { Text("书签备注 · 第 ${target.pageIndex + 1} 页") }, text = {
-                    OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = noteText, onValueChange = { noteText = it.take(me.zhanghai.android.files.library.EntryNotes.MAX_NOTE_CHARS) }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
                 }, confirmButton = {
                     TextButton(onClick = { if (MediaLibrary.setPdfBookmarkNote(key, target, noteText)) { bookmarkSeq++ }; editingPdfBookmark = null }) { Text("保存") }
                 }, dismissButton = { TextButton(onClick = { editingPdfBookmark = null }) { Text("取消") } })

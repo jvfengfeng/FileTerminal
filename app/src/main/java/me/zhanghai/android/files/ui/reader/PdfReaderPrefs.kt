@@ -66,6 +66,20 @@ object PdfPageJump {
     // 此口径须输入可提交且未在途才放行，调用方派发瞬间先置在途再走本口径，不满足只跳过。acceptsInput 已含总页数与可解析校验同口径。
     fun shouldSubmitJump365(input: String?, totalPages: Int, inFlight: Boolean): Boolean =
         !inFlight && acceptsInput(input, totalPages)
+
+    // 第379批：页码标签点击打开跳页对话框的入口判定纯逻辑。PDF 底层库无页面文本提取 API
+    // （android-pdf-viewer 4.0.0 经 PdfTextCopy 核查结论），故本批不实现命中搜索栏，标题栏页码标签
+    // 既有读不出搜索入口、亦无跳页触发点——showPageJump 此前全仓无置真处，对话框本身不可达。
+    // 修法为页码标签可点直开（与漫画阅读器同口径），本函数只判总页数已知且页码栏显示时可开，
+    // 不改 shouldSubmitJump365 与 acceptsInput 既有提交闸口径。
+    fun canOpenJump379(pageCount: Int, barVisible: Boolean): Boolean =
+        PdfBarVisible.shouldShow(barVisible) && pageCount > 0
+
+    // 第379批：跳页输入框提交按钮启用判定纯逻辑。输入空或不可解析、总页数未知或已在途时禁用，
+    // 与 shouldSubmitJump365 同口径（后者再过在途闸防键盘与按钮双入口同帧派发）；此前按钮恒可点、
+    // 点后静默无反应（对话框保持打开），现改禁用态明确不可提交，键盘 Done 拒绝路径不变。
+    fun jumpConfirmEnabled379(input: String?, totalPages: Int, inFlight: Boolean): Boolean =
+        !inFlight && acceptsInput(input, totalPages)
 }
 
 /** PDF 滚动方向纯逻辑：纵向连续滚动（默认）与横向翻页的切换口径。
