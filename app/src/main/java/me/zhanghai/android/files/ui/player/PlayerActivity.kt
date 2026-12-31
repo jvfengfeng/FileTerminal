@@ -1293,6 +1293,17 @@ private fun PlayerRoot(
                 }
         )
 
+        // 第355批与第358批共用：播放器安全边距统一前置声明（顶栏、底栏与中央拖动预览气泡三处共用同一计算口径；原顶栏与底栏各自后置声明致气泡分支引用不到，CI #544 修复后统一在此声明一次）
+        val playerSideInset355 = ResponsiveLayout.landscapeSafeInsetDp(
+            LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp,
+            WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(LayoutDirection.Ltr).value.toInt(),
+            WindowInsets.displayCutout.asPaddingValues().calculateRightPadding(LayoutDirection.Ltr).value.toInt()
+        )
+        val playerBottomInset355 = ResponsiveLayout.bottomSafeInsetDp(
+            WindowInsets.systemBars.asPaddingValues().calculateBottomPadding().value.toInt(),
+            WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding().value.toInt()
+        )
+
         // 中央提示：拖动进度 / 手势提示 / 错误 / 重播
         // 第177批：画中画小窗内隐藏中央提示（含错误文案与返回按钮区）与进度预览条，只留视频画面；
         // 普通态行为不变。判定走 PictureInPictureSupport 纯逻辑（四参手工可复算）。
@@ -1345,13 +1356,7 @@ private fun PlayerRoot(
         }
 
         if (controlsVisible && !inPip && errorText == null) {
-            // 顶部栏
-            // 第355批：横屏挖孔在左短边时返回钮让位（竖屏回0且窗口已竖屏锁定不横屏的界面不受影响；状态栏顶距由 statusBars 兜底）
-            val playerSideInset355 = ResponsiveLayout.landscapeSafeInsetDp(
-                LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp,
-                WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(LayoutDirection.Ltr).value.toInt(),
-                WindowInsets.displayCutout.asPaddingValues().calculateRightPadding(LayoutDirection.Ltr).value.toInt()
-            )
+            // 顶部栏（横屏挖孔让位与状态栏顶距口径见 PlayerRoot 前置的 playerSideInset355 与 statusBars 兜底）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1421,12 +1426,7 @@ private fun PlayerRoot(
                 )
             }
 
-            // 底部栏
-            // 第355批：手势条/三键导航条与挖孔底部让位（bottomSafeInset 取较大），横屏挖孔侧左右同步留白
-            val playerBottomInset355 = ResponsiveLayout.bottomSafeInsetDp(
-                WindowInsets.systemBars.asPaddingValues().calculateBottomPadding().value.toInt(),
-                WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding().value.toInt()
-            )
+            // 底部栏（手势条与挖孔底部让位口径见 PlayerRoot 前置的 playerBottomInset355）
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
