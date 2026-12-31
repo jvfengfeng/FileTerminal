@@ -6164,3 +6164,5 @@ CI修复（1.10.242 第355批编译失败）：PlayerActivity 补 import android
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.245/400、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改三进度条区气泡显隐与定位、未触加密与落盘、保险箱视频与 PDF 仍经内存解密）、向后兼容（倍速与睡眠与章节与页码跳转入口、进度保存与 seek 口径均不变，仅拖动时显隐去重）。
 
 CI修复（1.10.245 第358批编译失败 CI #544）：PlayerActivity 将 playerSideInset355 与 playerBottomInset355 声明由顶栏与底栏后置处统一前移到 PlayerRoot 第1297与1302行（中央提示 when 分支与顶底栏之前，PlayerRoot 为 Composable 故 WindowInsets 读取上下文合规），三处共用同一计算口径，删除原两处后置声明，行为与版本号不变；BME 分支未 commit 未 push，master 未动，暗码6位与节流保留，无新增网络权限，保险箱不落明文，向后兼容。
+
+CI修复（1.10.245 第358批单测失败 CI #545）：ResponsiveLayout.bubbleInsetDp 左端（clamped<=0）回半宽分支修复（原公式 minOf 在 fraction=0 退化为 0 与设计口径左端内缩半宽不符），其余位置保持原公式不变，单测断言未改；BME 分支未 commit 未 push，master 未动，版本号不变，暗码6位与节流保留，无新增网络权限，保险箱不落明文，向后兼容。

@@ -168,8 +168,10 @@ object ResponsiveLayout {
     fun bubbleInsetDp(fraction: Float, bubbleWidthDp: Int): Int {
         val width = if (bubbleWidthDp <= 0) BUBBLE_DEFAULT_WIDTH_DP else bubbleWidthDp
         val clamped = fraction.coerceIn(0f, 1f)
-        val halfFromStart = (width.toFloat() * clamped).toInt()
         val half = width / 2
+        // CI #545 修复：左端 fraction=0 时气泡中心贴左端，内缩须为半宽而非 0（原 minOf 公式在左端退化为 0）；其余位置保持原公式
+        if (clamped <= 0f) return half
+        val halfFromStart = (width.toFloat() * clamped).toInt()
         return minOf(halfFromStart, half)
     }
 
