@@ -22,6 +22,18 @@ object FileListDisplayRules {
     /** 空状态是否显示：仅成功加载且实际显示项为空时显示；加载中与失败恒不显示。 */
     fun showEmpty(isSuccess: Boolean, displayedCount: Int): Boolean =
         isSuccess && displayedCount <= 0
+    // 第348批：底部栏选目录标题目录名钳制纯逻辑——选目录模式标题拼当前目录名，长路径名原串直拼撑长标题挤压粘贴钮；
+    // trim 后超 24 字首 11 加省略号加尾 12 共 24 字，短名与空名口径不变，实际所选路径不变。
+    const val MAX_PICK_DIRECTORY_NAME_CHARS: Int = 24
+    fun pickDirectoryTitleName348(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        if (raw.length <= MAX_PICK_DIRECTORY_NAME_CHARS) return raw
+        val head = (MAX_PICK_DIRECTORY_NAME_CHARS - 1) / 2
+        val tail = MAX_PICK_DIRECTORY_NAME_CHARS - 1 - head
+        return raw.substring(0, head) + "…" + raw.substring(raw.length - tail)
+    }
+
+
     /** 隐藏文件名口径（与本地及文档提供方一致）：以点开头即隐藏，点与双点同属隐藏；空与未知不隐藏。 */
     fun isHiddenFileName(name: String?): Boolean = name != null && name.startsWith(".")
 

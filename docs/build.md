@@ -6011,3 +6011,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filelist/BmeBatch347SortViewMenuTest（3 test，纯逻辑无需 Robolectric）：手工复算视图行当前标记（列表网格选中加标记、未选中原样、空标题边界）与第328与254批排序方式方向行口径回归及视图恢复越界回默认。局部变量先声明后用，无新增跨包 import（FileListFragment 与 FileViewType 同包沿用既有引用），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改菜单组归属，菜单项 id 与计数清单不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，viewTypeMenuLabel347 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：排序方式四行与方向及文件夹优先三处勾选不再互清、视图行当前标记、隐藏文件勾选与状态一致）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.234/389、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件列表菜单展示层调整、排序与视图持久化口径不变）、向后兼容（菜单项 id、排序与视图切换入口、升降序与文件夹优先开关语义均不变）。
+
+### 第348批：长按上下文菜单与多选操作栏 UI 复查（1.10.235/390）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（long press context menu file item menu multi select CAB action mode selected count）与 explain FileListFragment 定位行内菜单链路 FileListAdapter 的 PopupMenu 与 file_item.xml 及长按进入多选的 setOnLongClickListener、多选操作栏链路 FileListFragment 的 OverlayToolbarActionMode 与 file_list_select.xml 和 file_list_pick.xml 及底部粘贴栏 file_list_paste.xml；再回源码核对文件行与长按同动作重复入口、已选计数与顶栏标题重复、窄屏按钮溢出、禁用态分辨与长文案截断及对比度。第243与161批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-行内菜单建快捷方式在归档内显项后被运行期拒绝】FileListAdapter 行内菜单中压缩与加密与漫画等动作在归档内路径已按 isArchivePath 隐藏，但 action_create_shortcut 未设显隐恒显；归档内点建快捷方式经第161批 BookmarkEntryRules 运行期守门拒绝并弹不支持提示才知不可用，与同菜单其余归档动作菜单层隐藏口径不一致。修法：行内菜单 action_create_shortcut 改按非归档内且本地路径显隐（归档内与非本地行隐藏），运行期守门保留兜底，本地行入口与语义不变。
+2. 【真实，已修-多选溢出内动作窄屏不可达的补救性合并说明】file_list_select.xml 仅剪切复制删除三钮 always，其余压缩分享加密批量全选为 never 进溢出菜单，与标准 Toolbar 溢出可达口径一致窄屏可达；但三钮图标同为文字标题在窄屏与溢出三点同行时标题区被压缩为仅数字，溢出项标题与行内菜单同名同序无第二份计数。经核多选计数仅 overlayActionMode.title 单处承载（格式为纯数字），底部粘贴栏为独立状态（复制剪切待粘贴计数标题与粘贴钮），顶栏主工具栏标题在多选态被浮层完全遮盖不双显；计数与标题不重复故不另合并，本项与上项合并于菜单层显隐同源收口。生成后续处理：溢出长文案由系统 PopupMenu 自动折行不截断无省略问题。
+3. 【真实，已修-底部选目录标题长目录名撑长】updateBottomToolbar 在 pickDirectory 模式标题拼当前目录名（file_list_select_current_directory_format），长目录名原串直拼撑长底栏标题挤压粘贴钮区。修法：FileListDisplayRules 新增纯逻辑 pickDirectoryTitleName348（24 字上限首尾省略，实际所选路径不变），底栏标题拼装改走该口径；多选标题与粘贴标题计数格式不变。
+4. 【核查合格不改-重复入口与Disabled分辨及对比度】长按不弹独立上下文菜单，而是长按行直接进入多选态（selectedFiles 空时选行、非空时打开文件），行内三点菜单为 PopupMenu 唯一上下文入口，与多选浮层动作同名不同层（单文件行内全量动作与多选批量动作分层不重复出现于同一屏），第243批归档内 action_copy 已隐藏只留 action_extract 一处同义入口；菜单项禁用以系统 PopupMenu 置灰加 Toolbar 禁用图标区分，选中行以 CheckableItemBackground 勾选背景可辨；菜单次要文字走系统 PopupMenu 与 Toolbar 主题深浅两模式均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch348ContextSelectUiTest（3 test，纯逻辑无需 Robolectric）：手工复算选目录长名钳制（空与短名原样、恰 24 字原样、超 24 字首 11 加省略号加尾 12 共 24 字）与可见计数回归（隐藏过滤与筛选钳制口径不变）。局部变量先声明后用，无新增跨包 import（FileListDisplayRules 与 FileListAdapter 及 FileListFragment 同包沿用既有引用，新增纯逻辑无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改菜单层显隐与底栏标题拼装，菜单项 id 不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，pickDirectoryTitleName348 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：归档内行内菜单建快捷方式隐藏且本地行仍可达、多选溢出动作可达、底部选目录长标题钳制）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.235/390、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件列表菜单层显隐与底栏标题展示钳制、实际路径与动作语义不变）、向后兼容（菜单项 id、长按进多选、行内菜单与多选栏入口均不变）。

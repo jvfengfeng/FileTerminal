@@ -412,6 +412,8 @@ class FileListAdapter(
         menu.findItem(R.id.action_archive).isVisible = !isArchivePath
         menu.findItem(R.id.action_zip).isVisible = !isReadOnly && !isArchivePath && path.isLinuxPath
         menu.findItem(R.id.action_add_bookmark).isVisible = isDirectory
+        // 第348批：建快捷方式在归档内部路径经第161批运行期守门拒绝并提示，与同菜单压缩加密隐藏口径不一致（显项点后才拒）；改菜单层直接隐藏，运行期守门保留兜底
+        menu.findItem(R.id.action_create_shortcut).isVisible = !isArchivePath && path.isLinuxPath
         menu.findItem(R.id.action_encrypt).isVisible =
             !isReadOnly && !isArchivePath && path.isLinuxPath
         menu.findItem(R.id.action_manga).isVisible =

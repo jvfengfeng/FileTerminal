@@ -1421,8 +1421,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             val path = viewModel.currentPath
             val navigationRoot = NavigationRootMapLiveData.valueCompat[path]
             val name = navigationRoot?.getName(requireContext()) ?: path.name
+            // 第348批：选目录标题目录名经纯逻辑钳制 24 字，避免长目录名撑长标题挤压标题钮
             bottomActionMode.title =
-                getString(R.string.file_list_select_current_directory_format, name)
+                getString(R.string.file_list_select_current_directory_format, FileListDisplayRules.pickDirectoryTitleName348(name))
         } else {
             val pasteState = viewModel.pasteState
             val files = pasteState.files
