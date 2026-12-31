@@ -85,7 +85,8 @@ class EditBookmarkDirectoryDialogFragment : AppCompatDialogFragment() {
     }
 
     private fun updatePathText() {
-        binding.pathText.setText(path.toUserFriendlyString())
+        // 第343批：路径字段经纯逻辑中段省略展示（64 字上限），所选路径本身不变
+        binding.pathText.setText(BookmarkEntryRules.editPathText343(path.toUserFriendlyString()))
     }
 
     private fun save() {
@@ -97,8 +98,16 @@ class EditBookmarkDirectoryDialogFragment : AppCompatDialogFragment() {
     }
 
     private fun remove() {
-        BookmarkDirectories.remove(args.bookmarkDirectory)
-        finish()
+        // 第343批：删除前先确认，标题经纯逻辑截尾（28 字上限），确认后才移除并关闭
+        MaterialAlertDialogBuilder(requireContext(), theme)
+            .setTitle(BookmarkEntryRules.removeConfirmTitle343(args.bookmarkDirectory.name))
+            .setMessage(R.string.navigation_edit_bookmark_directory_remove_message)
+            .setPositiveButton(R.string.remove) { _, _ ->
+                BookmarkDirectories.remove(args.bookmarkDirectory)
+                finish()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onCancel(dialog: DialogInterface) {

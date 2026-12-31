@@ -88,6 +88,38 @@ object BookmarkEntryRules {
         return raw.take(23) + '…'
     }
 
+    // 第343批：书签列表名行纯逻辑——失效标记此前不在列表行显出，失效与有效行同貌不可分辨；
+    // 此口径有效名上限 28 字（超限截尾加省略号），失效名总长上限同样 28 字（名与「（已失效）」后缀同框，后缀恒完整保留）。
+    fun listBookmarkName343(name: String?, exists: Boolean): String {
+        val raw = name?.trim().orEmpty()
+        if (!exists) {
+            val suffix = "（已失效）"
+            val budget = 28 - suffix.length
+            val head = if (raw.length <= budget) raw else raw.take(budget - 1) + '…'
+            return head + suffix
+        }
+        if (raw.length <= 28) return raw
+        return raw.take(27) + '…'
+    }
+
+    // 第343批：编辑对话框路径字段展示纯逻辑——全路径直填只读输入框时超长路径首段占满框宽、尾段在框内不可见难以核对所选目录；
+    // 此口径 64 字内原样（trim 后），超限中段省略共 64 字保首尾（与第338批哈希错误同口径），实际所选路径仍由 picked 路径字段承载不变。
+    fun editPathText343(pathText: String?): String {
+        val raw = pathText?.trim().orEmpty()
+        if (raw.length <= 64) return raw
+        val head = (64 - 1) / 2
+        val tail = 64 - 1 - head
+        return raw.substring(0, head) + '…' + raw.substring(raw.length - tail)
+    }
+
+    // 第343批：删除书签确认标题纯逻辑——删除确认标题需与所删书签同名可核对，长自定义名直拼会撑高标题区；
+    // 此口径 28 字内原样（trim 后），超限省略号开头保留尾段共 28 字（与第337批确认长名同口径），删除动作与不删源文件语义不变。
+    fun removeConfirmTitle343(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        if (raw.length <= 28) return raw
+        return '…' + raw.takeLast(27)
+    }
+
     // 快捷方式改名更新口径：旧路径未变化或新路径非本地路径时不更新。
     fun shouldUpdateShortcutOnRename(oldPathText: String, newPathText: String, newIsLinuxPath: Boolean): Boolean {
         if (!newIsLinuxPath) return false

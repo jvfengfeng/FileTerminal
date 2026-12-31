@@ -5942,3 +5942,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 navigation/BmeBatch342DrawerStorageTest（3 test，纯逻辑无需 Robolectric）：手工复算副行容量对（正常、可用越界钳到总量、负可用归零、总量为零与双负回 null）与 clampCapacity 及去重回归、抽屉书签标题（有效名 24 字与超限 23 字加省略号、失效名 19 字加后缀恰 24 与超限截尾保后缀、空名只显后缀）与标准地址及路径副行去重回归。局部变量先声明后用，跨包 import 已核（NavigationItems 沿用既有 StorageVolumeRules 与 BookmarkEntryRules 导入，MediaLibraryActivity 沿用既有 heightIn 与 rememberScrollState 与 verticalScroll 导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（字节数仍 Long、字符数 Int），构造数据类参数表已核（BookmarkDirectory 既有构造未新增、StorageVolumeRules 无新增数据类）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：抽屉卷副行容量不越总量且未知隐藏、失效书签长名后缀完整可见、统计总览长列在高限内滚动且按钮可达、选中态与长名尾截口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.229/384、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅抽屉与总览展示层钳制与滚动、存储卷与媒体库导航语义不变）、向后兼容（抽屉入口与去重、书签与标准目录、统计总览与导出入口均不变）。
+
+### 第343批：书签管理与添加书签界面 UI 复查（1.10.230/385）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（bookmark list long name path subtitle invalid delete confirm add edit dialog sort drag handle）与 explain BookmarkEntryRules 定位 BookmarkEntryRules、BookmarkDirectoryListAdapter 与布局 bookmark_directory_item、EditBookmarkDirectoryDialogFragment 与布局 edit_bookmark_directory_dialog、BookmarkDirectories.store 以及 NavigationItems 书签行链路，再回源码核对长名长路径截断与失效分辨、编辑对话框挤压、删除确认长名、拖动把手遮挡与次要文字对比度。第161/229/248/342批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-书签列表行失效不可分辨且长名无纯逻辑截尾】BookmarkDirectoryListAdapter 名行直填 bookmarkDirectory.name 无失效标记，失效与有效行同貌；长自定义名靠布局单行尾截无纯逻辑对账。修法：BookmarkEntryRules 新增 listBookmarkName343 纯逻辑（有效名 28 字上限截尾、失效名总长同上限且后缀恒完整保留、存在性判定与第342批抽屉同源 isDirectory），名行改走该口径；路径副行第248批去重口径不变。
+2. 【真实，已修-编辑对话框长路径首段占满框尾段不可见】EditBookmarkDirectoryDialogFragment 路径字段以全路径直填只读输入框，超长路径首段占满框宽、尾段在框内不可见难以核对所选目录。修法：BookmarkEntryRules 新增 editPathText343 纯逻辑（64 字内原样、超限中段省略共 64 字保首尾，与第338批同口径），路径字段改走该展示口径；实际所选路径仍由 picked 路径承载、保存与重选语义不变。
+3. 【真实，已修-删除书签无二次确认误触即删】编辑对话框中立按钮「移除」点击即移除书签并关闭，无确认，误触后书签不可恢复（文件夹本身不删但入口丢失）。修法：BookmarkEntryRules 新增 removeConfirmTitle343 纯逻辑（28 字内原样、超限省略号开头保留尾段，与第337批同口径），移除改先弹确认框（标题截尾、文案说明只移书签不删文件夹），确认后才移除；取消即不删。
+4. 【核查合格不改-长名长路径截断、编辑挤压、拖动把手与对比度】列表名行与路径副行均已在布局中单行省略，长路径副行另行与名称分行不重叠，路径第248批已去尾段重复并以省略号开头保留尾段；编辑对话框名称与路径两字段纵排满宽加外层滚动，窄屏不挤压按钮（三按钮在对话框底部横排为系统口径）；拖动把手为独立右侧 48dp 触控区、文字列权重占余宽不遮挡（拖动仅认把手区起点）；次要文字走主题色深浅两模式均可辨，失效书签在抽屉侧已由第342批显后缀。不硬改。
+
+#### 单测与约束核对
+- 新增 navigation/BmeBatch343BookmarkUiTest（3 test，纯逻辑无需 Robolectric）：手工复算列表名行（有效 28 字与超限 27 字加省略号、失效 23 字加后缀恰 28 与超限截尾保后缀、空名只显后缀）、编辑路径展示（短原样 trim、长路径中段省略共 64 字保首尾）、删除确认标题（28 字原样与超限省略号开头尾段共 28）及路径副行与抽屉标题回归。局部变量先声明后用，跨包 import 已核（Adapter 沿用既有 BookmarkEntryRules 导入并在绑定处局部判定存在性，Edit 对话框沿用既有 MaterialAlertDialogBuilder 与 BookmarkEntryRules 导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（BookmarkDirectory 既有构造未新增、确认框复用既有 remove 语义仅加前置确认）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：失效书签列表行显后缀且长名保后缀、编辑长路径中段省略首尾可读且保存路径不变、移除书签先确认后删且取消不删、拖动把手与副行去重不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.230/385、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅书签展示层截断与确认、书签存储与导航语义不变）、向后兼容（书签列表与编辑及移除入口、抽屉书签行均不变，删除由即时改为确认后执行）。

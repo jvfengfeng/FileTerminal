@@ -38,7 +38,9 @@ class BookmarkDirectoryListAdapter(
         // Need to remove the ripple before it's drawn onto the bitmap for dragging.
         binding.root.foregroundCompat!!.mutate().setVisible(!holder.dragState.isActive, false)
         binding.root.setOnClickListener { listener.editBookmarkDirectory(bookmarkDirectory) }
-        binding.nameText.text = bookmarkDirectory.name
+        // 第343批：列表名行经纯逻辑显出失效后缀（长名截尾保后缀），存在性判定与第342批抽屉口径同源
+        val exists343 = try { java8.nio.file.Files.isDirectory(bookmarkDirectory.path) } catch (e: Exception) { false }
+        binding.nameText.text = BookmarkEntryRules.listBookmarkName343(bookmarkDirectory.name, exists343)
         // 第248批：路径副行与名字尾段去重（名字为路径尾段时只显父目录，长路径手动截尾保留尾段）
         binding.pathText.text = BookmarkEntryRules.displayPathText(bookmarkDirectory.path.toUserFriendlyString(), bookmarkDirectory.name)
     }

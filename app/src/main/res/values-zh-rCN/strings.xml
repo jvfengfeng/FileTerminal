@@ -545,6 +545,7 @@
     <string name="navigation_edit_bookmark_directory_title">书签文件夹</string>
     <string name="navigation_edit_bookmark_directory_name">名称</string>
     <string name="navigation_edit_bookmark_directory_path">路径</string>
+    <string name="navigation_edit_bookmark_directory_remove_message">确定要移除这个书签吗？文件夹本身不会被删除。</string>
 
     <string name="archive_viewer_title">归档文件查看器</string>
     <string name="image_viewer_title">图片查看器</string>
