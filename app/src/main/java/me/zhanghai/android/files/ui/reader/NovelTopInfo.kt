@@ -56,4 +56,9 @@ object NovelTopInfo {
 
     /** 底部中央提示的底部留白（dp）：设置面板打开时抬到面板上方（面板上限 520dp + 底栏约 48dp，留 600dp），否则贴底栏上方 48dp。 */
     fun hintBottomPaddingDp(settingsOpen: Boolean): Int = if (settingsOpen) 600 else 48
+
+    // 第370批：底栏章节计数与翻章提示同值双显纯逻辑——底栏恒显当前章/总章数，翻章短提示在显期同数以第 N 章再报一遍，
+    // 正文首行同为同章大标题；此口径提示期间底栏计数让位只留上一章/下一章钮与提示，提示消失恢复计数，
+    // 同值不双报、非章节类提示（朗读/复制/书签）不受影响。
+    fun shouldShowBottomChapterCount370(hintShowingChapterToast: Boolean): Boolean = !hintShowingChapterToast
 }

@@ -886,11 +886,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     barsVisible = true
                                 }
                             ) { Text("上一章", color = if (chapterIndex > 0) palette.text else palette.text.copy(alpha = 0.55f)) }
-                            Text(
-                                "${chapterIndex + 1} / ${current.chapterCount}",
-                                color = palette.text,
-                                fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp
-                            )
+                            // 第370批：翻章提示在显期底栏计数让位防同值双报（正文同章大标题与顶栏副行既有抑制口径不变）
+                            if (NovelTopInfo.shouldShowBottomChapterCount370(hintText != null && hintText!!.startsWith("第") && current.chapterTitle(chapterIndex).isNotBlank() && hintText!!.contains(current.chapterTitle(chapterIndex)))) {
+                                Text(
+                                    "${chapterIndex + 1} / ${current.chapterCount}",
+                                    color = palette.text,
+                                    fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp
+                                )
+                            }
                             TextButton(
                                 enabled = chapterIndex < current.chapterCount - 1,
                                 onClick = {
@@ -1103,7 +1106,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate - 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("慢", color = palette.text) }
-                                Text(String.format(Locale.ROOT, "%.2fx", ttsSpeechRate), color = palette.text)
+                                Text(TtsPlaybackGuard.speechRateLabel370(ttsSpeechRate), color = palette.text)
                                 TextButton(onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate + 0.25f)
                                     persistSettings(); applyTtsSettings()
@@ -1114,7 +1117,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch - 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("低", color = palette.text) }
-                                Text(String.format(Locale.ROOT, "%.2fx", ttsPitch), color = palette.text)
+                                Text(TtsPlaybackGuard.pitchLabel370(ttsPitch), color = palette.text)
                                 TextButton(onClick = {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch + 0.25f)
                                     persistSettings(); applyTtsSettings()

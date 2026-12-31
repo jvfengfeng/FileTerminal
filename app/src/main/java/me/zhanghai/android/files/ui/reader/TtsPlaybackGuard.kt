@@ -51,6 +51,12 @@ object TtsPlaybackGuard {
     fun shouldStopOnChapterChange(previousChapter: Int, currentChapter: Int, speaking: Boolean): Boolean =
         speaking && previousChapter != currentChapter
 
+    // 第370批：语速与音调数值区分纯逻辑——二者同走纯数值倍率格式时在设置面板同行并排难分归属；
+    // 此口径语速值带语速前缀、音调值带音调前缀，数值格式本身（两位小数加 x）不变，仅前缀区分同行两值归属。
+    fun speechRateLabel370(rate: Float): String = "语速 " + String.format(java.util.Locale.ROOT, "%.2fx", rate)
+
+    fun pitchLabel370(pitch: Float): String = "音调 " + String.format(java.util.Locale.ROOT, "%.2fx", pitch)
+
     /** 朗读按钮不可用判定：引擎未就绪（初始化中或失败）且尚未尝试朗读时按钮置灰；尝试过后由提示说明原因不静默。 */
     fun isSpeakButtonEnabled(engineReady: Boolean, speaking: Boolean): Boolean = engineReady || speaking
 
