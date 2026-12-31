@@ -128,8 +128,19 @@ object SearchFilter {
 
     /** 第 117 批：文件列表空状态文案口径（纯逻辑）。工具栏计数行已区分「符合 X / 共 Y」，
      *  空状态跟随同一口径：搜索中且无结果与真空文件夹分开说，避免「无文件」掩盖搜索无命中误以为文件夹真空。 */
+    // 第349批：搜索无命中提示里的搜索词钳制纯逻辑——长搜索词原串直拼（40 字以上）把空提示撑成多行挤压确定区；
+    // trim 后超 24 字首 11 加省略号加尾 12 共 24 字，短词与空词口径不变，实际搜索词不变。
+    const val MAX_EMPTY_HINT_QUERY_CHARS: Int = 24
+    fun emptyHintQuery349(query: String?): String {
+        val raw = query?.trim().orEmpty()
+        if (raw.length <= MAX_EMPTY_HINT_QUERY_CHARS) return raw
+        val head = (MAX_EMPTY_HINT_QUERY_CHARS - 1) / 2
+        val tail = MAX_EMPTY_HINT_QUERY_CHARS - 1 - head
+        return raw.substring(0, head) + "…" + raw.substring(raw.length - tail)
+    }
+
     fun emptyHint(isSearching: Boolean, hasActiveFilter: Boolean, query: String?): String {
-        val q = (query ?: "").trim()
+        val q = emptyHintQuery349(query)
         return when {
             isSearching && q.isNotEmpty() -> "没有找到「" + q + "」。换个关键词，或清除搜索查看全部文件。"
             isSearching && hasActiveFilter -> "没有符合筛选条件的文件。调整筛选或清除筛选试试。"

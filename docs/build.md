@@ -6025,3 +6025,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filelist/BmeBatch348ContextSelectUiTest（3 test，纯逻辑无需 Robolectric）：手工复算选目录长名钳制（空与短名原样、恰 24 字原样、超 24 字首 11 加省略号加尾 12 共 24 字）与可见计数回归（隐藏过滤与筛选钳制口径不变）。局部变量先声明后用，无新增跨包 import（FileListDisplayRules 与 FileListAdapter 及 FileListFragment 同包沿用既有引用，新增纯逻辑无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改菜单层显隐与底栏标题拼装，菜单项 id 不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，pickDirectoryTitleName348 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：归档内行内菜单建快捷方式隐藏且本地行仍可达、多选溢出动作可达、底部选目录长标题钳制）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.235/390、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件列表菜单层显隐与底栏标题展示钳制、实际路径与动作语义不变）、向后兼容（菜单项 id、长按进多选、行内菜单与多选栏入口均不变）。
+
+### 第349批：空状态与错误提示界面 UI 复查（1.10.236/391）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（empty state error loading file list media library retry）与 explain Stateful 定位空状态与错误链路 FileListFragment.onFileListChanged 的 progress 与 errorText 与 emptyView 三区显隐、Stateful 三态、SearchFilter 的 emptyHint 与 hiddenOnlyEmptyHint 纯逻辑、ErrorMessageRules 的失败文案钳制与 StorageAccessRules 受限目录提示；媒体库空状态在 MediaLibraryActivity 与 RandomOnePicker 与 DuplicateDetection 的对话框空文案；再回源码核对空文件夹与空搜索与空媒体库文案图标重叠、长提示撑出、错误页标题详情重试遮挡、长错误截断省略、加载与空状态同屏重复、深浅色次要文字对比度。第117与156与255与261与306与328批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-搜索无命中空提示长搜索词原串直拼撑出】SearchFilter.emptyHint 在搜索无命中时把搜索词原串拼进提示（没有找到「词」），长搜索词（粘贴长串或长路径片段）可达二三百字成段挤压空状态区与确定区，窄屏整行被撑成多行且尾段建议句被推远。修法：SearchFilter 新增纯逻辑 emptyHintQuery349（24 字上限首尾省略，与第348批底栏目录名同口径），emptyHint 改走该口径，实际搜索词与筛选判定不变。
+2. 【真实，已修-空状态与错误文本无最大宽度窄屏撑边】file_list_fragment_content_include.xml 中 emptyView 与 errorText 仅 wrap_content 居中无 maxWidth，长提示或受限目录长提示在窄屏下左右贴边甚至超出可读行宽，与 240dp 图标同居中文本行宽不一致。修法：两文本加 android:maxWidth 320dp 收口行宽居中折行，图标与文案间距口径不变，长错误详情经 ErrorMessageRules.describeFailure 既有 60 字技术细节截断加省略兜底不另改。
+3. 【核查合格不改-加载与空状态同屏及错误页遮挡与媒体库空态】onFileListChanged 三区互斥显隐已收口：progress 仅 Loading 无文件非搜索时显、errorText 仅 Failure 无文件时显、emptyView 仅 Success 显示项为空时显，加载中不与空状态同屏；失败有旧文件时错误走 Toast 不显错误区且副标题泛化标记第255批已去重、真空时副标题第328批已清空与空状态不双报、搜索无命中副标题第261批已清空；错误区无独立重试钮靠下拉刷新与工具栏刷新入口承载不遮挡（受限目录走 restrictedHint 专属短句）；媒体库为空时书架网格自然空置无独立空状态页与错误页重叠，随机一本空对话框与重复检测空对话框文案为固定短句在 Material 对话框内折行不撑框；次要文字走主题色深浅两模式均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 filelist/BmeBatch349EmptyErrorUiTest（3 test，纯逻辑无需 Robolectric）：手工复算搜索词钳制（空与短词原样、恰 24 字原样、超 24 字首 11 加省略号加尾 12 共 24 字）与空提示三分支回归（真空与筛选无命中与隐藏专属）及长词整串含钳制段。局部变量先声明后用，无新增跨包 import（SearchFilter 与 FileListFragment 同包沿用既有引用，新增纯逻辑无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改空提示拼装与布局最大宽度，视图 id 不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，emptyHintQuery349 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长搜索词空提示钳制后总长 49 字、空与错误文本窄屏行宽收口、三区互斥显隐不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.236/391、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件列表空状态展示层钳制、搜索词与列表数据不变）、向后兼容（空状态三分支文案、错误区与刷新入口、副标题口径均不变）。
