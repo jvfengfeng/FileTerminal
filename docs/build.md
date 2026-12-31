@@ -6257,3 +6257,18 @@ CI修复（1.10.248 第361批编译失败 CI #549）：TransferInfo 新增构造
 - 新增 reader/BmeBatch364TocUiTest（2 test，纯逻辑无需 Robolectric）：手工复算高亮门控七档（同章开、邻行关、空书恒关、负章数恒关、越界当前钳末开、负当前钳首开）与序号文案七档（一基首中末、越界钳后、负索引钳后、非法章数空串）。局部变量先声明后用，跨分支共用变量 tocHighlightedRow364 在章节行顶部统一声明，跨包 import 已核（ChapterProgress 同 reader 包既有，RoundedCornerShape 与 background 与 TextOverflow 为文件既有导入，LayoutDirection 未读、graphicsLayer 未触），未用 produceState 与 java.time 与新图标（目录对话框既有图标不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列，Int 与 Long 对齐（序号与计数 Int，字数走 ChapterWordCount Long 口径不变），构造数据类参数表已核（ChapterProgress 两新函数形参表对齐调用方，目录行既有对象未变）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：打开目录当前行底色开、邻行关且滚动定位仍停本章、目录行序号与底栏计数一致且非法章数不显序号、已读当前标记与后缀口径不变、保险箱小说目录对话框仍不落明文且翻章口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.251/406、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅目录展示加底色与序号、章节文本内存口径不变）、向后兼容（目录搜索与跳转、翻章与进度保存、设置面板均不变）。
+
+
+### 第365批：PDF缩略图条与页码跳转 UI 复查（1.10.252/407）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（PDF缩略图条 页码跳转 当前页 高亮 页码徽标/PdfReaderActivity thumbnail strip page jump current page highlight slider）与 explain PdfReaderActivity 定位到 PdfReaderActivity.kt 的缩略图对话框（AlertDialog 加 LazyVerticalGrid）、页码跳转对话框、顶栏页码行与底栏 Slider 与拖动态气泡、PdfPageJump/PdfThumbnails 纯逻辑，再逐项核对缩略图条与底栏重叠、当前页边框与页码徽标重叠、跳转框与键盘重叠、页码三处重复、占位与页码文字重叠。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-键盘 Done 与跳转按钮双确认入口可重复跳转】页码输入框键盘 Done 与跳转按钮同为确认入口（与 363 批解锁同病），此前键盘 Done 在输入可解析即派发 jumpTo、按钮亦可同帧连按触发第二次跳转，322批仅在 acceptsInput 不可提交时保持打开不防已派发后重派。修法：PdfPageJump 新增 shouldSubmitJump365 纯闸（未在途且输入可提交才放行，含总页数未知与非数字校验同 acceptsInput 口径），跳转对话框新增 jumpInFlight365 在途标记与 submitJump110 共用同一闸（派发瞬间先置标记）；322批不可提交保持打开口径不变。
+2. 【真实，已修-当前页缩略图格无边框仅底色与蓝字难分】缩略图格当前页此前仅以底色 alpha 0.35 余邻 0.18 与蓝色页码字标识（267批去勾后剩两通道且底色邻近易混），无边框高亮在网格里需细看；边框与页码徽标同坐标面在格外四周不覆页码文字下沉风险为零。修法：PdfThumbnails 新增 thumbIsHighlighted365 纯判定（当前格才开），网格格 Column 加 border 2dp 主题 primary 圆角边（非当前 0dp 不显），当前页蓝字与底色口径不变，边框走外缘不与页码文字重叠。
+3. 【核查合格不改-缩略图条与底栏页码进度无同帧重叠】缩略图为独立 AlertDialog 模态打开时遮罩覆盖正文与底栏（含滑条与拖动态气泡 358批），关后落点跳页才恢复，双入口切换不互遮；页码跳转框同为模态对话框，键盘弹出对话框自带避让不与底栏滑条同坐标。顶栏页码行（currentPage/pageCount 合并行 332批）与底栏滑条位置文字（358批仅拖动态浮现、松手即隐）与缩略图格页码标签在打开时分属不同图层非同帧三显，收起气泡后页码仅顶栏与滑条状态描述（无障碍 stateDescription 非可见文字）；332批已把窄屏统计行让位于标题列、页码行口径不重复。不硬改。
+4. 【核查合格不改-缩略图占位与页码文字上下分行】格内图片占位盒（失败或菊花）高 140dp 与页码标签在图片盒之下独立一行（thumbLabel 267批单行），占位图（无图回退圆点文字 ReaderBounds.pdfThumbPlaceholderLine）与页码文字在不同垂直位置不重叠；保险箱 PDF 缩略图经 PdfRenderer 内存 render 到 Bitmap 走 thumbBitmaps 内存表不落盘（64批口径），LAZY 加载与失败重试窗口口径不变（279批重开清失败记账），加载中菊花与失败占位分工不变。既有 126批尺寸像素上限与 267批去勾口径不重复施工。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch365PdfThumbJumpTest（2 test，纯逻辑无需 Robolectric）：手工复算跳转闸七档（可提交、已在途阻断、空、非数字、总页未知、null、超范围钳值可提交）与格式回归加高亮判定五档（当前开、邻页关、当前与非当前页码标签不变）。局部变量先声明后用，跨分支共用变量 jumpInFlight365 在跳转对话框顶部统一声明（所有派发点之前），跨包 import 已核（border 为 foundation.border 本批补入文件既有导入面，RoundedCornerShape 为文件既有导入，LayoutDirection 在别处 graphicsLayer lambda 外已先取值本批未触新读法），未用 produceState 与 java.time 与新图标（仅边框与提交闸口径，图标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列，Int 与 Long 对齐（页码与批数 Int，缩略尺寸像素 Int），构造数据类参数表已核（PdfPageJump 与 PdfThumbnails 新函数形参表对齐调用方，无新增数据类构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：键盘 Done 与跳转按钮连按只跳转一次且不可提交时对话框保持打开、缩略图当前格边框与蓝字底色同显且不覆页码文字、缩略对话框打开时底栏不可见、保险箱 PDF 缩略图仍内存渲染不落盘）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.252/407、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅内存缩略图边框与提交闸、PDF 渲染路径不变）、向后兼容（缩略图导航与分页、页码跳转钳制、滑条拖动态气泡均不变）。

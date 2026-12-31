@@ -66,6 +66,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -698,9 +699,13 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
             if (showPageJump) {
                 var jumpText by remember(currentPage, pageCount) { mutableStateOf(PdfPageJump.displayPage(currentPage, pageCount).toString()) }
+                // 第365批：本轮跳转在途标记（键盘 Done 与跳转按钮共用提交闸，双入口连按只跳转一次）
+                var jumpInFlight365 by remember { mutableStateOf(false) }
                 fun submitJump110() {
                     // 第322批：输入不可提交（空、非数字、总页数未知）时保持对话框打开，不再静默关闭伪装已跳转
-                    if (PdfPageJump.acceptsInput(jumpText, pageCount)) {
+                    // 第365批：再过共用闸（在途已派发则跳过），与 363 批解锁闸同源防双入口重派
+                    if (PdfPageJump.shouldSubmitJump365(jumpText, pageCount, jumpInFlight365)) {
+                        jumpInFlight365 = true
                         val target = PdfPageJump.targetPage(jumpText, pageCount)!!
                         currentPage = target
                         pdfView?.jumpTo(target, false)
@@ -757,7 +762,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             items(items = windowPages, key = { pg: Int -> pg }) { pg: Int ->
                                 val bmp = thumbBitmaps[pg]
                                 val isCurrent = pg == currentPage
-                                Column(modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isCurrent) 0.35f else 0.18f)).clickable {
+                                Column(modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isCurrent) 0.35f else 0.18f)).border(if (PdfThumbnails.thumbIsHighlighted365(pg, currentPage)) 2.dp else 0.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)).clickable {
                                     val target = pg.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
                                     currentPage = target
                                     pdfView?.jumpTo(target, false)

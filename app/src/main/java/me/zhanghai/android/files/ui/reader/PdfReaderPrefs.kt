@@ -60,6 +60,12 @@ object PdfPageJump {
     /** 钳制后的 1 基页码展示（供输入框回填）。 */
     fun displayPage(zeroBasedIndex: Int, totalPages: Int): Int =
         if (totalPages <= 0) 1 else zeroBasedIndex.coerceIn(0, totalPages - 1) + 1
+
+    // 第365批：页码跳转共用提交闸纯逻辑。键盘 Done 与跳转按钮为并列确认入口（与 363 批解锁同病），
+    // 此前键盘 Done 在输入可解析即派发、按钮亦可同帧连按触发第二次 jumpTo；
+    // 此口径须输入可提交且未在途才放行，调用方派发瞬间先置在途再走本口径，不满足只跳过。acceptsInput 已含总页数与可解析校验同口径。
+    fun shouldSubmitJump365(input: String?, totalPages: Int, inFlight: Boolean): Boolean =
+        !inFlight && acceptsInput(input, totalPages)
 }
 
 /** PDF 滚动方向纯逻辑：纵向连续滚动（默认）与横向翻页的切换口径。
