@@ -271,6 +271,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         onDispose { val a = activity.window.attributes; a.screenBrightness = MangaBrightness.exitValue(); activity.window.attributes = a }
     }
     var zoomScale by remember(key) { mutableStateOf(MangaZoomLock.MIN_SCALE) }
+    // 第360批：缩放后平移偏移（像素）与倍率短提示（捏合或双击后置文案，900ms 后自清，居中短显不压顶底栏）
+    var zoomPanX by remember(key) { mutableStateOf(0f) }
+    var zoomPanY by remember(key) { mutableStateOf(0f) }
+    var zoomHintText360 by remember(key) { mutableStateOf("") }
+    LaunchedEffect(zoomHintText360) { if (zoomHintText360.isNotEmpty()) { delay(900); zoomHintText360 = "" } }
     var barsVisible by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
     var mangaTopMoreMenu by remember { mutableStateOf(false) }
@@ -643,7 +648,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         // 翻页时按缩放锁定决定是否保持倍率（锁定保持、关闭回 1.0）
                         LaunchedEffect(pagerState.currentPage) {
+                            // 第360批：翻页回正口径与倍率同源——关锁回 1.0 时平移上限 0 同步回中，
+                            // 开锁保持倍率时旧平移保留（同倍率同页边距）；提示清零防上一页倍率悬在新页上。
                             zoomScale = MangaZoomLock.scaleOnPageChange(zoomScale, zoomLock)
+                            if (!zoomLock) { zoomPanX = 0f; zoomPanY = 0f }
+                            zoomHintText360 = ""
                         }
                         // 第189批：双指捏合直接调缩放倍率（与双击同走钳制口径），未放大时才允许横滑翻页由上方门控决定
                         Box(
@@ -651,8 +660,20 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 .fillMaxSize()
                                 .pointerInput(Unit) {
                                     detectTransformGestures(
-                                        onGesture = { _, _, zoomChange, _ ->
+                                        onGesture = { _, panChange, zoomChange, _ ->
+                                            // 第360批：捏合同时承接平移（原忽略 pan，放大后拖不动只能靠翻页回正），倍率与双击同走钳制口径；
+                                            // 平移按当前视口与倍率经 MangaZoomLock 纯逻辑钳到溢出半宽高内，回 1.0 时上限 0 自动回正中；
+                                            // 每次手势置居中倍率短提示（900ms 自清），与底栏页码行不叠、不与顶栏同值双报。
+                                            val wasZoomed360 = MangaZoomLock.isZoomed(zoomScale)
                                             zoomScale = PointerInputPolicy.pinchScale(zoomScale, zoomChange)
+                                            val limitX360 = MangaZoomLock.maxPanPx(size.width, zoomScale)
+                                            val limitY360 = MangaZoomLock.maxPanPx(size.height, zoomScale)
+                                            val clampedPan360 = MangaZoomLock.clampPanOffset(zoomPanX, zoomPanY, panChange.x, panChange.y, limitX360, limitY360)
+                                            zoomPanX = clampedPan360.first
+                                            zoomPanY = clampedPan360.second
+                                            if (wasZoomed360 || MangaZoomLock.isZoomed(zoomScale)) {
+                                                zoomHintText360 = MangaZoomLock.scaleHintText(zoomScale)
+                                            }
                                         }
                                     )
                                 }
@@ -676,7 +697,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         },
                                         onDoubleTap = {
                                             // 双击缩放：1.0 与 2.0 间切换（钳制见 MangaZoomLock）；锁定开启时翻页保持该倍率
+                                            // 第360批：双击与捏合同源置居中倍率短提示，回正 1.0 时平移回中（上限归零）、放大时新平移从中起步不带上一轮残留
                                             zoomScale = MangaZoomLock.toggleOnDoubleTap(zoomScale)
+                                            if (!MangaZoomLock.isZoomed(zoomScale)) { zoomPanX = 0f; zoomPanY = 0f }
+                                            zoomHintText360 = MangaZoomLock.scaleHintText(zoomScale)
                                         }
                                     )
                                 }
@@ -693,7 +717,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 if (perSpread == 1 || pages.size < 2) {
                                     MangaPageImage(
                                         book = currentBook, cache = cache, index = a,
-                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache
+                                        fitWidth = fitWidth, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale; translationX = zoomPanX; translationY = zoomPanY }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache
                                     )
                                 } else {
                                     val b = pages[1]
@@ -705,11 +729,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         horizontalArrangement = Arrangement.spacedBy(MangaSpreadGap.effectiveDp(spreadGapIndex, mode).dp)
                                     ) {
                                         Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache)
+                                            MangaPageImage(currentBook, cache, left, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale; translationX = zoomPanX; translationY = zoomPanY }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache)
                                         }
                                         if (right < total) {
                                             Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache)
+                                                MangaPageImage(currentBook, cache, right, fitWidth, Modifier.fillMaxSize().graphicsLayer { scaleX = zoomScale; scaleY = zoomScale; translationX = zoomPanX; translationY = zoomPanY }, foregroundTint = onBackground, cropEnabled = autoCropEnabled, cropCache = cropCache)
                                             }
                                         }
                                     }
@@ -717,6 +741,16 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                         }
                     }
+                }
+
+                // 第360批：倍率短提示居中短显（捏合与双击同源置文案、900ms 自清），不贴顶底栏、不与页码行同值双报；空文案不渲染
+                if (zoomHintText360.isNotEmpty()) {
+                    Text(
+                        zoomHintText360,
+                        color = Color.White,
+                        fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
+                        modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
 
                 // 顶部栏

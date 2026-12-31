@@ -25,4 +25,32 @@ object MangaZoomLock {
         if (lockEnabled) clamp(currentScale) else MIN_SCALE
 
     fun isZoomed(scale: Float): Boolean = clamp(scale) > MIN_SCALE + 0.001f
+
+    // 第360批：缩放后平移上限纯逻辑。以内容中心为原点，放大 scale 倍时可平移半个溢出宽高（viewport*(scale-1)/2），
+    // scale 未放大恒 0（回正中防残留偏移）；倍率非有限先钳制回 MIN_SCALE 即上限 0；viewport 非正回 0。
+    fun maxPanPx(viewportPx: Int, scale: Float): Float {
+        if (viewportPx <= 0) return 0f
+        val s = clamp(scale)
+        if (s <= MIN_SCALE) return 0f
+        return viewportPx.toFloat() * (s - MIN_SCALE) / 2f
+    }
+
+    // 第360批：平移累加后钳制纯逻辑。当前偏移或增量非有限按 0 承接（防 NaN 经 graphicsLayer 污染整页），
+    // 上限非有限或负数按 0；结果落在正负上限内，返回 Pair(x, y)。
+    fun clampPanOffset(currentX: Float, currentY: Float, deltaX: Float, deltaY: Float, maxX: Float, maxY: Float): Pair<Float, Float> {
+        val limitX = if (maxX.isFinite() && maxX > 0f) maxX else 0f
+        val limitY = if (maxY.isFinite() && maxY > 0f) maxY else 0f
+        val baseX = if (currentX.isFinite()) currentX else 0f
+        val baseY = if (currentY.isFinite()) currentY else 0f
+        val stepX = if (deltaX.isFinite()) deltaX else 0f
+        val stepY = if (deltaY.isFinite()) deltaY else 0f
+        return Pair((baseX + stepX).coerceIn(-limitX, limitX), (baseY + stepY).coerceIn(-limitY, limitY))
+    }
+
+    // 第360批：缩放倍率短提示文案纯逻辑。钳制后倍率乘 100 四舍五入拼百分号，
+    // 顶端 4.0 显 400% 不再无声钳制，回 1.0 显 100% 与中心短暂提示同源；只回文案不判显隐。
+    fun scaleHintText(scale: Float): String {
+        val percent = (clamp(scale) * 100f + 0.5f).toInt()
+        return percent.toString() + "%"
+    }
 }
