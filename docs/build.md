@@ -5695,3 +5695,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 ui/player/BmeBatch324SubtitleSyncTest（5 test，纯逻辑无需 Robolectric）：手工复算分数补齐七分支、SRT 一位与 VTT 一两位分数解析、三位回归、延迟 seek 三分支与下界钳制、显示窗口五分支、封面上限与三态及拔耳判定回归。既有第63、75、119批断言须 CI 复核逐值不变。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：短分数位字幕进搜索与延迟位移后命中定位、超大内嵌封面音频在文件列表的缩略图不再全量解码）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.211/366、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文、向后兼容（三位时间戳、三态模式、焦点与拔耳链路逐值不变）。
+
+### 第325批：保险箱媒体库导入去重与进度恢复边界复查（1.10.212/367）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（保险箱媒体库导入去重重复导入进度恢复 MediaLibrary addToLibrary vault ingest）与 explain MediaLibrary、addToLibrary 定位 MediaLibrary、VaultManager.ingest、VaultImportCheck、VaultActivity.addVaultNodesToMediaLibrary 链路，再回源码核对重复导入同一文件、同名不同内容、同内容不同名去重判定，导入中断或失败后条目与进度残留，重新导入后阅读播放进度与收藏标签恢复，导入同名覆盖时旧条目清理，空文件与超大文件提示。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核对结论
+1. 【真实，已修-批量加入保险箱条目直写明文标题绕过占位口径】library/MediaLibrary.kt 批量 addToLibrary(type, items) 原直写 titles[key]=title 与 MediaItem(title=真实名)，未走 registerLibraryItemLocked：保险箱未解锁（加密桥未注入或已上锁）时真实文件名进入内存 titles 与条目，后续任一次落盘若主密钥不可用沿用密文缺失分支会把明文标题写入 library.json，违反保险箱不落明文。调用方 VaultActivity.addVaultNodesToMediaLibrary 正是批量路径。修法：批量与单条统一走 registerLibraryItemLocked（未解锁内存只放占位、标题表不存明文、已存密文保持），单条改以登记后条目与旧条目比对决定落盘（占位标题变更不再被直写覆盖）。
+2. 【真实，已修-批量登记不解析大小、与单条口径不一致】同上批量路径新建 MediaItem 时 sizeBytes 缺省为 -1（未知），而单条登记经 resolveSizeBytesLocked 在首次登记解析（本地取文件长、保险箱解锁时取节点 size）；经批量进入的本地媒体在卡片大小处恒显空、保险箱解锁后也不回填。修法：统一登记路径在首次登记时解析大小（已有非负大小保留、不重复读盘），去重键与进度收藏字段口径不变。
+3. 【核查合格不改-同名去重、内容去重、进度恢复、覆盖清理】保险箱导入以 VaultImportCheck 预检（重名自动编号或跳过、空文件与超大与符号链接明确跳过提示、空间不足整批拒绝）加提交阶段 uniqueName 兜底编号，节点 id 恒为新 UUID：同名不同内容与同内容不同名均各成新节点（按名编号不按内容合并，符合文件终端语义）；重复导入同一文件得新 id 不覆盖旧节点，旧媒体库条目（v:旧id）与进度收藏标签不被新条目误清（purgeVaultKeys 仅在节点删除时按子树调用）；导入中断（取消或上锁）已提交条目保留、未提交条目临时密文删除、原件删除失败明确提示；删除节点才统一清理分组收藏标签进度与封面。重新打开同一节点经 nodeId 恢复进度与收藏标签（无内容哈希变更问题，因覆盖不发生）。均不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch325VaultMediaDedupTest（4 test，Robolectric）：手工复算未解锁批量加入内存占位且无真实名、同批同 key 只登记一次与重复加入计数、本地批量大小解析与重复加入保收藏进度、单条未解锁同口径占位。既有 MediaLibraryCompatTest 与第289、317批媒体库断言须 CI 复核逐值不变（正常解锁态真实标题、大小回填、重复计数口径不变）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱多选批量加入媒体库后上锁再解锁标题恢复、本地批量加入后卡片显大小、重复批量加入提示已存在数准确）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.212/367、暗码 6 位与节流保留、无新增网络权限与依赖、保险箱不落明文（本批正是收口批量明文路径）、向后兼容（解锁态登记、去重计数、进度收藏逐值不变）。

@@ -461,11 +461,15 @@ object MediaLibrary {
         }
     }
 
+    /** 保险箱条目内存标题口径：未解锁时只放占位（明文不入内存），解锁时用真实标题。第325批：批量加入须与单条登记同口径，不得直写明文标题。 */
+    private fun memTitleForLocked(key: String, title: String): String =
+        if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
+
     /** 登记到“媒体库条目”（可由分组、最近或其他入口调用，调用方负责保存与 bump）。 */
     private fun registerLibraryItemLocked(type: String, key: String, title: String) {
         rememberTitleLocked(key, title)
         // 保险箱且未解锁时内存标题用占位（明文不入内存），解锁后 onVaultUnlocked 会回填真实标题
-        val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
+        val memTitle = memTitleForLocked(key, title)
         val old = libraryItems[key]
         val sizeBytes = if (old != null && old.sizeBytes >= 0L) old.sizeBytes else resolveSizeBytesLocked(key)
         libraryItems[key] = if (old == null) {
@@ -481,10 +485,9 @@ object MediaLibrary {
      */
     fun addToLibrary(type: String, key: String, title: String): Boolean = synchronized(lock) {
         val old = libraryItems[key]
-        val now = old?.addedAt ?: System.currentTimeMillis()
         registerLibraryItemLocked(type, key, title)
-        if (old == null || old.type != type || old.title != title) {
-            libraryItems[key] = (old ?: MediaItem(key, type, title, now)).copy(type = type, title = title)
+        val cur = libraryItems[key]
+        if (old == null || cur == null || cur.type != old.type || cur.title != old.title || cur.sizeBytes != old.sizeBytes) {
             scheduleSaveLocked()
             bump()
         }
@@ -507,16 +510,17 @@ object MediaLibrary {
             var changed = false
             for ((key, title) in unique) {
                 val old = libraryItems[key]
-                val now = old?.addedAt ?: System.currentTimeMillis()
-                titles[key] = title
+                // 第325批：与单条登记同口径走 registerLibraryItemLocked——保险箱未解锁时内存只放占位标题
+                // （明文不入内存、后续落盘不写明文），且首次登记时解析大小（本地取文件长、保险箱解锁时取节点 size）；
+                // 已有条目保留收藏/标签/进度关联字段，仅更新类型、内存标题与大小。
+                registerLibraryItemLocked(type, key, title)
+                val cur = libraryItems[key]
                 if (old == null) {
-                    libraryItems[key] = MediaItem(key, type, title, now)
                     added++
                     changed = true
                 } else {
                     alreadyPresent++
-                    if (old.type != type || old.title != title) {
-                        libraryItems[key] = old.copy(type = type, title = title)
+                    if (cur == null || cur.type != old.type || cur.title != old.title || cur.sizeBytes != old.sizeBytes) {
                         changed = true
                     }
                 }
