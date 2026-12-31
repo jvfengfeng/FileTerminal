@@ -69,6 +69,11 @@ object PdfBookmarks {
             .takeLast(MAX_BOOKMARKS)
     }
 
+    // 第372批：书签行是否为当前页纯逻辑（与目录 372 批 PdfOutline.isCurrent372 与缩略图 365 批同口径）——
+    // 经 restorePage 钳制后比对当前页，文件替换后旧页码钳到当前页末页时同样命中，与点击跳转同口径。
+    fun isCurrent372(b: PdfBookmark, currentPage: Int, currentTotalPages: Int): Boolean =
+        restorePage(b, currentTotalPages) == currentPage
+
     fun removePage(list: List<PdfBookmark>, pageIndex: Int, totalPages: Int): List<PdfBookmark> {
         val target = clampPage(pageIndex, totalPages)
         // 第136批：与 containsPage 对称——已超出当前总页的旧书签不因钳制相等被误删他页书签。

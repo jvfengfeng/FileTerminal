@@ -6368,3 +6368,17 @@ CI #562 报错 MediaLibraryActivity.kt:3119 Type mismatch（inferred type is Med
 
 #### 约束核对
 跑 python3 scripts/check_architecture.py 与 git diff --check 均通过，改完跑 graphify update . --no-cluster 更新图谱（graphify-out 未入 git）。沙箱无 Gradle 未跑单测，需 CI 复核 #562 红线是否解除（重点：3119 行类型通过、继续卡百分比去双报口径不变、无进度条目不渲染百分比行）。硬约束保持：暗码 6 位与节流未触、无新增网络权限、保险箱不落明文（仅判空守卫、数据路径不变）、向后兼容、版本号不变。
+
+### 第372批：PDF阅读器目录与书签入口UI复查（1.10.259/414）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（PDF阅读器 大纲目录 书签列表 页码跳转 缩略图当前页高亮/PdfReaderActivity outline bookmark directory drawer page number jump thumbnail）与 explain PdfReaderActivity，定位到 PdfReaderActivity.kt 的顶栏（添加书签钮、书签列表钮、大纲目录菜单项、页码行与实测统计行 332 批让位、跳转框经 PdfPageJump）、大纲 AlertDialog（depth 缩进加第 N 页副行、点击跳页）、书签 AlertDialog（行点击跳页、备注编辑钮、删除钮、导出钮，PdfBookmarks.restorePage 与 displayTotal 同口径）、备注编辑弹窗，以及 PdfOutline.kt 的扁平化与 PdfBookmarks.kt 的 add/containsPage/restorePage 纯逻辑，再逐项核对重叠、重复页码、长标题截断、书签误触。BME 分支操作，master 未动，未 commit 未 push。365 批缩略图条与页码跳转既有修复不重复施工。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-大纲目录无当前页高亮】大纲弹窗此前所有条目同色同字重，目录关闭期间翻页后重开无当前条目定位，需逐行核对页码副行找当前章节；缩略图窗口已有 365 批 thumbIsHighlighted365 当前页边框高亮，目录同为定位面却无同等标记。修法：PdfOutline 新增 isCurrent372 纯逻辑（条目页码已在扁平化时钳到总页内，与当前页相等即当前条目；同页多条经 isOutlineCurrent372 以首条 indexOfFirst 限定只亮一条），目录行改走该口径：当前条目行盖 surfaceVariant 半透明底、页码副行加粗并转 primary 色；非当前条目原样。点击跳页与 clampPage 口径、标题兜底未命名口径不变。
+2. 【真实，已修-大纲深层缩进线性吃标题宽】目录行缩进此前按 8 加 depth 乘 16 无封顶，深层条目（depth 6 以后缩进 104dp 以上）在窄对话框内标题列被挤到几乎不可见，maxLines 2 加 Ellipsis 虽防溢出但深层标题实际可读字数近零，与层级越深越需看全标题的目录语义相悖。修法：PdfOutline 新增 indentDp372 纯逻辑（基线 8dp 每级 16dp、封顶 56dp，负 depth 钳 0），目录行 layoutPadding 起始缩进改走该口径；depth 0 至 3 缩进原样（8/24/40/56），4 级以后同 56 封顶，层级信息仍由缩进前三级与标题本身区分。标题两行省略与副行口径不变。
+3. 【真实，已修-书签列表无当前页标记且长页码行与备注摘要无省略】书签弹窗此前每行同色加粗页码、无当前页区分，当前所在页的书签混在列表中间不可见（与目录同问题）；页码主行 Text 此前无 maxLines 与 overflow，长页码（第 123 页 / 共 456 页加当前标记后更长）可把备注与删除钮挤出窄屏行尾，备注摘要 Text 同样无行数上限、长备注摘要（40 字截断后仍可占两行以上窄列）与下方日期行叠挤。修法：PdfBookmarks 新增 isCurrent372 纯逻辑（经 restorePage 钳制后与当前页比对，与点击跳页同口径，含文件替换后旧页钳末页命中），书签行主行改走该口径：当前页前加当前尾标、maxLines 1 加 Ellipsis 收尾，备注摘要加 maxLines 2 加 Ellipsis；删除与备注钮点击面、行跳页口径不变，长备注仍可点行内备注钮看全文编辑。保险箱 PDF 只存页码、备注禁用（PdfBookmarkNote.canEdit 对 v: 恒假）与导出仅页码口径不变。
+4. 【核查合格不改-添加书签入口与页码行分工、书签删除与跳转无误触面】顶栏添加书签钮（BookmarkBorder 空心）与书签列表钮（Bookmark 实心）图标语义分工明确、与页码行（currentPage 行经 shouldShow 门控、页码栏关时整行收起）不重叠，统计行 332 批窄屏让位口径不变；目录与书签弹窗均为 AlertDialog 整面、行点击为整行跳页，删除与备注为行内独立 TextButton（点击只触发自身、不冒泡行跳页，Compose clickable 嵌套按钮以最内层为准），不存在点删除顺带跳页面；重复页码处仅页码行与底部滑条起点两处同源量但分置顶栏与底栏不属同框双报，跳页框回填 displayPage 口径不变。保险箱 PDF 缩略图内存渲染（fromBytes 内存解密）口径不变，365 批既有修复不重复施工。
+
+#### 单测与约束核对
+- 新增 ui/reader/BmeBatch372PdfOutlineBookmarkUiTest（4 test，纯逻辑无需 Robolectric）：手工复算目录当前页四档（同页命中、邻页两向不命中、零页命中）与缩进封顶六档（0/1/2/3 级原样、9 级封顶 56、负深度钳基线）与书签当前页四档（同页命中、异页不命中、总页回退命中、换文件钳末页命中）与书签恢复回归（restorePage 两档、displayTotal、containsPage）。局部变量先声明后用，跨分支共用变量 center/contentWidth 未新增（新变量 isOutlineCurrent372 在目录行 Row 顶部、所有引用点之前统一声明），跨包 import 未新增（PdfOutline 与 PdfBookmarks 均为既有符号，FontWeight 与 background 既有导入面，LocalLayoutDirection 未读、graphicsLayer lambda 未触），未用 produceState 与 java.time 与新图标（仅高亮、缩进封顶与当前标记，图标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列（本节文字在文档内），Int 与 Long 对齐（页码与缩进 Int，createdAt 墙钟 Long 走 PdfBookmark 既有参数表对齐）、构造数据类参数表已核（PdfBookmark 四参数 pageIndex/totalPages/createdAt/note 逐一对齐单测构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：大纲当前条目只亮首条且点击跳页不变、深层目录标题在窄屏可读、书签当前页带尾标、长页码行与长备注不挤出删除钮、保险箱 PDF 书签仍只页码且无备注钮、缩略图 365 批高亮与跳转口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.259/414、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅高亮与缩进与当前标记、书签数字口径与关闭备注口径不变）、向后兼容（大纲跳页、书签增删与备注、导出、缩略图与页码跳转均不变）。
