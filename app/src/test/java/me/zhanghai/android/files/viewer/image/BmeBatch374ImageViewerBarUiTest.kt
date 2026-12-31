@@ -24,7 +24,8 @@ class BmeBatch374ImageViewerBarUiTest {
         assertEquals("photo.jpg", ImageViewerRules.ellipsizedTitle("photo.jpg"))
         assertEquals("a.jpg", ImageViewerRules.ellipsizedTitle("a.jpg"))
         assertEquals("", ImageViewerRules.ellipsizedTitle(null))
-        assertEquals("abcdefghijklmnopqrst.jpg", ImageViewerRules.ellipsizedTitle("abcdefghijklmnopqrstuv.jpg"))
+        // CI #566 手工复算：输入 26 字，扩展名 .jpg 长 4，保留前 24-1-4=19 字加省略号加扩展名共 24 字
+        assertEquals("abcdefghijklmnopqrs….jpg", ImageViewerRules.ellipsizedTitle("abcdefghijklmnopqrstuv.jpg"))
     }
 
     @Test fun subtitleAndBoundaryRegression() {

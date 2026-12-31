@@ -6408,3 +6408,15 @@ CI #562 报错 MediaLibraryActivity.kt:3119 Type mismatch（inferred type is Med
 - 新增 viewer/image/BmeBatch374ImageViewerBarUiTest（4 test，纯逻辑无需 Robolectric）：手工复算危险级分类三档（删除命中、分享不命中、零 id 不命中）与排序四档（危险殿后两序同结果、无危险项原序、空列表原样）与标题截断回归（短名原样、单字扩展名短名原样、空回退空、26 字长名保留扩展名截为 24 字）与副标题和边界提示回归（单图与零图不显、多图显、首尾拖拽落回提示两档）。局部变量先声明后用，跨分支共用变量 center/contentWidth 未新增，跨包 import 未新增（ImageViewerRules 同 viewer.image 包既有符号，ConfirmDeleteDialogFragment 同包直调既有截断函数，LocalLayoutDirection 未读、graphicsLayer lambda 未触、无新 WindowInsets 成员），未用 produceState 与 java.time 与新图标（仅菜单顺序与文案截断，图标与菜单项清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列（本节文字在文档内，菜单 xml 注释为标准 xml 注释），Int 与 Long 对齐（页码与索引 Int，解码字节 Long 走 ImageViewerRules 既有口径不变）、构造数据类参数表已核（Path 与菜单项构造未增删，新函数形参表对齐调用方）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：溢出菜单分享在前删除殿后、删除确认长文件名被截断且保留扩展名、顶栏标题与页码副行不重复、单图无副标题、翻图与工具栏显隐切换不冲突、缩放手势提示口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.261/416、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅菜单归类与文案截断、解码与删除路径不变）、向后兼容（分享发送、删除移回收站、翻图与缩放均不变）。
+
+### CI #566 修复：BmeBatch374 标题截断断言手工复算更正（版本号不变 1.10.261/416）
+> 先用 graphify query（BmeBatch374ImageViewerBarUiTest titleEllipsizeRegression ellipsizedTitle）与 explain ellipsizedTitle，定位到 BmeBatch374ImageViewerBarUiTest 与 ImageViewerRules.ellipsizedTitle 实现及 263/335 批同名回归测试，再按源码手工复算。BME 分支操作，master 未动，未 commit 未 push，版本号保持 1.10.261/416 不变。
+
+#### 失败原因与修法
+CI #566 报 titleEllipsizeRegression ComparisonFailure（expected abcdefghijklmnopqrst.jpg but was abcdefghijklmnopqrs….jpg）：实现口径无误、断言算错。ellipsizedTitle 对输入 abcdefghijklmnopqrstuv.jpg（26 字）按既有规则计算：扩展名 .jpg 长 4，保留前 TITLE_MAX_LENGTH(24)-1-4=19 字加省略号加扩展名共 24 字，即 abcdefghijklmnopqrs….jpg（与 CI actual 一致）；原断言 abcdefghijklmnopqrst.jpg 为 24 字但少算省略号位置（把第 20 字 t 当保留字、省略号缺失），属手算错误。修法仅改该断言期望为实现复算值，ImageViewerRules 实现未动，263 批 truncatesLongNameTo24 与 335 批 preservesExtension 同口径期望（前 19 字加省略号加 .jpg）互证。
+
+#### 全仓同类扫描结论
+全仓扫 ellipsizedTitle 全部测试断言：263 批（前 19 字加省略号加 .jpg、恰 24 原样、25 字前 23 加省略号）、335 批（IMG 长名同口径、a*25 前 23 加省略号、恰 24 原样、短名修剪）、240 批 titleNeedsEllipsize 门控断言均与实现复算一致；本次 374 批为唯一漏算省略号的断言，修正后与 263/335 批期望同源。
+
+#### 约束核对
+跑 python3 scripts/check_architecture.py 与 git diff --check 均通过，改完跑 graphify update . --no-cluster 更新图谱（graphify-out 未入 git）。沙箱无 Gradle 未跑单测，需 CI 复核 #566 红线是否解除（重点：titleEllipsizeRegression 通过，其余三 test 不受影响）。硬约束保持：暗码 6 位与节流未触、无新增网络权限、保险箱不落明文（仅测试期望更正、实现与数据路径无改动）、向后兼容、版本号不变。
