@@ -5970,3 +5970,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 vault/BmeBatch344ShareExportUiTest（4 test，纯逻辑无需 Robolectric）：手工复算明细展示（短明细原样逐行与空明细回空串、长行钳制共 120 字首尾省略、8 项只列前 5 加未列出 3 项且 detailLines 仍全量、恰 5 行不加尾行）、批量忙碌文案（当前名 28 字截尾与短名空名回归）、分享标题（单文件保短扩展名共 24 字、多文件与无扩展名与过长扩展名回退第292批尾截）。局部变量先声明后用，跨包 import 已核（VaultBatchOps 沿用同包 VaultBackupRules，LoadFeedback 沿用同对象 backupProgressNameText，ShareAccessRules 无新增符号，VaultActivity 沿用既有 detailLines 调用点相邻改走，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（VaultBatchOps ItemResult 与 Summary 既有参数未新增）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：批量完成 Snackbar 长明细钳制且余项计数正确、忙碌文案长名截尾、单文件分享标题保扩展名且多文件口径不变、系统打开方式与分享失败文案及导出确认口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.231/386、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层钳制与计数收尾、导出明文落点与权限口径不变）、向后兼容（打开方式与分享入口、批量导出与删除及预检确认均不变）。
+
+### 第345批：权限说明与首次启动引导 UI 复查（1.10.232/387）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（storage permission explanation notification permission first launch onboarding guide skip next denied）与 explain ErrorMessageRules 定位权限链路 FileListFragment 的 ensureStorageAccess 与 ensureNotificationPermission 及五处 ShowRequest 权限说明对话框、StorageAccessRules 纯逻辑与 FileListViewModel 会话状态；再回源码核对长文案撑框、去设置与取消挤压、通知与存储说明重复、首次引导重叠遮挡、拒后提示截断与次要文字对比度。本项目无自研首次引导页，首次启动即权限说明对话框加系统权限弹窗。第157/227/255/335批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-永久拒绝去设置对话框误用「接下来在系统对话框点击允许」文案】两个 InSettings 说明对话框（存储与通知）按钮为打开设置、却显 storage/notification rationale 文案（请在接下来的系统对话框中点击允许），与已备好且各语言齐全的 permanently_denied 文案（请在系统设置中授予对应权限）自相矛盾且资源未被引用，永久拒绝后用户被误导去等不存在的系统弹窗。修法：两对话框改显对应的 permanently_denied 文案，对话框内下一步改为系统设置语义；首次说明对话框文案与按钮不变。
+2. 【真实，已修-授权失效提示长存储名原串直拼撑长 Toast】StorageAccessRules 的 lostGrantHint 与 persistFailedHint 及 lostGrantSummary 首项名均原串直拼，长存储名（如卷下深层文件夹名）可撑长 Toast 一行难读。修法：新增 lostGrantDisplayName345 纯逻辑（trim 后超 24 字截尾加省略号共 24 字，沿用全应用标题口径），三处提示改走该口径；短名与空名回退文案不变，第227与295批计数口径不变。
+3. 【真实，已修-通知权限引导无会话节流取消后反复重弹】ensureStorageAccess 已由第157批同会话只弹一轮，ensureNotificationPermission 却无次数节流：取消通知说明后 isNotificationPermissionRequested 复位 false，下次 onResume 又重弹通知说明，与存储侧行为不一致且首次启动易连续被两轮说明打扰。修法：FileListViewModel 新增 notificationPromptCount 会话计数，ensureNotificationPermission 经 StorageAccessRules.shouldPromptAgain 与 clampPromptCount 同口径节流（上限 1）；存储节流与回调语义不变。
+4. 【核查合格不改-长文案撑框、按钮挤压、说明重复、引导重叠、拒后截断与对比度】五处说明对话框均为 MaterialAlertDialog 仅正文加确定与取消（去设置变体为打开设置与取消）两按钮，系统对话框自动折行与按钮横排，短文案（中文 30 至 37 字）不撑框不挤压；通知与存储说明各自指明权限对象与下一步（系统弹窗允许对去设置授予），并非同义重复；本项目无自研首次引导分页，无标题正文重叠与跳过下一步遮挡正文问题，首次启动顺序由 onResume 两侧 requested 标志互斥衔接；权限类失败经 ErrorMessageRules.describeFailure 给出明确下一步且技术细节第94批已截断 60 字；对话框正文与按钮走 Material 主题色深浅两模式均可辨。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 storage/BmeBatch345PermissionUiTest（3 test，纯逻辑无需 Robolectric）：手工复算显示名钳制（空与短名原样、恰 24 字原样、25 与 40 字截尾共 24 字）与三处提示长名截尾总长（单项失效提示 41 字、多项汇总 45 字）及短名回归、通知节流与存储同口径（上限 1、0 次可弹、1 次后不再弹、计数钳制）。局部变量先声明后用，跨包 import 已核（两 InSettings 对话框仅改字符串资源引用沿用既有 R 导入，StorageAccessRules 新增纯逻辑无新增符号，FileListFragment 沿用既有 StorageAccessRules 导入，ViewModel 新增计数为既有 var 字段口径，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，ViewModel 计数为既有类字段）。永久拒绝两资源名已核 values 与中文 values 均存在、各语言 values 均有译文。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：永久拒绝对话框显去设置语义文案且按钮为打开设置、授权失效长名提示截尾且计数正确、通知首次弹一轮后同会话不再重弹、存储引导与回调口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.232/387、暗码 6 位与节流保留（未触，本批为通知引导节流与暗码无关）、无新增网络权限与依赖、保险箱不落明文（仅权限展示层文案与节流、授权与存储语义不变）、向后兼容（权限申请与去设置入口、存储失效提示入口均不变）。

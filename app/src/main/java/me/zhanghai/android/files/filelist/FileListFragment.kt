@@ -2163,6 +2163,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // 第345批：通知引导同会话只弹一轮（与存储第157批同口径），取消后不再经 onResume 反复重弹
+            if (!StorageAccessRules.shouldPromptAgain(viewModel.notificationPromptCount, false)) {
+                return
+            }
+            viewModel.notificationPromptCount = StorageAccessRules.clampPromptCount(viewModel.notificationPromptCount + 1)
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED) {
                 if (shouldShowRequestPermissionRationale(

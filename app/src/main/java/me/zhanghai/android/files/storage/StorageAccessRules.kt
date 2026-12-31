@@ -20,9 +20,17 @@ object StorageAccessRules {
     fun isGrantLost(savedUriPresent: Boolean, persistedContains: Boolean): Boolean =
         savedUriPresent && !persistedContains
 
+    // 第345批：授权提示内存储显示名纯逻辑——存储名原串直拼 Toast 时长名（如卷下深层文件夹名）可撑长提示行；
+    // 此口径 trim 后超 24 字截尾加省略号共 24 字（沿用全应用 24 字标题口径），短名与空名口径不变。
+    fun lostGrantDisplayName345(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        if (raw.length <= 24) return raw
+        return raw.take(23) + "…"
+    }
+
     /** 失效恢复文案（不带恢复入口本身，调用方配已有重新授权入口或编辑入口）：纯拼装便于单测。 */
     fun lostGrantHint(name: String?): String {
-        val safeName = name?.trim().orEmpty()
+        val safeName = lostGrantDisplayName345(name)
         return if (safeName.isEmpty()) "该存储的授权已失效，请重新授权后使用"
         else "“" + safeName + "”的授权已失效，请重新授权后使用"
     }
@@ -62,7 +70,7 @@ object StorageAccessRules {
     fun lostGrantSummary(totalDocumentTrees: Int, lostNames: List<String>?): String {
         val lost = lostGrantCount(totalDocumentTrees, lostNames?.size ?: 0)
         if (lost == 0) return ""
-        val first = lostNames.orEmpty().firstOrNull()?.trim().orEmpty()
+        val first = lostGrantDisplayName345(lostNames.orEmpty().firstOrNull())
         val more = if (lost > 1) "等 " + lost + " 项" else "的"
         return if (first.isEmpty()) lost.toString() + " 项存储授权已失效，请重新授权后使用"
         else "“" + first + "”" + more + "授权已失效，请重新授权后使用"
@@ -75,7 +83,7 @@ object StorageAccessRules {
 
     // 第227批：持久化授权保存失败文案：说明未添加成功并引导重选（系统授权上限或厂商限制时 SecurityException 走此口径）。
     fun persistFailedHint(name: String?): String {
-        val safeName = name?.trim().orEmpty()
+        val safeName = lostGrantDisplayName345(name)
         return if (safeName.isEmpty()) "授权保存失败，未添加该存储，请重新选择文件夹后重试"
         else "“" + safeName + "”的授权保存失败，未添加该存储，请重新选择文件夹后重试"
     }

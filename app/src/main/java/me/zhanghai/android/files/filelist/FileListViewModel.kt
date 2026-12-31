@@ -264,6 +264,8 @@ class FileListViewModel : ViewModel() {
 
     // 第 157 批：本次会话内存储/通知权限自动引导次数，拒绝后不再在 onResume 重复弹（上限走 StorageAccessRules）
     var storagePromptCount: Int = 0
+    // 第345批：通知权限自动引导同会话次数（取消后不再在 onResume 重复弹，上限走 StorageAccessRules）
+    var notificationPromptCount: Int = 0
 
     private val _isRequestingStorageAccessLiveData = MutableLiveData(false)
     var isStorageAccessRequested: Boolean
