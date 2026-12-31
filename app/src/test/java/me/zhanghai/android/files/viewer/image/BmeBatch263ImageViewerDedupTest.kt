@@ -8,14 +8,14 @@ import org.junit.Test
 class BmeBatch263ImageViewerDedupTest {
 
     @Test fun ellipsizedTitleTruncatesLongNameTo24() {
-        // 手工核算：24 字上限，超限保留前 23 字加省略号共 24 字
+        // 手工核算：24 字上限；第335批起长名保留扩展名，前19字加省略号加.jpg共24字
         assertEquals(24, ImageViewerRules.TITLE_MAX_LENGTH)
         val longName = "IMG_20260101_1234567890.jpg"
         assertEquals(27, longName.length)
         val truncated = ImageViewerRules.ellipsizedTitle(longName)
         assertEquals(24, truncated.length)
-        assertEquals(longName.take(23) + "…", truncated)
-        assertTrue(truncated.endsWith("…"))
+        assertEquals(longName.take(19) + "….jpg", truncated)
+        assertTrue(truncated.endsWith(".jpg"))
         // 恰 24 字原样不截断
         val exact24 = "a".repeat(24)
         assertEquals(exact24, ImageViewerRules.ellipsizedTitle(exact24))

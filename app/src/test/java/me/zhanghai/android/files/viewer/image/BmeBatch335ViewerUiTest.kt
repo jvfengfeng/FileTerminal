@@ -15,7 +15,7 @@ class BmeBatch335ViewerUiTest {
         val longName = "IMG_20260101_1234567890.jpg"
         assertEquals(27, longName.length)
         val cut = ImageViewerRules.ellipsizedTitle(longName)
-        assertEquals("IMG_20260101_1234567\u2026.jpg", cut)
+        assertEquals("IMG_20260101_123456\u2026.jpg", cut)
         assertEquals(24, cut.length)
         assertTrue(cut.endsWith(".jpg"))
         // 无扩展名长名仍按第263批尾截（前 23 字加省略号共 24）
