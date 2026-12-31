@@ -165,6 +165,8 @@ import androidx.compose.ui.focus.focusRequester
 import me.zhanghai.android.files.ui.ImeConfirmPolicy
 import me.zhanghai.android.files.ui.VaultTaskGuard
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import me.zhanghai.android.files.library.DisplayScaleRules
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -721,13 +723,17 @@ private fun VaultBrowserScreen(
                         )
                         // 容量统计只在解锁后的浏览器界面计算（VaultManager.stats 对锁定/无索引返回 null，界面不显数字）
                         val stats = remember(version) { VaultManager.stats() }
-                        if (!selectionMode && currentDirId == null && stats != null) {
+                        // 第353批：顶栏双行在大字体下溢出64dp容器，副行改走归一字号显隐纯逻辑（容量改由空间分析对话框同源可达），主行仍单行省略
+                        if (!selectionMode && currentDirId == null && stats != null && DisplayScaleRules.topBarSubtitleVisible353(LocalDensity.current.fontScale, true)) {
                             // 第246批：搜索态统计行只报占用量（计数交命中行），非搜索态保留全量计数行
                             Text(
                                 if (showSearch) VaultRowInfo.statsLineWithoutCounts(formatSize(stats.plaintextBytes), formatSize(stats.ciphertextBytes))
                                 else "${stats.folderCount} 个文件夹，${stats.fileCount} 个文件 · 明文 ${formatSize(stats.plaintextBytes)} · 密文 ${formatSize(stats.ciphertextBytes)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                // 第353批：副行补单行省略兜底，大字体临界下不折行撑高顶栏（显隐由上行纯逻辑控制）
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

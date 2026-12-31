@@ -29,7 +29,15 @@ object DisplayScaleRules {
     /** 是否达标：边长不小于 48dp。 */
     fun isTouchTargetOk(sizeDp: Int): Boolean = sizeDp >= MIN_TOUCH_TARGET_DP
 
-    /** 深色模式下亮底阅读主题是否应建议切夜间：当前主题为亮底档（纸白/护眼/羊皮纸）且系统深色时建议；夜间/纯黑与浅色模式不建议。 */
+    /** 深色模式下亮底阅读主题是否应建议切夜间：当前主题为亮底档（纸上白与护眼与羊皮纸）且系统深色时建议；夜间与纯黑与浅色模式不建议。 */
     fun suggestsDarkReaderTheme(systemDark: Boolean, isDarkReaderTheme: Boolean): Boolean =
         systemDark && !isDarkReaderTheme
+
+    // 第353批：顶栏双行标题副行显隐纯逻辑——标题主行(16sp/行高24sp)加副行(11sp/行高16sp)共40sp，
+    // CenterAlignedTopAppBar 容器固定64dp：归一字号1.5时60dp可容、1.6时64dp临界、2.0时80dp溢出裁切副行
+    // 与图标重叠；归一超1.5只留主行单行省略（24sp乘2.0=48dp仍在容器内），副行容量信息改由空间分析对话框
+    // 同数据可达（根目录统计与空间分析同源 VaultManager.stats 与 spaceAnalysis 的占用口径），不新增设置项。
+    /** 顶栏副行是否可显：归一字号不超1.5且确有副行内容时显；NaN与零负归一1.0按可显，超上限钳2.0按不可显。 */
+    fun topBarSubtitleVisible353(fontScale: Float, hasSubtitle: Boolean): Boolean =
+        hasSubtitle && normalizeFontScale(fontScale) <= 1.5f
 }

@@ -6078,3 +6078,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch352LandscapeDialogTest（3 test，纯逻辑无需 Robolectric）：手工复算矮高钳制（360 屏高期望 420 与 380 与 480 均落 240 下限、高屏 800 时 420 原样与 380 原样与 480 取 448 与期望 460 在 900 屏高原样、未测量回退期望、极小屏高与极小期望下限 240）。局部变量先声明后用，跨包 import 已核（六处调用文件 LocalConfiguration 与 ResponsiveLayout 均已导入，未改 Manifest 计数清单，未用 produceState 与 java.time 与新图标与新符号，注释均为行注无块定界字面序列，Int 对齐，构造数据类参数表已核（无新增数据类，dialogListMaxHeightDp 为既有纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：横屏 360 屏高六对话框列表落 240 不挤出底部按钮、高屏期望值不变、Vault 两处 FLAG_SECURE 与会话计数不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.239/394、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改对话框内列表高度钳制、未触加密与落盘）、向后兼容（对话框内容、滚动与按钮口径均不变）。
+
+### 第353批：大字体缩放与显示大小 UI 复查（1.10.240/395）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（large font display scale fixed height row card title truncation fontScale DisplayScaleRules）与 explain DisplayScaleRules 定位显示缩放纯逻辑（normalizeFontScale 与 effectiveRowHeightDp 与 touchTargetDp）与三阅读器调用点（Player 与 Novel 与 Pdf 设置行已乘归一字号）、媒体库与保险箱卡片与顶栏；再回源码核对固定高度行在系统大字体下裁切、对话框按钮挤压溢出、顶底栏标题图标互相遮挡、卡片标题副行重叠、深浅色次要文字对比度。第187批既有归一与行高口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-保险箱顶栏双行标题在大字体下溢出容器裁切副行并与图标重叠】VaultActivity 根 Scaffold 的 CenterAlignedTopAppBar 标题为两行 Column（主行标题 16sp 行高约 24sp 加副行容量统计 11sp 行高约 16sp 共 40sp）：容器固定 64dp，系统字号归一 1.5 时 60dp 可容、1.6 时 64dp 临界、2.0 时 80dp 超容器，副行被底边裁切并与两侧图标视觉重叠，且副行原无行限长文可再折行撑高。修法：DisplayScaleRules 新增纯逻辑 topBarSubtitleVisible353（归一字号不超 1.5 且确有副行内容时显），Vault 顶栏副行显隐改走该口径并补单行省略兜底；超阈值只留主行单行省略（主行独行 48dp 仍在容器内），容量信息改由既有空间分析对话框同源可达（VaultManager.spaceAnalysis 与 stats 同源占用口径，菜单入口不变），不新增设置项、不改未解锁不显数字口径。本修在已解锁保险箱界面内，仅改标题区显隐，未触 FLAG_SECURE 与会话计数。
+2. 【核查合格不改-固定高度行与卡片标题副行裁切】全仓固定 .height 容器仅进度横条 4dp（无文本）、PDF 缩略图窗 140dp（图片与单行省略占位文本，12sp 大字体两倍仍约 24dp 远小于 140dp）、章节目录行走 heightIn(min) 非固定上限，文本按 sp 与行高同比缩放不背离（徽章 11sp/9sp、封面 17sp/13sp 比例不变），无固定 dp 高装多行文本裁切；媒体库卡片标题 CardTitle 走 maxLines 与 Ellipsis，副行各单行省略，行距同字号同比。三阅读器设置行第187批已用 effectiveRowHeightDp 乘归一字号（min 高随字体放大不裁），Player 与 Novel 与 Pdf 均已接线。无真实问题不硬改。
+3. 【核查合格不改-对话框按钮与顶底栏图标挤压】AlertDialog 按钮区为系统横排加自动折行口径，长按钮走 DialogText.buttonLabelWhenTitleEquals 短形与危险文案既有短形（如移入、清空），大字体下系统将按钮竖排不溢出；顶栏图标均为 Material IconButton 默认 48dp，标题主行已有单行省略（Vault 主行与媒体库标题均为单行或走字号档位），本批仅收口 Vault 副行一处。工具栏选项行已走 horizontalScroll 横滑（继续行与分组详情行与筛选芯片行）大字体下横滑可达不重叠。深浅色次要文字走 onSurfaceVariant 主题色（保险箱副行走 onSurface），徽章与封面深彩底白字第121批已复算对比度达标。不硬改，不新增网络权限与依赖。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch353LargeFontTest（3 test，纯逻辑无需 Robolectric）：手工复算显隐阈值（归一 1.0 与 1.3 与 1.5 可显、1.6 与 2.0 与 2.5 钳制后隐藏）、无副行恒隐藏与归一回退（0.85 与 NaN 与零与正无穷回 1.0 可显）、行高复算（双行 40sp 特比 1.5 得 60 与 2.0 得 80、主行独行 48 均与 64 容器比较）。局部变量先声明后用，跨包 import 已核（Vault 新增 LocalDensity 与 DisplayScaleRules import，TextOverflow 原已导入；未改 Manifest 计数清单，未用 produceState 与 java.time 与新图标与新符号，注释均为行注无块定界字面序列，Int 与 Float 对齐，构造数据类参数表已核（无新增数据类，topBarSubtitleVisible353 为纯函数）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：系统字号 2.0 时 Vault 顶栏只剩主行不裁切、字号 1.3 时副行仍显、空间分析容量仍可达、FLAG_SECURE 与会话计数不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.240/395、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅改顶栏标题区显隐与行限、未触加密与落盘、锁定态仍不显数字）、向后兼容（主行标题、多选计数与对话框入口口径均不变）。
