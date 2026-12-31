@@ -83,6 +83,22 @@ object DialogText {
         return "\u2026" + raw.takeLast(limit - 1)
     }
 
+    // 第334批：对话框标题长名同源纯逻辑——标题后缀与组名拼装收口，组名超限截尾保标题可读（不改组名权威数据）。
+    fun dialogTitleWithName(prefix: String, name: String?): String {
+        val safePrefix = prefix.trim()
+        val safeName = name?.trim().orEmpty()
+        if (safeName.isEmpty()) return safePrefix
+        if (safePrefix.isEmpty()) return ellipsizeOneLine(safeName)
+        return safePrefix + " · " + ellipsizeOneLine(safeName)
+    }
+
+    // 第334批：空候选与空分组长提示收口纯逻辑——只去首尾空白判空转发（调用方加宽上限与两行省略），不截断权威指引文案。
+    fun longHintText334(text: String?): String = text?.trim().orEmpty()
+
+    // 第334批：添加类对话框已选计数行纯逻辑——勾选数与总数同源，分别钳非负输出计数文案（总数为 0 亦原样拼）。
+    fun selectedCountLine334(prefix: String, checkedCount: Int, totalCount: Int): String =
+        prefix.trim() + " " + checkedCount.coerceAtLeast(0) + " 项"
+
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"

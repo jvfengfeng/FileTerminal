@@ -5816,3 +5816,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 vault/BmeBatch333VaultBarProgressTest（4 test，纯逻辑无需 Robolectric）：手工复算多选横滑门控五档（超宽横滑、等宽与不足不滑、可用宽 0 不滑、负内容不滑）、解锁错误门控三档（空与空白空串、去首尾空白转发）、导入当前行四档（名拼项序、名空只项序、负索引钳第 1 项、负总钳 0）、副行基础文案回归四档。局部变量先声明后用，跨包 import 已核（VaultRowInfo 同为 vault 包既有符号，horizontalScroll 为本批补入的 foundation 导入，TextOverflow 为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（宽与项序均 Int），构造数据类未新增（沿用 IngestProgress 既有字段，未另行构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：窄屏多选顶栏远端批量按钮可横滑触达且宽屏原样、解锁创建长错误两行省略不撑栏且空错误不占行、导入全屏框长文件名不撑框且速度剩余行口径不变、保险箱不落明文与解锁节流路径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.220/375、暗码 6 位与节流保留（错误行仅展示层省略、计数与延迟语义不变）、无新增网络权限与依赖、保险箱不落明文（仅展示层横滑与省略、导入加密与回滚口径不变）、向后兼容（浏览行、多选计数与全选、批量移动导出删除、移动对话框均不变）。
+
+### 第334批：媒体库分组详情与添加对话框 UI 复查（1.10.221/376）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（media library group detail top bar group name item count long title progress subtitle group picker dialog checkbox selected count add scan candidates empty hint）与 explain MediaLibraryActivity 定位 DialogText、GroupStats 与 GroupPicker 三对话框及详情头行，再回源码核对分组详情组名与条目数、详情列表长标题与进度、加入分组勾选行与条目数、添加内容已选计数与底部按钮、空分组空候选提示、深浅色次要文字。第259/327批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-长组名与长条目标题撑框】加入分组对话框条目标题无省略，长标题展开挤压下方勾选分组行；添加内容对话框标题以模板纯拼全组名，长组名撑出框外且与详情头组名各拼一份。修法：DialogText 新增 dialogTitleWithName 与 longHintText334 纯逻辑（组名超 28 字截尾同 LONG_NAME_LIMIT 口径、空名只显前缀），加入分组标题行加两行省略与 560dp 宽上限，添加内容标题改走同源拼装；组名权威数据与勾选集合不变。
+2. 【真实，已修-空候选长指引无宽上限横溢】添加到媒体库与添加内容两对话框的空候选长指引 Text 无省略与宽上限，窄框横向溢出且与底部保存按钮争行。修法：两处长指引改走 longHintText334 并加两行省略与 560dp 宽上限，指引文案逐字不变。
+3. 【真实，已修-添加内容已选计数行口径散落】已选计数文案在渲染点内联模板拼接，与加入分组勾选口径各写一份，空选与全选时计数行与底部保存按钮可用态读者需交叉核对。修法：DialogText 新增 selectedCountLine334 纯逻辑统管计数行（前缀去空白、勾选数钳非负），添加内容计数行改走该口径（输出逐字一致），勾选集合与保存口径不变。
+4. 【核查合格不改-详情组名条目数双显、详情长标题进度、勾选条目数、底部按钮遮挡、对比度】详情头组名后括号内条目数是组名加计数一行（GroupStats.lineOf 第236批口径）非两处同数双显，卡片「共 N 本」在书架面与详情头不同屏；详情列表标题行走 CardTitle 限行省略、进度副行独立一行（第327批百分比门控后只剩进度行），无重叠截断；加入分组行勾选框加组名单行省略（DialogText.ellipsizeOneLine 28 字），条目数字段在分组行未显（只显组名与勾选），不存在勾选与条目数同行争抢；添加内容底部按钮在 AlertDialog 按钮行、列表区限高纵滑（360dp），已选计数行在列表上方不与按钮同行遮挡，窄屏远端由 AlertDialog 按钮行自带横排不溢出；次要文字走 onSurfaceVariant 主题色，选中蓝字 primary，深浅两模式可辨。不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch334GroupDetailDialogTest（4 test，纯逻辑无需 Robolectric）：手工复算标题拼装五档（短组名拼前缀、空与空白名只前缀、空前缀只组名、30 字长名截至 27 字加省略号）、长提示门控三档（空与空白空串、去首尾空白转发）、计数行三档（负数钳 0、去空白拼数）、GroupStats 条目数回归四档。局部变量先声明后用，跨包 import 已核（DialogText 同 library 包既有符号，GroupPicker 本批补 widthIn 于 androidx.compose.foundation.layout，horizontalScroll 与 rememberScrollState 已在文件导入，TextOverflow 为文件既有导入；MediaLibraryActivity 既有 horizontalScroll 与 widthIn 导入未动），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数与长度均 Int），构造数据类参数表已核（GroupStats.Count(total, finished) 两参）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：加入分组长标题两行省略不挤勾选行、添加内容长组名标题截尾可读且保存可用、空候选指引两行省略不横溢、详情头组名与计数一行口径不变、保险箱作用域分组弹窗防截屏口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.221/376、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层省略与拼装、分组勾选集合与 setItemGroups 与 setGroupItems 口径不变）、向后兼容（详情头、卡片计数、加入分组、添加内容与底部按钮均不变）。

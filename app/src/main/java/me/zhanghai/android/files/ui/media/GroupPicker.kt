@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -78,10 +79,14 @@ fun GroupPickerDialog(
         title = { Text(if (scope == MediaLibrary.SCOPE_VAULT) "加入保险箱分组" else "加入分组") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // 第334批：条目标题长名两行省略加宽上限，勾选行不被长标题挤压（标题权威数据不变）
                 Text(
-                    itemTitle,
+                    DialogText.longHintText334(itemTitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 560.dp)
                 )
                 Spacer(Modifier.height(8.dp))
                 if (groups.isEmpty()) {
@@ -217,7 +222,8 @@ fun AddToLibraryDialog(
                     TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
             } else if (rows.isEmpty()) {
-                Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”。")
+                // 第334批：空候选长指引两行省略加宽上限，窄框不横溢（指引文案不变）
+                Text(DialogText.longHintText334("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”。"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
             } else {
                 Column {
                     Text(
@@ -341,7 +347,8 @@ fun AddToGroupDialog(
         onDismissRequest = onDismiss,
         // 第193批：保险箱分组的添加内容弹窗补防截屏，本地分组不补
         properties = DialogProperties(securePolicy = if (SecureDialogRules.shouldSecureScopedDialog(group.scope)) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
-        title = { Text("添加内容 · ${group.name}") },
+        // 第334批：标题组名后缀走纯逻辑同源（超 28 字截尾，长组名不撑框）
+        title = { Text(DialogText.dialogTitleWithName("添加内容", group.name)) },
         text = {
             if (loading) {
                 Column {
@@ -355,13 +362,13 @@ fun AddToGroupDialog(
             } else if (rows.isEmpty()) {
                 Column {
                     if (scanCancelled) Text("已取消，显示部分结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。")
+                    Text(DialogText.longHintText334("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
                 }
             } else {
                 Column {
                     if (scanCancelled) Text("已取消，显示部分结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "勾选要加入分组的内容（已选 ${checked.size} 项）",
+                        DialogText.selectedCountLine334("勾选要加入分组的内容（已选", checked.size, rows.size) + "）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
