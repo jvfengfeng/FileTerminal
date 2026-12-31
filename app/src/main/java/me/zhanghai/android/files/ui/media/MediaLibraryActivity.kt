@@ -3116,7 +3116,7 @@ private fun ContinueCard(
         RatingStars(item.rating, subtitleFontSizeIndex)
         // 第371批：继续卡底部已以同源进度摘要报告时百分比文案收口（进度条保留），避免同卡双报同值
         val continueHasPct371 = percentOf(entry.progress) != null
-        val continueHasSummary371 = !CardInfoDedup.visibleProgressSummary(progressSummary(entry.progress), continueHasPct371).isNullOrBlank()
+        val continueHasSummary371 = !CardInfoDedup.visibleProgressSummary(entry.progress?.let { progressSummary(it) }, continueHasPct371).isNullOrBlank()
         ProgressLine(entry.progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.continuePercentText371(percentOf(entry.progress) ?: 0, continueHasSummary371).isNotEmpty())
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

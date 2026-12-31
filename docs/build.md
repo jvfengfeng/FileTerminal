@@ -6356,3 +6356,15 @@ CI修复（1.10.248 第361批编译失败 CI #549）：TransferInfo 新增构造
 - 新增 library/BmeBatch371LibraryContinueUiTest（3 test，纯逻辑无需 Robolectric）：手工复算继续百分比门控六档（底部已报收口空、未报原样、已读完两态、零进度原样、超界钳后已读完）与既有去重回归（visible 与 finished 双闸、hasBottomLine 三空判定）与专区去重回归（继续集剔除最近区整表、空排除集原样）。局部变量先声明后用，跨分支共用变量 center/contentWidth 未新增（新变量 continueHasPct371 与 continueHasSummary371 在 ContinueCard 的 ProgressLine 调用点顶部统一声明、所有引用点之前），跨包 import 未新增（CardInfoDedup 同 library 包既有符号与 MediaLibraryActivity 同文件既有导入面，LocalLayoutDirection 未读、graphicsLayer lambda 未触），未用 produceState 与 java.time 与新图标（仅百分比门控，图标与角标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列（本节文字在文档内），Int 与 Long 对齐（百分比与计数 Int，进度值与时长 Long 走 MediaProgress 既有参数表对齐）、构造数据类参数表已核（MediaProgress 九参数 key/type/title/value/extra/updatedAt/total/spentMs 逐一对齐单测构造）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：继续卡底部已报同源进度段时百分比文案消失但进度条保留、底部仅收藏或累计时百分比文案照常、最近添加与最近专区继续不双显同条目、顶部统计与专区标题双数语义不变、保险箱作用域三专区计数与角标不变且不落明文标题）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.258/413、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅百分比文案显隐、进度与缩略图路径不变）、向后兼容（专区排序与截断、卡片菜单与批量条、分组与筛选均不变）。
+
+### CI #562 修复：MediaLibraryActivity 3119 行类型不匹配（版本号不变 1.10.258/413）
+> 先用 graphify query（MediaLibraryActivity ContinueCard 继续卡百分比去双报 进度摘要同源）与 explain continuePercentText371，定位到 MediaLibraryActivity.kt ContinueCard 的 ProgressLine 调用点、CardInfoDedup.kt 的 continuePercentText371 与第 371 批新增调用链，再读源码确认。BME 分支操作，master 未动，未 commit 未 push，版本号保持 1.10.258/413 不变。
+
+#### 失败原因与修法
+CI #562 报错 MediaLibraryActivity.kt:3119 Type mismatch（inferred type is MediaProgress? but MediaProgress was expected）：第 371 批新增行把可空的 entry.progress 直接传给只收非空 MediaProgress 的私有 progressSummary（3162 行签名），而 progressSummary 的既有安全调用口径（2182 行与 3124 行）均为 entry.progress?.let 守卫后再调用。修法：3119 行改为 entry.progress?.let { progressSummary(it) }，与同卡 3124 行底部行口径完全一致；continueHasSummary371 判定在无进度时为 false、ProgressLine 因 percentOf 为 null 本就提前返回不渲染百分比行，第 371 批继续卡百分比去双报口径不变（底部已以同源进度摘要报告时百分比文案收口、进度条保留），未改 CardInfoDedup 签名与既有单测。
+
+#### 全仓同类扫描结论
+全仓扫 progressSummary 全部调用点：1933 行为 RecentCard 的非空参数 progress（MediaProgress 非空形参）安全；2182 行与 3124 行为既有 ?.let 守卫安全；3294 行为 if (progress != null) 判空后调用安全；本次 3119 行为唯一同类可空传非空点。【ENTRY】.progress 扫描其余命中均为 percentOf 与 ProgressLine（两者形参本为可空）或 RecentCard 非空参数路径，无其它子类同类风险。
+
+#### 约束核对
+跑 python3 scripts/check_architecture.py 与 git diff --check 均通过，改完跑 graphify update . --no-cluster 更新图谱（graphify-out 未入 git）。沙箱无 Gradle 未跑单测，需 CI 复核 #562 红线是否解除（重点：3119 行类型通过、继续卡百分比去双报口径不变、无进度条目不渲染百分比行）。硬约束保持：暗码 6 位与节流未触、无新增网络权限、保险箱不落明文（仅判空守卫、数据路径不变）、向后兼容、版本号不变。
