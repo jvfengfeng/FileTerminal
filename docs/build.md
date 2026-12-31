@@ -6242,3 +6242,18 @@ CI修复（1.10.248 第361批编译失败 CI #549）：TransferInfo 新增构造
 - 新增 vault/BmeBatch363UnlockUi363Test（2 test，纯逻辑无需 Robolectric）：手工复算单句口径九档（节流 42 秒、0 秒、负数钳零、余四分支原样、NONE 与空回暗码不正确）与提交闸五档（可提交、空、忙碌、在途、全阻断）。局部变量先声明后用，跨分支共用变量 unlockInFlight363 与 canSubmitUnlock363 在 UnlockScreen 顶部统一声明（所有分支之前），跨包 import 已核（PasscodeInputRules 以既有完整限定引用接入未新增导入，LaunchedEffect 与 mutableStateOf 等为文件既有导入），未用 produceState 与 java.time 与新图标（仅提交闸与文案口径），未改 Manifest 计数清单（VaultActivity 竖屏与 adjustResize 原状），注释均为行注无块定界字面序列，Int 与 Long 对齐（剩余秒数 Long 与 unlockRemainingSeconds 同口径、失败计数 Int），构造数据类参数表已核（unlockFailureLine 以枚举 name 入参避免跨包枚举形参，余形参表对齐调用方）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：节流拦截时错误行只显等待单句、键盘 Done 与按钮连按只提交一次且节流审计不重复记、暗码下限 6 位与粘贴拒绝语义不变、竖屏小屏键盘让位、保险箱不落明文）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.250/405、暗码 6 位与节流保留（下限与退避未触）、无新增网络权限与依赖、保险箱不落明文（仅展示与提交闸收口）、向后兼容（解锁与改密流程、Argon2 口径、错误行其余分支不变）。
+
+
+### 第364批：小说目录抽屉与章节列表 UI 复查（1.10.251/406）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（小说目录抽屉 章节列表 当前章节 高亮 已读标记/NovelReaderActivity TOC drawer chapter list current chapter highlight read）与 explain NovelReaderActivity 定位到 NovelReaderActivity.kt 的目录对话框（AlertDialog 加 LazyColumn 章节行）、ChapterProgress.kt（stateOf/marker/suffixText）与 TocFontSize/ChapterWordCount/ChapterFilter，再逐项核对当前章高亮与已读标记重叠、标题与字数进度同行挤压、搜索框与首项重叠、目录与底栏同显遮挡、章节序号在标题与右侧重复。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-当前章行仅字色高亮与已读标记难分】目录行当前章此前仅主题 primary 字色区分（与已读勾、当前后缀文字同色系），行底与邻行同为 surface，分辨需细看字色；235批曾以符号加后缀分工（marker 行首、suffix 行尾）但底色高亮面始终缺席。修法：ChapterProgress 新增 isHighlightedRow 纯逻辑门控（当前章钳后同章才开、余关、非法章数恒关），章节行 Column 加 primaryContainer 底色加 8dp 圆角（RoundedCornerShape 为文件既有导入），非当前行走 surface 原样，点击跳转与滚动定位口径不变。
+2. 【真实，已修-目录行无序号且字数副行无省略】目录此前无章节序号（只有标记加标题加后缀与下一行字数副行），点按定位只能看标题认章，与底栏一基计数不同源；字数副行 Text 无 maxLines 与省略，超长字数串（千字档本身短但与标题同宽容器）可撑行。修法：ChapterProgress 新增 tocIndexText363 纯逻辑（标题前一基序号加斜杠总章数、非法回空、与底栏计数同数来源），目录行标题改走标记加序号加标题加后缀单一拼串，字数副行加单行省略；marker 与 suffixText 235批口径不变，序号仅在目录行一处不与右侧徽标重复。
+3. 【核查合格不改-目录与底栏不同时遮挡、搜索与首项顺序流】目录为独立 AlertDialog 模态（标题带总章数加状态行加搜索框加 LazyColumn），打开时遮罩覆盖正文与底栏，底栏在对话框下层不可见不可误触，不存在同帧双显遮挡；状态行与搜索框在 LazyColumn 之上顺序排列首项在列表内滚动、搜索框不与首项同坐标重叠，目录搜索无结果走独立空状态行；标题与字数副行为上下两行独立 Text（香蕉后者此前无省略本批已补），非同行挤压。dialogList 高度已由 ResponsiveLayout.dialogListMaxHeightDp 收口，搜索输入中目录对话框亦可滚不被软键盘固定遮首项（对话框自带键盘避让口径）。不硬改。
+4. 【核查合格不改-已读当前标记分工与序号无双报】marker（已读勾、当前点、未读空）与 suffixText（当前、已读文字后缀）早在 235批分工为行首符号与行尾文字非同位双报且 235 单测锁定；序号本批仅置标题前一处（底栏计数在阅读器底栏、目录对话框打开时底栏不可见非同屏双显）；字数副行仅在下一行（ChapterWordCount.suffix 合法章才回、越界空），当前章 primary 字色与底色双通道加序号第三通道区分无歧义。既有 330批顶底栏收口与 301批进度一致性口径不重复施工。
+
+#### 单测与约束核对
+- 新增 reader/BmeBatch364TocUiTest（2 test，纯逻辑无需 Robolectric）：手工复算高亮门控七档（同章开、邻行关、空书恒关、负章数恒关、越界当前钳末开、负当前钳首开）与序号文案七档（一基首中末、越界钳后、负索引钳后、非法章数空串）。局部变量先声明后用，跨分支共用变量 tocHighlightedRow364 在章节行顶部统一声明，跨包 import 已核（ChapterProgress 同 reader 包既有，RoundedCornerShape 与 background 与 TextOverflow 为文件既有导入，LayoutDirection 未读、graphicsLayer 未触），未用 produceState 与 java.time 与新图标（目录对话框既有图标不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列，Int 与 Long 对齐（序号与计数 Int，字数走 ChapterWordCount Long 口径不变），构造数据类参数表已核（ChapterProgress 两新函数形参表对齐调用方，目录行既有对象未变）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：打开目录当前行底色开、邻行关且滚动定位仍停本章、目录行序号与底栏计数一致且非法章数不显序号、已读当前标记与后缀口径不变、保险箱小说目录对话框仍不落明文且翻章口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.251/406、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅目录展示加底色与序号、章节文本内存口径不变）、向后兼容（目录搜索与跳转、翻章与进度保存、设置面板均不变）。

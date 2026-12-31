@@ -37,6 +37,16 @@ object ChapterProgress {
         else -> ""
     }
 
+    // 第364批：目录行当前章高亮门控纯逻辑。当前行仅靠主题 primary 字色标当前（与已读勾、后缀同色系易混），
+    // 且行底与邻行同色分辨不出高亮块；此口径当前行（含越界钳后同章）才开底色，其余行关。非法章数恒关。
+    fun isHighlightedRow(index: Int, currentIndex: Int, chapterCount: Int): Boolean =
+        chapterCount > 0 && index.coerceIn(0, chapterCount - 1) == currentIndex.coerceIn(0, chapterCount - 1)
+
+    // 第364批：目录行序号口径纯逻辑。目录无章节序号行（仅标题与字数副行），点按定位只能看标题认章；
+    // 此口径序号恒为一基钳后值加斜杠总章数，与底栏计数同数来源，非法章数回空串不显。
+    fun tocIndexText363(index: Int, chapterCount: Int): String =
+        if (chapterCount <= 0) "" else ((index.coerceIn(0, chapterCount - 1) + 1).toString() + "/" + chapterCount.toString())
+
     /** 阅读进度百分比（已读章数/总章数）：current 为当前章序号（0 基已读含当前之前章节），钳制后计算；空书为 0。 */
     fun percent(currentIndex: Int, chapterCount: Int): Int {
         if (chapterCount <= 0) return 0

@@ -1391,14 +1391,17 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             items(visibleIndices, key = { it }) { index ->
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
-                                Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).clickable {
+                                // 第364批：当前章行底色（与邻行同色时高亮只剩字色易混，此口径当前行才开底色，目录行其余不变）
+                                val tocHighlightedRow364 = ChapterProgress.isHighlightedRow(index, chapterIndex, current.chapterCount)
+                                Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).background(if (tocHighlightedRow364) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)).clickable {
                                             stopSpeaking()
                                             saveProgress()
                                             chapterIndex = index
                                             showCatalog = false
                                         }.padding(vertical = 12.dp, horizontal = 4.dp)) {
                                 Text(
-                                    text = ChapterProgress.marker(chapterState) + current.chapterTitle(index) + ChapterProgress.suffixText(chapterState),
+                                    // 第364批：目录行序号在标题前一基计数（与底栏同数来源），已读当前标记与后缀口径不变
+                                    text = ChapterProgress.marker(chapterState) + ChapterProgress.tocIndexText363(index, current.chapterCount) + " " + current.chapterTitle(index) + ChapterProgress.suffixText(chapterState),
                                     color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -1407,7 +1410,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 val wordSuffix = ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong())
-                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth())
+                                // 第364批：字数副行加单行省略（字数上限本身不长，但与标题同宽时超宽不撑行）
+                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }
