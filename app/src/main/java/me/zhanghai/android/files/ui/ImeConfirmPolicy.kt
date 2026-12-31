@@ -11,10 +11,11 @@ object ImeConfirmPolicy {
     fun multiLineAction(): Action = Action.NONE
 
     /** 需要键盘窗口 resize 的 Activity 名单（纯判定供单测与清单对齐；manifest 为实际生效面）。
-     *  第188批：VaultActivity 与 NovelReaderActivity 含暗码/阅读输入与底部按钮，同样需要 resize 避让，与 Manifest adjustResize 清单对齐。 */
+     *  第188批：VaultActivity 与 NovelReaderActivity 含暗码/阅读输入与底部按钮，同样需要 resize 避让，与 Manifest adjustResize 清单对齐。
+     *  第359批：TextEditorActivity 多行编辑长按选区底栏被键盘盖住，补 resize 与 Manifest 第七项对齐。 */
     val RESIZE_ACTIVITIES: Set<String> = setOf(
         "MediaLibraryActivity", "PlayerActivity", "MangaReaderActivity", "PdfReaderActivity",
-        "VaultActivity", "NovelReaderActivity"
+        "VaultActivity", "NovelReaderActivity", "TextEditorActivity"
     )
 
     fun needsResize(shortName: String): Boolean = shortName in RESIZE_ACTIVITIES

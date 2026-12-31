@@ -5,18 +5,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 第188批：IME 边界纯逻辑单测（断言手工复算）。resize 清单与 Manifest adjustResize 六项对齐；组合输入期间不搜、上屏后搜、清空可提交。
+// 第188批：IME 边界纯逻辑单测（断言手工复算）。resize 清单与 Manifest adjustResize 七项对齐；组合输入期间不搜、上屏后搜、清空可提交。
 class BmeBatch188ImeTest {
 
     @Test fun resizeActivitiesAlignedWithManifest() {
-        // Manifest 六项：Manga/Pdf/Novel/MediaLibrary/Player/Vault
-        assertEquals(6, ImeConfirmPolicy.RESIZE_ACTIVITIES.size)
+        // Manifest 七项：Manga/Pdf/Novel/MediaLibrary/Player/Vault
+        assertEquals(7, ImeConfirmPolicy.RESIZE_ACTIVITIES.size)
         assertTrue(ImeConfirmPolicy.needsResize("VaultActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("NovelReaderActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("MediaLibraryActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("PlayerActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("MangaReaderActivity"))
         assertTrue(ImeConfirmPolicy.needsResize("PdfReaderActivity"))
+        assertTrue(ImeConfirmPolicy.needsResize("TextEditorActivity"))
         assertFalse(ImeConfirmPolicy.needsResize("TrashActivity"))
         assertFalse(ImeConfirmPolicy.needsResize("FileListActivity"))
     }

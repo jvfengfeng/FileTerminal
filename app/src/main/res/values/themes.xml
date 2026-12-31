@@ -24,6 +24,8 @@
         <item name="windowNoTitle">true</item>
 
         <item name="colorPrimary">@color/color_primary</item>
+        <!-- 第359批：文本选中高亮用主色（深色浅蓝保证可见，浅色蓝600白底可辨） -->
+        <item name="android:textColorHighlight">?colorPrimary</item>
         <item name="colorPrimaryVariant">?colorPrimary</item>
         <item name="colorSecondary">?colorPrimary</item>
         <item name="colorOnSecondary">?colorOnPrimary</item>

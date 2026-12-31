@@ -549,13 +549,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     }
 
     fun currentParagraphIndex(): Int {
+        // 第359批：长按复制段落定位改长度加权（ParagraphCopy.paragraphIndexAtFraction）；
+        // 原等分定位与段落长短不符时取邻段。书签同经此函数定位，向后兼容（序号仍为段落下标）
         val max = scrollState.maxValue
-        if (max <= 0) return -1
         val cur = book ?: return -1
-        val text = cur.chapterText(chapterIndex)
-        val paras = text.split(Regex("\n\\s*\n")).size.coerceAtLeast(1)
-        return ((scrollState.value.toFloat() / max) * paras).toInt().coerceIn(0, paras - 1)
+        if (max <= 0) return if (ParagraphCopy.paragraphsOf(cur.chapterText(chapterIndex)).isEmpty()) -1 else 0
+        val fraction = scrollState.value.toFloat() / max.toFloat()
+        return ParagraphCopy.paragraphIndexAtFraction(cur.chapterText(chapterIndex), fraction, max)
     }
+
     fun currentParagraphExcerpt(): String {
         val cur = book ?: return ""
         val para = currentParagraphIndex()
