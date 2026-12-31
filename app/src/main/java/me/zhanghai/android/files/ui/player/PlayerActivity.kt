@@ -1539,7 +1539,7 @@ private fun PlayerRoot(
                             TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }) {
                                 Text(SleepTimer.buttonText(sleepOption, SleepTimer.remainingMs(sleepDeadlineMs, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
                             }
-                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_SLEEP366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SLEEP366, openMenu366) } {
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_SLEEP366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SLEEP366, openMenu366) }) {
                                 SleepTimer.OPTIONS.forEach { value ->
                                     DropdownMenuItem(
                                         text = { Text(SleepTimer.label(value) + if (value == sleepOption) "  ✓" else "") },
@@ -1587,7 +1587,7 @@ private fun PlayerRoot(
                             TextButton(enabled = SubtitleDelay.isAdjustable(SubtitleSourceMode.isDelayAdjustableExternalLoaded(externalSubtitleLoaded)), onClick = { openMenu366 = PlayerControlLayout.MENU_DELAY366; touch() }) {
                                 Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFFA8C7FA) else Color.White)
                             }
-                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_DELAY366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366) } {
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_DELAY366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366) }) {
                                 DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1))) }, onClick = { applySubtitleDelay(-1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
                                 DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1))) }, onClick = { applySubtitleDelay(1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
                                 DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel()) }, onClick = { resetSubtitleDelay(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
@@ -1597,7 +1597,7 @@ private fun PlayerRoot(
                             TextButton(enabled = MediaTracks.isTrackMenuEnabled(currentTrackInfos), onClick = { openMenu366 = PlayerControlLayout.MENU_TRACK366; touch() }) {
                                 Text("轨道", color = if (MediaTracks.isTrackMenuEnabled(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0))
                             }
-                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_TRACK366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) } {
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_TRACK366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) }) {
                                 if (!MediaTracks.isTrackMenuEnabled(currentTrackInfos)) {
                                     DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) })
                                 } else {
@@ -1616,7 +1616,7 @@ private fun PlayerRoot(
                         }
                         Box {
                             IconButton(onClick = { openMenu366 = PlayerControlLayout.MENU_BOTTOM_MORE366; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多设置", tint = Color.White) }
-                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366) } {
+                            DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366) }) {
                                 DropdownMenuItem(text = { Text(VideoLoop.label(loopEnabled)) }, onClick = {
                                     openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     loopEnabled = VideoLoop.next(loopEnabled)
