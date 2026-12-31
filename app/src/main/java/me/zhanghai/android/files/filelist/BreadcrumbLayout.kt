@@ -132,9 +132,25 @@ class BreadcrumbLayout : HorizontalScrollView {
         scrollToSelectedItem()
     }
 
+    // 第373批：像素宽转 dp 纯换算口径（密度零守卫，量测未就绪回零由调用方回退原滚动口径）。
+    private fun measuredWidthPixelsToDp373(px: Int): Int {
+        val density = resources.displayMetrics.density
+        if (density <= 0f) return 0
+        return (px / density).toInt()
+    }
+
     private fun scrollToSelectedItem() {
         if (isLayoutDirty) {
             isScrollToSelectedItemPending = true
+            return
+        }
+        // 第373批：整链总宽与可见宽经纯逻辑判定是否需要横滑到当前项，layout 后量取，量取未就绪（零宽）回退原口径直接滚动
+        val contentWidthDp373 = measuredWidthPixelsToDp373(itemsLayout.width)
+        val visibleWidthDp373 = measuredWidthPixelsToDp373(width)
+        val needsScroll373 = FileListDisplayRules.breadcrumbNeedsScroll373(contentWidthDp373, visibleWidthDp373)
+        if (!needsScroll373) {
+            scrollTo(0, 0)
+            isFirstScroll = false
             return
         }
         val selectedItemView = itemsLayout.getChildAt(data.selectedIndex)
@@ -177,7 +193,8 @@ class BreadcrumbLayout : HorizontalScrollView {
             @Suppress("UNCHECKED_CAST")
             val tag = itemsLayout.getChildAt(index).tag as Pair<BreadcrumbItemBinding, PopupMenu>
             val (binding, menu) = tag
-            binding.text.text = data.nameProducers[index](binding.text.context)
+            // 第373批：长目录名经纯逻辑中间截断（同级长名仅尾部不同时靠尾段分辨），实际导航路径不变
+            binding.text.text = FileListDisplayRules.breadcrumbName373(data.nameProducers[index](binding.text.context))
             binding.arrowImage.isVisible = index != data.paths.size - 1
             binding.root.isActivated = index == data.selectedIndex
             val path = data.paths[index]

@@ -47,6 +47,23 @@ object FileListDisplayRules {
 
     fun shouldShowNavigateUpMenuItem(breadcrumbCanNavigateUp: Boolean): Boolean = !breadcrumbCanNavigateUp
 
+    // 第373批：面包屑长目录名截断纯逻辑——目录名过长时尾截只留前缀，同级长名前缀相同尾部不同难分辨；
+    // 此口径超 24 字取首 11 加省略号加尾 12 共 24 字（与 pickDirectoryTitleName348 同形态），短名与空名口径不变，实际路径不变。
+    fun breadcrumbName373(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        if (raw.length <= 24) return raw
+        return raw.substring(0, 11) + "…" + raw.substring(raw.length - 12)
+    }
+
+    // 第373批：面包屑是否可横滑纯逻辑——HorizontalScrollView 恒可滑，深层路径整链宽超可见宽时当前项滚到右侧不可见先滑；
+    // 此口径按总宽减可见宽判定：总宽不大于可见宽为假（不滑），大于则为真（可滑到当前项）；负量钳零，零可见宽回退可滑口径不变。
+    fun breadcrumbNeedsScroll373(totalWidthDp: Int, visibleWidthDp: Int): Boolean {
+        val total = totalWidthDp.coerceAtLeast(0)
+        val visible = visibleWidthDp.coerceAtLeast(0)
+        if (visible <= 0) return true
+        return total > visible
+    }
+
     /** 特殊文件打开守门：其余类型（管道、字符与块设备、套接字）直接打开会阻塞或无意义，禁止进入打开链。 */
     fun shouldBlockOpen(isOther: Boolean): Boolean = isOther
 
