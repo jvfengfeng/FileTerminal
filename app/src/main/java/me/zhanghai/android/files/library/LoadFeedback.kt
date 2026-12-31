@@ -30,6 +30,19 @@ object LoadFeedback {
         else -> "媒体"
     }
 
+    // 第362批：封面占位状态文案纯逻辑。加载中与加载失败此前共用同一类型短名占位（无从分辨是转圈中还是已失败须等重试窗），
+    // 此口径失败时在短名后追加失败字样（与类型标识合为一行不另加图标），加载中仍只显短名（转圈由界面承载）。
+    fun placeholderStateLabel(type: String, failed: Boolean): String {
+        val label = placeholderLabel(type)
+        return if (failed) label + " \u00b7 \u52a0\u8f7d\u5931\u8d25" else label
+    }
+
+    // 第362批：小说文字封面标题口径纯逻辑。书架卡片封面（CoverWithBadge）下方紧跟同名 CardTitle，
+    // 封面内再印同一标题即同文双报；此口径调用方传 showCoverTitle=false 时封面只显类型字样不印标题，
+    // 拼贴格等无下方标题的界面传 true 仍印标题（空标题回退未命名）。
+    fun novelCoverTitleText(title: String, showCoverTitle: Boolean): String =
+        if (showCoverTitle) title.trim().ifEmpty { "\u672a\u547d\u540d" } else "\u5c0f\u8bf4"
+
     /** 保险箱预览状态：三选一文案（已失败 / 图片加载中 / 文本加载中）。
      *  failed=true 优先（加载失败不转圈）；isImage 区分图片与文本通道。 */
     fun previewStateLabel(failed: Boolean, isImage: Boolean): String = when {

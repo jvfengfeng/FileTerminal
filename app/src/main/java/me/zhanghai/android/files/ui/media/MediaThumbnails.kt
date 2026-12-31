@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +75,20 @@ object MediaThumbnails {
     /** 封面版本号：刷新/恢复自动封面后递增，使已显示的 [MediaThumbnail] 重新加载。 */
     var coverVersion by mutableStateOf(0)
         private set
+
+    // 第362批：封面失败账本版本（与 coverVersion 同为可观察状态）。recordFailure/clear/失效时递增，
+    // 使已显示占位的 MediaThumbnail 重组读到失败标记转「加载失败」文案而不是一直停在加载中口径。
+    var failureVersion by mutableStateOf(0)
+        private set
+
+    /** 第362批：该条目当前指纹自动封面键是否在失败退避窗内（纯读账本，不触发新加载、不落盘）。 */
+    fun isFailed(key: String, type: String): Boolean {
+        val fpKey = fingerprintedKey(key, type)
+        val failedTime = failedAt[fpKey] ?: return false
+        val prevCount = failedCount[fpKey] ?: 0
+        val retryMs = CoverCacheKeys.failureRetryMs(prevCount)
+        return System.currentTimeMillis() - failedTime < retryMs
+    }
 
     private fun cacheKey(key: String, type: String) = CoverCacheKeys.autoKey(key, type)
 
@@ -228,6 +244,8 @@ object MediaThumbnails {
             }
             failedAt.remove(ck)
             synchronized(failedCount) { failedCount.remove(ck) }
+            // 第362批：成功清账一并递增版本，使同键占位状态同步刷新
+            failureVersion++
             synchronized(failedAt) { failedAt.keys.filter { it.startsWith(CoverCacheKeys.autoKeyPrefix(key, type)) && it != ck }.toList().forEach { failedAt.remove(it) } }
             synchronized(failedCount) { failedCount.keys.filter { it.startsWith(CoverCacheKeys.autoKeyPrefix(key, type)) && it != ck }.toList().forEach { failedCount.remove(it) } }
         } else {
@@ -251,6 +269,8 @@ object MediaThumbnails {
             failedAt[cacheKey] = now
         }
         synchronized(failedCount) { failedCount[cacheKey] = (failedCount[cacheKey] ?: 0) + 1 }
+        // 第362批：失败记账后递增版本，触发已显示占位重组转失败文案
+        failureVersion++
     }
 
     /** 第132批：取自定义封面原始字节（保险箱解密字节仅内存不落盘；锁定/缺失/超限回 null），供哈希键与解码共用。 */
@@ -362,13 +382,17 @@ fun MediaThumbnail(
     type: String,
     title: String,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 8.dp
+    cornerRadius: Dp = 8.dp,
+    // 第362批：书架卡片封面下方已有同名标题时传 false 不在封面内双报标题（拼贴格等无下方标题处默认显示）
+    showCoverTitle: Boolean = true
 ) {
     val context = LocalContext.current
     val coverVersion = MediaThumbnails.coverVersion
     val fingerprint = MediaThumbnails.currentFingerprint(key)
+    // 第362批：订阅失败账本版本（失败记账后递增使占位转失败文案，加载中与失败不再同面难分辨）
+    val failureVersion362 = MediaThumbnails.failureVersion
     var bitmap by remember(key, type, coverVersion, fingerprint) { mutableStateOf(MediaThumbnails.cached(key, type)) }
-    LaunchedEffect(key, type, coverVersion, fingerprint) {
+    LaunchedEffect(key, type, coverVersion, failureVersion362, fingerprint) {
         // 先取当前缓存（含自定义封面）展示；无缓存则后台重新生成（刷新封面后强制重新生成）
         bitmap = MediaThumbnails.cached(key, type)
         if (bitmap == null) {
@@ -391,8 +415,8 @@ fun MediaThumbnail(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            type == MediaLibrary.TYPE_NOVEL -> NovelCover(title, Modifier.fillMaxSize())
-            else -> PlaceholderCover(type, Modifier.fillMaxSize())
+            type == MediaLibrary.TYPE_NOVEL -> NovelCover(title, Modifier.fillMaxSize(), showCoverTitle)
+            else -> PlaceholderCover(type, Modifier.fillMaxSize(), MediaThumbnails.isFailed(key, type))
         }
     }
 }
@@ -406,7 +430,7 @@ private val NOVEL_COVER_COLORS = listOf(
 )
 
 @Composable
-private fun NovelCover(title: String, modifier: Modifier = Modifier) {
+private fun NovelCover(title: String, modifier: Modifier = Modifier, showCoverTitle: Boolean = true) {
     val colors = NOVEL_COVER_COLORS[(title.hashCode() and 0x7fffffff) % NOVEL_COVER_COLORS.size]
     Box(
         modifier = modifier.background(Brush.linearGradient(colors)),
@@ -420,7 +444,7 @@ private fun NovelCover(title: String, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = title.trim().ifEmpty { "未命名" },
+                text = LoadFeedback.novelCoverTitleText(title, showCoverTitle),
                 // 第121批：封面渐变底恒为深彩色五档（最浅 6D5BD0 对白字 >4.5 已复算），白字保持不随主题变；次要「小说」白 0.75 叠最浅底对比约 3.7，仅作装饰性小字既有口径不硬改
                 color = Color.White,
                 fontSize = 13.sp,
@@ -430,8 +454,9 @@ private fun NovelCover(title: String, modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
+            // 第362批：封面标题隐藏时主字已是类型字样，不再叠第二行重复类型字
+            if (showCoverTitle) Spacer(Modifier.height(6.dp))
+            if (showCoverTitle) Text(
                 text = "小说",
                 color = Color.White.copy(alpha = 0.75f),
                 fontSize = 9.sp
@@ -441,15 +466,21 @@ private fun NovelCover(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PlaceholderCover(type: String, modifier: Modifier = Modifier) {
-    Box(
+private fun PlaceholderCover(type: String, modifier: Modifier = Modifier, failed: Boolean = false) {
+    Column(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // 第362批：真加载中（无失败标记）转圈加短名，失败只显短名加加载失败字样不转圈，两状态分得清（与失败图标重复面已合并为一行文案）
+        if (!failed) CircularProgressIndicator(Modifier.padding(bottom = 4.dp).size(14.dp))
         Text(
-            text = LoadFeedback.placeholderLabel(type),
+            text = LoadFeedback.placeholderStateLabel(type, failed),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }

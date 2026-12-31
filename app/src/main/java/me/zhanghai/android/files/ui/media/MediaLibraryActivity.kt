@@ -2508,7 +2508,9 @@ private fun CoverWithBadge(
             type = type,
             title = title,
             cornerRadius = coverCornerDp,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            // 第362批：书架卡片封面下方已有同名 CardTitle，封面内不再双报同一标题（拼贴列表格等无下方标题处仍默认显示）
+            showCoverTitle = false
         )
         if (selected) {
             Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))

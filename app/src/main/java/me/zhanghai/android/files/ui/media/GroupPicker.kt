@@ -253,7 +253,7 @@ fun AddToLibraryDialog(
                             ) {
                                 Checkbox(checked = isChecked, onCheckedChange = { toggle() })
                                 Spacer(Modifier.width(4.dp))
-                                MediaThumbnail(key = row.key, type = type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp))
+                                MediaThumbnail(key = row.key, type = type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp), showCoverTitle = false)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(row.title, fontSize = ListTitleFontSize.spOf(titleFontSizeIndex).sp, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                                     Text(
@@ -394,7 +394,7 @@ fun AddToGroupDialog(
                             ) {
                                 Checkbox(checked = isChecked, onCheckedChange = { toggle() })
                                 Spacer(Modifier.width(4.dp))
-                                MediaThumbnail(key = row.key, type = group.type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp))
+                                MediaThumbnail(key = row.key, type = group.type, title = row.title, cornerRadius = 4.dp, modifier = Modifier.size(ListRowHeight.coverDpOf(rowHeightIndex).dp), showCoverTitle = false)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(row.title, fontSize = ListTitleFontSize.spOf(titleFontSizeIndex).sp, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                                     Text(
