@@ -16,6 +16,7 @@ import java.util.zip.ZipOutputStream
 import android.os.SystemClock
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.loadFileItem
+import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.provider.common.isDirectory
 import java8.nio.file.Files
@@ -122,7 +123,7 @@ class ZipCompressFileJob(
         val scaled = FileJobNotificationRules.scaledProgress(total, transferred)
         postNotification(
             getString(R.string.file_job_archive_notification_title_one_format, shown, FileJobNotificationRules.displaySourceName(target.fileName.toString())),
-            getString(R.string.file_job_transfer_size_notification_text_one_format, transferred.toString(), total.toString()),
+            getString(R.string.file_job_transfer_size_notification_text_one_format, transferred.asFileSize().formatHumanReadable(service), total.asFileSize().formatHumanReadable(service)),
             null, null,
             scaled.first,
             scaled.second,
@@ -210,7 +211,7 @@ class ZipExtractFileJob(
                     ) {
                         lastExtractNotifyMillis = nowMillis158
                         postNotification(
-                            getString(R.string.file_job_extract_notification_title_one_format, archiveFile.fileName.toString(), targetDirectory.fileName.toString()),
+                            getString(R.string.file_job_extract_notification_title_one_format, FileJobNotificationRules.displaySourceName(archiveFile.fileName.toString()), FileJobNotificationRules.displaySourceName(targetDirectory.fileName.toString())),
                             FileJobNotificationRules.extractProgressText(rel),
                             null, null, totalEntries, idx, false, true
                         )

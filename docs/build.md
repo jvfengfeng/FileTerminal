@@ -6038,3 +6038,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 filelist/BmeBatch349EmptyErrorUiTest（3 test，纯逻辑无需 Robolectric）：手工复算搜索词钳制（空与短词原样、恰 24 字原样、超 24 字首 11 加省略号加尾 12 共 24 字）与空提示三分支回归（真空与筛选无命中与隐藏专属）及长词整串含钳制段。局部变量先声明后用，无新增跨包 import（SearchFilter 与 FileListFragment 同包沿用既有引用，新增纯逻辑无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改空提示拼装与布局最大宽度，视图 id 不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类，emptyHintQuery349 为纯函数）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：长搜索词空提示钳制后总长 49 字、空与错误文本窄屏行宽收口、三区互斥显隐不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.236/391、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地文件列表空状态展示层钳制、搜索词与列表数据不变）、向后兼容（空状态三分支文案、错误区与刷新入口、副标题口径均不变）。
+
+### 第350批：通知栏进度与完成通知文案 UI 复查（1.10.237/392）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（notification progress title text file job playback media session vault import）与 explain FileJobNotificationRules 定位任务通知链路 FileJobs 的 postNotification 与 postScanNotification 与 postTransferSizeNotification 与 postTransferCountNotification、ZipArchiveJobs 的 postZipNotification67 与解压进度通知、FileJobNotificationRules 纯逻辑（displaySourceName 与 multiFileProgressText 与 extractProgressText 与 clampedProgress 与 jobErrorDetail346）；播放通知与保险箱导入通知经全仓 NotificationManager 与 MediaSession 检索定位展示口径；再回源码核对进度标题正文重复报数、长文件名撑长、完成失败标题正文重复与长错误截断、播放曲名与控制重复、保险箱导入是否泄露明文标题、深浅色次要文字对比度。第230与243与250与296与346批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-ZIP 压缩进度正文裸字节数与通用路径同数异形难读】ZipCompressFileJob.postZipNotification67 进度正文用 transferred.toString 与 total.toString 直拼裸字节数（无单位、长数字无千分位），而通用 postTransferSizeNotification 与写入进度同位置用 asFileSize.formatHumanReadable 格式化为带单位短串；同为已传与总量字节文本，ZIP 路径正文长数字与进度条同数但读不懂量级。修法：ZIP 正文改走 asFileSize.formatHumanReadable（补 import asFileSize），与通用口径统一，进度数值来源不变仅显示形态统一。
+2. 【真实，已修-解压进度标题两长名未钳制】ZipExtractFileJob 进度标题拼归档文件名与目标目录文件名原串，长归档名或长目标目录名把标题行截去尾段难分去向，与通用单文件标题第250批起双名经 displaySourceName 钳制 28 字保短扩展名不一致。修法：解压标题两名改走 displaySourceName，计数与条目正文尾段名口径不变。
+3. 【真实，已修合并重复-扫描准备标题计数与正文同数及进度双报已由第250批收口】postScanNotification 标题为正在准备压缩加计数加总大小，正文恒空不重复报数；进度阶段多文件正文已由第250批只报当前尾段名、总数只由标题一处承载、单文件字节正文为系统通知唯一数字进度与进度条同源不属同数双报；本批将 ZIP 正文格式化与解压标题钳制合并修于 ZIP 路径同一通知拼装处，正文不再另拼完成计数，双报消除，不另增改动。
+4. 【核查合格不改-完成失败通知与播放通知及保险箱导入明文】FileJob 完成不发独立完成通知（finally 取消进度通知，成功无 Toast 假报，失败走 ErrorMessageRules 结构化短句加 Toast 且技术细节经 truncateDetail 60 字截断、创建压缩失败经第346批 120 字钳制），无标题正文同报同一结果双显；播放器无系统媒体通知通道（PlayerActivity 未建 MediaSession 通知），曲名与控制信息不重复；保险箱导入进度在 VaultActivity 界面内 Dialog 展示不经系统通知栏，文件名仅在已解锁保险箱界面内可见，通知栏无 vault 标题明文泄露（FileJob 通知锁屏可见性第230批已设 PRIVATE 仅示有通知）；通知栏次要文字由系统主题承载深浅两模式均可辨。不硬改，不新增网络权限与依赖，仅查展示口径不改加密。
+
+#### 单测与约束核对
+- 新增 filejob/BmeBatch350NotificationUiTest（3 test，纯逻辑无需 Robolectric）：手工复算长名钳制回归（短名原样、长目标名 28 字省略号开头保 .zip）与多文件正文去重回归（尾段名、单文件空正文、解压尾段名）及进度钳制回归（超总量钳满、负值归零、缩放进度不回退）。局部变量先声明后用，跨包 import 已核（ZipArchiveJobs 新增 asFileSize import 在 file 包，displaySourceName 同包沿用既有引用，新增纯逻辑无新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单（仅改 ZIP 路径正文格式化与解压标题拼装，通知 id 与渠道不变），注释均为行注无块定界字面序列，Int 与 Long 对齐，构造数据类参数表已核（无新增数据类）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：ZIP 进度正文带单位短串与通用口径一致、解压标题长名钳制、进度去重与锁屏不可见口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.237/392、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地任务通知展示层格式化与钳制、保险箱导入界面内展示不变、加密不动）、向后兼容（通知渠道与 id、进度与取消入口、完成失败反馈入口均不变）。
