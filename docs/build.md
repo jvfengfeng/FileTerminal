@@ -5830,3 +5830,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 library/BmeBatch334GroupDetailDialogTest（4 test，纯逻辑无需 Robolectric）：手工复算标题拼装五档（短组名拼前缀、空与空白名只前缀、空前缀只组名、30 字长名截至 27 字加省略号）、长提示门控三档（空与空白空串、去首尾空白转发）、计数行三档（负数钳 0、去空白拼数）、GroupStats 条目数回归四档。局部变量先声明后用，跨包 import 已核（DialogText 同 library 包既有符号，GroupPicker 本批补 widthIn 于 androidx.compose.foundation.layout，horizontalScroll 与 rememberScrollState 已在文件导入，TextOverflow 为文件既有导入；MediaLibraryActivity 既有 horizontalScroll 与 widthIn 导入未动），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（计数与长度均 Int），构造数据类参数表已核（GroupStats.Count(total, finished) 两参）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：加入分组长标题两行省略不挤勾选行、添加内容长组名标题截尾可读且保存可用、空候选指引两行省略不横溢、详情头组名与计数一行口径不变、保险箱作用域分组弹窗防截屏口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.221/376、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层省略与拼装、分组勾选集合与 setItemGroups 与 setGroupItems 口径不变）、向后兼容（详情头、卡片计数、加入分组、添加内容与底部按钮均不变）。
+
+### 第335批：图片查看器与文本编辑器 UI 复查（1.10.222/377）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（image viewer top bar file name subtitle page order zoom hint loading failed retry text editor modified marker find replace save failed）与 explain ImageViewerFragment、TextEditorFragment 定位 ImageViewerRules、ImageViewerAdapter 加载错误区、TextEncodingRules 与两布局及两菜单，再回源码核对。第240/241/263/286/287批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-图片长文件名单行省略丢失扩展名】ImageViewerFragment.updateTitle 经 ellipsizedTitle 尾截至 24 字，长照片名截断后 .jpg 等扩展名被整段截掉，与文本编辑器 displayTitle 保留扩展名的口径不一致，顶栏读者无法分辨格式。修法：ellipsizedTitle 改为修剪首尾空白后、扩展名长度 1 至 12 字且保得住前段时保留前段加省略号加扩展名（总长仍 24），无或超长扩展名按原尾截口径；短名与恰 24 字原样。存量 BmeBatch263 断言复算：24 字原样、25 字无扩展名尾截、前段 23 字口径不变。
+2. 【真实，已修-删除与保存失败提示内长文件名撑长 Toast】删除失败与保存失败的 Toast 经 describeFailure 拼入完整文件名，超长名把单行提示撑长，且与顶栏已截断标题不一致。修法：两处提示内文件名改走既有截断口径（图片侧 ellipsizedTitle、文本侧 displayTitle），失败类别、原因句与括号细节不变；图片标题与删除提示同口径、文本标题星号维度不带入提示（false）。
+3. 【真实，已修-文本编辑器加载错误长文案无省略可横溢】text_editor_fragment.xml 的 errorText 为 wrap_content 且无 ellipsize 与行数上限，errorShortText 已截 80 字仍可在窄屏把图标与文字横向撑出屏外（与图片侧 item 已有两行省略不一致）。修法：改 match_parent 加 16dp 横边距、最多三行末尾省略，文案口径与居中方式不变；DrawableTop 图标与三行上限后仍为屏内可读短文案。
+4. 【核查合格不改-图片尺寸页序、窄屏图标、缩放提示、加载失败重试、已修改标记、查找替换、保存失败归类、对比度】图片顶栏只设标题文件名加多图时副标题页序（shouldShowSubtitle 第263批锁定单图不显），全仓无尺寸第二行显示；图片菜单删除与分享均为 showAsAction never 不挤标题，文本菜单仅保存常驻加返回钮，窄屏标题已由 24 与 28 字上限口径收口；全仓无缩放倍率文字提示，边界翻页 Toast 与文件名顶栏位置不同、无同屏双提示；图片加载失败区无独立重试按钮（翻页与重进触发重载），错误 Text 本已两行省略（240 批）；文本已改标记为标题首字星号与未改无星由 displayTitle 既定，编码副标题单处与菜单勾选同源；全仓无查找替换入口与计数栏可溢出（仅编码子菜单勾选）；保存失败归类与未保存标记保留为第287批口径，本批仅收口长同步入；两查看器文字走 AppCompat 与 ? 主题属性，深浅两模式随系统主题切换均可辨。不硬改。
+
+#### 单测与约束核对
+- 新增 viewer/image/BmeBatch335ViewerUiTest（3 test，纯逻辑无需 Robolectric）：手工复算图片标题三档（长名保留 .jpg 前 19 字加省略号共 24、25 字无扩展名尾截、恰 24 与短名修剪原样）、两处失败 Toast 截断名拼入（24 与 28 字保留扩展名且短于全名拼入）、副标题与已改标记与编码副标题回归。局部变量先声明后用，跨包 import 已核（ImageViewerRules 与 displayTitle 均为同包或既有导入，describeFailure 沿用既有全限定与 import 引用未新增符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（标题长度 Int、文件大小仍 Long 由既有口径管），构造数据类未新增（沿用 IOException 既有异常类，未另行构造）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：图片长名顶栏保留扩展名且单行不挤副标题、删除与保存失败 Toast 内长名截断、文本加载错误三行省略不撑栏、保险箱图片预览走 VaultActivity 既有口径不受本批本地查看器改动影响）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.222/377、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅本地查看器展示层截断与布局省略、保险箱预览与解码口径不变）、向后兼容（顶栏标题与副标题、删除与保存失败文案类别、加载错误短文案均不改语义）。

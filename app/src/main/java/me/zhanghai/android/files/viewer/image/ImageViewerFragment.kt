@@ -182,7 +182,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             me.zhanghai.android.files.filejob.FileJobService.trash(listOf(path), requireContext())
         } catch (e: Exception) {
             e.printStackTrace()
-            showToast(ErrorMessageRules.describeFailure("删除", path.fileName?.toString(), e))
+            showToast(ErrorMessageRules.describeFailure("删除", ImageViewerRules.ellipsizedTitle(path.fileName?.toString()), e))
             return
         }
         paths.removeAll(listOf(path))

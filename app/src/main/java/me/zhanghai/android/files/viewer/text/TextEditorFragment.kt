@@ -274,7 +274,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             is ActionState.Error -> {
                 val throwable = state.throwable
                 val fileName = viewModel.file.value.fileName?.toString()
-                showToast(me.zhanghai.android.files.library.ErrorMessageRules.describeFailure("保存", fileName, throwable))
+                // 第335批：提示内文件名经 displayTitle 截断（28 字保留扩展名），长名不再撑长保存失败 Toast
+                showToast(me.zhanghai.android.files.library.ErrorMessageRules.describeFailure("保存", TextEncodingRules.displayTitle(fileName, false), throwable))
                 viewModel.finishWritingFile()
             }
         }

@@ -74,9 +74,17 @@ object ImageViewerRules {
     const val TITLE_MAX_LENGTH: Int = 24
 
     fun ellipsizedTitle(title: String?): String {
-        val text = title.orEmpty()
+        val text = title?.trim().orEmpty()
         if (!titleNeedsEllipsize(text)) return text
         if (text.length <= TITLE_MAX_LENGTH) return text
+        // 第335批：长名保留扩展名（与文本编辑器第241批 displayTitle 同口径），
+        // 避免尾截把 .jpg/.png 等格式信息一并截掉、两查看器长标题口径不一致；
+        // 无扩展名或扩展名过长时按原尾截口径保留前段。
+        val dotIndex = text.lastIndexOf('.')
+        val extLength = if (dotIndex > 0) text.length - dotIndex else 0
+        if (extLength in 1..12 && TITLE_MAX_LENGTH - 1 - extLength > 0) {
+            return text.take(TITLE_MAX_LENGTH - 1 - extLength) + "…" + text.substring(text.length - extLength)
+        }
         return text.take(TITLE_MAX_LENGTH - 1) + "…"
     }
 
