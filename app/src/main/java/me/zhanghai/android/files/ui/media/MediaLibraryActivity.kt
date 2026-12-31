@@ -2145,7 +2145,9 @@ private fun UngroupedItemCard(
         if (item.tags.isNotEmpty()) {
             Text(item.tags.joinToString(" ") { "#$it" }, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        ProgressLine(progress, subtitleFontSizeIndex)
+        // 第327批：底部行口径与下方 bottomLine 同源——无进度摘要且有累计时长时底部报累计，进度行百分比文案收口。
+        val bottomHasSpent327 = progress == null && item.spentMs > 0L
+        ProgressLine(progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.percentTextGatedByBottomSpent(percentOf(progress) ?: 0, bottomHasSpent327).isNotEmpty())
         if (item.type == MediaLibrary.TYPE_MANGA) {
             val mangaStats = MangaPageSpeed.statsOf(item.spentMs, progress?.value ?: 0L, progress?.total ?: 0L)
             val mangaLine = MangaPageSpeed.cardSummaryLine(mangaStats, percentOf(progress) != null)
@@ -2659,7 +2661,7 @@ private fun percentOf(p: MediaProgress?): Int? {
 
 /** 卡片底部进度条（总量已知时）：显示百分比与“已读完”状态。 */
 @Composable
-private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
+private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX, showPercentText: Boolean = true) {
     val pct = percentOf(progress) ?: return
     Spacer(Modifier.height(4.dp))
     LinearProgressIndicator(
@@ -2667,8 +2669,9 @@ private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = 
         modifier = Modifier.fillMaxWidth().height(4.dp)
     )
     Spacer(Modifier.height(2.dp))
+    // 第327批：底部行已报累计时长（无进度摘要时）时，百分比文案同卡收口不重复报时长类信息；进度条本身保留。
     Text(
-        CardInfoDedup.percentText(pct),
+        if (showPercentText) CardInfoDedup.percentText(pct) else "",
         fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
         color = if (CardInfoDedup.isFinished(pct)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     )
@@ -2801,7 +2804,8 @@ private fun BatchActionBar(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        // 第327批：批量条按钮多于一屏时可横向滚动，避免窄屏/大字号下按钮被挤出或与已选计数重叠裁切。
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "退出多选") }
             Text("已选 $count 项", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = onFavorite) { Text("收藏") }

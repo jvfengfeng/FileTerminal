@@ -5722,3 +5722,16 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 reader/BmeBatch326VaultZipMangaTest（4 test，纯逻辑加 ZIP 字节流构造无需 Robolectric）：手工复算整目录活明文判定四档（命中保留、未命中可删、空表、活集空）、页读失败细节五档（空 IOException 类名、空 ZipException 类名、null 兜底 IOException、非空细节原样、超长截断 60）、构造含中文嵌套与大写扩展名及资源叉的 ZIP 后按页口径复算 3 页并随机读回首字节、 无扩展名与大小写混合扩展名边界四档。局部变量先声明后用，跨包 import 已核（MangaBooks 同包、标准库 zip/io，阅读器侧 MangaBooks 为文件既有导入，无新增跨包符号），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（页数与长度 Int、缓存字节沿用既有 Long）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱 ZIP 漫画从媒体库打开即读到首页、翻页与预加载并发不报读取失败、封面并发加载不删在用临时明文所在整目录、含中文嵌套与大写扩展名的 ZIP 页序正确、页读失败时可见异常类名）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.213/368、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（临时解密文件用后清理与活文件登记跳过口径不变，仅新增整目录淘汰跳过在用目录与关书捕获修正）、向后兼容（页序、上限与错误归类口径不变，仅三处真实失败源收口）。
+
+### 第327批：媒体库网格多选与工具栏 UI 重叠复查（1.10.214/369）
+> 暂停新大功能，不加字号间距类设置。先用 graphify query（MediaLibraryActivity grid multi select toolbar bottom bar badge cover title duration）与 explain MediaLibraryActivity 定位 MediaLibraryActivity、CoverWithBadge、CardInfoDedup、TransientSelection、ContrastGuard 链路，再回源码核对媒体库网格/列表界面：多选模式下选中计数、工具栏按钮、批量条是否重叠或重复显示同一信息；封面角标（来源/选中）与标题、时长、大小文字是否互相遮挡；长标题截断有无省略；深色模式下角标与文字对比度。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-多选批量条窄屏挤压重叠】ui/media/MediaLibraryActivity.BatchActionBar 为单行 Row 固定排布（关闭、已选计数、收藏、取消收藏、已读菜单、加入分组、标签、评分、清进度、备注、移出共 11 项），无横向滚动：窄屏或大字号下按钮被挤出屏外或与已选计数互相挤压裁切。修法：批量条 Row 加 horizontalScroll（rememberScrollState），内容超一屏时可横滑触达底部按钮，已选计数与各按钮口径不变；工具栏筛选行、标签行既有横滑口径同源。
+2. 【真实，已修-进度百分比与累计时长同卡双报】未分组卡片在无进度记录但有累计时长时，底部行经 CardInfoDedup.bottomLine 报累计时长，而进度行 ProgressLine 在总量已知时另报进度百分比，同一卡片上下两行时长/进度信息双报。修法：CardInfoDedup 新增 percentTextGatedByBottomSpent 纯逻辑（底部已报累计时百分比文案收口为空），ProgressLine 新增 showPercentText 参数（默认 true 保持既有口径），UngroupedItemCard 以底部是否报累计为门控接入；进度条本身保留，百分比文案仅在双报时收口。
+3. 【核查合格不改-多选计数单源、角标与长标题、深色对比度】多选计数唯一来源为批量条「已选 N 项」，工具栏统计行在多选时已由第259批 shouldShowStatsText 收口，两处不再同屏并列；RecentCard/ContinueCard/UngroupedItemCard/GroupItemCard 底部摘要均已走 CardInfoDedup visibleProgressSummary 与 finishedProgressSummary 去重（第233/269批），本批只补未分组卡进度行与累计时长的剩余双报面；封面角标仅来源（保险箱/本地）右上角锚定、选中复选框左上角锚定，两者不同角不互遮，标题 CardTitle 固定 maxLines 加 Ellipsis 省略，副行（备注/大小/打开时间/评分/标签/进度/漫画速率行）均为单行省略或两行备注省略，无长标题无省略问题；来源角标底色为既定深彩色（保险箱橙 0xFFC2520A、本地绿 0xFF1F7A38 对白字对比度经第121批 ContrastGuard/BadgeTextColor 复算达正文标准），白字不随深色主题变，标题与副行走主题色，均无低对比度问题。不硬改。
+
+#### 单测与约束核对
+- 新增 library/BmeBatch327MediaGridDedupTest（3 test，纯逻辑无需 Robolectric）：手工复算百分比门控五档（已报累计收口、未报累计保留进度与已读完与零进度）、percentText 钳制回归三档（负值钳0、超100钳已读完、33 原样）、统计行门控回归两档（多选隐藏、非多选显示）。局部变量先声明后用，跨包 import 已核（CardInfoDedup 与 TransientSelection 均为 library 包既有符号，UI 侧记性既有导入，无新增跨包符号；rememberScrollState 与 horizontalScroll 为文件既有导入），未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（百分比 Int、累计毫秒沿用既有 Long）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：窄屏多选批量条可横滑触达全部按钮且已选计数可见、未分组无进度有累计时长卡只报累计不双报百分比、退出多选后批量条与统计行恢复、角标与长标题省略不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.214/369、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅展示层去重与横滑、选中集与批量动作口径不变）、向后兼容（多选进出、批量操作、进度条口径不变，仅批量条横滑与一处副行双报收口）。

@@ -52,6 +52,11 @@ object CardInfoDedup {
     fun visibleProgressSummary(progressSummary: String?, hasPercent: Boolean): String? =
         if (hasPercent) null else progressSummary
 
+    // 第327批：网格卡片副行去重纯逻辑——底部行已报累计时长时，进度行百分比文案不再同卡重复报时长类信息，
+    // 由界面以 hasBottomSpent 代入判定；本函数只管百分比文案本身在已报时长时收口，避免同卡两行时长双报。
+    fun percentTextGatedByBottomSpent(percent: Int, bottomHasSpent: Boolean): String =
+        if (bottomHasSpent) "" else percentText(percent)
+
     /** 是否已读完（进度行与底部行都不再重复「已读完」时由界面以此判定，100 才算）。 */
     fun isFinished(percent: Int): Boolean = percent.coerceIn(0, 100) >= 100
 
