@@ -54,6 +54,14 @@ object StorageVolumeRules {
         return Pair(total, free)
     }
 
+    // 第342批：抽屉存储副行容量对纯逻辑——此前副行直接以自由空间与总量原值格式化，
+    // 底层在个别卷上报可用大于总量或负数时副行会显出大于总量或负数而不可信，且总量为零时应隐藏副行；
+    // 此口径复用 clampCapacity 钳制（负数归零、可用不超过总量），总量钳制后为零返回 null 由调用方隐藏副行。
+    fun subtitleCapacity342(totalBytes: Long, freeBytes: Long): Pair<Long, Long>? {
+        val (total, free) = clampCapacity(totalBytes, freeBytes)
+        return if (total <= 0L) null else Pair(total, free)
+    }
+
     // 路径是否位于保险箱私有目录之下（纯判定）：保险箱固定在应用私有 filesDir/vault，
     // 与任何外部存储卷无关；外部卷拔出不影响其可达性，调用方据此不把保险箱条目误判失效。
     fun isVaultPrivatePath(path: String, vaultDirPath: String): Boolean {

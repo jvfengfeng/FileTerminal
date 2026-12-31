@@ -198,11 +198,10 @@ private fun getStorageSubtitle(linuxPath: String, context: Context): String? {
         }
         else -> freeSpace = 0
     }
-    if (totalSpace == 0L) {
-        return null
-    }
-    val freeSpaceString = freeSpace.asFileSize().formatHumanReadable(context)
-    val totalSpaceString = totalSpace.asFileSize().formatHumanReadable(context)
+    // 第342批：副行容量经 clampCapacity 钳制后格式化（可用不越总量、总量未知隐藏副行）
+    val capacity = StorageVolumeRules.subtitleCapacity342(totalSpace, freeSpace) ?: return null
+    val freeSpaceString = capacity.second.asFileSize().formatHumanReadable(context)
+    val totalSpaceString = capacity.first.asFileSize().formatHumanReadable(context)
     return context.getString(
         R.string.navigation_storage_subtitle_format, freeSpaceString, totalSpaceString
     )
@@ -367,7 +366,7 @@ private class BookmarkDirectoryItem(
     override fun getTitle(context: Context): String {
         val path = bookmarkDirectory.path
         val exists = try { java8.nio.file.Files.isDirectory(path) } catch (e: Exception) { false }
-        return if (exists) bookmarkDirectory.name else bookmarkDirectory.name + "（已失效）"
+        return BookmarkEntryRules.drawerBookmarkTitle342(bookmarkDirectory.name, exists)
     }
 
     override fun onLongClick(listener: Listener): Boolean {

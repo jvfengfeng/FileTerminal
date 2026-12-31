@@ -5928,3 +5928,17 @@ LinuxCopyMove 在替换已有目标文件时先删旧目标再逐块写新文件
 - 新增 vault/BmeBatch341BackupTagTest（3 test，纯逻辑无需 Robolectric）：手工复算忙碌文案（空名只留动词、短名原样、长名 28 字截尾整体 38 字）与 fraction 回归、失败展示 120 字钳制（短原样、130 个 X 首尾省略共 120、problemText 短详情回归与长详情钳制并以标签开头）、批量标签行（空回空串、短串原样、单标签 24 字规范化、8 长标签前三件加省略与共 8 个共 82 字）与暗码下限及节流行回归。局部变量先声明后用，跨包 import 已核（VaultActivity 沿用既有 LoadFeedback、VaultTags、VaultBackupRules 与 TextOverflow 导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（字节数仍 Long、字符数 Int），构造数据类参数表已核（BackupExportResult 与 BackupImportResult 沿用既有密封类型判定，未另行构造复杂对象）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：备份导出忙碌框只留名称且进度条比例不变、长失败条目在三行内可读不撑框、批量标签长并集对话框内三行封顶且输入框不被挤压、改密错误与节流行不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.228/383、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文且标签不落明文（仅展示层截断与钳制、加密索引与备份 zip 内容与导入导出语义不变）、向后兼容（备份导出导入、标签编辑、改密与校验入口均不变）。
+
+### 第342批：抽屉导航与存储概览界面 UI 复查（1.10.229/384）
+> 暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（navigation drawer item long name subtitle capacity selected storage overview category size percent volume free space low space warning）与 explain NavigationItems、OverviewScopedStats 定位 NavigationItems、StorageVolumeRules、BookmarkEntryRules、NavigationListAdapter 与布局 navigation_item，以及 MediaLibraryActivity 统计总览与 FileJobSpaceRules 空间预检链路，再回源码核对长名与副行容量挤压、选中态分辨、分类占比重复、长卷名挤压、低空间长文案与次要文字对比度。第179/248/251批既有口径不重复施工。BME 分支操作，master 未动，未 commit 未 push。
+
+#### 问题清单（位置加问题）与核查结论
+1. 【真实，已修-抽屉存储副行容量未钳制显出不可信数字】NavigationItems 的 getStorageSubtitle 以底层自由空间与总量原值直接格式化，个别卷上报可用大于总量或负数时副行显出大于总量或负数，与标题同行容量信息不可信；总量为零虽隐藏副行但可用越界未防。修法：StorageVolumeRules 新增 subtitleCapacity342 纯逻辑（复用 clampCapacity 钳制、钳后总量为零回 null 隐藏副行），副行改经该口径取值再格式化；卷去重与按卷计数口径不变。
+2. 【真实，已修-抽屉失效书签长名尾截丢失效后缀】书签条目失效时以名直拼「（已失效）」后由单行尾截显出，长名下后缀在尾部先被截掉，行内分辨不出已失效，与有效书签同貌。修法：BookmarkEntryRules 新增 drawerBookmarkTitle342 纯逻辑（有效名 24 字上限截尾、失效名总长同上限且后缀恒完整保留），书签行标题改走该口径；书签点击与失效判定不变。
+3. 【真实，已修-统计总览长列无滚动超高溢出】MediaLibraryActivity 统计总览对话框正文为无滚动无高限的纵列，含总计与五项作用域统计与双月行与热力图与每类型行，窄屏或大字号下整体超高溢出对话框挤压按钮。修法：该列改填满宽、420dp 高限内纵向滚动（既有 rememberScrollState 与 heightIn 与 verticalScroll 导入沿用）；总览数字与导出统计入口不变。
+4. 【核查合格不改-长名称截断、选中态、占比重复、卷名挤压、低空间与对比度】抽屉条目标题与副行均已在布局中单行省略，长卷名与长书签名只截尾不撑行，副行容量另起一行与标题不重叠；选中态经 CheckableForegroundLinearLayout 的 checked 状态驱动背景色与主色（标题与副行颜色选择器均含 state_checked 分支），非选中与选中可辨；统计总览每类型行已由第251批去重不再附第二份完成率百分比，总计行与类型行分工（总数与已读完原始计数）不双报同一占比，缓存分类三行标签固定短名不撑行；低空间预检经 FileJobSpaceRules.insufficientSpaceMessage 以字节数直拼在错误对话框内自然折行，关键数字不截断；副行次要文字走主题选择器（含禁用透明度分支）深浅两模式均可辨。不硬改。
+
+#### 单测与约束核对
+- 新增 navigation/BmeBatch342DrawerStorageTest（3 test，纯逻辑无需 Robolectric）：手工复算副行容量对（正常、可用越界钳到总量、负可用归零、总量为零与双负回 null）与 clampCapacity 及去重回归、抽屉书签标题（有效名 24 字与超限 23 字加省略号、失效名 19 字加后缀恰 24 与超限截尾保后缀、空名只显后缀）与标准地址及路径副行去重回归。局部变量先声明后用，跨包 import 已核（NavigationItems 沿用既有 StorageVolumeRules 与 BookmarkEntryRules 导入，MediaLibraryActivity 沿用既有 heightIn 与 rememberScrollState 与 verticalScroll 导入，未用 produceState 与 java.time 与新图标，未改 Manifest 计数清单，注释均为行注无块定界字面序列，Int 与 Long 对齐（字节数仍 Long、字符数 Int），构造数据类参数表已核（BookmarkDirectory 既有构造未新增、StorageVolumeRules 无新增数据类）。
+- 沙箱无 Gradle 未跑单测，需 CI 复核（重点：抽屉卷副行容量不越总量且未知隐藏、失效书签长名后缀完整可见、统计总览长列在高限内滚动且按钮可达、选中态与长名尾截口径不变）。
+- 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.229/384、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅抽屉与总览展示层钳制与滚动、存储卷与媒体库导航语义不变）、向后兼容（抽屉入口与去重、书签与标准目录、统计总览与导出入口均不变）。

@@ -74,6 +74,20 @@ object BookmarkEntryRules {
         return base + " \u00b7 " + short
     }
 
+    // 第342批：抽屉书签标题纯逻辑——失效目录原以名直拼「（已失效）」后走单行尾截，长名时该后缀先被截掉，行内分辨不出已失效；
+    // 此口径有效名上限 24 字（超限截尾加省略号），失效名总长上限同样 24 字（名与后缀同框，后缀恒完整保留），空名失效只显后缀。
+    fun drawerBookmarkTitle342(name: String?, exists: Boolean): String {
+        val raw = name?.trim().orEmpty()
+        if (!exists) {
+            val suffix = "（已失效）"
+            val budget = 24 - suffix.length
+            val head = if (raw.length <= budget) raw else raw.take(budget - 1) + '…'
+            return head + suffix
+        }
+        if (raw.length <= 24) return raw
+        return raw.take(23) + '…'
+    }
+
     // 快捷方式改名更新口径：旧路径未变化或新路径非本地路径时不更新。
     fun shouldUpdateShortcutOnRename(oldPathText: String, newPathText: String, newIsLinuxPath: Boolean): Boolean {
         if (!newIsLinuxPath) return false
