@@ -1742,7 +1742,8 @@ private fun PlayerRoot(
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(queueIds.indices.toList(), key = { it }) { idx ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                        val isCurrent376 = idx == currentIndex
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).clickable {
                             if (idx != currentIndex) switchItem(idx - currentIndex)
                             showEpisodes = false
                             touch()
@@ -1765,13 +1766,14 @@ private fun PlayerRoot(
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(queueIds.indices.toList(), key = { it }) { idx ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            val isQueueCurrent376 = idx == currentIndex
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (VideoQueue.queueCurrentMarker340(idx == currentIndex).isNotEmpty()) Text(VideoQueue.queueCurrentMarker340(idx == currentIndex), color = MaterialTheme.colorScheme.primary)
-                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) Color.White else Color(0xFFE0E0E0)) }
-                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx < queueIds.size - 1) Color.White else Color(0xFFE0E0E0)) }
-                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = Color.White) }
+                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx < queueIds.size - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (queueIds.size > 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                         }
                     }
