@@ -11,6 +11,7 @@ import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.DisplayScaleRules
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import me.zhanghai.android.files.library.ErrorMessageRules
@@ -22,6 +23,7 @@ import me.zhanghai.android.files.library.PdfBookmarkNote
 import me.zhanghai.android.files.library.PdfBookmarks
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding as layoutPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -483,7 +485,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(errorText!!, color = Color.White)
+                // 第332批：根级错误整屏长文案两行省略加宽上限，长原因不撑出屏外挤压返回钮（错误对象与返回语义不变）
+                Text(errorText!!, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
                 Spacer(Modifier.height(12.dp))
                 TextButton(onClick = onExit) { Text("返回") }
             }
@@ -538,7 +541,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     )
                 }
                 val measuredLine = PdfReadingStats.topSummaryLine(PdfReadingStats.statsOf(MediaLibrary.spentMsOf(key), currentPage, pageCount), pageCount > 0 && PdfBarVisible.shouldShow(barVisible))
-                if (measuredLine.isNotEmpty()) {
+                // 第332批：窄屏且页码行在显时统计行让位标题列；页码栏关时统计行是顶栏唯一信息不让位，宽屏原样口径不变
+                val showMeasured332 = PdfPageJump.shouldShowMeasuredTopLine332(LocalConfiguration.current.screenWidthDp, 96) || !(pageCount > 0 && PdfBarVisible.shouldShow(barVisible))
+                if (measuredLine.isNotEmpty() && showMeasured332) {
                     Text(measuredLine, color = Color.White, fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false))
                 }
                 IconButton(onClick = {
@@ -590,7 +595,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text("每页单独适应", modifier = Modifier.weight(1f))
                             TextButton(onClick = { fitEachPage = !fitEachPage; persistPdfSettings() }) { Text(if (fitEachPage) "开" else "关") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                             Text("滚动方向", modifier = Modifier.weight(1f))
                             TextButton(onClick = { scrollDirection = PdfScrollDirection.Direction.VERTICAL; persistPdfSettings() }) { Text(if (scrollDirection == PdfScrollDirection.Direction.VERTICAL) "● " + PdfScrollDirection.label(PdfScrollDirection.Direction.VERTICAL) else PdfScrollDirection.label(PdfScrollDirection.Direction.VERTICAL), color = if (scrollDirection == PdfScrollDirection.Direction.VERTICAL) MaterialTheme.colorScheme.primary else Color.White) }
                             TextButton(onClick = { scrollDirection = PdfScrollDirection.Direction.HORIZONTAL; persistPdfSettings() }) { Text(if (scrollDirection == PdfScrollDirection.Direction.HORIZONTAL) "● " + PdfScrollDirection.label(PdfScrollDirection.Direction.HORIZONTAL) else PdfScrollDirection.label(PdfScrollDirection.Direction.HORIZONTAL), color = if (scrollDirection == PdfScrollDirection.Direction.HORIZONTAL) MaterialTheme.colorScheme.primary else Color.White) }
@@ -645,7 +650,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(PdfPageLabelSize.label(pageLabelSizeIndex))
                             TextButton(onClick = { pageLabelSizeIndex = PdfPageLabelSize.step(pageLabelSizeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                             Text("休息提醒", modifier = Modifier.weight(1f))
                             listOf(0, 30, 60).forEach { mins ->
                                 TextButton(onClick = { restMinutes = mins; persistPdfSettings() }) {
@@ -657,7 +662,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text("夜间反色", modifier = Modifier.weight(1f))
                             TextButton(onClick = { nightMode = !nightMode; persistPdfSettings() }) { Text(if (nightMode) "开" else "关") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                             Text("亮度", modifier = Modifier.weight(1f))
                             PdfBrightness.LABELS.indices.forEach { i ->
                                 TextButton(onClick = { brightnessIndex = i; persistPdfSettings() }) {
