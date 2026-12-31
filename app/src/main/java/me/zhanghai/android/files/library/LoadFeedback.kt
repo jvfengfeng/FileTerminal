@@ -47,6 +47,13 @@ object LoadFeedback {
         if (raw.length <= limit) return raw
         return raw.take(limit - 1) + "\u2026"
     }
+    // 第341批：备份导出忙碌文案纯逻辑——此前文案内拼原始已处理与总字节数（done/total），与对话框内同一进度条重复报同一进度且长数字串挤压当前名；
+    // 此口径只留动词与当前条目短名（进度比例由 LoadFeedback.fraction 驱动的进度条承载），当前名沿用 backupProgressNameText 的 28 字截尾，空名只留动词。
+    fun backupProgressText341(currentName: String?): String {
+        val name = backupProgressNameText(currentName)
+        return if (name.isEmpty()) "正在导出加密备份…" else "正在导出加密备份… $name"
+    }
+
     /** 批量进度文案：done/total 在文本未出现前为 0/0 时只显示动词短语，避免「已处理 0/0」。 */
     fun batchProgressLabel(verb: String, done: Int, total: Int, currentName: String): String {
         if (total <= 0) return verb

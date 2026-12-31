@@ -241,9 +241,21 @@ object VaultBackupRules {
         return if (name.isEmpty()) "备份导入成功。请使用备份对应的暗码解锁保险箱。"
         else "备份导入成功。请使用备份对应的暗码解锁保险箱。\n原保险箱回滚副本保留在应用私有目录：" + name + "，确认无误后可在保险箱内删除。"
     }
+    // 第341批：备份失败展示文案纯逻辑——校验与导入失败详情可含长条目路径（b/ 加长 id 或非法条目原名），
+    // 直拼该详情经 Snackbar 全量显出会撑成多行挤压界面；此口径总长超 120 字时首尾省略连，与第338批哈希错误同口径，短文案原样。
+    const val MAX_FAILURE_CHARS: Int = 120
+
+    fun displayFailure341(message: String?): String {
+        val raw = message?.trim().orEmpty()
+        if (raw.length <= MAX_FAILURE_CHARS) return raw
+        val head = (MAX_FAILURE_CHARS - 1) / 2
+        val tail = MAX_FAILURE_CHARS - 1 - head
+        return raw.substring(0, head) + '…' + raw.substring(raw.length - tail)
+    }
+
     fun problemText(p: Problem, detail: String): String {
         val base = p.label
-        return if (detail.isBlank()) base else "$base：$detail"
+        return displayFailure341(if (detail.isBlank()) base else "$base：$detail")
     }
 
     // ---- 极简 JSON 取值（与 TrashRules.JsonLite 同口径，不依赖 org.json，便于纯逻辑单测）----

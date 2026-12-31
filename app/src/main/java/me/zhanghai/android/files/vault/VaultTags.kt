@@ -39,6 +39,25 @@ object VaultTags {
     fun applyEdit(existing: Collection<String>?, toAdd: Collection<String>?, toRemove: Collection<String>?): List<String> =
         added(removed(existing, toRemove), toAdd)
 
+    // 第341批：批量标签对话框已有标签行纯逻辑——并集长串（至多 8 个标签，每个 24 字加井号共 207 字）直拼会在窄屏折成多行撑高对话框挤压输入框与按钮；
+    // 此口径规范化后按行上限 90 字容纳整标签，容不下时以省略加共 N 个收尾（N 为规范化后标签总数），短串原样（单个井号前缀、空格分隔）。
+    fun commonTagsText341(raw: Collection<String>?): String {
+        val tags = normalizeAll(raw)
+        if (tags.isEmpty()) return ""
+        val limit = 90
+        val suffix = " …共" + tags.size + "个"
+        val sb = StringBuilder()
+        for (tag in tags) {
+            val piece = "#" + tag
+            val cost = if (sb.isEmpty()) piece.length else piece.length + 1
+            if (sb.length + cost + suffix.length > limit && sb.isNotEmpty()) break
+            if (sb.isNotEmpty()) sb.append(' ')
+            sb.append(piece)
+        }
+        val joined = tags.joinToString(" ") { "#" + it }
+        return if (joined.length <= limit) joined else sb.toString() + suffix
+    }
+
     fun normalizeNote(raw: String?): String = (raw ?: "").trim().take(MAX_NOTE_CHARS)
 
     /** 搜索用：规范化关键词是否命中任一标签（包含匹配，不区分大小写）。 */

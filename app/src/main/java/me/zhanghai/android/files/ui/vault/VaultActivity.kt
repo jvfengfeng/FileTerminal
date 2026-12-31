@@ -591,7 +591,7 @@ private fun VaultBrowserScreen(
                     // 第221批：校验失败时待确认副本一并删除（原仅清引用，密文副本留 cache 至手动清缓存；不删源备份文件）
                     pendingImportFile?.let { f -> runCatching { f.delete() } }
                     pendingImportFile = null
-                    snackbarHostState.showSnackbar(result.message)
+                    snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message))
                 }
             }
         }
@@ -611,14 +611,14 @@ private fun VaultBrowserScreen(
             val result = withContext(Dispatchers.IO) {
                 VaultManager.exportEncryptedBackup(destDir, fileName, onProgress = { prog ->
                     scope.launch(Dispatchers.Main) {
-                        backupBusyDone = prog.doneBytes; backupBusyTotal = prog.totalBytes; backupBusyText = "正在导出加密备份… ${LoadFeedback.backupProgressNameText(prog.currentName)}${if (prog.totalBytes > 0L) "（${prog.doneBytes}/${prog.totalBytes}）" else ""}"
+                        backupBusyDone = prog.doneBytes; backupBusyTotal = prog.totalBytes; backupBusyText = LoadFeedback.backupProgressText341(prog.currentName)
                     }
                 }) { backupCancelRequested }
             }
             backupBusyText = null
             when (result) {
                 is VaultManager.BackupExportResult.Success -> snackbarHostState.showSnackbar("备份已导出到 Download/${result.file.name}，请用原暗码妥善保管")
-                is VaultManager.BackupExportResult.Failed -> snackbarHostState.showSnackbar(result.message)
+                is VaultManager.BackupExportResult.Failed -> snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message))
                 VaultManager.BackupExportResult.Cancelled -> snackbarHostState.showSnackbar("已取消导出备份")
             }
         }
@@ -1691,7 +1691,7 @@ private fun VaultBrowserScreen(
             title = { Text("批量标签/备注（" + nodes.size + " 项）") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    if (commonTags.isEmpty()) Text("已选条目暂无标签。") else Text("已有标签：" + commonTags.joinToString(" ") { "#" + it }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (commonTags.isEmpty()) Text("已选条目暂无标签。") else Text("已有标签：" + VaultTags.commonTagsText341(commonTags), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(value = batchTagAddText, onValueChange = { batchTagAddText = it }, label = { Text("添加标签（空格/逗号分隔）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1980,7 +1980,7 @@ private fun VaultBrowserScreen(
                                 onExit()
                             }
                             is VaultManager.BackupApplyResult.Failed -> {
-                                snackbarHostState.showSnackbar(result.message + (result.rollbackDir?.let { "\n回滚副本：${it.name}" } ?: ""))
+                                snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message + (result.rollbackDir?.let { "\n回滚副本：${it.name}" } ?: "")))
                                 if (result.rollbackDir != null) {
                                     rollbackDirForDelete = result.rollbackDir
                                     showRollbackDeleteConfirm = true
