@@ -57,6 +57,12 @@ object CardInfoDedup {
     fun percentTextGatedByBottomSpent(percent: Int, bottomHasSpent: Boolean): String =
         if (bottomHasSpent) "" else percentText(percent)
 
+    // 第371批：继续卡进度行百分比文案门控纯逻辑——继续观看卡底部行已以进度摘要（读到第 N 章/页、看到 MM:SS，
+    // 与进度条百分比同源）与收藏/累计同行报告时，上方进度行百分比文案与之同值双报（ProgressLine 本行仅进度条），
+    // 本口径底部已报进度段时百分比文案收口、进度条本身保留；底部仅收藏或累计时长时百分比文案照常，327 批门控同源。
+    fun continuePercentText371(percent: Int, bottomHasProgressSummary: Boolean): String =
+        if (bottomHasProgressSummary) "" else percentText(percent)
+
     /** 是否已读完（进度行与底部行都不再重复「已读完」时由界面以此判定，100 才算）。 */
     fun isFinished(percent: Int): Boolean = percent.coerceIn(0, 100) >= 100
 

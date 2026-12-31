@@ -3114,7 +3114,10 @@ private fun ContinueCard(
         Spacer(Modifier.height(6.dp))
         CardTitle(item.title, titleLines, titleFontSizeIndex)
         RatingStars(item.rating, subtitleFontSizeIndex)
-        ProgressLine(entry.progress, subtitleFontSizeIndex)
+        // 第371批：继续卡底部已以同源进度摘要报告时百分比文案收口（进度条保留），避免同卡双报同值
+        val continueHasPct371 = percentOf(entry.progress) != null
+        val continueHasSummary371 = !CardInfoDedup.visibleProgressSummary(progressSummary(entry.progress), continueHasPct371).isNullOrBlank()
+        ProgressLine(entry.progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.continuePercentText371(percentOf(entry.progress) ?: 0, continueHasSummary371).isNotEmpty())
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 第 106 批：与主卡片同口径——无收藏/进度/累计时不渲染底部行（原无条件 Text + "未开始" 占位每卡多空一行）
