@@ -29,6 +29,10 @@ object VaultSearch {
     fun vaultFolderEmptyHint(isRoot: Boolean): String =
         if (isRoot) "保险箱是空的\n在文件管理器中长按选择文件夹或文件，点“移入保险箱”" else "这个文件夹是空的\n点右上角菜单导入文件，或返回上级文件夹查看"
 
+    // 第368批：空状态是否提供导入引导按钮纯逻辑——根目录与子文件夹皆给可点引导（根走文件管理移入说明、子文件夹走新建文件夹同一入口），
+    // 仅空搜索结果不给（搜索态走搜索空提示另分支），避免空状态只读文案无入口可达。
+    fun emptyStateHasIngestGuide368(isFolderEmpty: Boolean, isSearchEmpty: Boolean): Boolean = isFolderEmpty && !isSearchEmpty
+
     /** 第143批：截断提示纯逻辑：真实命中数超过上限时界面需明示「仅显示前 N 项」，否则「找到 200 项」会被误读为全部命中。 */
     fun isTruncated(matchCount: Int): Boolean = matchCount > MAX_RESULTS
 

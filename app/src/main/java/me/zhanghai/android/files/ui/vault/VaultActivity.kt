@@ -133,6 +133,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -725,7 +726,7 @@ private fun VaultBrowserScreen(
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            if (selectionMode) "已选择 ${selectedNodes.size} 项" else title,
+                            if (selectionMode) VaultRowInfo.selectionCountLine368(selectedNodes.size) else title,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -812,6 +813,10 @@ private fun VaultBrowserScreen(
                             enabled = selectedNodes.isNotEmpty(),
                             onClick = { showBatchExportConfirm = true }
                         ) { Icon(Icons.Filled.Download, contentDescription = "批量导出") }
+                        if (VaultRowInfo.hasDangerousSelectionAction368(selectedNodes.size)) {
+                            // 第368批：导出与删除分簇——删除为危险动作，两钮间加竖分隔避免同排混淆误点
+                            VerticalDivider(modifier = Modifier.height(24.dp))
+                        }
                         IconButton(
                             enabled = selectedNodes.isNotEmpty(),
                             onClick = { showBatchDeleteConfirm = true }
@@ -970,6 +975,13 @@ private fun VaultBrowserScreen(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 32.dp)
                     )
+                    if (VaultSearch.emptyStateHasIngestGuide368(true, false)) {
+                        // 第368批：空状态补可点导入引导——根目录走文件管理移入说明、子目录走新建文件夹入口
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { showNewFolderDialog = true }) {
+                            Text("新建文件夹")
+                        }
+                    }
                 }
             } else {
                 LazyColumn(state = rememberLazyListState(),

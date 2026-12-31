@@ -61,9 +61,17 @@ object VaultRowInfo {
         return tagsText(tags).isNotEmpty() || note.trim().isNotEmpty()
     }
 
-    /** 顶栏常驻按钮分组（多选时）：文字按钮易挤压，只留「移动到…」常驻（最常用），
+    /** 第234批：顶栏常驻按钮分组（多选时）：文字按钮易挤压，只留「移动到…」常驻（最常用），
      *  其余文字操作（批量重命名/标签备注）收进溢出菜单；图标按钮（加入媒体库/导出/删除）常驻不变。 */
     fun selectionResidentLabels(): List<String> = listOf("移动到…")
+
+    // 第368批：多选批量动作危险等级纯逻辑——批量导出与批量删除只在已选非空时同排常驻，删除为危险动作，
+    // 界面据此把删除钮走错误色并在两钮之间加竖分隔，使危险与普通导出不在同一视觉簇里混排；未选或无待选时无危险动作可达。
+    fun hasDangerousSelectionAction368(selectedCount: Int): Boolean = selectedCount > 0
+
+    // 第368批：多选计数行文案纯逻辑——选零项时计数只显已选零项（与全选入口同屏可辨空选），非空与既有格式逐字一致；
+    // 恒定格式确保顶栏主行与批量对话框标题同数来源，只出一处计数避免同义双显。
+    fun selectionCountLine368(selectedCount: Int): String = "已选择 " + selectedCount.coerceAtLeast(0) + " 项"
 
     // 第234批：行副行基础文案截断门控——单行省略由界面截断交给 Compose，此处仅决定是否占行：大小与时间皆空才不占行，避免空副行与标签副行叠加挤压右侧菜单
     fun hasBaseLine(isDirectory: Boolean, sizeText: String, timeText: String): Boolean {
