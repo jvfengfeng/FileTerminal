@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.text.font.FontWeight
@@ -228,6 +229,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     var errorText by remember { mutableStateOf<String?>(null) }
     var pageCount by remember { mutableStateOf(0) }
     var currentPage by remember { mutableStateOf(0) }
+    // 第358批：页码滑杆拖动标志（松手或值未变时回落 false；气泡只在拖动态跟随拇指）
+    var mangaPageDragging358 by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     // 第128批：条漫末项是否完整可见（由条漫列表收集器更新；通用进度副作用据此决定是否弹下一话，模式切走时无更新但 mode!=2 不采用）
     var stripFullyVisible by remember { mutableStateOf(false) }
@@ -793,13 +796,29 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Slider(
                             value = (currentPage + 1).toFloat(),
                             onValueChange = { value ->
+                                mangaPageDragging358 = true
                                 currentPage = MangaPaging.pageFromSlider(value, total)
                             },
-                            onValueChangeFinished = { saveProgress() },
+                            onValueChangeFinished = { mangaPageDragging358 = false; saveProgress() },
                             valueRange = 1f..total.coerceAtLeast(1).toFloat(),
                             // 第351批：页码滑杆状态描述报当前页与总页（标准 Slider 只报百分比，与播放滑杆第154批同口径）
                             modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.pageSliderLabel351(currentPage, total) }
                         )
+                        // 第358批：拖动态页码气泡以左右占位比例跟随拇指（fraction 由当前页与总页算，两端占位自然内缩防溢出，与 bubbleInsetDp 同口径）；松手即隐，与主行页码不同时双报
+                        if (mangaPageDragging358 && total > 0) {
+                            val bubbleFractionM358 = ((currentPage + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.weight(bubbleFractionM358))
+                                Text(
+                                    (currentPage + 1).toString() + " / " + total.toString(),
+                                    color = Color.White,
+                                    fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                                Spacer(Modifier.weight(1f - bubbleFractionM358))
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,

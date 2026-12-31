@@ -244,6 +244,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
         ReaderBounds.pdfRestorePageIndex(MediaLibrary.getProgress(key)?.value, MediaLibrary.getProgress(key)?.total?.toInt() ?: 0)
     ) }
     var lastSavedPage by remember { mutableStateOf(currentPage) }
+    // 第358批：页码滑杆拖动标志（气泡只在拖动态跟随拇指，松手即隐）
+    var pdfPageDragging358 by remember { mutableStateOf(false) }
     var lastPdfSaveAtMs by remember { mutableStateOf(0L) }
     // 实测阅读统计（第 77 批）：spentMs 由 MediaLibrary.viewerForegroundTime 经既有 ViewerForegroundTime 累计，只读不新计时
     var measuredStatsSeq by remember { mutableStateOf(0) }
@@ -833,7 +835,9 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Slider(
                         value = (currentPage + 1).toFloat().coerceIn(1f, pageCount.toFloat()),
                         valueRange = 1f..pageCount.toFloat(),
+                        onValueChangeFinished = { pdfPageDragging358 = false },
                         onValueChange = { value ->
+                            pdfPageDragging358 = true
                             val target = (value.toInt() - 1).coerceIn(0, pageCount - 1)
                             if (target != currentPage) {
                                 currentPage = target
@@ -843,6 +847,21 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         // 第351批：页码滑杆状态描述报当前页与总页（标准 Slider 只报百分比，与播放滑杆第154批同口径）
                         modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.pageSliderLabel351(currentPage, pageCount) }
                     )
+                    // 第358批：拖动态页码气泡以左右占位比例跟随拇指（fraction 由页码算，两端占位自然内缩防溢出，与 bubbleInsetDp 同口径）；松手即隐，顶栏页码行不双报
+                    if (pdfPageDragging358 && pageCount > 0) {
+                        val bubbleFractionP358 = ((currentPage + 1).toFloat() / pageCount.toFloat()).coerceIn(0f, 1f)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.weight(bubbleFractionP358))
+                            Text(
+                                (currentPage + 1).toString() + " / " + pageCount.toString(),
+                                color = Color.White,
+                                fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
+                                maxLines = 1,
+                                modifier = Modifier.background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.weight(1f - bubbleFractionP358))
+                        }
+                    }
                 }
             }
         }

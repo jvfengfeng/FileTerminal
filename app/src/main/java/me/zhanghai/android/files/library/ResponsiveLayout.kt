@@ -159,6 +159,46 @@ object ResponsiveLayout {
         return overlap.coerceIn(0, height)
     }
 
+    /**
+     * 第358批：到两端时进度气泡水平内缩（dp）：气泡以拖动拇指中心在滑轨定位，
+     * 拇指归 0 时气泡中心在左端、归满时在右端，半气泡宽会溢出屏外被裁；
+     * 内缩取半气泡宽与归一化位置乘气泡宽的较小者，气泡宽非正按默认 72（约两位数加内边距）。
+     * 例：位置 0 气泡 72 -> 36；位置 0.5 -> 36；位置 1 -> 36；位置 0.25 -> 18；气泡 0 回退 72 后 36；位置越界钳到端。
+     */
+    fun bubbleInsetDp(fraction: Float, bubbleWidthDp: Int): Int {
+        val width = if (bubbleWidthDp <= 0) BUBBLE_DEFAULT_WIDTH_DP else bubbleWidthDp
+        val clamped = fraction.coerceIn(0f, 1f)
+        val halfFromStart = (width.toFloat() * clamped).toInt()
+        val half = width / 2
+        return minOf(halfFromStart, half)
+    }
+
+    /** 第358批：进度气泡默认宽（dp）：页码与时间两位数文案加横向内边距的量级，调用方以此为溢出内缩基准。 */
+    const val BUBBLE_DEFAULT_WIDTH_DP: Int = 72
+
+    /**
+     * 第358批：拖动时主进度文案是否让位气泡（去重）：拖动中（userSeeking 或页码拖动标志）真值气泡接管时主行省略，
+     * 非拖动回显主行；气泡文案为空时主行不让位避免拖动时无时间或无页码可读。
+     * 例：拖动且气泡非空 -> 让位；拖动气泡空 -> 不让位；非拖动 -> 不让位。
+     */
+    fun showMainProgressWhileDragging(isDragging: Boolean, bubbleText: String): Boolean {
+        if (!isDragging) return true
+        return bubbleText.isBlank()
+    }
+
+    /**
+     * 第358批：底栏时间行最小宽（dp）：时间行与键位行同排时，窄于此宽时间被挤到省略分辨不清，
+     * 应给时间行至少此宽（默认 120，约已播斜杠总长加剩余片段）；时间行宽非正回退默认，钳制下限 40。
+     * 例：传入 120 -> 120；传入 60 -> 60；传入 0 -> 120；传入 -5 -> 120；传入 30 钳到 40。
+     */
+    fun minTimeTextWidthDp(requestedDp: Int): Int {
+        val requested = if (requestedDp <= 0) MIN_TIME_TEXT_WIDTH_DP else requestedDp
+        return requested.coerceAtLeast(40)
+    }
+
+    /** 第358批：底栏时间行默认最小宽（dp）：已播与总长与剩余同行时的量级，调用方以 widthIn 最小宽套用。 */
+    const val MIN_TIME_TEXT_WIDTH_DP: Int = 120
+
     /** 工具栏行是否需要横滑（窄屏）：控件需求宽 > 可用宽时需要横滑。需求<=0 或可用<=0 按可用测量回退不需要。 */
     fun needsHorizontalScroll(requiredWidthDp: Int, availableWidthDp: Int): Boolean {
         if (requiredWidthDp <= 0 || availableWidthDp <= 0) return false

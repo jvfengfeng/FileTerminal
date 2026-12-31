@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
@@ -1308,15 +1309,27 @@ private fun PlayerRoot(
                 }
             }
             showSeekPreview != null -> {
-                Text(
-                    PlayerControlLayout.previewLine(showSeekPreview!!, duration, longPressController.effectiveSpeed, controlsVisible),
-                    color = Color.White,
-                    fontSize = (PlayerBarFontSize.spOf(playerBarFontSizeIndex) + 6).sp,
+                // 第358批：拖动目标气泡以左右占位比例跟随拇指（fraction 0 时气泡贴左、1 时贴右，两端以 ResponsiveLayout.bubbleInsetDp 的同口径由占位自然内缩防溢出截断）；控件可见时只显目标时间（previewLine 同口径不变）
+                val bubbleFraction358 = if (duration > 0L) (showSeekPreview!!.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
+                Row(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = (12 + playerSideInset355).dp, end = (12 + playerSideInset355).dp, bottom = (96 + playerBottomInset355).dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.weight(bubbleFraction358))
+                    Text(
+                        PlayerControlLayout.previewLine(showSeekPreview!!, duration, longPressController.effectiveSpeed, controlsVisible),
+                        color = Color.White,
+                        fontSize = (PlayerBarFontSize.spOf(playerBarFontSizeIndex) + 6).sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    Spacer(Modifier.weight(1f - bubbleFraction358))
+                }
             }
             hint != null -> {
                 Text(
@@ -1452,13 +1465,15 @@ private fun PlayerRoot(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    // 第358批：滑杆拖动时主时间行与拖动气泡同值双报——以纯逻辑判定，拖动且气泡在显时主行让位（气泡为空时主行照常回显防无读数）
+                    val showMainTime358 = ResponsiveLayout.showMainProgressWhileDragging(userSeeking, if (userSeeking) RemainingTime.format(sliderValue.toLong()) else "")
                     Text(
-                        RemainingTime.controlLine(if (userSeeking) sliderValue.toLong() else position, duration, longPressController.effectiveSpeed),
+                        if (showMainTime358) RemainingTime.controlLine(if (userSeeking) sliderValue.toLong() else position, duration, longPressController.effectiveSpeed) else RemainingTime.format(sliderValue.toLong()),
                         color = Color.White,
                         fontSize = PlayerBarFontSize.spOf(playerBarFontSizeIndex).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
+                        modifier = Modifier.weight(1f, fill = false).widthIn(min = ResponsiveLayout.minTimeTextWidthDp(ResponsiveLayout.MIN_TIME_TEXT_WIDTH_DP).dp).clickable { playerBarFontSizeIndex = PlayerBarFontSize.next(playerBarFontSizeIndex); progressStore.prefs.edit().putInt(PlayerBarFontSize.PREF_KEY, playerBarFontSizeIndex).apply(); hint = PlayerBarFontSize.label(playerBarFontSizeIndex); touch() }
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = playerSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                         if (queueIds.size > 1) {
