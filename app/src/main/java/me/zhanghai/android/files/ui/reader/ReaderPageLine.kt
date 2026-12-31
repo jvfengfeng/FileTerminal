@@ -26,6 +26,18 @@ object ReaderPageLine {
     // 第266批：设置面板打开时顶栏模式短标签与面板内当前模式按钮同显同义，面板在显期抑制顶栏标签；其余时候保留顶栏标签供关面板后辨认（单页双页条漫）
     fun shouldShowModeLabel(mode: Int, settingsOpen: Boolean): Boolean = !settingsOpen
 
+    // 第331批：单页加载失败行的完整文案纯逻辑——错误原因过长时只保留前段并省略，避免单页或条漫占位撑出画面；
+    // 原因缺失时只显页码失败头。调用方对结果加单行省略渲染，本函数只拼文案不截断权威错误对象。
+    fun pageFailureText(pageIndex: Int, error: String?): String {
+        val head = "第 " + (pageIndex.coerceAtLeast(0) + 1) + " 页加载失败"
+        val detail = error?.trim().orEmpty()
+        return if (detail.isEmpty()) head else head + "：" + detail
+    }
+
+    // 第331批：设置面板宽行横滑门控纯逻辑——标签列 84dp 加控件行总宽超面板可用宽时整行横滑触达远端按钮；本函数只判是否需要横滑。
+    fun shouldScrollSettingRow331(rowContentWidthDp: Int, panelWidthDp: Int): Boolean =
+        rowContentWidthDp.coerceAtLeast(0) > panelWidthDp.coerceAtLeast(0) && panelWidthDp > 0
+
     // 第266批：末页页码尾收口——末页时合并行尾巴必为剩余为空或零分钟（与页码同义的空转尾巴），直接只显页码；非末页原样返回既有合并行，total<=0 恒空串
     fun lastPageLine(pageIndex: Int, total: Int, mergedLine: String): String {
         if (mergedLine.isBlank()) return mergedLine

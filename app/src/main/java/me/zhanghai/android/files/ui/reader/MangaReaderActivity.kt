@@ -52,6 +52,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
@@ -485,7 +486,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(errorText!!, color = onBackground)
+                    Text(errorText!!, color = onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
                     Spacer(Modifier.height(12.dp))
                     TextButton(onClick = onExit) { Text("返回") }
                 }
@@ -1050,7 +1051,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
 @Composable
 private fun SettingRow(label: String, minHeightDp: Int = MangaSettingRowHeight.DEFAULT_DP, content: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = minHeightDp.dp)) {
+    // 第331批：标签列固定，控件行横滑触达远端按钮（关与开等宽行不撑出屏外不可达）
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = minHeightDp.dp).horizontalScroll(rememberScrollState())) {
         Text(label, color = Color.White, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             content()
@@ -1218,9 +1220,13 @@ private fun MangaPageImage(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // 第331批：页失败文案走纯逻辑同源，长原因单行省略不撑出画面（重试按钮独立一行不变）
                 Text(
-                    state.error?.let { "第 ${index + 1} 页加载失败：$it" } ?: "第 ${index + 1} 页加载失败",
-                    color = foregroundTint
+                    ReaderPageLine.pageFailureText(index, state.error),
+                    color = foregroundTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 560.dp)
                 )
                 TextButton(onClick = { attempt++ }) {
                     Text("重试", color = foregroundTint)
