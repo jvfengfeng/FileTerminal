@@ -6460,3 +6460,12 @@ CI #566 报 titleEllipsizeRegression ComparisonFailure（expected abcdefghijklmn
 - 新增 vault/BmeBatch377VaultTagUiTest（3 test，纯逻辑无需 Robolectric）：手工复算输入钳长七档（空入参回空串、空串原样、短串原样、250 字截为 199 字全为原字符、移除侧 10 字原样与 300 字截为 199 字）与可保存门三档组（双空未勾选不可存、负计数钳零不可存、任一非空或勾选备注可存）与替换回归（标题恒定、空与空白回空列表、大小写规范化去重保序、30 字标签截为 24 字）及既有回归（341 批已有标签长串两档、applyEdit 先移除再添加）。局部变量先声明后用，跨分支共用变量 center/contentWidth 未新增（新变量 singleTagNode377 在单条弹窗块顶部、canSaveBatch377 在批量确认钮顶部、existingTags377 在批量标签弹窗顶部，均在各自所有引用点之前统一声明），跨包补 import 两行（VaultActivity 的 vault.VaultTagUi377 与 MediaLibraryActivity 的 vault.VaultTags，均为既有层引用、check_architecture 已验无反向依赖），未用 produceState 与 java.time 与新图标（仅菜单文字项与输入钳长，图标清单不变），未改 Manifest 计数清单（未触 Manifest），注释均为行注无块定界字面序列（本节文字在文档内），Int 与 Long 对齐（标签字数与计数均为 Int，节点时间墙钟 Long 走既有口径不变），构造数据类参数表已核（VaultNode 字段与 TagStats.TagCount 两参数 name/count 未增删，新函数形参表对齐调用方 parseInput 与 normalizeAll 口径）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：保险箱行菜单标签/备注单条弹窗可达且整表替换与无变化短路、批量两框超长粘贴被钳且空操作确认钮禁用、媒体库批量弹窗已有标签行可见且长串三行省略、保险箱作用域标签导出仍只报计数不含标签名、锁定后标签不可见口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.264/419、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（仅输入钳长与展示行、标签仍只经加密索引 VaultTags 规范化写入、导出脱敏口径不回退）、向后兼容（批量增删与备注覆盖、单条清空、筛选芯片计数与导出清单口径不变）。
+
+### CI #570 修复：BmeBatch377 替换断言按规范化口径复算更正（版本号不变 1.10.264/419）
+> 先用 graphify query（BmeBatch377VaultTagUiTest replacementAndRegression VaultTagUi377 normalizeAll）定位到测试与 VaultTags.normalizeAll、BatchTags.normalizeAll 及既有同口径测试，再按源码手工复算。BME 分支操作，master 未动，未 commit 未 push，版本号保持 1.10.264/419 不变。
+
+#### 失败原因与修法
+CI #570 报 replacementAndRegression AssertionError（expected sci-fi, novel but was scifi, novel, sci-fi）：实现口径无误、断言算错。VaultTags.normalizeOne 既有规则为 trim 加 Locale.ROOT 小写加截 24 字，不删除连字符、不做同义归一，normalizeAll 按规范化后字符串精确去重保序；输入 SciFi 与 NOVEL 与 sci-fi 复算为 scifi、novel、sci-fi 三个不同标签（连字符保留、仅大小写与首尾空白归一）。原断言把 scifi 与 sci-fi 当同一标签合并，属手算把无连字符与带连字符混为同键。修法仅改该断言期望为实现复算值 listOf scifi, novel, sci-fi，VaultTagUi377 与 VaultTags 实现未动。互证：MediaLibraryQuery2Test 的 normalizeTags 对 SciFi 与 scifi 去重留 scifi、217 批 BatchTags.normalizeAll 对 SciFi 与 scifi 只留首个，均为大小写归一而非连字符归一口径。
+
+#### 约束核对
+跑 python3 scripts/check_architecture.py 与 git diff --check 均通过，改完跑 graphify update . --no-cluster 更新图谱（graphify-out 未入 git）。沙箱无 Gradle 未跑单测，需 CI 复核 #570 红线是否解除（重点：replacementAndRegression 通过，其余两 test 不受影响）。硬约束保持：暗码 6 位与节流未触、无新增网络权限、保险箱不落明文（仅测试期望更正、规范化与加密索引写入路径无改动）、向后兼容、版本号不变。

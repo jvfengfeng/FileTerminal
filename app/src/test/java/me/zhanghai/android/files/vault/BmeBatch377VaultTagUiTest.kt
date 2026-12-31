@@ -26,7 +26,7 @@ class BmeBatch377VaultTagUiTest {
         assertEquals("编辑标签/备注", VaultTagUi377.singleEditTitle377())
         assertEquals(emptyList<String>(), VaultTagUi377.replacementTags377(null))
         assertEquals(emptyList<String>(), VaultTagUi377.replacementTags377(listOf(" ", "")))
-        assertEquals(listOf("sci-fi", "novel"), VaultTagUi377.replacementTags377(listOf(" SciFi ", "NOVEL", "sci-fi")))
+        assertEquals(listOf("scifi", "novel", "sci-fi"), VaultTagUi377.replacementTags377(listOf(" SciFi ", "NOVEL", "sci-fi")))
         assertEquals(24, VaultTagUi377.replacementTags377(listOf("x".repeat(30)))[0].length)
         assertEquals("#one #two", VaultTags.commonTagsText341(listOf("one", "two")))
         assertEquals(listOf("a", "b"), VaultTags.applyEdit(listOf("a", "c"), listOf("b"), listOf("c")))
