@@ -998,7 +998,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         menuBinding.sortByTypeItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.TYPE, getString(R.string.file_list_action_sort_by_type))
         menuBinding.sortBySizeItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.SIZE, getString(R.string.file_list_action_sort_by_size))
         menuBinding.sortByLastModifiedItem.title = FileSortOptions.sortByMenuLabel(sortOptions.by == By.LAST_MODIFIED, getString(R.string.file_list_action_sort_by_last_modified))
-        menuBinding.sortOrderAscendingItem.isChecked = sortOptions.order == Order.ASCENDING
+        menuBinding.sortOrderAscendingItem.isChecked = SortViewMenu378.orderChecked378(sortOptions.order)
         // 第254批：方向行直报当前方向，降序时不再只靠未勾选反推
         menuBinding.sortOrderAscendingItem.title = FileSortOptions.sortOrderMenuLabel(sortOptions.order)
         menuBinding.sortDirectoriesFirstItem.isChecked = sortOptions.isDirectoriesFirst
