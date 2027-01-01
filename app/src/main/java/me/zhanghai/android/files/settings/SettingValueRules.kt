@@ -74,6 +74,25 @@ object SettingValueRules {
     // 第411批：摘要行省略门控复用既有 shouldEllipsizeSummary 口径（入口统一供外观行绑定调用，避免各行自判）。
     fun shouldEllipsize411(summaryText: String?): Boolean = shouldEllipsizeSummary(summaryText)
 
+    // B433_AUTO_LOCK_SUMMARY433: pure logic for the vault auto lock setting row summary.
+    // The row uses a custom SummaryProvider in SettingsPreferenceFragment so every tier shows the
+    // same full sentence wording including the risk note for the never tier; the provider renders
+    // this text verbatim and falls back to the entry label logic only for null. Invalid stored
+    // values normalize to the 60s tier exactly like PasscodeInputRules.autoLockSummary420.
+    fun autoLockSummary433(storedSecText: String?): String {
+        val sec433 = storedSecText?.trim()?.toLongOrNull() ?: 60L
+        val normalized433 = if (sec433 in listOf(60L, 300L, 900L, 0L)) sec433 else 60L
+        return when (normalized433) {
+            0L -> "从不自动上锁（保险箱将一直保持解锁，隐私风险自担）"
+            60L -> "离开保险箱界面 1 分钟后自动上锁"
+            300L -> "离开保险箱界面 5 分钟后自动上锁"
+            900L -> "离开保险箱界面 15 分钟后自动上锁"
+            else -> "离开保险箱界面 1 分钟后自动上锁"
+        }
+    }
+
+    fun shouldEllipsize433(summaryText: String?): Boolean = shouldEllipsizeSummary(summaryText)
+
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */
     fun charsetOrUtf8(charsetName: String?): Charset {
         val trimmed = charsetName?.trim().orEmpty()

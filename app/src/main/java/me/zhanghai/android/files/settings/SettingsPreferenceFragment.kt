@@ -23,6 +23,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private lateinit var blackNightPreference: Preference
     // 第411批：外观行引用（主题色与夜间模式摘要随依赖状态刷新，见 refreshAppearanceSummaries411）
     private lateinit var themeColorPreference: Preference
+    // B433_AUTO_LOCK_PREF: vault auto lock row reference for summary refresh on tier change
+    private var autoLockPreference433: Preference? = null
 
     override fun onCreatePreferencesFix(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.settings)
@@ -31,6 +33,18 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         // 第239批：按当前夜间模式先同步黑色夜间开关可用性，观察者回调后持续跟随
         blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(Settings.NIGHT_MODE.valueCompat.name)
         themeColorPreference = preferenceScreen.findPreference(getString(R.string.pref_key_theme_color))!!
+        // B433_AUTO_LOCK_SUMMARY: vault auto lock row gets a custom summary provider so the
+        // selected tier reads as the full sentence (including the never tier risk note) instead
+        // of the bare entry label from the simple summary provider; persistence and dialog are
+        // unchanged because only the summary text rendering is overridden.
+        val autoLockPref433 = preferenceScreen.findPreference<Preference>(getString(R.string.pref_key_vault_auto_lock_delay))
+        autoLockPreference433 = autoLockPref433
+        if (autoLockPref433 != null) {
+            autoLockPref433.summaryProvider = Preference.SummaryProvider<Preference> {
+                SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
+            }
+            autoLockPref433.notifyChanged()
+        }
         refreshAppearanceSummaries411()
         localePreference = preferenceScreen.findPreference(getString(R.string.pref_key_locale))!!
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -58,6 +72,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         Settings.MATERIAL_DESIGN_3.observe(viewLifecycleOwner, this::onMaterialDesign3Changed)
         Settings.NIGHT_MODE.observe(viewLifecycleOwner, this::onNightModeChanged)
         Settings.BLACK_NIGHT_MODE.observe(viewLifecycleOwner, this::onBlackNightModeChanged)
+        Settings.VAULT_AUTO_LOCK_DELAY_SEC.observe(viewLifecycleOwner, this::onVaultAutoLockChanged433)
     }
 
     private fun onThemeColorChanged(themeColor: ThemeColor) {
@@ -79,6 +94,11 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     private fun onBlackNightModeChanged(blackNightMode: Boolean) {
         CustomThemeHelper.sync()
+    }
+
+    // B433_ON_AUTO_LOCK_CHANGED: refresh the vault auto lock row summary after the tier changes.
+    private fun onVaultAutoLockChanged433(storedSec: String) {
+        autoLockPreference433?.notifyChanged()
     }
 
     // 第411批：外观行摘要与实际生效态对齐（纯判定在 SettingValueRules，本函数只做赋值与刷新）——
