@@ -94,6 +94,15 @@ object BatchRename {
     // 此口径底部不再另显冲突脚注（恒空串），冲突拦截仍由执行按钮禁用与逐行原因承载。
     fun conflictFooterText(hasConflict: Boolean): String = ""
 
+    // 第406批：本地批量预览新名侧纯逻辑——未改名项此前预览仍拼旧名箭头同名与旧名列逐字重复，
+    // 且冲突原因另起一小段与新名同行挤压；此处未改且无冲突时只显不变标记，已改时显截断新名，
+    // 冲突项保留新名与原因（完整新名与原因由执行计划承载，展示走既有 previewNameText 同口径截断保扩展名）。
+    fun previewNewText406(oldName: String, newName: String, issue: Issue?): String = when {
+        issue != null && issue != Issue.UNCHANGED -> newName
+        newName == oldName -> "（不变）"
+        else -> newName
+    }
+
     /** 是否存在阻止执行的冲突（UNCHANGED 不阻止）。 */
     fun hasBlockingConflict(plan: List<PlanEntry>): Boolean = plan.any { it.isConflict }
 

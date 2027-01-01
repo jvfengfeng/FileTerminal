@@ -130,13 +130,29 @@ object VaultBatchRename {
         return batchIds.size > 1 && batchIds.any { it != item.id }
     }
 
-    // 第253批：保险箱批量预览新名行纯逻辑。未改名行新名与上一行旧名逐字相同再拼「不变」属同名双显，
-    // 此口径未改名且未阻塞时新名行只显「（不变）」不重复新名；阻塞行仍显新名加具体原因，
-    // 已改名行显箭头加新名。完整新名在阻塞原因定位与执行计划中保留。
+    // 第253批：保险箱批量预览新名行纯逻辑。未改名行新名与上一行旧名逐字相同再拼不变属同名双显，
+    // 此口径未改名且未阻塞时新名行只显不变标记不重复新名；阻塞行仍显新名加具体原因，已改名行显箭头加新名。
+    // 第406批：新名在行内经 truncatePreviewName406 截断（长名保短扩展名可分），原因与箭头不变；完整新名仍由执行计划承载。
+    // 注：本对象属 vault 包不可反向依赖 library 的 DialogText，故在此自带同口径截断，两侧 28 字阈值须同步维护。
     fun previewNewLineText(oldName: String, newName: String, conflict: Conflict): String = when {
-        conflict != Conflict.NONE -> "\u2192 " + newName + "\uff08" + blockedReason(conflict) + "\uff09"
+        conflict != Conflict.NONE -> "\u2192 " + truncatePreviewName406(newName) + "\uff08" + blockedReason(conflict) + "\uff09"
         newName == oldName -> "\uff08\u4e0d\u53d8\uff09"
-        else -> "\u2192 " + newName
+        else -> "\u2192 " + truncatePreviewName406(newName)
+    }
+
+    // 第406批：保险箱批量预览长名截断纯逻辑（与 library DialogText.previewNameText 同口径 28 字保短扩展名）。
+    fun truncatePreviewName406(name: String): String {
+        val raw = name.trim()
+        val limit = 28
+        if (raw.length <= limit) return raw
+        val dot = raw.lastIndexOf('.')
+        val extLength = if (dot > 0) raw.length - dot - 1 else 0
+        if (extLength in 1..8) {
+            val ext = raw.substring(dot)
+            val headLength = limit - ext.length - 1
+            if (headLength >= 1) return "\u2026" + raw.substring(0, dot).takeLast(headLength) + ext
+        }
+        return "\u2026" + raw.takeLast(limit - 1)
     }
 
     fun blockedReason(conflict: Conflict): String = when (conflict) {

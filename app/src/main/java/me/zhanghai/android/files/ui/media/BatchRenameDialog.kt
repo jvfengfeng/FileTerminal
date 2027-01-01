@@ -156,7 +156,8 @@ object BatchRenameDialog {
             }
         }
 
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        // 第406批：外层纵滚——此前仅预览子列可滚，键盘弹起或小屏时规则区与执行按钮被遮不可达
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("冲突时标红并阻止整批执行；名称未变项将自动跳过。", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             ModeRow(label = "查找替换", selected = mode == BatchRename.Mode.REPLACE) { mode = BatchRename.Mode.REPLACE }
@@ -202,7 +203,8 @@ object BatchRenameDialog {
                         Text(DialogText.previewNameText(entry.oldName), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(" → ", style = MaterialTheme.typography.bodySmall)
                         Text(
-                            DialogText.previewNameText(entry.newName),
+                            // 第406批：未改行新名侧只显不变标记（与保险箱预览同口径），已改与冲突显截断新名
+                            DialogText.previewNameText(BatchRename.previewNewText406(entry.oldName, entry.newName, entry.issue)),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)

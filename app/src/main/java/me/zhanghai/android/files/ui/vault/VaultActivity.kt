@@ -1686,7 +1686,8 @@ private fun VaultBrowserScreen(
                             val changed = entry.newName != entry.item.oldName
                             val rowColor = if (entry.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                Text(entry.item.oldName, color = rowColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                // 第406批：旧名行同走长名保扩展名截断（与本地预览同口径，完整名在列表与索引可查）
+                                Text(VaultBatchRename.truncatePreviewName406(entry.item.oldName), color = rowColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     // 第253批：未改行只显不变不再重复新名，已改行与阻塞行口径不变
                                     VaultBatchRename.previewNewLineText(entry.item.oldName, entry.newName, entry.conflict),
