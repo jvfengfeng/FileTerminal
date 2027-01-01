@@ -235,7 +235,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun updateLineIndicator421() {
         if (!this::binding.isInitialized) return
         val lineCount421 = (binding.textEdit.lineCount.coerceAtLeast(1)).toString()
-        val hasText421 = binding.textEdit.text.isNotEmpty()
+        val hasText421 = binding.textEdit.text?.isNotEmpty() == true
         binding.lineIndicatorText.text = if (TextEncodingRules.lineIndicatorVisible421(hasText421)) TextEncodingRules.lineCountLabel421(lineCount421.toInt()) else ""
         binding.lineIndicatorText.isVisible = hasText421
     }
