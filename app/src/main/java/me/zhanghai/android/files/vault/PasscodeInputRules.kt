@@ -78,4 +78,36 @@ object PasscodeInputRules {
             else -> "离开保险箱界面后自动上锁"
         }
     }
+
+    // B423_IS_THROTTLE_ERROR
+    fun isThrottleError423(unlockErrorName: String): Boolean = unlockErrorName == "TOO_MANY_ATTEMPTS"
+
+    // B423_THROTTLE_TICKING
+    fun throttleTicking423(error: String?, unlockErrorName: String, remainingSeconds: Long): Boolean {
+        if (error == null || error.isBlank()) return false
+        if (!isThrottleError423(unlockErrorName)) return false
+        return remainingSeconds > 0L
+    }
+
+    // B423_ERROR_LINE_KIND
+    fun errorLineKind423(unlockErrorName: String): String {
+        return when (unlockErrorName) {
+            "TOO_MANY_ATTEMPTS" -> "throttle"
+            "WRONG_PASSCODE", "NONE" -> "wrong"
+            else -> "fatal"
+        }
+    }
+
+    // B423_FIELD_CORRECTED_VISIBLE
+    fun correctedFieldVisible423(justCorrected: Boolean, passcodeEmpty: Boolean): Boolean = justCorrected && passcodeEmpty
+
+    // B423_ERROR_ELLIPSES
+    fun errorEllipsisText423(error: String?): String {
+        if (error == null) return ""
+        val t423 = error.trim()
+        return if (t423.length > 40) t423.substring(0, 40) + "…" else t423
+    }
+
+    // B423_ERROR_TEXT_SIZE_INDEX
+    fun errorTextSizeIndex423(): Int = 0
 }

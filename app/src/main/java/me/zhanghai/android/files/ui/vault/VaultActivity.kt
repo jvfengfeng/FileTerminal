@@ -270,7 +270,7 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
         if (unlocked) everUnlocked420 = true
     }
     LaunchedEffect(error, unlocked) {
-        while (!unlocked && error != null && error!!.contains("请")) {
+        while (!unlocked && me.zhanghai.android.files.vault.PasscodeInputRules.throttleTicking423(error, VaultManager.lastUnlockError.name, VaultManager.unlockRemainingSeconds())) {
             kotlinx.coroutines.delay(1000L)
             throttleTick420 = VaultManager.unlockRemainingSeconds()
             val refreshed420 = me.zhanghai.android.files.vault.PasscodeInputRules.appendFreeAttempts386(me.zhanghai.android.files.vault.PasscodeInputRules.unlockFailureLine(VaultManager.lastUnlockError.name, throttleTick420), VaultManager.unlockConsecutiveFailures(), VaultManager.unlockFreeFailureLimit())
@@ -416,7 +416,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         }
         if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
             // 第333批：长错误提示两行省略加宽上限，长串不撑出屏外挤压下方按钮（错误文案与节流口径不变）
-            Text(VaultRowInfo.unlockErrorText333(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+            Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
         }
         Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -498,9 +498,14 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
+        val errKind423 = me.zhanghai.android.files.vault.PasscodeInputRules.errorLineKind423(VaultManager.lastUnlockError.name)
         if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
-            // 第333批：长错误提示两行省略加宽上限，长串不撑出屏外挤压下方按钮（错误文案与节流口径不变）
-            Text(VaultRowInfo.unlockErrorText333(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+            // B423: throttle (waiting) in secondary color, wrong vs fatal in error color; fatal copy stays single line via pure ellipsis gate
+            val errColor423 = if (errKind423 == "throttle") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+            Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = errColor423, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+        }
+        if (me.zhanghai.android.files.vault.PasscodeInputRules.correctedFieldVisible423(errKind423 == "wrong" && !error.isNullOrBlank(), passcode.isEmpty())) {
+            Text("暗码已在输入框清空，请重新输入", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(
             onClick = { dispatchUnlock363() },
