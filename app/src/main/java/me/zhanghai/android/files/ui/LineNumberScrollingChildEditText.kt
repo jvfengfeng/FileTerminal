@@ -45,7 +45,8 @@ class LineNumberScrollingChildEditText : ScrollingChildEditText {
 
     fun gutterWidthPx421(): Float {
         val lastNumber421 = (lineCount.coerceAtLeast(1)).toString()
-        return gutterPaint421.measureText(lastNumber421) + gutterPaint421.measureText("0")
+        // B436：预留当前行圆点标记宽度，标记绘制不越界挤压正文
+        return gutterPaint421.measureText(lastNumber421) + gutterPaint421.measureText("0") + gutterPaint421.measureText("● ")
     }
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
@@ -73,11 +74,24 @@ class LineNumberScrollingChildEditText : ScrollingChildEditText {
         if (end421 < start421) return
         val right421 = computeDesiredPaddingLeft421().toFloat() - gutterPaint421.measureText("0") * 0.5f
         val ascent421 = gutterPaint421.fontMetrics.ascent
+        // B436：当前光标行行号加粗并前置圆点标记，与普通行号三通道分辨（圆点仅绘于视口内时不挤压正文：槽位预留一位数字宽）
+        val currentLine436 = layout421.getLineForOffset(selectionStart.coerceIn(0, (text?.length ?: 1) - 1).coerceAtLeast(0))
+        val previousStyle436 = gutterPaint421.typeface
+        val previousColor436 = gutterPaint421.color
         for (line421 in start421..end421) {
             val baseline421 = layout421.getLineTop(line421).toFloat() - scrollY.toFloat() - ascent421
-            val number421 = (line421 + 1).toString()
-            val numberWidth421 = gutterPaint421.measureText(number421)
-            canvas.drawText(number421, right421 - numberWidth421, baseline421, gutterPaint421)
+            val isCurrent436 = line421 == currentLine436
+            val label436 = if (isCurrent436) "● " + (line421 + 1) else (line421 + 1).toString()
+            if (isCurrent436) {
+                gutterPaint421.typeface = android.graphics.Typeface.create(previousStyle436, android.graphics.Typeface.BOLD)
+            }
+            val numberWidth421 = gutterPaint421.measureText(label436)
+            canvas.drawText(label436, right421 - numberWidth421, baseline421, gutterPaint421)
+            if (isCurrent436) {
+                gutterPaint421.typeface = previousStyle436
+            }
         }
+        gutterPaint421.typeface = previousStyle436
+        gutterPaint421.color = previousColor436
     }
 }

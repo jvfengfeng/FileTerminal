@@ -98,7 +98,8 @@ object TextEncodingRules {
         }
         val lastSegment = firstLine.substringAfterLast('/').substringAfterLast('\\')
         val candidate = if (lastSegment.isNotEmpty() && lastSegment.length < firstLine.length) lastSegment else firstLine
-        return if (candidate.length > 80) candidate.substring(0, 80) else candidate
+        // B436：超 80 字硬切改为留省略标记（79 字加省略号共 80 字），截断处可辨而非像完整错误
+        return if (candidate.length > 80) candidate.substring(0, 79) + '…' else candidate
     }
     /** 识别字节应使用的编码名（回退 GBK，与阅读器口径一致）。 */
     fun detectCharsetName(bytes: ByteArray): String {
@@ -269,4 +270,45 @@ object TextEncodingRules {
 
     // B421_LINE_INDICATOR_VISIBLE
     fun lineIndicatorVisible421(hasText: Boolean): Boolean = hasText
+
+    // B436_SUBTITLE_CAP：副标题超上限时保留状态尾段并以省略号开头截断编码名头段，
+    // 工具栏单行省略从尾部切会先吃掉保存中/保存失败/未保存尾段，用户看不到状态本身。
+    fun subtitleWithCap436(charsetName: String?, writeState: String?, changed: Boolean): String {
+        val base436 = subtitleWithUnsaved421(charsetName, writeState, changed)
+        val cap436 = 24
+        if (base436.length <= cap436) return base436
+        val suffix436 = when (writeState) {
+            "running" -> " · 正在保存"
+            "error" -> " · 保存失败"
+            else -> ""
+        } + if (changed) " · 未保存" else ""
+        val headBudget436 = cap436 - suffix436.length - 1
+        if (headBudget436 <= 0) return base436.substring(0, cap436 - 1) + '…'
+        val head436 = subtitleLine(charsetName)
+        return '…' + head436.takeLast(headBudget436) + suffix436
+    }
+
+    // B436_CURRENT_LINE_OF：当前光标行号（供行号槽当前行加重标记），无布局时回退负值表无当前行。
+    fun currentLineOf436(cursorOffset: Int, lineStartOffsets: List<Int>): Int {
+        if (lineStartOffsets.isEmpty()) return -1
+        val offset436 = cursorOffset.coerceAtLeast(0)
+        var current436 = 0
+        for ((index436, start436) in lineStartOffsets.withIndex()) {
+            if (start436 <= offset436) current436 = index436 else break
+        }
+        return current436
+    }
+
+    // B436_GUTTER_CURRENT_MARK：当前行行号文本加圆点标记，普通行原样（纯逻辑口径锁）。
+    fun gutterLabel436(lineNumber: Int, isCurrent: Boolean): String =
+        if (isCurrent) "● " + lineNumber else lineNumber.toString()
+
+    // B436_SEARCH_NO_HIT：全文搜索无结果显示词上限（长关键词以省略号收尾，完整词仍在输入框内）。
+    fun searchNoHitText436(keyword: String?): String {
+        val kw436 = normalizeSearchKeyword436(keyword)
+        val shown436 = if (kw436.length > 40) kw436.substring(0, 39) + '…' else kw436
+        return "没有找到「" + shown436 + "」"
+    }
+
+    fun normalizeSearchKeyword436(keyword: String?): String = (keyword ?: "").trim()
 }

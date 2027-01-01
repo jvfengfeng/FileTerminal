@@ -60,7 +60,8 @@ class BmeBatch241TextEditorDedupTest {
         val longMessage = "错".repeat(100)
         val truncated = TextEncodingRules.errorShortText(IOException(longMessage))
         assertEquals(80, truncated.length)
-        assertEquals(longMessage.substring(0, 80), truncated)
+        // B436：超 80 字改为 79 字加省略号共 80 字，截断处可辨
+        assertEquals(longMessage.substring(0, 79) + "\u2026", truncated)
         // 既有 canonical 与 tooLarge 口径复核
         assertEquals("UTF-8", TextEncodingRules.canonicalCharsetName("UTF8"))
         assertEquals("文件过大（2097152 字节），超过编辑上限 1048576 字节，无法打开编辑", TextEncodingRules.tooLargeMessage(2097152L, 1048576L))

@@ -11,6 +11,7 @@ import me.zhanghai.android.files.reader.BookLoader
 import me.zhanghai.android.files.reader.ChapterFilter
 import me.zhanghai.android.files.reader.ChapterProgress
 import me.zhanghai.android.files.reader.FullTextSearch
+import me.zhanghai.android.files.viewer.text.TextEncodingRules
 import me.zhanghai.android.files.reader.Book
 import me.zhanghai.android.files.reader.ReaderBounds
 import me.zhanghai.android.files.core.content.ContentStores
@@ -1339,7 +1340,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     if (result == null) {
                         Text("输入关键词，在全部章节正文中搜索", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     } else if (result.hits.isEmpty()) {
-                        Text("没有找到「${FullTextSearch.normalizeKeyword(searchQuery)}」", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(TextEncodingRules.searchNoHitText436(searchQuery), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     } else {
                         Text(
                             "找到 ${result.hits.size} 项" + if (result.truncated) "（已达上限 ${FullTextSearch.MAX_RESULTS} 条，仅显示前 ${FullTextSearch.MAX_RESULTS} 条）" else "",
