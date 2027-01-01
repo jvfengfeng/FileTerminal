@@ -47,7 +47,7 @@
             <!-- 第412批：失败态重试入口（与工具栏刷新同走 refresh()，仅失败无文件时显，与下拉刷新不双驻） -->
             <Button
                 android:id="@+id/errorRetryButton"
-                style="?android:attr/materialButtonTextStyle"
+                style="?borderlessButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
