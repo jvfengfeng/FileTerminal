@@ -46,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -283,7 +285,7 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(CleanSummaryDedup.displayPath454(entry.path, 56), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, contentDescription = entry.path, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(CleanSummaryDedup.displayPath454(entry.path, 56), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { contentDescription = entry.path }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(DuplicateFiles.formatModified(entry.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                 }

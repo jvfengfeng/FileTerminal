@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -232,7 +234,7 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                             Checkbox(checked = checked, onCheckedChange = { on -> selected = if (on) selected + cand.path else selected - cand.path })
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(cand.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(CleanSummaryDedup.displayPath454(cand.path, 56), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, contentDescription = cand.path, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(CleanSummaryDedup.displayPath454(cand.path, 56), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { contentDescription = cand.path }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(MediaSize.format(cand.size) + " · " + LargeFileCleaner.formatModified(cand.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
