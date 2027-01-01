@@ -51,5 +51,17 @@ object RecentWatched {
     fun clearConfirmText339(count: Int): String =
         "确定清空全部 " + count.coerceAtLeast(0) + " 条观看记录吗？每条的播放进度会一并清空回到未开始，分组和视频文件本身不受影响。"
 
+    // 第440批：最近观看续播钮文案纯逻辑——已看完条目点续播实际经播放器续播提示从头或尾，钮文与副行已看完矛盾；
+    // 此口径已看完回重新播放、未看完回续播，进度未知（总量非正）未看完同样续播。
+    fun resumeActionLabel440(entry: RecentWatchedEntry): String = if (entry.watched) "重新播放" else "续播"
+
+    // 第440批：最近观看行标题纯逻辑——长视频名直填单行尾截无纯逻辑上限，同批书签名行已有二十八字口径；
+    // 此口径 trim 后超 28 字截尾加省略号共 28 字，短名与恰界原样，空回空串。实际打开仍用原标题，播放器续播位置不变。
+    fun recentTitle440(title: String?): String {
+        val rawTitle440 = title?.trim().orEmpty()
+        if (rawTitle440.length <= 28) return rawTitle440
+        return rawTitle440.take(27) + '…'
+    }
+
     fun lineOf(entry: RecentWatchedEntry): String = if (entry.watched) "已看完" else "进度 " + entry.percent + "%"
 }

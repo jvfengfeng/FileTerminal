@@ -41,8 +41,10 @@ class BookmarkDirectoryListAdapter(
         // 第343批：列表名行经纯逻辑显出失效后缀（长名截尾保后缀），存在性判定与第342批抽屉口径同源
         val exists343 = try { java8.nio.file.Files.isDirectory(bookmarkDirectory.path) } catch (e: Exception) { false }
         binding.nameText.text = BookmarkEntryRules.listBookmarkName343(bookmarkDirectory.name, exists343)
-        // 第248批：路径副行与名字尾段去重（名字为路径尾段时只显父目录，长路径手动截尾保留尾段）
-        binding.pathText.text = BookmarkEntryRules.displayPathText(bookmarkDirectory.path.toUserFriendlyString(), bookmarkDirectory.name)
+        // 第248批路径副行去重加第440批失效隐藏（纯逻辑见 BookmarkEntryRules.bookmarkRowPath440）
+        val rowPath440 = BookmarkEntryRules.bookmarkRowPath440(bookmarkDirectory.path.toUserFriendlyString(), bookmarkDirectory.name, exists343)
+        binding.pathText.text = rowPath440
+        binding.pathText.visibility = if (rowPath440.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     override fun onCheckCanStartDrag(holder: ViewHolder, position: Int, x: Int, y: Int): Boolean =

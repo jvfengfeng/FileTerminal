@@ -120,6 +120,14 @@ object BookmarkEntryRules {
         return '…' + raw.takeLast(27)
     }
 
+    // 第440批：书签列表行路径副行失效纯逻辑——名行失效时已显已失效后缀，副行再显父路径时行内像有效书签的
+    // 父目录定位，且与名行后缀构成两处状态信息；存在性未知时沿用第248批副行口径。失效时副行空串隐藏、
+    // 长路径不截断问题一并消除。有效时委托 displayPathText 不变。
+    fun bookmarkRowPath440(pathText: String?, displayName: String?, exists: Boolean?): String {
+        if (exists == false) return ""
+        return displayPathText(pathText, displayName)
+    }
+
     // 快捷方式改名更新口径：旧路径未变化或新路径非本地路径时不更新。
     fun shouldUpdateShortcutOnRename(oldPathText: String, newPathText: String, newIsLinuxPath: Boolean): Boolean {
         if (!newIsLinuxPath) return false

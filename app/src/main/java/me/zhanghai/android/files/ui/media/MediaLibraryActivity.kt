@@ -928,7 +928,7 @@ private fun MediaLibraryRoot(
                     Column(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState())) {
                         list.forEach { w ->
                             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                Text(w.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(RecentWatched.recentTitle440(w.title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     // 第197批：updatedAt 未知时只显示观看行文案，不拼 1970 时间段
                                     if (DateBoundRules.shouldShowTime(w.updatedAt)) RecentWatched.lineOf(w) + " · " + formatTime(w.updatedAt) else RecentWatched.lineOf(w),
@@ -941,7 +941,7 @@ private fun MediaLibraryRoot(
                                     TextButton(onClick = {
                                         showRecentWatched = false
                                         openItem(w.key, w.title, MediaLibrary.TYPE_VIDEO)
-                                    }) { Text("续播") }
+                                    }) { Text(RecentWatched.resumeActionLabel440(w)) }
                                     TextButton(onClick = {
                                         if (MediaLibrary.removeRecentWatched(w.key)) notify("已移除该条观看记录")
                                     }) { Text("移除", color = MaterialTheme.colorScheme.error) }
