@@ -3266,22 +3266,26 @@ private fun AppCacheDialog(onDismiss: () -> Unit, onNotify: (String) -> Unit) {
         title = { Text("缓存管理") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (busy && stats == null) {
-                    Text("正在统计缓存…")
+                // 第399批：统计中与清理中状态同列承载（清理中不再静默，回空串时不显行避免与合计行双显）
+                val cacheStatusLine399 = CacheUsage.statusLine399(busy, stats != null)
+                if (cacheStatusLine399.isNotEmpty()) {
+                    Text(cacheStatusLine399)
+                }
+                if (stats == null) {
                 } else {
                     val list = stats.orEmpty()
-                    Text("合计 " + CacheUsage.format(CacheUsage.totalBytes(list)) + " · " + CacheUsage.totalFiles(list) + " 个文件")
+                    Text(CacheUsage.totalLine399(list), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("仅清理应用缓存，不影响保险箱加密数据、媒体库、阅读进度与设置。正在阅读的漫画缓存被清后，下次打开会重新解包。", style = MaterialTheme.typography.bodySmall)
                     list.forEach { st ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(st.category.label, style = MaterialTheme.typography.titleSmall)
-                                Text(CacheUsage.format(st.bytes) + " · " + st.fileCount + " 个文件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(st.category.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(CacheUsage.format(st.bytes) + " · " + st.fileCount + " 个文件", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             TextButton(enabled = !busy && st.bytes > 0, onClick = { confirmCategory = st.category }) { Text("清理") }
                         }
                     }
-                    TextButton(enabled = !busy, onClick = { confirmAll = true }) { Text("全部清理") }
+                    TextButton(enabled = CacheUsage.allClearEnabled399(busy, list), onClick = { confirmAll = true }) { Text("全部清理", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
@@ -3292,7 +3296,7 @@ private fun AppCacheDialog(onDismiss: () -> Unit, onNotify: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmAll = false },
             title = { Text("全部清理缓存？") },
-            text = { Text("将清理全部三类应用缓存。不会删除保险箱加密数据、媒体库条目、阅读进度与偏好设置。") },
+            text = { Text("将清理全部三类应用缓存（合计 " + CacheUsage.format(CacheUsage.totalBytes(stats.orEmpty())) + "）。不会删除保险箱加密数据、媒体库条目、阅读进度与偏好设置。") },
             confirmButton = { TextButton(onClick = { doClear(null) }) { Text("清理", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("取消") } }
         )
@@ -3301,7 +3305,7 @@ private fun AppCacheDialog(onDismiss: () -> Unit, onNotify: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmCategory = null },
             title = { Text("清理「" + cat.label + "」？") },
-            text = { Text("将删除该分类下的全部缓存文件，不影响保险箱与媒体库数据。") },
+            text = { Text("将删除该分类下的全部缓存文件（" + CacheUsage.format(stats.orEmpty().firstOrNull { it.category == cat }?.bytes ?: 0L) + "），不影响保险箱与媒体库数据。") },
             confirmButton = { TextButton(onClick = { doClear(cat) }) { Text("清理", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmCategory = null }) { Text("取消") } }
         )

@@ -20,6 +20,16 @@ object CacheUsage {
 
     data class Stat(val category: Category, val bytes: Long, val fileCount: Int, val truncated: Boolean = false)
 
+    fun totalLine399(stats: List<Stat>): String = "合计 " + format(totalBytes(stats)) + " · " + totalFiles(stats) + " 个文件"
+
+    fun statusLine399(busy: Boolean, hasStats: Boolean): String = when {
+        busy && !hasStats -> "正在统计缓存…"
+        busy -> "正在清理缓存…"
+        else -> ""
+    }
+
+    fun allClearEnabled399(busy: Boolean, stats: List<Stat>): Boolean = !busy && totalBytes(stats) > 0L
+
     fun totalBytes(stats: List<Stat>): Long = stats.fold(0L) { acc, st -> saturatingAdd(acc, st.bytes) }
     // 第221批：文件数合计饱和到 Int.MAX_VALUE，畸形大计数不回绕负数（与字节口径一致）。
     fun totalFiles(stats: List<Stat>): Int =
