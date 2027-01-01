@@ -11,6 +11,12 @@ import java.util.Locale
 object OverviewExport {
     fun isVaultScope(scope: String): Boolean = scope == "vault"
 
+    fun overviewEmptyLine398(total: Int, totalSpentMs: Long): Boolean = total <= 0 && totalSpentMs <= 0L
+
+    fun heroLine398(overview: MediaLibraryOverview): String = if (overviewEmptyLine398(overview.total, overview.spentMs)) "暂无媒体条目。添加到媒体库后此处显示统计。" else "总计：" + overview.total + " 项 · 已读完 " + overview.finished
+
+    fun totalLine398(overview: MediaLibraryOverview): String = "总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else ""
+
     fun format(
         scope: String,
         overview: MediaLibraryOverview,
@@ -22,10 +28,7 @@ object OverviewExport {
     ): String {
         val lines = ArrayList<String>()
         lines.add(if (isVaultScope(scope)) "保险箱媒体库统计（脱敏）" else "媒体库统计总览")
-        lines.add(
-            "总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) +
-                if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else ""
-        )
+        lines.add(totalLine398(overview))
         lines.add(RatingStats.summaryLine(rating))
         lines.add(FavoriteStats.summaryLine(favorite))
         lines.add(UngroupedStats.summaryLine(ungrouped))

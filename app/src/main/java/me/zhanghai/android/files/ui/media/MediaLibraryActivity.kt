@@ -843,7 +843,9 @@ private fun MediaLibraryRoot(
             text = {
                 if (overview == null) Text("保险箱已锁定，无法查看统计。") else {
                     Column(modifier = Modifier.fillMaxWidth().heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else "")
+                        // 第398批：概览首行总时长与下方分类行逐类时长同值双报，故首行只报总数与已读完数（时长与评分归分类行与导出文本），空数据回空态文案而非零值行
+                        val overviewHeroLine398 = OverviewExport.heroLine398(overview)
+                        Text(overviewHeroLine398, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val groupedKeysOverview = remember(version, dataScope) {
                             LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.groups(tp, dataScope) }.flatMap { g -> MediaLibrary.groupItems(g.id).map { it.key } }.toSet()
                         }
@@ -899,7 +901,7 @@ private fun MediaLibraryRoot(
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             // 第251批：同行已有总数与已读完原始计数，完成率可直接算得不再附第二份百分比
-                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.overviewTypeLineSuffix(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium)
+                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.overviewTypeLineSuffix(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
