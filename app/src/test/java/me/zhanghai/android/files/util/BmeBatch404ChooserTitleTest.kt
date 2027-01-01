@@ -8,7 +8,7 @@ class BmeBatch404ChooserTitleTest {
     @Test fun chooserTitleFallbackAndPassThrough() {
         assertEquals("打开方式", ShareAccessRules.chooserTitle404(null, 1))
         assertEquals("打开方式", ShareAccessRules.chooserTitle404("", 1))
-        assertEquals("打开方式", ShareAccessRules.chooserTitle404("照片.jpg", 1))
+        assertEquals("照片.jpg", ShareAccessRules.chooserTitle404("照片.jpg", 1))
         assertEquals("照片.jpg 等3 个文件", ShareAccessRules.chooserTitle404("照片.jpg", 3))
     }
     @Test fun chooserTitleTruncatesLongNameKeepingExt() {
