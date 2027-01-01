@@ -24,7 +24,7 @@ class BmeBatch454CleanDuplicateUiTest {
         assertEquals("", CleanSummaryDedup.displayPath454("   ", 56))
         assertEquals("", CleanSummaryDedup.displayPath454(null, 56))
         // 恰界56字原样；57字中截为首27尾28共56且尾部目录与文件名保留
-        val exact56 = "a".repeat(27) + "/" + "b".repeat(15) + "/file-1234.txt"
+        val exact56 = "a".repeat(27) + "/" + "b".repeat(14) + "/file-1234.txt"
         assertEquals(56, exact56.length)
         assertEquals(exact56, CleanSummaryDedup.displayPath454(exact56, 56))
         val long57 = "a".repeat(28) + "/" + "b".repeat(15) + "/file-1234.txt"
