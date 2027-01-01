@@ -66,10 +66,10 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             if (path.isArchivePath) {
                 val archiveFile = path.archiveFile
                 addItemView(
-                    R.string.file_properties_basic_archive_file, archiveFile.toUserFriendlyString()
+                    R.string.file_properties_basic_archive_file, FilePropertiesText.middleTruncate449(archiveFile.toUserFriendlyString(), FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS)
                 )
                 val attributes = file.attributes as ArchiveFileAttributes
-                addItemView(R.string.file_properties_basic_archive_entry, attributes.entryName())
+                addItemView(R.string.file_properties_basic_archive_entry, FilePropertiesText.middleTruncate449(attributes.entryName(), FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS))
             } else {
                 val parentPath = path.parent
                 if (parentPath != null) {
@@ -84,7 +84,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             addItemView(R.string.file_properties_basic_type, getTypeText(file))
             val symbolicLinkTarget = file.symbolicLinkTarget
             if (symbolicLinkTarget != null) {
-                addItemView(R.string.file_properties_basic_symbolic_link_target, symbolicLinkTarget)
+                addItemView(R.string.file_properties_basic_symbolic_link_target, FilePropertiesText.middleTruncate449(symbolicLinkTarget, FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS))
             }
             if (file.attributes.isDirectory) {
                 val textView = addItemView(

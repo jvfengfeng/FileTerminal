@@ -86,6 +86,7 @@ abstract class FilePropertiesTabFragment : Fragment() {
             }
             itemBinding.textInputLayout.hint = hint
             itemBinding.textInputLayout.setDropDown(onClickListener != null)
+            itemBinding.text.contentDescription = FilePropertiesText.clickableRowDesc449(hint, onClickListener != null).ifEmpty { null }
             // 第338批：详情行展示行数按值长分档收口，长路径与长摘要不再多行撑高遮挡后续行（原值仍可选中复制）
         itemBinding.text.maxLines = FilePropertiesText.displayLineCount338(text)
         itemBinding.text.ellipsize = android.text.TextUtils.TruncateAt.END

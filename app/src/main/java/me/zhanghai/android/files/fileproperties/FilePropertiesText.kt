@@ -129,6 +129,22 @@ object FilePropertiesText {
     }
 
     // B427_LABEL_VALUE_DISTINCT
+    // Batch449 long path-like value display pure logic; middle truncation keeps head and tail visible.
+    fun middleTruncate449(value: String?, maxChars: Int): String {
+        val raw449 = value?.trim().orEmpty()
+        if (raw449.isEmpty()) return ""
+        val limit449 = maxChars.coerceAtLeast(8)
+        if (raw449.length <= limit449) return raw449
+        val head449 = (limit449 - 1) / 2
+        val tail449 = limit449 - 1 - head449
+        return raw449.substring(0, head449) + "…" + raw449.substring(raw449.length - tail449)
+    }
+    // Batch449 clickable property row a11y description pure logic; non-clickable rows return empty.
+    fun clickableRowDesc449(hint: String?, clickable: Boolean): String {
+        val label449 = hint?.trim().orEmpty()
+        if (!clickable || label449.isEmpty()) return ""
+        return label449 + "，可点击修改"
+    }
     fun labelDistinct427(label: String?, value: String?): Boolean {
         val labelText427 = label?.trim().orEmpty()
         val valueText427 = value?.trim().orEmpty()
