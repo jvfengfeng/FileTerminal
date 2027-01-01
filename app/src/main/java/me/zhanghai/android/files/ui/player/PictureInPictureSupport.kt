@@ -38,6 +38,18 @@ object PictureInPictureSupport {
 
     // 进入画中画时中央提示是否应隐藏（纯判定）：错误提示、进度预览与操作提示在小窗均应隐藏，
     // 仅保留视频画面本身；普通态三者照常显示（判定由调用方传入三者可见性，与现有中央 when 同口径）。
+    // 第413批：小窗按钮可见性纯逻辑——底栏小窗钮恒显但 enterPipIfPlaying 仅播放中生效，暂停时点不动无反馈；
+    // 且纯音频条目无视频尺寸时在底栏恒显小窗会与系统自动小窗（播放中无条件进）叠出双口径误导。
+    // 此口径：仅系统支持 PiP 且正在播放且当前条目有视频轨（三门槛齐备）才显小窗钮，与手动点击生效门槛同源。
+    fun shouldShowPipButton413(pipSupported: Boolean, isPlaying: Boolean, hasVideoTrack: Boolean): Boolean =
+        pipSupported && isPlaying && hasVideoTrack
+
+    // 第413批：按 Home 切后台是否自动进小窗纯逻辑——isVault 恒不进 PiP 不走 onStop 的自动上锁口径与本判定正交：
+    // 本口径仅本地视频播放中自动进；保险箱视频播放中保留自动进但不走 onStop 故会话计数不递减（既有设计不变），
+    // 本函数只判是否应进小窗，不判会话计数。参数 isVault 预留供回归锁定：保险箱同样可进、纯音频不可进。
+    fun shouldAutoEnterPipOnLeave413(isPlaying: Boolean, hasVideoTrack: Boolean, isVault: Boolean): Boolean =
+        isPlaying && hasVideoTrack
+
     fun shouldShowCenterHintInPip(hasError: Boolean, hasSeekPreview: Boolean, hasHint: Boolean, inPip: Boolean): Boolean =
         !inPip && (hasError || hasSeekPreview || hasHint)
 }

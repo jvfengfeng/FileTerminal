@@ -32,6 +32,15 @@ object PlayerControlLayout {
     // 与中央播控钮同居中央：缓冲期间播控钮须隐藏（缓冲指示即当前反馈），且缓冲为播放中态与暂停双显冲突时只保留缓冲一处。
     fun shouldShowCenterPlayButton(hintShowing: Boolean, seekPreviewShowing: Boolean, buffering: Boolean): Boolean =
         !hintShowing && !seekPreviewShowing && !buffering
+
+    // 第413批：画中画内中央播控钮与底栏显隐统一纯逻辑——顶栏与中央提示在 PiP 内已门控（第177批），
+    // 但中央播控钮与底栏 Column 原无 PiP 门控，小窗内可点无反馈钮与普通态同框重叠误导。
+    // 此口径：PiP 内两钮全隐，仅普通态按既有三参门控显示；旧三参重载保留供旧测试回归对照不变。
+    fun shouldShowCenterPlayButton413(hintShowing: Boolean, seekPreviewShowing: Boolean, buffering: Boolean, inPip: Boolean): Boolean =
+        !inPip && shouldShowCenterPlayButton(hintShowing, seekPreviewShowing, buffering)
+
+    // 底栏在普通态为常驻控件行（第238批口径不变，随 controlsVisible 显隐的仅顶栏），本口径只在 PiP 内整栏隐藏避免与系统小窗钮重叠。
+    fun shouldShowBottomBar413(inPip: Boolean): Boolean = !inPip
     // 第369批：竖滑亮度音量提示归属纯逻辑——松手或取消只清本手势自己置的那条提示，
     // 不清长按加速/菜单反馈等同槽其它归属文案（原竖滑 onDragEnd 无条件清 hint 会把长按加速提示一并抹掉）；
     // 当前提示非竖滑归属（亮度/音量前缀）时保留原样，空回空串。

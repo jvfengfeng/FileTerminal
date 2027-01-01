@@ -209,7 +209,10 @@ class PlayerActivity : AppActivity() {
         super.onUserLeaveHint()
         // 播放中按 Home / 切后台时自动小窗；保险箱视频同样：进入 PiP 不走 onStop，
         // vaultUiCount 不递减、自动上锁不触发（见 docs/build.md 1.8.49 核查结论）。
-        if (pipPlayer?.isPlaying == true) enterPipIfPlaying()
+        // 第413批：自动进小窗加有视频轨门控（纯音频条目 videoSize 为 0 时不进，避免黑窗小窗与底栏小窗钮同框误导）；判定走 PictureInPictureSupport 纯逻辑
+        val leavePlayer = pipPlayer
+        val leaveHasVideo = leavePlayer != null && leavePlayer.videoSize.width > 0 && leavePlayer.videoSize.height > 0
+        if (leavePlayer?.isPlaying == true && PictureInPictureSupport.shouldAutoEnterPipOnLeave413(true, leaveHasVideo, isVault)) enterPipIfPlaying()
     }
 
     @Suppress("DEPRECATION")
@@ -553,6 +556,8 @@ private fun PlayerRoot(
     var subtitleEnabled by remember { mutableStateOf(SubtitleToggle.restore(progressStore.prefs.contains(SubtitleToggle.PREF_KEY), progressStore.prefs.getBoolean(SubtitleToggle.PREF_KEY, SubtitleToggle.DEFAULT_ENABLED))) }
     var introSkipIndex by remember { mutableStateOf(IntroSkip.restoreIndex(progressStore.prefs.getInt(IntroSkip.PREF_KEY, IntroSkip.DEFAULT_INDEX))) }
     var hasSubtitleTrack by remember { mutableStateOf(false) }
+    // 第413批：当前条目是否有视频轨（供小窗钮显隐与自动进小窗门控，与字幕轨同由 onTracksChanged 更新）
+    var hasVideoTrack by remember { mutableStateOf(false) }
     // 第 63 批：当前条目轨道信息（由 onTracksChanged 映射）与字幕来源模式（会话内存、切集重置）
     var currentTrackInfos by remember { mutableStateOf<List<MediaTracks.TrackInfo>>(emptyList()) }
     var subtitleSourceMode by remember { mutableStateOf(SubtitleSourceMode.MODE_NONE) }
@@ -841,6 +846,7 @@ private fun PlayerRoot(
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 // 当前条目是否存在可选字幕轨（供字幕开关禁用口径与可见性判断）
                 hasSubtitleTrack = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.length > 0 }
+                hasVideoTrack = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.length > 0 }
                 // 第 63 批：映射当前条目轨道信息（语言/标题/声道/角色/选择状态），供选轨菜单；
                 // 外挂字幕轨按 label=文件名识别（buildMediaItems 设 label=subName），其余字幕轨视为内嵌
                 val infos = ArrayList<MediaTracks.TrackInfo>()
@@ -1411,7 +1417,7 @@ private fun PlayerRoot(
             }
 
             // 第238批：中央提示在显期间隐藏中央播放钮，避免同位叠放（长按加速/亮度音量/倍速反馈提示期间）；第264批：缓冲期间同样隐藏（缓冲指示与播控钮同居中央）
-            if (PlayerControlLayout.shouldShowCenterPlayButton(hint != null, showSeekPreview != null, playbackState == Player.STATE_BUFFERING)) IconButton(
+            if (PlayerControlLayout.shouldShowCenterPlayButton413(hint != null, showSeekPreview != null, playbackState == Player.STATE_BUFFERING, inPip)) IconButton(
                 onClick = { togglePlay() },
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1431,6 +1437,7 @@ private fun PlayerRoot(
             }
 
             // 底部栏（手势条与挖孔底部让位口径见 PlayerRoot 前置的 playerBottomInset355）
+            if (PlayerControlLayout.shouldShowBottomBar413(inPip)) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1504,7 +1511,7 @@ private fun PlayerRoot(
                                 )
                             }
                         }
-                        if ((activity as? PlayerActivity)?.deviceSupportsPip() == true) {
+                        if (PictureInPictureSupport.shouldShowPipButton413((activity as? PlayerActivity)?.deviceSupportsPip() == true, isPlaying, hasVideoTrack)) {
                             TextButton(onClick = { (activity as? PlayerActivity)?.enterPipIfPlaying(); touch() }) {
                                 Text("小窗", color = Color.White)
                             }
@@ -1674,6 +1681,7 @@ private fun PlayerRoot(
                         }
                     }
                 }
+            }
             }
         }
     }
