@@ -80,24 +80,20 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             .setMessage(message)
             .apply {
                 binding = FileJobConflictDialogViewBinding.inflate(context.layoutInflater)
-                binding.targetNameText.setText(
-                    if (isMerge) {
-                        R.string.file_job_merge_target_name
-                    } else {
-                        R.string.file_job_replace_target_name
-                    }
+                // 第407批：目标行名位显角色加真实名（二十八字截断保扩展名），角色仍分源与目标不混
+                binding.targetNameText.text = ZipArchiveRules.conflictRowLabel407(
+                    getString(if (isMerge) R.string.file_job_merge_target_name else R.string.file_job_replace_target_name),
+                    targetFile.path.fileName.toString()
                 )
                 bindFileItem(
                     targetFile, binding.targetIconImage, binding.targetThumbnailImage,
                     binding.targetAppIconBadgeImage, binding.targetBadgeImage,
                     binding.targetDescriptionText
                 )
-                binding.sourceNameText.setText(
-                    if (isMerge) {
-                        R.string.file_job_merge_source_name
-                    } else {
-                        R.string.file_job_replace_source_name
-                    }
+                // 第407批：源行名位同目标行口径（角色加真实名截断），同名冲突下两行名相同而角色不同可分辨
+                binding.sourceNameText.text = ZipArchiveRules.conflictRowLabel407(
+                    getString(if (isMerge) R.string.file_job_merge_source_name else R.string.file_job_replace_source_name),
+                    sourceFile.path.fileName.toString()
                 )
                 bindFileItem(
                     sourceFile, binding.sourceIconImage, binding.sourceThumbnailImage,

@@ -244,6 +244,28 @@ object ZipArchiveRules {
     // 第391批：解压与覆盖冲突弹窗正文父目录名纯逻辑——标题文件名已走二十八字截断，正文父目录名此前全量进正文，长目录段使弹窗正文折行撑高且与改名输入框争高；此处与标题同源委托既有截断，短名与恰界原样，空回空串。
     fun conflictParentName391(name: String?): String = FileJobNotificationRules.displaySourceName(name)
 
+    // 第407批：冲突弹窗源与目标行名纯逻辑——行名位此前绑角色标签（原始文件、替换为等 resource）而非真实文件名，
+    // 源与同名目标仅靠图标与副行时间大小分辨，长同名时用户无法确认哪行是源（同径覆盖语义下两行名相同属预期，角色靠标签行区分）。
+    // 此口径行名位显经既有二十八字截断保扩展名后的真实文件名，角色标签保留在行首位（见界面 RoleLabel407），
+    // 短名与恰界原样，空白名回角色标签不空悬。完整名仍在标题与改名输入框可查。
+    fun conflictRowName407(name: String?): String = FileJobNotificationRules.displaySourceName(name)
+
+    // 第407批：冲突弹窗行首角色标签纯逻辑——合并与替换两态文案由调用方资源区分，此处只分档返回角色键供界面拼行首标签；
+    // 非合并非替换（解压等同走替换文案）归替换档与现状一致。
+    fun conflictRole407(isMerge: Boolean): String = if (isMerge) "merge" else "replace"
+
+    // 第407批：冲突行名位拼接纯逻辑——角色标签在前、真实文件名（二十八字截断保扩展名）在后，
+    // 标签空白时只显名、名空白时只显标签，两侧皆空回空串不悬空分隔；完整名在标题与改名框可查。
+    fun conflictRowLabel407(roleLabel: String?, name: String?): String {
+        val label = roleLabel?.trim().orEmpty()
+        val shownName = conflictRowName407(name)
+        return when {
+            label.isEmpty() -> shownName
+            shownName.isEmpty() -> label
+            else -> label + " · " + shownName
+        }
+    }
+
     fun conflictLabel(action: ConflictAction, targetName: String): String = when (action) {
         ConflictAction.NONE -> ""
         ConflictAction.SKIP -> "跳过 " + targetName
