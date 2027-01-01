@@ -8,6 +8,8 @@ package me.zhanghai.android.files.settings
 import android.os.Build
 import android.os.Bundle
 import androidx.preference.Preference
+import android.text.TextUtils
+import android.widget.TextView
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.theme.custom.CustomThemeHelper
 import me.zhanghai.android.files.theme.custom.ThemeColor
@@ -19,6 +21,8 @@ import me.zhanghai.android.files.util.valueCompat
 class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private lateinit var localePreference: LocalePreference
     private lateinit var blackNightPreference: Preference
+    // 第411批：外观行引用（主题色与夜间模式摘要随依赖状态刷新，见 refreshAppearanceSummaries411）
+    private lateinit var themeColorPreference: Preference
 
     override fun onCreatePreferencesFix(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.settings)
@@ -26,6 +30,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         blackNightPreference = preferenceScreen.findPreference(getString(R.string.pref_key_black_night_mode))!!
         // 第239批：按当前夜间模式先同步黑色夜间开关可用性，观察者回调后持续跟随
         blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(Settings.NIGHT_MODE.valueCompat.name)
+        themeColorPreference = preferenceScreen.findPreference(getString(R.string.pref_key_theme_color))!!
+        refreshAppearanceSummaries411()
         localePreference = preferenceScreen.findPreference(getString(R.string.pref_key_locale))!!
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             localePreference.setApplicationLocalesPre33 = { locales ->
@@ -56,20 +62,61 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     private fun onThemeColorChanged(themeColor: ThemeColor) {
         CustomThemeHelper.sync()
+        refreshAppearanceSummaries411()
     }
 
     private fun onMaterialDesign3Changed(isMaterialDesign3: Boolean) {
         CustomThemeHelper.sync()
+        refreshAppearanceSummaries411()
     }
 
     private fun onNightModeChanged(nightMode: NightMode) {
         NightModeHelper.sync()
         // 第239批：夜间模式关闭时黑色夜间不生效，禁用开关避免误以为切换无效
         blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(nightMode.name)
+        refreshAppearanceSummaries411()
     }
 
     private fun onBlackNightModeChanged(blackNightMode: Boolean) {
         CustomThemeHelper.sync()
+    }
+
+    // 第411批：外观行摘要与实际生效态对齐（纯判定在 SettingValueRules，本函数只做赋值与刷新）——
+    // 主题色行 Material3 开启时改显未生效说明（dependency 已禁用行、静态摘要与当前预览色块易误读为仍生效）；
+    // 黑色夜间在夜间关闭时改显不生效说明（开关已禁用而摘要仍启用文案）；其余恢复资源静态摘要。
+    private fun refreshAppearanceSummaries411() {
+        if (!::themeColorPreference.isInitialized) return
+        val m3On411 = Settings.MATERIAL_DESIGN_3.valueCompat
+        themeColorPreference.summary = getString(if (m3On411) R.string.settings_theme_color_summary_m3 else R.string.settings_theme_color_summary)
+        val blackEffective411 = SettingValueRules.blackNightEffective411(Settings.NIGHT_MODE.valueCompat.name)
+        blackNightPreference.summary = getString(if (blackEffective411) R.string.settings_black_night_mode_summary else R.string.settings_black_night_mode_summary_inactive)
+        ellipsizeAppearanceRows411()
+    }
+
+    // 第411批：外观设置行标题与摘要单行省略（与 PathPreference 第262批同口径）——
+    // 语言展示名等长摘要多行撑高挤压右侧控件与选中标记；绑定后遍历已显示行统一设省略，空文本保原样。
+    // PreferenceFragmentCompat 无 Fragment 级行绑定回调，故在 onViewCreated（父类建屏后）与摘要刷新后各走一次免空转。
+    private fun ellipsizeAppearanceRows411() {
+        val root411 = view ?: return
+        ellipsizeIn411(root411)
+    }
+
+    private fun ellipsizeIn411(v: android.view.View) {
+        if (v is TextView) {
+            val idName411 = try { resources.getResourceEntryName(v.id) } catch (e: Exception) { "" }
+            if ((idName411 == "title" || idName411 == "summary") && SettingValueRules.shouldEllipsize411(v.text?.toString())) {
+                v.ellipsize = TextUtils.TruncateAt.END
+                v.isSingleLine = true
+            }
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) ellipsizeIn411(v.getChildAt(i))
+        }
+    }
+
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        ellipsizeAppearanceRows411()
     }
 
     override fun onResume() {
@@ -80,5 +127,6 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             // between system default and the locale that's the current system default.
             localePreference.notifyChanged()
         }
+        ellipsizeAppearanceRows411()
     }
 }

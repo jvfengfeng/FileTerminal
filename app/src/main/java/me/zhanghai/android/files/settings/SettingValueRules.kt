@@ -57,6 +57,23 @@ object SettingValueRules {
         else -> "other"
     }
 
+    // 第411批：外观设置行当前值摘要纯逻辑（无 Android 依赖，可单测）——
+    // 主题色行在 Material3 开启时被 dependency 禁用、且色块预览取冻结初始值，与已存生效值可能不一致；
+    // 此口径摘要只报已存生效值（经序数回退校验），不报冻结预览，避免预览与实际生效不一致误导。
+    fun themeColorSummary411(storedOrdinalText: String?, colorCount: Int, material3Enabled: Boolean): String {
+        // Material3 开启时主题色不生效（走默认 Material3 配色），摘要明示未生效而非报已存旧值
+        if (material3Enabled) return "Material 3 界面下使用默认配色"
+        val ordinal = restoreEnumOrdinal(storedOrdinalText, 0, colorCount.coerceAtLeast(1))
+        return "当前颜色序号 " + ordinal
+    }
+
+    // 第411批：黑色夜间摘要生效态纯逻辑——夜间关闭时开关虽已禁用（第239批），摘要仍显启用文案与实际不一致；
+    // 此口径关闭态摘要明示当前不生效，开启态沿用既有资源文案由调用方拼，本函数只做分支判定。
+    fun blackNightEffective411(nightModeName: String?): Boolean = blackNightSwitchEnabled(nightModeName)
+
+    // 第411批：摘要行省略门控复用既有 shouldEllipsizeSummary 口径（入口统一供外观行绑定调用，避免各行自判）。
+    fun shouldEllipsize411(summaryText: String?): Boolean = shouldEllipsizeSummary(summaryText)
+
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */
     fun charsetOrUtf8(charsetName: String?): Charset {
         val trimmed = charsetName?.trim().orEmpty()

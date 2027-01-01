@@ -750,6 +750,8 @@
     <string name="settings_locale_title">Language</string>
     <string name="settings_theme_color_title">Theme color</string>
     <string name="settings_theme_color_summary">Color that appears most frequently in the app</string>
+    <string name="settings_theme_color_summary_m3">With Material 3 on, the default color scheme is used</string>
+    <string name="settings_black_night_mode_summary_inactive">Not in effect while night mode is off</string>
     <string name="settings_material_design_3_title">Material Design 3 style</string>
     <string name="settings_material_design_3_summary">On = new Material Design 3 UI, off = legacy UI</string>
     <string name="settings_night_mode_title">Night mode</string>

@@ -590,6 +590,8 @@
     <string name="settings_locale_title">语言</string>
     <string name="settings_theme_color_title">主题色</string>
     <string name="settings_theme_color_summary">应用中最常见的颜色</string>
+    <string name="settings_theme_color_summary_m3">Material 3 界面下使用默认配色</string>
+    <string name="settings_black_night_mode_summary_inactive">夜间模式关闭时不生效</string>
     <string name="settings_material_design_3_title">Material Design 3 界面风格</string>
     <string name="settings_material_design_3_summary">开启后使用新版界面风格（关闭 = 旧版界面）</string>
     <string name="settings_night_mode_title">夜间模式</string>
