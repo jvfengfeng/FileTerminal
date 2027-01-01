@@ -9,6 +9,19 @@ object QueueDrawerUi376 {
     // 队列行操作钮在 Material 对话框（surface 底）上的可选色：启用用 onSurface、禁用用 onSurfaceVariant。
     fun queueActionUsesOnSurface376(enabled: Boolean): Boolean = enabled
     // 空队列文案：队列为空与单集不可管理分开；调用方在列表区只渲染一处结论，不在标题再报一次空。
+    // 第402批：当前行标记按播放与暂停分档（暂停时不再误报正在播放）；非当前行空串不渲染占位。
+    fun queueCurrentMarker402(isCurrent: Boolean, isPlaying: Boolean): String = when {
+        !isCurrent -> ""
+        isPlaying -> "正在播放 ▶"
+        else -> "当前曲目 ❚❚"
+    }
+    // 第402批：队列与选集行读屏状态（选中与播放两通道同报，非当前行回未选中三字，与轨道菜单选中态同口径）。
+    fun queueRowStateDescription402(isCurrent: Boolean, isPlaying: Boolean): String = when {
+        !isCurrent -> "未选中"
+        isPlaying -> "已选中，正在播放"
+        else -> "已选中，已暂停"
+    }
+    // 空队列文案：队列为空与单集不可管理分开。
     fun emptyLine376(size: Int): String = when {
         size <= 0 -> "队列为空，暂无可管理的视频。"
         size == 1 -> "当前队列只有正在播放的这一集，无法移除或调整顺序。"

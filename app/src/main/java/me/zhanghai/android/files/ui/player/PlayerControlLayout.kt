@@ -46,6 +46,15 @@ object PlayerControlLayout {
     fun verticalGestureBlockedBySeekPreview369(seekPreviewShowing: Boolean): Boolean = seekPreviewShowing
 
     /** 字幕底部留白（dp）：控制栏可见且非画中画时把字幕抬到底栏上方，避免被控制栏遮挡；其余情况 0。 */
+    // 第402批：字幕底部留白补系统栏底距——底栏实高含 navigationBars 与 displayCutout 底距（调用方传入），
+    // 原留白未计底距，底距大于间隔时末行字幕会被底栏压住；隐藏与小窗仍回零不变。
+    fun subtitleBottomPaddingDp402(controlsVisible: Boolean, inPip: Boolean, settingRowHeightDp: Int, bottomInsetDp: Int): Int {
+        if (!controlsVisible || inPip) return 0
+        val rowDp = settingRowHeightDp.coerceAtLeast(0)
+        val insetDp = bottomInsetDp.coerceAtLeast(0)
+        return 48 + rowDp + 8 + 8 + insetDp
+    }
+
     fun subtitleBottomPaddingDp(controlsVisible: Boolean, inPip: Boolean): Int =
         if (controlsVisible && !inPip) 96 else 0
 

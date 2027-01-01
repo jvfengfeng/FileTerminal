@@ -543,6 +543,10 @@ private fun PlayerRoot(
     // 第187批：设置行有效行高随系统字体缩放放大
     val playerFontScale = LocalDensity.current.fontScale
     val playerSettingRowHeightDp = DisplayScaleRules.effectiveRowHeightDp(PlayerSettingRowHeight.dpOf(settingRowHeightIndex), playerFontScale)
+    val subtitleBottomInset402 = ResponsiveLayout.bottomSafeInsetDp(
+        WindowInsets.systemBars.asPaddingValues().calculateBottomPadding().value.toInt(),
+        WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding().value.toInt()
+    )
     var videoBookmarkRowHeightIndex by remember { mutableStateOf(VideoBookmarkRowHeight.restoreIndex(if (progressStore.prefs.contains(VideoBookmarkRowHeight.PREF_KEY)) progressStore.prefs.getInt(VideoBookmarkRowHeight.PREF_KEY, VideoBookmarkRowHeight.DEFAULT_INDEX) else VideoBookmarkRowHeight.DEFAULT_INDEX)) }
     // 片尾跳过本集已触发守卫：每集只自动切一次；切集由 onMediaItemTransition 复位为 false，手动拖动中不判定
     var outroSkipFired by remember { mutableStateOf(false) }
@@ -1182,7 +1186,7 @@ private fun PlayerRoot(
                     view.player = player
                 }
             },
-            modifier = Modifier.fillMaxSize().padding(bottom = PlayerControlLayout.subtitleBottomPaddingDp(controlsVisible, inPip, playerSettingRowHeightDp).dp).then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
+            modifier = Modifier.fillMaxSize().padding(bottom = PlayerControlLayout.subtitleBottomPaddingDp402(controlsVisible, inPip, playerSettingRowHeightDp, subtitleBottomInset402).dp).then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
         )
 
         // 手势层：单击显隐控制 / 双击播放暂停 / 横滑进度 / 竖滑亮度或音量
@@ -1749,14 +1753,15 @@ private fun PlayerRoot(
                 LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(queueIds.indices.toList(), key = { it }) { idx ->
                         val isCurrent376 = idx == currentIndex
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).clickable {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isCurrent376, isPlaying) }.clickable {
                             if (idx != currentIndex) switchItem(idx - currentIndex)
                             showEpisodes = false
                             touch()
                         }.padding(vertical = 8.dp)) {
                             Text((idx + 1).toString(), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                             Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            if (VideoQueue.queueCurrentMarker340(idx == currentIndex).isNotEmpty()) Text(VideoQueue.queueCurrentMarker340(idx == currentIndex), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
+                            val epMarker402 = QueueDrawerUi376.queueCurrentMarker402(isCurrent376, isPlaying)
+                            if (epMarker402.isNotEmpty()) Text(epMarker402, fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -1773,10 +1778,11 @@ private fun PlayerRoot(
                     LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(queueIds.indices.toList(), key = { it }) { idx ->
                             val isQueueCurrent376 = idx == currentIndex
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).padding(vertical = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying) }.padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                if (VideoQueue.queueCurrentMarker340(idx == currentIndex).isNotEmpty()) Text(VideoQueue.queueCurrentMarker340(idx == currentIndex), color = MaterialTheme.colorScheme.primary)
+                                val qMarker402 = QueueDrawerUi376.queueCurrentMarker402(isQueueCurrent376, isPlaying)
+                                if (qMarker402.isNotEmpty()) Text(qMarker402, color = MaterialTheme.colorScheme.primary)
                                 IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                                 IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx < queueIds.size - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                                 IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (queueIds.size > 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
