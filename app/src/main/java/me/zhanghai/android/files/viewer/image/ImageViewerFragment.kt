@@ -224,10 +224,9 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         requireActivity().title = ImageViewerRules.ellipsizedTitle(fileName)
         val size = paths.size
         // 第263批：副标题显隐同走纯逻辑（多于一张才显示页码计数，单张不设副标题）
-        binding.toolbar.subtitle = if (ImageViewerRules.shouldShowSubtitle(size)) {
-            getString(
-                R.string.image_viewer_subtitle_format, binding.viewPager.currentItem + 1, size
-            )
+        val subtitlePage435 = ImageViewerRules.subtitlePage435(binding.viewPager.currentItem, size)
+        binding.toolbar.subtitle = if (subtitlePage435 > 0) {
+            getString(R.string.image_viewer_subtitle_format, subtitlePage435, size)
         } else {
             null
         }

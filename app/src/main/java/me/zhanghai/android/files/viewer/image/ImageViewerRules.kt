@@ -159,4 +159,15 @@ object ImageViewerRules {
     // 单张回空串（与 shouldShowSubtitle 同口径），计数格式化由调用方用既有资源承担，此处只定钳制后口径供单测锁定。
     fun subtitlePage418(currentItem: Int, totalCount: Int): Int =
         if (totalCount <= 0) 0 else currentItem.coerceIn(0, totalCount - 1) + 1
+
+    // B435_SUBTITLE_PAGE435: clamped one based page for the toolbar subtitle with the same
+    // single image suppression as shouldShowSubtitle; the format resource stays UI side.
+    fun subtitlePage435(currentItem: Int, totalCount: Int): Int =
+        if (!shouldShowSubtitle(totalCount)) 0 else subtitlePage418(currentItem, totalCount)
+
+    // B435_DANGER_MENU_ORDER: overflow menu ids in display order. Sharing stays first and the
+    // dangerous delete stays last, matching the menu XML orderInCategory intent, so menu code
+    // can gate on this single source instead of relying on declaration order alone.
+    fun overflowMenuOrder435(shareItemId: Int, deleteItemId: Int): List<Int> =
+        sortActions374(listOf(shareItemId, deleteItemId), deleteItemId)
 }
