@@ -258,6 +258,33 @@ object VaultBackupRules {
         return displayFailure341(if (detail.isBlank()) base else "$base：$detail")
     }
 
+    // B437_EXPORT_SUCCESS：导出成功提示纯逻辑——文件名超 48 字时中段省略保首尾（24 字加省略号加尾 23 字共 48 字），
+    // 防覆盖序号长名仍单行可读；空名只留固定句（实际导出名恒非空，空仅防御）。
+    fun exportSuccessText437(fileName: String?): String {
+        val raw437 = fileName?.trim().orEmpty()
+        val shown437 = if (raw437.length <= 48) raw437 else raw437.substring(0, 24) + '…' + raw437.substring(raw437.length - 23)
+        return "备份已导出到 Download/" + shown437 + "，请用原暗码妥善保管"
+    }
+
+    // B437_IMPORT_FOOTER：导入确认清单尾行纯逻辑——导出时间由调用方格式化后传入，文件数非正或时间空回空串不显行，
+    // 避免 manifest 异常值（导出时刻 0 或文件数 0）拼出「1970…含 0 个文件」误导行。
+    fun importConfirmFooter437(exportedTimeText: String?, fileCount: Int): String =
+        if (exportedTimeText.isNullOrBlank() || fileCount <= 0) ""
+        else "\n\n备份导出时间：" + exportedTimeText.trim() + "，含 " + fileCount + " 个文件。"
+
+    // B437_CANCELLED：备份三任务取消结果纯逻辑——导出取消只报取消、导入取消必报已恢复、校验取消只报取消，
+    // 未知任务回通用取消句；与 VaultManager 各取消失败消息（已取消导入，已恢复原保险箱等）同口径收口。
+    fun backupCancelledText437(taskKind: String?): String = when (taskKind) {
+        "export" -> "已取消导出备份"
+        "import" -> "已取消导入，已恢复原保险箱"
+        "validate" -> "已取消校验备份"
+        else -> "已取消备份处理"
+    }
+
+    // B437_DANGER_CONFIRM：危险确认动作判定纯逻辑——删除回滚副本为破坏性确认（确认钮走 error 色），
+    // 导出/导入确认动词钮保持默认色（导入覆盖已有自动回滚兜底，非不可恢复删除）。
+    fun isDangerousConfirm437(action: String?): Boolean = action == "deleteRollback"
+
     // ---- 极简 JSON 取值（与 TrashRules.JsonLite 同口径，不依赖 org.json，便于纯逻辑单测）----
     private class JsonLite(private val s: String) {
         private var i = 0

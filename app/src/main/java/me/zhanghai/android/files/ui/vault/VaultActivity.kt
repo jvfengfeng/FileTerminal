@@ -645,7 +645,8 @@ private fun VaultBrowserScreen(
                     // 第221批：校验失败时待确认副本一并删除（原仅清引用，密文副本留 cache 至手动清缓存；不删源备份文件）
                     pendingImportFile?.let { f -> runCatching { f.delete() } }
                     pendingImportFile = null
-                    snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message))
+                    // B437：校验期取消经 Failed 回传，用户点取消后补「已取消校验」反馈而非静默消失
+                    snackbarHostState.showSnackbar(if (backupCancelRequested) VaultBackupRules.backupCancelledText437("validate") else VaultBackupRules.displayFailure341(result.message))
                 }
             }
         }
@@ -671,9 +672,9 @@ private fun VaultBrowserScreen(
             }
             backupBusyText = null
             when (result) {
-                is VaultManager.BackupExportResult.Success -> snackbarHostState.showSnackbar("备份已导出到 Download/${result.file.name}，请用原暗码妥善保管")
+                is VaultManager.BackupExportResult.Success -> snackbarHostState.showSnackbar(VaultBackupRules.exportSuccessText437(result.file.name))
                 is VaultManager.BackupExportResult.Failed -> snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message))
-                VaultManager.BackupExportResult.Cancelled -> snackbarHostState.showSnackbar("已取消导出备份")
+                VaultManager.BackupExportResult.Cancelled -> snackbarHostState.showSnackbar(VaultBackupRules.backupCancelledText437("export"))
             }
         }
     }
@@ -2049,7 +2050,7 @@ private fun VaultBrowserScreen(
             title = { Text("处理中") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(busy)
+                    Text(busy, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val frac = LoadFeedback.fraction(backupBusyDone, backupBusyTotal)
                     if (frac != null) {
                         LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(frac, "不确定进度") })
@@ -2058,10 +2059,11 @@ private fun VaultBrowserScreen(
                     }
                 }
             },
-            confirmButton = {},
-            dismissButton = {
+            // B437：处理中对话框只留一处取消钮（原确认槽空加取消槽同钮双显），取消放确认槽承载
+            confirmButton = {
                 TextButton(enabled = LoadFeedback.cancelEnabled(true, backupCancelling), onClick = { backupCancelRequested = true; backupCancelling = true }) { Text(LoadFeedback.cancelLabel(backupCancelling)) }
-            }
+            },
+            dismissButton = {}
         )
     }
     if (showImportConfirm) {
@@ -2074,7 +2076,8 @@ private fun VaultBrowserScreen(
                 // 第256批：标题已报导入加密备份，正文不再重复校验通过与源名，只留覆盖与回滚说明
                 Text(
                     VaultBackupRules.importConfirmBodyText() +
-                        (manifest?.let { "\n\n备份导出时间：${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs))}，含 ${it.files.size} 个文件。" } ?: "")
+                        (manifest?.let { VaultBackupRules.importConfirmFooter437(if (it.exportedAtMs > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs)) else "", it.files.size) } ?: ""),
+                    maxLines = 5, overflow = TextOverflow.Ellipsis
                 )
             },
             confirmButton = {
@@ -2098,7 +2101,8 @@ private fun VaultBrowserScreen(
                                 onExit()
                             }
                             is VaultManager.BackupApplyResult.Failed -> {
-                                snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message + (result.rollbackDir?.let { "\n回滚副本：${it.name}" } ?: "")))
+                                // B437：导入取消（apply 已回滚）走取消专用句，与校验/导出取消三任务同口径
+                                snackbarHostState.showSnackbar(if (backupCancelRequested && result.rollbackDir == null) VaultBackupRules.backupCancelledText437("import") else VaultBackupRules.displayFailure341(result.message + (result.rollbackDir?.let { "\n回滚副本：${it.name}" } ?: "")))
                                 if (result.rollbackDir != null) {
                                     rollbackDirForDelete = result.rollbackDir
                                     showRollbackDeleteConfirm = true
@@ -2106,7 +2110,7 @@ private fun VaultBrowserScreen(
                             }
                         }
                     }
-                }) { Text("确认导入") }
+                }) { Text("确认导入", color = if (VaultBackupRules.isDangerousConfirm437("import")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             },
             dismissButton = { TextButton(onClick = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile?.let { f -> runCatching { f.delete() } }; pendingImportFile = null }) { Text("取消") } }
         )
@@ -2128,7 +2132,7 @@ private fun VaultBrowserScreen(
                             snackbarHostState.showSnackbar(if (ok) "回滚副本已删除" else "删除回滚副本失败")
                         }
                     }
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text("删除", color = if (VaultBackupRules.isDangerousConfirm437("deleteRollback")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             },
             dismissButton = { TextButton(onClick = { showRollbackDeleteConfirm = false; rollbackDirForDelete = null }) { Text("取消") } }
         )
