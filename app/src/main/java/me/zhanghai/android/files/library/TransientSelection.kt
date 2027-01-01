@@ -45,6 +45,12 @@ object TransientSelection {
 
     fun selectAllLabel(allSelected: Boolean): String = if (allSelected) "取消全选" else "全选"
 
+    // 第387批：批量条已选计数文案纯逻辑——计数与按钮同Row横滑时计数长串（已选 12345 项）可把首钮挤出可视区且与关闭钮重叠裁切（weight 1f 列内无上限）；此口径计数串与操作钮文案共走单行省略承载、计数数值口径不变（已选 N 项）。负数钳 0 与既有 BatchEditReport 口径同源。
+    fun batchBarCountText387(selectedCount: Int): String = "已选 " + selectedCount.coerceAtLeast(0) + " 项"
+
+    // 第387批：全选入口可见性纯逻辑——媒体库多选此前只有长按逐个勾选进多选、批量条内无全选反选入口（全选纯逻辑 selectAll/isAllSelected/selectAllLabel 已备齐却只在保险箱目录用），用户须逐项长按；此口径多选激活且当前可见条目非空时批量条显全选/取消全选钮（与保险箱同源互斥语义），可见空时不显避免空点（点之无项可全选只剩困惑）。反选不新增：筛选外历史项保留口径与 selectAll 并集同源、反选会误清筛选外已选故只补全选互斥钮。
+    fun shouldShowSelectAll387(multiSelectActive: Boolean, visibleCount: Int): Boolean = multiSelectActive && visibleCount > 0
+
     /** 是否已全选当前可见集（可见非空且每个可见 key 都已在 selected 中）。 */
     fun isAllSelected(selected: Set<String>, visibleKeys: List<String>): Boolean =
         visibleKeys.isNotEmpty() && visibleKeys.all { it in selected }

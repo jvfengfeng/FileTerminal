@@ -203,6 +203,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1418,7 +1419,14 @@ private fun GroupsOverview(
                     onBatchRating = { showBatchRating = true },
                     onBatchClearProgress = { showBatchClearProgress = true },
                     onBatchNote = { showBatchNote = true },
-                    onRemove = { showBatchRemoveConfirm = true }
+                    onRemove = { showBatchRemoveConfirm = true },
+                    // 第387批：全选范围为当前可见未分组卡（筛选后 filteredUngrouped），与保险箱「当前可见集」同源；已全选时互斥清空可见选择（筛选外历史项保留口径走 selectAll 并集同源、清空仅清可见集）
+                    showSelectAll = TransientSelection.shouldShowSelectAll387(multiSelectMode, filteredUngrouped.size),
+                    allSelected = TransientSelection.isAllSelected(selectedKeys, filteredUngrouped.map { it.key }),
+                    onSelectAllToggle = {
+                        val visibleKeys387 = filteredUngrouped.map { it.key }
+                        selectedKeys = if (TransientSelection.isAllSelected(selectedKeys, visibleKeys387)) selectedKeys - visibleKeys387.toSet() else TransientSelection.selectAll(selectedKeys, visibleKeys387)
+                    }
                 )
             }
         }
@@ -1635,7 +1643,7 @@ private fun GroupsOverview(
                     val removed = MediaLibrary.removeFromLibrary(selectedKeys)
                     android.widget.Toast.makeText(context, BatchEditReport.line("移出媒体库", selectedKeys.size, removed, selectedKeys.size - removed), android.widget.Toast.LENGTH_SHORT).show()
                     exitMultiSelect()
-                }) { Text("移出", color = MaterialTheme.colorScheme.error) }
+                }) { Text("移出", color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             },
             dismissButton = { TextButton(onClick = { showBatchRemoveConfirm = false }) { Text("取消") } }
         )
@@ -2523,7 +2531,10 @@ private fun CoverWithBadge(
             showCoverTitle = false
         )
         if (selected) {
-            Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
+            // 第387批：选中勾角标加深色描边衬底（亮封面/白底封面上浅色勾难辨）并报选中态，与右侧来源角标异侧不重叠；勾本身语义不变
+            Box(modifier = Modifier.align(Alignment.TopStart).padding(4.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), RoundedCornerShape(4.dp))) {
+                Checkbox(checked = true, onCheckedChange = null, modifier = Modifier.semantics { stateDescription = "已选中" })
+            }
         }
         Surface(
             // 第121批：徽章底色为既定深彩色（保险箱橙 4.66 / 本地绿 5.39 对白字均达正文对比度），白字不随主题变、不改；浅彩底改走 BadgeTextColor 深字前的既有口径不变
@@ -2842,33 +2853,41 @@ private fun BatchActionBar(
     onBatchTags: () -> Unit = {},
     onBatchRating: () -> Unit = {},
     onBatchClearProgress: () -> Unit = {},
-    onBatchNote: () -> Unit = {}
+    onBatchNote: () -> Unit = {},
+    // 第387批：全选互斥钮（多选激活且可见非空时显）与可见计数，口径与保险箱目录同源
+    showSelectAll: Boolean = false,
+    allSelected: Boolean = false,
+    onSelectAllToggle: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         // 第327批：批量条按钮多于一屏时可横向滚动，避免窄屏/大字号下按钮被挤出或与已选计数重叠裁切。
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "退出多选") }
-            Text("已选 $count 项", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = onFavorite) { Text("收藏") }
-            TextButton(onClick = onUnfavorite) { Text("取消收藏") }
+            // 第387批：已选计数走纯逻辑文案加单行省略（横滑条内长计数不挤出首钮，与操作钮同口径）
+            Text(TransientSelection.batchBarCountText387(count), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (showSelectAll) {
+                TextButton(onClick = onSelectAllToggle) { Text(TransientSelection.selectAllLabel(allSelected), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            TextButton(onClick = onFavorite) { Text("收藏", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onClick = onUnfavorite) { Text("取消收藏", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Box {
                 TextButton(onClick = { menuOpen = true }) {
-                    Text("已读")
+                    Text("已读", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("标记已读完") }, onClick = { menuOpen = false; onMarkRead() })
-                    DropdownMenuItem(text = { Text("标记未读") }, onClick = { menuOpen = false; onMarkUnread() })
-                    DropdownMenuItem(text = { Text("清除手动标记") }, onClick = { menuOpen = false; onClearReadMark() })
+                    DropdownMenuItem(text = { Text("标记已读完", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { menuOpen = false; onMarkRead() })
+                    DropdownMenuItem(text = { Text("标记未读", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { menuOpen = false; onMarkUnread() })
+                    DropdownMenuItem(text = { Text("清除手动标记", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { menuOpen = false; onClearReadMark() })
                 }
             }
-            TextButton(onClick = onAddToGroup) { Text("加入分组") }
-            TextButton(onClick = onBatchTags) { Text("标签") }
-            TextButton(onClick = onBatchRating) { Text("评分") }
-            TextButton(onClick = onBatchClearProgress) { Text("清进度") }
-            TextButton(onClick = onBatchNote) { Text("备注") }
-            TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = onAddToGroup) { Text("加入分组", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onClick = onBatchTags) { Text("标签", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onClick = onBatchRating) { Text("评分", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onClick = onBatchClearProgress) { Text("清进度", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onClick = onBatchNote) { Text("备注", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onClick = onRemove) { Text("移出", color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
