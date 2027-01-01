@@ -312,7 +312,7 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
                             busy = false
                             if (!ok) {
                                 // 第363批：解锁失败收口单句——节流时不再拼暗码不正确同义双报，余文案原样（节流秒数与审计口径不变）
-                                error = me.zhanghai.android.files.vault.PasscodeInputRules.unlockFailureLine(VaultManager.lastUnlockError.name, VaultManager.unlockRemainingSeconds())
+                                error = me.zhanghai.android.files.vault.PasscodeInputRules.appendFreeAttempts386(me.zhanghai.android.files.vault.PasscodeInputRules.unlockFailureLine(VaultManager.lastUnlockError.name, VaultManager.unlockRemainingSeconds()), VaultManager.unlockConsecutiveFailures(), VaultManager.unlockFreeFailureLimit())
                             }
                         }
                     }
@@ -454,7 +454,7 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
     ) {
         Spacer(Modifier.height(16.dp))
         Text("保险箱已上锁", style = MaterialTheme.typography.headlineSmall)
-        Text("输入暗码解锁保险箱。未解锁时不会显示任何条目名称。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(me.zhanghai.android.files.vault.PasscodeInputRules.unlockIntroLine386(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = passcode,
             onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(passcode, it)) passcode = it },
@@ -473,7 +473,8 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
         Button(
             onClick = { dispatchUnlock363() },
             enabled = canSubmitUnlock363,
-            modifier = Modifier.fillMaxWidth()
+            // 第386批：解锁按钮无障碍状态——禁用原因（空码请输入暗码、忙碌正在解锁、可提交可点击）由纯逻辑单报，按钮视觉禁用态（灰）不变
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = me.zhanghai.android.files.vault.PasscodeInputRules.unlockButtonStateDescription386(passcode.isEmpty(), busy, unlockInFlight363) }
         ) {
             if (busy) {
                 CircularProgressIndicator(

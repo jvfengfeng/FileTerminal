@@ -301,6 +301,11 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     /** 节流剩余秒数（向上取整）：UnlockThrottle 为 internal，界面经此公开口径取文案秒数，避免跨包可见性编译失败。 */
     fun unlockRemainingSeconds(): Long = UnlockThrottle.remainingSecondsCeil(unlockRemainingMs())
 
+    /** 第386批：解锁错误句剩余自由试错次数口径的前置量（阈值与当前连续失败数只读暴露给界面拼文案，节流判定仍只走 VaultManager 内部锁）。 */
+    fun unlockFreeFailureLimit(): Int = UnlockThrottle.FREE_FAILURES
+
+    fun unlockConsecutiveFailures(): Int = unlockFailureCount.coerceAtLeast(0)
+
     private fun loadThrottleLocked() {
         val f = throttleFile
         if (!f.exists()) {

@@ -22,6 +22,23 @@ object PasscodeInputRules {
     // 第268批：新暗码标签去重纯逻辑——标签不再内嵌长度提示（长度以错误行唯一口径呈现），其余标签原样
     fun newPasscodeLabel(secret: String): String = secret
 
+    // 第386批：解锁按钮无障碍状态纯逻辑——按钮禁用仅靠变灰与空码，屏幕阅读器读不出为何不可点；此口径忙碌报正在解锁、空码报请输入暗码、可提交报可点击（与 shouldSubmitUnlock363 三闸同源、仅文案面）。
+    fun unlockButtonStateDescription386(passcodeEmpty: Boolean, busy: Boolean, inFlight: Boolean): String = when {
+        busy || inFlight -> "正在解锁"
+        passcodeEmpty -> "请输入暗码"
+        else -> "可点击"
+    }
+
+    // 第386批：解锁页说明行去重纯逻辑——说明段「输入暗码解锁保险箱。未解锁时不会显示任何条目名称。」与标题「保险箱已上锁」同义双报（已上锁即未解锁不会显示条目），且说明段为全字色大行与标题同重；此口径说明行只留输入动作本身，条目不显示语义由已上锁标题单独承载。
+    fun unlockIntroLine386(): String = "输入暗码解锁保险箱。"
+
+    // 第386批：剩余自由尝试次数纯逻辑——错误句「暗码不正确」未报还剩几次自由试错（FREE_FAILURES 3 次内无延迟），用户不知下次错后即进节流；此口径仅自由期（failures 在 0..2）且本次为普通错误时在错误句尾追加剩余次数，节流期只回等待句不双显（与第363批单句口径同源：节流句本身已含请稍候语义、次数不另报）。FREE_FAILURES 阈值经调用方传入避免 vault 包内跨文件硬编码漂移，负值钳 0。
+    fun appendFreeAttempts386(errorLine: String, consecutiveFailures: Int, freeFailures: Int): String {
+        val remaining = (freeFailures - consecutiveFailures).coerceAtLeast(0)
+        val inFree = consecutiveFailures in 0..freeFailures.dec()
+        return if (inFree && errorLine == "暗码不正确") errorLine + "，还可再试 " + remaining + " 次" else errorLine
+    }
+
     // 第363批：解锁结果单句口径纯逻辑。节流错误句本身已含请稍候再试语义，此前界面拼上暗码不正确组成两句同义双报；
     // 此口径节流时只回单句等待提示（秒数由 tooManyAttemptsLine 唯一承载），余分支保持一字一句原样。
     fun unlockFailureLine(unlockErrorName363: String, remainingSeconds: Long): String = when (unlockErrorName363) {
