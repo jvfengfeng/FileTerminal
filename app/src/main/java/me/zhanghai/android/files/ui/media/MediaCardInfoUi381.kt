@@ -17,6 +17,10 @@ object MediaCardInfoUi381 {
      *  （TopStart）与徽章（TopEnd）分置两角不遮挡。 */
     fun badgeSide381(isVault: Boolean): String = if (isVault) "保险箱" else "本地"
 
+    /** 第393批：封面位图无障碍描述纯逻辑——书架卡封面图片此前恒以标题作描述，与封面下方同名 CardTitle 同文双报；
+     *  封面内已不显标题（showCoverTitle=false）时图片描述回 null 只留下方标题一处，拼贴格等无下方标题处仍以标题作描述不丢信息。 */
+    fun coverDescription393(title: String, showCoverTitle: Boolean): String? = if (showCoverTitle) title else null
+
     /** 卡片副行顺序口径锁定：标题、备注摘要、大小、最近打开四行在主卡与分组详情卡同序出现，
      *  本函数只判四行要素齐备时的渲染组合（大小与最近打开各自按空串跳过），供单测锁定不漂移。 */
     fun subtitleLines381(hasNoteSummary: Boolean, sizeBytes: Long, lastOpenedAtMs: Long): Int {

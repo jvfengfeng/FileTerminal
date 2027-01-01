@@ -63,6 +63,31 @@ object CardInfoDedup {
     fun continuePercentText371(percent: Int, bottomHasProgressSummary: Boolean): String =
         if (bottomHasProgressSummary) "" else percentText(percent)
 
+    // 第393批：手动已读完标记纯逻辑——readOverride=true 时 MediaEntry.readState 报已读完，但进度条百分比仍按原始进度显示（如进度 42%），
+    // 卡片文字面与已读状态矛盾且筛选已读完里能搜到却看不出标记；此处进度行在手动已读完且百分比未满时改报已读完三字（满一百时保已读完 100% 原口径）。
+    fun progressLineText393(percent: Int, readFinished: Boolean): String {
+        val clamped = percent.coerceIn(0, 100)
+        if (readFinished && clamped < 100) return "已读完"
+        return percentText(clamped)
+    }
+
+    // 第393批：底部行已读完段纯逻辑——进度行百分比文案已显示时已担当标记（进度行或本批口径），底部行不再复读；
+    // 无百分比文案（无进度或文案被门控收口）时手动已读完只在底部行补一段已读完（与收藏标记同行可辨），自动满百分不补（避免与收藏行重复报已读完百分）。
+    // 第393批：分组详情卡标记行纯逻辑——组内卡此前只渲染标题备注大小最近打开，无收藏已读标记与进度行（进度数据仍可经筛选搜到但卡面不可见）；
+    // 此口径仅在组内卡底行补收藏与手动已读完段（与主卡底行同文同序），不加进度条避免组内卡与主卡渲染分叉过大亦不重复百分比。
+    fun groupMarkLine393(favorite: Boolean, readFinished: Boolean): String {
+        val parts = ArrayList<String>()
+        if (favorite) parts.add("★ 收藏")
+        if (readFinished) parts.add("已读完")
+        return parts.joinToString(" · ")
+    }
+
+    fun bottomLineWithRead393(favorite: Boolean, readFinished: Boolean, hasPercentText: Boolean, progressSummary: String?, spentMs: Long, formatSpent: (Long) -> String): String {
+        val base = bottomLine(favorite, progressSummary, spentMs, formatSpent)
+        if (!readFinished || hasPercentText) return base
+        return if (base.isEmpty()) "已读完" else base + " · 已读完"
+    }
+
     /** 是否已读完（进度行与底部行都不再重复「已读完」时由界面以此判定，100 才算）。 */
     fun isFinished(percent: Int): Boolean = percent.coerceIn(0, 100) >= 100
 

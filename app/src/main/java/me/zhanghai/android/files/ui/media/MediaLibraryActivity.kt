@@ -2187,7 +2187,9 @@ private fun UngroupedItemCard(
         }
         // 第327批：底部行口径与下方 bottomLine 同源——无进度摘要且有累计时长时底部报累计，进度行百分比文案收口。
         val bottomHasSpent327 = progress == null && item.spentMs > 0L
-        ProgressLine(progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.percentTextGatedByBottomSpent(percentOf(progress) ?: 0, bottomHasSpent327).isNotEmpty())
+        // 第393批：手动已读完状态传进度行与底部行（percentTextGated 仍只管无百分比时底行累计门控）
+        val readFinishedUngrouped393 = MediaEntry(item, progress).readState == MediaReadState.FINISHED
+        ProgressLine(progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.percentTextGatedByBottomSpent(percentOf(progress) ?: 0, bottomHasSpent327).isNotEmpty(), readFinished = readFinishedUngrouped393)
         if (item.type == MediaLibrary.TYPE_MANGA) {
             val mangaStats = MangaPageSpeed.statsOf(item.spentMs, progress?.value ?: 0L, progress?.total ?: 0L)
             val mangaLine = MangaPageSpeed.cardSummaryLine(mangaStats, percentOf(progress) != null)
@@ -2199,7 +2201,8 @@ private fun UngroupedItemCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             val rawBottomSummary = CardInfoDedup.visibleProgressSummary(progress?.let { progressSummary(it) }, percentOf(progress) != null)
             val bottomSummary = CardInfoDedup.finishedProgressSummary(rawBottomSummary, percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0))
-            val bottomText = CardInfoDedup.bottomLine(item.favorite, bottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
+            // 第393批：底部行在进度行无百分比文案且手动已读完时补已读完段（进度行已报或自动满百分不补）
+            val bottomText = CardInfoDedup.bottomLineWithRead393(item.favorite, readFinishedUngrouped393, CardInfoDedup.percentTextGatedByBottomSpent(percentOf(progress) ?: 0, bottomHasSpent327).isNotEmpty(), bottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
             if (CardInfoDedup.hasBottomLine(item.favorite, bottomSummary, item.spentMs)) {
                 Text(
                     bottomText,
@@ -2430,6 +2433,11 @@ private fun GroupItemCard(
         NoteSummaryText(item, subtitleFontSizeIndex)
         SizeText(item, subtitleFontSizeIndex)
         RecentOpenedText(item.lastOpenedAt, subtitleFontSizeIndex)
+        // 第393批：组内卡补标记行（收藏与手动已读完同文同序与主卡底行一致），进度条与百分比仍由主卡与继续卡承载、组内不加避免分叉
+        val groupMarkText393 = CardInfoDedup.groupMarkLine393(item.favorite, item.readOverride == true)
+        if (groupMarkText393.isNotEmpty()) {
+            Text(groupMarkText393, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 第 156 批：来源文字与封面角标重复显示，去其一（角标已常驻）
@@ -2706,7 +2714,7 @@ private fun percentOf(p: MediaProgress?): Int? {
 
 /** 卡片底部进度条（总量已知时）：显示百分比与“已读完”状态。 */
 @Composable
-private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX, showPercentText: Boolean = true) {
+private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX, showPercentText: Boolean = true, readFinished: Boolean = false) {
     val pct = percentOf(progress) ?: return
     Spacer(Modifier.height(4.dp))
     LinearProgressIndicator(
@@ -2715,11 +2723,15 @@ private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = 
     )
     Spacer(Modifier.height(2.dp))
     // 第327批：底部行已报累计时长（无进度摘要时）时，百分比文案同卡收口不重复报时长类信息；进度条本身保留。
-    Text(
-        if (showPercentText) CardInfoDedup.percentText(pct) else "",
-        fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-        color = if (CardInfoDedup.isFinished(pct)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    )
+    // 第393批：文案收口时不再渲染空 Text（空行下多占一行高）；手动已读完且百分比未满时报已读完三字与自动满百分口径可辨
+    val progressText393 = if (showPercentText) CardInfoDedup.progressLineText393(pct, readFinished) else ""
+    if (progressText393.isNotEmpty()) {
+        Text(
+            progressText393,
+            fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
+            color = if (CardInfoDedup.isFinished(pct) || readFinished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
+    }
 }
 
 /** 顶部工具条：搜索框 + 状态筛选 + 排序菜单 + 密度切换 + 统计行。 */
@@ -3157,15 +3169,19 @@ private fun ContinueCard(
         // 第371批：继续卡底部已以同源进度摘要报告时百分比文案收口（进度条保留），避免同卡双报同值
         val continueHasPct371 = percentOf(entry.progress) != null
         val continueHasSummary371 = !CardInfoDedup.visibleProgressSummary(entry.progress?.let { progressSummary(it) }, continueHasPct371).isNullOrBlank()
-        ProgressLine(entry.progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.continuePercentText371(percentOf(entry.progress) ?: 0, continueHasSummary371).isNotEmpty())
+        // 第393批：手动已读完传进度行底行同口径
+        val readFinishedContinue393 = entry.readState == MediaReadState.FINISHED
+        ProgressLine(entry.progress, subtitleFontSizeIndex, showPercentText = CardInfoDedup.continuePercentText371(percentOf(entry.progress) ?: 0, continueHasSummary371).isNotEmpty(), readFinished = readFinishedContinue393)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 第 106 批：与主卡片同口径——无收藏/进度/累计时不渲染底部行（原无条件 Text + "未开始" 占位每卡多空一行）
             val rawContinueSummary = CardInfoDedup.visibleProgressSummary(entry.progress?.let { progressSummary(it) }, percentOf(entry.progress) != null)
             val continueBottomSummary = CardInfoDedup.finishedProgressSummary(rawContinueSummary, percentOf(entry.progress) != null && CardInfoDedup.isFinished(percentOf(entry.progress) ?: 0))
-            if (CardInfoDedup.hasBottomLine(item.favorite, continueBottomSummary, item.spentMs)) {
+            // 第393批：手动已读完补段后底部行在无百分比文案时也需渲染（百分比已报时不补且不强渲染空行）
+            val continueBottomText393 = CardInfoDedup.bottomLineWithRead393(item.favorite, readFinishedContinue393, CardInfoDedup.continuePercentText371(percentOf(entry.progress) ?: 0, continueHasSummary371).isNotEmpty(), continueBottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) }
+            if (continueBottomText393.isNotEmpty()) {
                 Text(
-                    CardInfoDedup.bottomLine(item.favorite, continueBottomSummary, item.spentMs) { MediaLibraryQuery.formatSpent(it) },
+                    continueBottomText393,
                     fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

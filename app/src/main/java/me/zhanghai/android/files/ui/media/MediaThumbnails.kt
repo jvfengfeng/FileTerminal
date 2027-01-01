@@ -411,7 +411,8 @@ fun MediaThumbnail(
         when {
             bmp != null -> Image(
                 bitmap = bmp.asImageBitmap(),
-                contentDescription = title,
+                // 第393批：书架卡封面 showCoverTitle=false 时图片描述回空不与下方同名 CardTitle 双报（拼贴无下方标题仍以标题作描述）
+                contentDescription = me.zhanghai.android.files.ui.media.MediaCardInfoUi381.coverDescription393(title, showCoverTitle),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
