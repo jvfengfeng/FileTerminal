@@ -33,6 +33,22 @@ object VaultSearch {
         val kw = displayKeyword403(rawKeyword)
         return if (kw.isEmpty()) "在保险箱全部文件夹中按文件名搜索" else "没有找到匹配「" + kw + "」的文件。换个关键词，或返回浏览查看全部文件。"
     }
+    // Batch452 vault search field label pure logic; guide line no longer repeats file name only scope.
+    fun searchFieldLabel452(): String = "搜索文件名或标签"
+    // Batch452 vault search empty guide pure logic; empty keyword guides scope only, non-empty echoes keyword.
+    fun searchEmptyGuide452(rawKeyword: String?): String {
+        val kw452 = displayKeyword403(rawKeyword)
+        return if (kw452.isEmpty()) "在保险箱全部文件夹中搜索" else "没有找到匹配「" + kw452 + "」的文件。换个关键词，或返回浏览查看全部文件。"
+    }
+    // Batch452 hit row secondary line pure logic; long path keeps tail with leading ellipsis.
+    fun hitSecondaryLine452(pathLabel: String?, tagsText: String?): String {
+        val path452 = pathLabel?.trim().orEmpty()
+        val tags452 = tagsText?.trim().orEmpty()
+        val pathShown452 = if (path452.isEmpty()) "保险箱根目录" else if (path452.length <= 28) path452 else "…" + path452.substring(path452.length - 27)
+        return if (tags452.isEmpty()) pathShown452 else pathShown452 + " · " + tags452
+    }
+    // Batch452 hit node tags text pure logic; reuse normalized tags with overflow summary.
+    fun hitTagsText452(tags: Collection<String>?): String = VaultTags.tagOverflowSummary425(tags)
     fun searchEmptyHint(rawKeyword: String?): String {
         val kw = displayKeyword403(rawKeyword)
         return if (kw.isEmpty()) "输入关键词，在保险箱全部文件夹中按文件名搜索" else "没有找到匹配「" + kw + "」的文件。换个关键词，或返回浏览查看全部文件。"

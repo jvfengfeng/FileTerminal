@@ -942,7 +942,7 @@ private fun VaultBrowserScreen(
                             searchFieldValue = field
                             if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) searchQuery = field.text
                         },
-                        label = { Text("按文件名搜索保险箱") },
+                        label = { Text(VaultSearch.searchFieldLabel452()) },
                         singleLine = true,
                         trailingIcon = {
                             val showVaultClear403 = searchFieldValue.text.isNotEmpty()
@@ -956,14 +956,14 @@ private fun VaultBrowserScreen(
                     )
                     if (VaultSearch.normalizeKeyword(searchQuery).isEmpty()) {
                         Text(
-                            VaultSearch.searchEmptyGuideText403(searchQuery),
+                            VaultSearch.searchEmptyGuide452(searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     } else if (searchHits.isEmpty()) {
                         Text(
-                            VaultSearch.searchEmptyGuideText403(searchQuery),
+                            VaultSearch.searchEmptyGuide452(searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
@@ -995,7 +995,7 @@ private fun VaultBrowserScreen(
                                     // 第246批：命中行长名手动截断保留扩展名（Compose 省略截去尾段扩展名不利同前缀区分）
                                     Text(VaultSearch.displayHitName(hit.node.name), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        if (hit.pathLabel.isEmpty()) "保险箱根目录" else hit.pathLabel,
+                                        VaultSearch.hitSecondaryLine452(hit.pathLabel, VaultSearch.hitTagsText452(hit.node.tags)),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis
