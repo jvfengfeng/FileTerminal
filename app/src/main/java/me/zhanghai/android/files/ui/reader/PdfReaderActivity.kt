@@ -11,6 +11,7 @@ import me.zhanghai.android.files.library.ResponsiveLayout
 import me.zhanghai.android.files.library.DisplayScaleRules
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import me.zhanghai.android.files.library.A11yLabels
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding as layoutPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -727,17 +729,19 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     if (pdfOutline.isEmpty()) {
                         Text("这份 PDF 没有大纲/书签目录。可使用下方滑条或点「添加书签」记录页码。", color = MaterialTheme.colorScheme.onSurface)
                     } else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
-                        items(pdfOutline, key = { entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { entry ->
+                        itemsIndexed(pdfOutline, key = { _, entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { outlineIndex397, entry ->
                             // 第372批：目录当前条目高亮（与缩略图 365 批同口径：盖色加粗区分，不另加标记符重复报页码）
-                            val isOutlineCurrent372 = PdfOutline.isCurrent372(entry.pageIndex, currentPage) && pdfOutline.firstOrNull { PdfOutline.isCurrent372(it.pageIndex, currentPage) } != null && pdfOutline.indexOf(entry) == pdfOutline.indexOfFirst { PdfOutline.isCurrent372(it.pageIndex, currentPage) }
+                            // 第397批：目录当前判定收口——首条命中才亮（与第372批 indexOfFirst 口径等价）；标题当前加圆点标记并补行选中语义，长标题改单行省略防撑高
+                            val outlineFirstCurrentIndex397 = pdfOutline.indexOfFirst { PdfOutline.isCurrent372(it.pageIndex, currentPage) }
+                            val isOutlineCurrent372 = outlineIndex397 == outlineFirstCurrentIndex397
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(if (isOutlineCurrent372) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent).clickable {
                                 val target = PdfOutline.clampPage(entry.pageIndex, pageCount)
                                 currentPage = target
                                 pdfView?.jumpTo(target, false)
                                 showPdfOutline = false
-                            }.layoutPadding(start = PdfOutline.indentDp372(entry.depth).dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
+                            }.semantics { selected = isOutlineCurrent372 }.layoutPadding(start = PdfOutline.indentDp372(entry.depth).dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(entry.title, style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfOutlineFontSize.spOf(outlineFontSizeIndex).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(PdfOutline.currentTitleText397(entry.title, isOutlineCurrent372), style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfOutlineFontSize.spOf(outlineFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text("第 " + (entry.pageIndex + 1) + " 页", fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, fontWeight = if (isOutlineCurrent372) FontWeight.Bold else FontWeight.Normal, color = if (isOutlineCurrent372) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                 }
                             }
@@ -795,18 +799,20 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 AlertDialog(onDismissRequest = { showPdfBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
                     if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(list, key = { it.pageIndex }) { b ->
+                            // 第397批：书签当前判定先声明后用（与第372批当前尾标同口径），行选中语义与尾标共用同源判定
+                            val bookmarkIsCurrent397 = PdfBookmarks.isCurrent372(b, currentPage, pageCount)
+                            val bookmarkRestoredPage397 = PdfBookmarks.restorePage(b, pageCount)
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = PdfBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                                 // 第136批：点击落点走恢复页钳制（当前总页优先、自有总页回退），与行显示 restorePage/displayTotal 同口径
-                                val target = PdfBookmarks.restorePage(b, pageCount)
-                                currentPage = target
-                                pdfView?.jumpTo(target, false)
+                                currentPage = bookmarkRestoredPage397
+                                pdfView?.jumpTo(bookmarkRestoredPage397, false)
                                 showPdfBookmarks = false
-                            }.layoutPadding(vertical = 8.dp)) {
+                            }.semantics { selected = bookmarkIsCurrent397 }.layoutPadding(vertical = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     // 第372批：书签当前页标记与备注摘要省略口径——当前页在页码后加当前尾标，备注超限由 PdfBookmarkNote.summary 截断后以省略号收尾，行容器内完成不另占行
-                                    Text((if (PdfBookmarks.isCurrent372(b, currentPage, pageCount)) "当前 · " else "") + "第 " + (PdfBookmarks.restorePage(b, pageCount) + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text((if (bookmarkIsCurrent397) "当前 · " else "") + "第 " + (PdfBookmarks.restorePage(b, pageCount) + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }) { Text("备注") }
                                 TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }

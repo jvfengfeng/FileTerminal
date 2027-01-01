@@ -32,6 +32,8 @@ object PdfOutline {
     /** 大纲层级缩进总宽纯逻辑（dp）：基线 8dp 加每级 16dp，封顶 56dp。深层条目此前按深度线性加缩进可把标题挤出框外，封顶后深层同缩进、标题恒留可见宽。 */
     fun indentDp372(depth: Int): Int = (8 + depth.coerceAtLeast(0) * 16).coerceAtMost(56)
 
+    fun currentTitleText397(title: String, isCurrent: Boolean): String = if (isCurrent) "\u25cf " + title else title
+
     fun flatten(tree: List<OutlineNode>?, totalPages: Int): List<OutlineEntry> {
         if (tree.isNullOrEmpty()) return emptyList()
         val out = ArrayList<OutlineEntry>()
