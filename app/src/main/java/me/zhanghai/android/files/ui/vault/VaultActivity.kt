@@ -1256,8 +1256,10 @@ private fun VaultBrowserScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("将以下 ${pendingFiles.size} 项加密后移入保险箱，并删除原件：")
-                    Text(
-                        pendingFiles.take(6).joinToString("\n") { "· ${it.name}" } +
+                    // 第444批：顶部不再复述前6项文件名（与下方预检全量列表重复、长名硬裁无省略），只留预检列表一行作准绳
+                    val topNames444 = VaultImportCheck.topNames444(pendingFiles.map { it.name })
+                    if (topNames444.isNotEmpty()) Text(
+                        topNames444.joinToString("\n") { "· " + it } +
                             if (pendingFiles.size > 6) "\n· …" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1283,7 +1285,7 @@ private fun VaultBrowserScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = progress == null,
+                    enabled = progress == null && VaultImportCheck.canConfirm444(checkedEntries),
                     onClick = {
                         val toImport = pendingFiles.filterIndexed { idx, _ -> checkedEntries.getOrNull(idx)?.shouldImport == true }
                         val renameMap = pendingFiles.mapIndexedNotNull { idx, f ->

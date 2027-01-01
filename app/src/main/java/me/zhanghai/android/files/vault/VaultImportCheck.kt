@@ -169,7 +169,7 @@ object VaultImportCheck {
     fun lineOf(checked: Checked): String {
         val sizeText = if (checked.entry.isDirectory) "文件夹" else checked.entry.sizeBytes.coerceAtLeast(0L).toString() + " 字节"
         val actionText = if (checked.shouldImport) {
-            if (checked.importName != null && checked.importName != checked.entry.name) "编号为 " + checked.importName else "将导入"
+            if (checked.importName != null && checked.importName != checked.entry.name) "编号为 " + VaultBatchRename.truncatePreviewName406(checked.importName) else "将导入"
         } else {
             when (checked.issue) {
                 Issue.SAME_NAME -> "将跳过（同名）"
@@ -179,8 +179,14 @@ object VaultImportCheck {
                 Issue.OK -> "将跳过"
             }
         }
-        return checked.displayName + " · " + sizeText + " · " + checked.issue.label + " · " + actionText
+        return VaultBatchRename.truncatePreviewName406(checked.displayName) + " · " + sizeText + " · " + checked.issue.label + " · " + actionText
     }
+
+    // 第444批：导入确认弹窗顶部此前复述前6项文件名，与下方预检全量列表重复，且长名靠 maxLines 硬裁无省略号；删此冗余面后预检列表一行成唯一准绳，此口径保留为恒空以便回归锁死去重。
+    fun topNames444(names: List<String>): List<String> = emptyList()
+
+    // 第444批：确认按钮可点门控纯逻辑——预检为空或全部跳过时无事可做（旧口径点了空过一遍 ingest），与跳过列表同源；进行中与无输入两条既有门控仍在界面层，本函数只管预检面。
+    fun canConfirm444(checked: List<Checked>): Boolean = checked.any { it.shouldImport }
 
     /** 目录名是否为空白（界面层快速口径，底层判定见 issueOf）。 */
     fun isBlankName(name: String?): Boolean = name.isNullOrBlank() || name.lowercase(Locale.ROOT).isBlank()
