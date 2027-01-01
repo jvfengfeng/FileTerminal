@@ -16,8 +16,10 @@ class BmeBatch436TextEditorUiTest {
         assertEquals("GBK · 保存失败 · 未保存", TextEncodingRules.subtitleWithCap436("GBK", "error", true))
         assertEquals("windows-31j · 正在保存 · 未保存", TextEncodingRules.subtitleWithCap436("windows-31j", "running", true))
         assertEquals(24, TextEncodingRules.subtitleWithCap436("windows-31j", "running", true).length)
-        val capped = TextEncodingRules.subtitleWithCap436("very-long-charset-name-xyz", "running", true)
-        assertEquals("\u2026t-name-xyz · 正在保存 · 未保存", capped)
+        // CI #642：虚构编码名经 charsetOrDefault 回退 UTF-8（未知名先规范化），
+        // 改用 JDK 真实长规范名 x-windows-iso2022jp（19 字）才进截断分支：后 10 字加状态尾段共 24 字
+        val capped = TextEncodingRules.subtitleWithCap436("x-windows-iso2022jp", "running", true)
+        assertEquals("\u2026-iso2022jp · 正在保存 · 未保存", capped)
         assertEquals(24, capped.length)
         assertTrue(capped.endsWith("· 未保存"))
     }
