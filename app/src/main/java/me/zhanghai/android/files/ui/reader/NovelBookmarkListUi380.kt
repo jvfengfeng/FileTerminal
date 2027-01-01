@@ -31,4 +31,20 @@ object NovelBookmarkListUi380 {
     /** 行内备注摘要前缀：书签行与笔记行共用同一前缀判定（笔记行既有批注前缀与书签行备注前缀
      *  文案不同属既有分工，本批不改前缀文案，只锁定非空才渲染的同一门禁口径）。 */
     fun hasRowNote380(rawNote: String?): Boolean = !me.zhanghai.android.files.library.EntryNotes.normalize(rawNote).isEmpty()
+
+    // B429_CURRENT_CHAPTER_MARK
+    fun isCurrentChapter429(bookmarkChapterIndex: Int, currentChapterIndex: Int, chapterCount: Int): Boolean {
+        if (chapterCount <= 0) return false
+        val safeCount429 = chapterCount
+        val bookmarkSafe429 = bookmarkChapterIndex.coerceIn(0, safeCount429 - 1)
+        val currentSafe429 = currentChapterIndex.coerceIn(0, safeCount429 - 1)
+        return bookmarkSafe429 == currentSafe429
+    }
+
+    // B429_BOOKMARK_CHAPTER_TITLE
+    fun bookmarkChapterTitle429(rawTitle: String?, bookmarkChapterIndex: Int, chapterCount: Int): String {
+        val safeTitle429 = rawTitle?.trim().orEmpty()
+        if (safeTitle429.isNotEmpty()) return safeTitle429
+        return if (chapterCount <= 0) "" else "第 " + (bookmarkChapterIndex.coerceIn(0, chapterCount - 1) + 1) + " 章"
+    }
 }
