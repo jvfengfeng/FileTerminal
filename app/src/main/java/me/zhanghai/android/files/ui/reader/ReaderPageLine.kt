@@ -69,6 +69,23 @@ object ReaderPageLine {
         return if (tail.isEmpty()) head else head + " · " + tail
     }
 
+    // 第414批：切模式后底栏页码纯逻辑——进度基点由 currentPage 统一（单页与条漫逐页、双页跨页首页），
+    // 双页时页码行须显跨页区间而非仅首页（与滑杆按 spread 步进、保存按跨页进度第367批同口径）；
+    // 本函数 mask 掉 mode 的 perSpread 与 coverAlone 内部细节，只收当前页、总页与双页两尾巴参数供调用方拼区间。
+    fun pageLabelAfterModeSwitch414(currentPage: Int, total: Int, perSpread: Int, coverAlone: Boolean, remainingPagesLine: String, remainingTimeLine: String): String =
+        spreadPageLabel367(currentPage, total, perSpread, coverAlone, remainingPagesLine, remainingTimeLine)
+
+    // 第414批：方向感知页码气泡fraction纯逻辑——RTL 时拖动气泡位置镜像（从右起量），与双击翻页 zoneOf 的 RTL 镜像同口径，
+    // 避免 RTL 下拇指在右气泡贴左与翻页方向读反；fraction 钳 0..1，非 RTL 原样，total<=0 回 0。
+    fun bubbleFraction414(currentPage: Int, total: Int, rtl: Boolean): Float {
+        if (total <= 0) return 0f
+        val f = ((currentPage.coerceIn(0, total - 1) + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        return if (rtl) 1f - f else f
+    }
+
+    // 第414批：顶栏模式标签可见性纯逻辑（收口第266批口径）——设置面板开时抑制顶栏标签防同义双显，关面板后恢复。
+    fun shouldShowModeLabel414(mode: Int, settingsOpen: Boolean): Boolean = shouldShowModeLabel(mode, settingsOpen)
+
     /** 漫画顶栏溢出菜单项：导出本页与加入分组收进「更多」，收藏/书签列表/设置常驻。 */
     fun mangaTopOverflowKeys(): List<String> = listOf("导出本页", "加入分组")
 

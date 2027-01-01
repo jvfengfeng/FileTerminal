@@ -779,12 +779,14 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                         // 第266批：设置面板打开时顶栏模式标签与面板内当前模式按钮同义重复显示，面板在显期抑制顶栏标签
-                        if (ReaderPageLine.shouldShowModeLabel(mode, showSettings)) Text(
+                        // 第414批：标签经 shouldShowModeLabel414 收口（转发第266批口径），色由禁用灰改白与书名同权重可辨，补单行省略防长模式名挤压右侧钮
+                        if (ReaderPageLine.shouldShowModeLabel414(mode, showSettings)) Text(
                             text = ReaderPageLine.modeLabel(mode),
-                            color = Color(ContrastFix153.PLAYER_DISABLED_GRAY),
+                            color = Color.White,
                             fontSize = MangaTopBarFontSize.spOf(topBarFontSizeIndex).sp,
                             maxLines = 1,
-                            modifier = Modifier.padding(end = 4.dp)
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 4.dp).semantics { stateDescription = "当前模式 " + ReaderPageLine.modeLabel(mode) }
                         )
                         val currentHighlight = MangaHighlightPages.clampPage(currentPage, pageCount)
                         val isHighlightedNow = remember(bookmarkSeq, currentHighlight, pageCount) { MangaHighlightPages.containsPage(MediaLibrary.mangaBookmarksOf(key), currentHighlight, pageCount) }
@@ -841,7 +843,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         )
                         // 第358批：拖动态页码气泡以左右占位比例跟随拇指（fraction 由当前页与总页算，两端占位自然内缩防溢出，与 bubbleInsetDp 同口径）；松手即隐，与主行页码不同时双报
                         if (mangaPageDragging358 && total > 0) {
-                            val bubbleFractionM358 = ((currentPage + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            val bubbleFractionM358 = ReaderPageLine.bubbleFraction414(currentPage, total, rtl)
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.weight(bubbleFractionM358))
                                 Text(
@@ -875,7 +877,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             if (MangaPageLabel.shouldShow(pageLabelEnabled)) Text(
                                 // 第367批：双页显跨页区间页码、单页与条漫回落既有合并行
-                                ReaderPageLine.spreadPageLabel367(currentPage, total, mangaPerSpread367, coverAlone, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex))),
+                                ReaderPageLine.pageLabelAfterModeSwitch414(currentPage, total, mangaPerSpread367, coverAlone, RemainingPages.remainingLine(currentPage, total), MangaReadingTime.remainingLine(currentPage, total, MangaReadingTime.secondsPerPageOf(readingTimeIndex))),
                                 color = Color.White,
                                 fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
                                 maxLines = 1,
