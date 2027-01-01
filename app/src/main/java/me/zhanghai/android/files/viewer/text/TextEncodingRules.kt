@@ -58,6 +58,34 @@ object TextEncodingRules {
         return name
     }
 
+    // 第390批：编辑器状态行纯逻辑——副标题原只报编码名，保存中与失败时状态无处承载，
+    // 用户须靠顶栏保存图标灰化猜进度；此口径在编码名后以中点分隔追加状态短语，
+    // 就绪与成功回纯编码名（成功已有保存成功 Toast，分时不双报），长编码名由工具栏单行省略承载。
+    fun subtitleStateLine390(charsetName: String?, writeState: String?): String {
+        val base = subtitleLine(charsetName)
+        return when (writeState) {
+            "running" -> base + " · 正在保存"
+            "error" -> base + " · 保存失败"
+            else -> base
+        }
+    }
+
+    // 第390批：保存按钮状态描述纯逻辑——按钮禁用有就绪外三因（保存中防重、成功收尾、失败待改），
+    // 仅靠图标灰化屏幕阅读器读不出原因；此口径三态各报一短语，与 isReady 闸同源，
+    // 成功与就绪同报可点击（成功瞬间按钮随即回就绪，文案不引入新状态名）。
+    fun saveButtonStateDescription390(isReady: Boolean, isRunning: Boolean): String = when {
+        isRunning -> "正在保存"
+        isReady -> "可点击"
+        else -> "请稍候"
+    }
+
+    // 第390批：选区高亮对比度纯逻辑——主题 textColorHighlight 为不透明 colorPrimary，
+    // 叠在次要文本色上深浅主题均可辨且为系统选区口径；此口径仅声明保留不透明高亮，
+    // 禁止后续半透明高亮落盘（0.12f 半透底仅保险箱勾选背景用），编辑区走不透明主题色不变。
+    const val HIGHLIGHT_ALPHA_390: Int = 255
+
+    fun highlightUsesOpaque390(): Boolean = HIGHLIGHT_ALPHA_390 == 255
+
     // 第241批：加载错误短文案纯逻辑（与图片查看器第240批 errorShortText 同口径）。
     // errorText 原整串 throwable.toString() 上屏，长路径与堆摘要与顶栏信息重复且超长；
     // 此口径取首行、含斜杠只留末段、超 80 字截断、无消息只留简单类名、空回通用失败文案。

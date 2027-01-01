@@ -178,9 +178,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private fun onEncodingChanged(encoding: Charset) {
         updateEncodingMenuItems()
-        // 第241批：编码变更同步副标题，与菜单勾选同源不另设入口
+        // 第241批：编码变更同步副标题，与菜单勾选同源不另设入口；第390批：副标题兼报保存状态
         if (this::binding.isInitialized) {
-            binding.toolbar.subtitle = TextEncodingRules.subtitleLine(encoding.name())
+            binding.toolbar.subtitle = TextEncodingRules.subtitleStateLine390(encoding.name(), writeStateKey390())
         }
     }
 
@@ -239,7 +239,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // 第241批：标题经 displayTitle 手动截断（MaterialToolbar 无省略属性），长名保留扩展名单行，
         // 未改星号仍由 displayTitle 内单独维度拼接；编码副标题与子菜单勾选同源，单处显示当前编码
         requireActivity().title = TextEncodingRules.displayTitle(fileName, changed)
-        binding.toolbar.subtitle = TextEncodingRules.subtitleLine(viewModel.encoding.value.name())
+        // 第390批：副标题统一走状态行（编码加保存状态），标题星号仍只由 displayTitle 承载不双显
+        binding.toolbar.subtitle = TextEncodingRules.subtitleStateLine390(viewModel.encoding.value.name(), writeStateKey390())
     }
 
     private fun onReload() {
@@ -281,11 +282,24 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         }
     }
 
+    // 第390批：保存状态键纯逻辑映射（running 与 error 各一键，其余回 ready），供副标题状态行消费
+    private fun writeStateKey390(): String = when (viewModel.writeFileState.value) {
+        is ActionState.Running -> "running"
+        is ActionState.Error -> "error"
+        else -> "ready"
+    }
+
     private fun updateSaveMenuItem() {
         if (!this::menuBinding.isInitialized) {
             return
         }
-        menuBinding.saveItem.isEnabled = viewModel.writeFileState.value.isReady
+        val writeState = viewModel.writeFileState.value
+        menuBinding.saveItem.isEnabled = writeState.isReady
+        // 第390批：保存图标状态描述与副标题状态同步刷新（禁用三因可读、进度可见）
+        menuBinding.saveItem.contentDescription = TextEncodingRules.saveButtonStateDescription390(writeState.isReady, writeState is ActionState.Running)
+        if (this::binding.isInitialized) {
+            binding.toolbar.subtitle = TextEncodingRules.subtitleStateLine390(viewModel.encoding.value.name(), writeStateKey390())
+        }
     }
 
     @Parcelize
