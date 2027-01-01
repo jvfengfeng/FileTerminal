@@ -1714,7 +1714,9 @@ private fun SmartGroupCard(group: SmartGroups.Group, onClick: () -> Unit) {
         Text(
             group.count.toString() + " 项 · " + group.subtitle,
             fontSize = SubtitleFontSize.spOf(SubtitleFontSize.DEFAULT_INDEX).sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1835,7 +1837,7 @@ private fun GroupDetail(
                 ) {
                     val detailFinished = GroupStats.scopedCounts(MediaLibraryQuery.entries(items, MediaLibrary.progresses(group.type, scope)), scope).finished
                     Text(
-                        "${group.name}（" + GroupStats.lineOf(GroupStats.Count(items.size, detailFinished)) + "）",
+                        GroupStats.groupDetailTitle426(group.name, GroupStats.Count(items.size, detailFinished)),
                         style = MaterialTheme.typography.titleMedium,
                         fontSize = GroupHeaderFontSize.spOf(groupHeaderFontSizeIndexDetail).sp,
                         modifier = Modifier.weight(1f),
@@ -2353,7 +2355,7 @@ private fun GroupFolderCard(
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "共${itemCount}本" + if (finishedCount > 0) " · 已读完 $finishedCount" else "",
+                GroupStats.groupCardLine426(GroupStats.Count(itemCount.coerceAtLeast(0), finishedCount.coerceAtLeast(0))),
                 fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)

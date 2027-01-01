@@ -27,4 +27,14 @@ object GroupStats {
     /** 完整文案：总数 · 已读完数 · 完成率；无条目只显示总数。 */
     fun summaryLine(c: Count): String =
         if (c.total <= 0) "共 0 项" else lineOf(c) + " · " + String.format(Locale.ROOT, "%d%%", percentOf(c))
+
+    // B426_GROUP_CARD_LINE
+    fun groupCardLine426(c: Count): String = lineOf(c)
+
+    // B426_GROUP_DETAIL_TITLE
+    fun groupDetailTitle426(name: String, c: Count): String {
+        val safeName426 = name.trim()
+        val base426 = if (safeName426.isEmpty()) "分组" else safeName426
+        return base426 + "（" + lineOf(c) + "）"
+    }
 }
