@@ -88,6 +88,20 @@ object FileJobNotificationRules {
         return Pair(total, held.coerceIn(0, total))
     }
 
+    // B438_ERROR_NAME：错误对话框文件名纯逻辑——第346批已钳异常详情120字但多数错误弹窗调用方仍直拼
+    // getFileName 原名与 e.toString() 全串，长名与长异常撑高弹窗；此口径委托既有二十八字截断保扩展名，
+    // 供全部 showErrorDialog 标题与正文文件名参数统一走（短名与恰界原样，空回空串）。
+    fun errorDisplayName438(name: String?): String = displaySourceName(name)
+
+    // B438_APPLY_ALL_LABEL：冲突弹窗应用于全部按钮回显纯逻辑——勾选已勾与否原仅勾选框自身可见，
+    // 正钮（替换/合并）与负钮（跳过）不回显作用范围，点了全部与仅当前分不清；此口径勾选时基础钮文
+    // 后加分隔与全部后缀（后缀文案由调用方以既有资源传入），改名态忽略勾选恒回基础文，空白不悬空分隔。
+    fun conflictButtonLabel438(baseLabel: String?, applyAll: Boolean, hasNewName: Boolean, allSuffix: String?): String {
+        val base438 = baseLabel?.trim().orEmpty()
+        val suffix438 = allSuffix?.trim().orEmpty()
+        return if (applyAll && !hasNewName && base438.isNotEmpty() && suffix438.isNotEmpty()) base438 + " · " + suffix438 else base438
+    }
+
     // 第250批：通知标题长名纯逻辑。单文件标题同时拼源名与目标目录名，长源名全量进标题使标题行
     // 省略截去尾段目标目录名不可分任务去向；此口径只截源名（省略号开头保留短扩展名，与第246批命中名同口径），
     // 目标名由调用方原样保留在标题尾段；短名与恰界原样，空名回空串。

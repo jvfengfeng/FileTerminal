@@ -603,7 +603,7 @@ private fun FileJob.checkDestinationSpace(targetDirectory: Path, neededBytes: Lo
     if (!FileJobSpaceRules.isSpaceInsufficient(neededBytes, availableBytes)) return
     val message = FileJobSpaceRules.insufficientSpaceMessage(neededBytes, availableBytes)
     showErrorDialog(
-        getString(R.string.file_job_copy_error_title_format, getFileName(targetDirectory)),
+        getString(R.string.file_job_copy_error_title_format, FileJobNotificationRules.errorDisplayName438(getFileName(targetDirectory))),
         message,
         null,
         false,
@@ -1241,7 +1241,7 @@ private fun FileJob.delete(path: Path, transferInfo: TransferInfo?, actionAllInf
             val result = showErrorDialog(
                 getString(R.string.file_job_delete_error_title),
                 getString(
-                    R.string.file_job_delete_error_message_format, getFileName(path), e.toString()
+                    R.string.file_job_delete_error_message_format, FileJobNotificationRules.errorDisplayName438(getFileName(path)), FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 true,
@@ -1538,9 +1538,9 @@ private fun FileJob.copyOrMove(
                     R.string.file_job_copy_error_title_format,
                     R.string.file_job_extract_error_title_format,
                     R.string.file_job_move_error_title_format
-                ), getFileName(source)
+                ), FileJobNotificationRules.errorDisplayName438(getFileName(source))
             ),
-            FileJobSpaceRules.fat32LimitMessage(getFileName(source)),
+            FileJobSpaceRules.fat32LimitMessage(FileJobNotificationRules.errorDisplayName438(getFileName(source))),
             null,
             false,
             null,
@@ -1681,14 +1681,14 @@ private fun FileJob.copyOrMove(
                         R.string.file_job_copy_error_title_format,
                         R.string.file_job_extract_error_title_format,
                         R.string.file_job_move_error_title_format
-                    ), getFileName(source)
+                    ), FileJobNotificationRules.errorDisplayName438(getFileName(source))
                 ),
                 getString(
                     type.getResourceId(
                         R.string.file_job_copy_error_message_format,
                         R.string.file_job_extract_error_message_format,
                         R.string.file_job_move_error_message_format
-                    ), getFileName(targetParent), e.toString()
+                    ), FileJobNotificationRules.errorDisplayName438(getFileName(targetParent)), FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(target, e),
                 true,
@@ -1854,10 +1854,10 @@ private fun FileJob.rename(path: Path, newPath: Path) {
                 }
             }
             val result = showErrorDialog(
-                getString(R.string.file_job_rename_error_title_format, getFileName(path)),
+                getString(R.string.file_job_rename_error_title_format, FileJobNotificationRules.errorDisplayName438(getFileName(path))),
                 getString(
-                    R.string.file_job_rename_error_message_format, getFileName(newPath),
-                    e.toString()
+                    R.string.file_job_rename_error_message_format, FileJobNotificationRules.errorDisplayName438(getFileName(newPath)),
+                    FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 false,
@@ -1988,7 +1988,7 @@ private fun FileJob.restoreSeLinuxContext(
                 getString(R.string.file_job_restore_selinux_context_error_title),
                 getString(
                     R.string.file_job_restore_selinux_context_error_message_format,
-                    getFileName(path), e.toString()
+                    FileJobNotificationRules.errorDisplayName438(getFileName(path)), FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 true,
@@ -2106,10 +2106,10 @@ private fun FileJob.setGroup(
                 }
             }
             val result = showErrorDialog(
-                getString(R.string.file_job_set_group_error_title_format, getFileName(path)),
+                getString(R.string.file_job_set_group_error_title_format, FileJobNotificationRules.errorDisplayName438(getFileName(path))),
                 getString(
                     R.string.file_job_set_group_error_message_format, getPrincipalName(group),
-                    e.toString()
+                    FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 true,
@@ -2249,10 +2249,10 @@ private fun FileJob.setMode(
                 }
             }
             val result = showErrorDialog(
-                getString(R.string.file_job_set_mode_error_title_format, getFileName(path)),
+                getString(R.string.file_job_set_mode_error_title_format, FileJobNotificationRules.errorDisplayName438(getFileName(path))),
                 getString(
                     R.string.file_job_set_mode_error_message_format, mode.toModeString(),
-                    e.toString()
+                    FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 true,
@@ -2366,10 +2366,10 @@ private fun FileJob.setOwner(
                 }
             }
             val result = showErrorDialog(
-                getString(R.string.file_job_set_owner_error_title_format, getFileName(path)),
+                getString(R.string.file_job_set_owner_error_title_format, FileJobNotificationRules.errorDisplayName438(getFileName(path))),
                 getString(
                     R.string.file_job_set_owner_error_message_format, getPrincipalName(owner),
-                    e.toString()
+                    FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 true,
@@ -2492,11 +2492,11 @@ private fun FileJob.setSeLinuxContext(
             }
             val result = showErrorDialog(
                 getString(
-                    R.string.file_job_set_selinux_context_error_title_format, getFileName(path)
+                    R.string.file_job_set_selinux_context_error_title_format, FileJobNotificationRules.errorDisplayName438(getFileName(path))
                 ),
                 getString(
                     R.string.file_job_set_selinux_context_error_message_format, seLinuxContext,
-                    e.toString()
+                    FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(path, e),
                 true,
@@ -2579,9 +2579,9 @@ private fun FileJob.write(file: Path, content: ByteArray): Boolean {
                 }
             }
             val result = showErrorDialog(
-                getString(R.string.file_job_write_error_title, getFileName(file)),
+                getString(R.string.file_job_write_error_title, FileJobNotificationRules.errorDisplayName438(getFileName(file))),
                 getString(
-                    R.string.file_job_write_error_message_format, getFileName(file), e.toString()
+                    R.string.file_job_write_error_message_format, FileJobNotificationRules.errorDisplayName438(getFileName(file)), FileJobNotificationRules.jobErrorDetail346(e.toString())
                 ),
                 getReadOnlyFileStore(file, e),
                 false,

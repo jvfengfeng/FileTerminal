@@ -198,6 +198,7 @@
     <string name="file_job_remount_loading_format">正在重新挂载“%1$s”为读写模式…</string>
     <string name="file_job_remount_success_format">“%1$s”已被重新挂载为读写模式</string>
     <string name="file_job_action_all">应用此操作到所有文件</string>
+    <string name="file_job_action_all_short">全部</string>
 
     <string name="file_open_apk_title_format">安装或查看“%1$s”？</string>
     <string name="file_open_apk_message">这个文件是一个 Android 安装包。您想要安装它，还是查看它的内容？</string>

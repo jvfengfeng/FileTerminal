@@ -116,15 +116,26 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 }
                 val targetFileName = targetFile.path.fileName.toString()
                 binding.nameEdit.setTextWithSelection(targetFileName)
+                // B438：应用于全部勾选回显到正钮与跳过钮（替换/跳过 · 全部），改名态自动取消勾选后回显消失
+                fun refreshConflictButtonLabels438() {
+                    // B438：恢复勾选态程序化赋值发生在 dialog 创建前，钮尚不存在时跳过（显示后经 watcher/勾选再刷）
+                    val dialogButtons438 = dialog ?: return
+                    val hasNewName438 = hasNewName()
+                    val allSuffix438 = getString(R.string.file_job_action_all_short)
+                    val positiveButton438 = dialogButtons438.requireViewByIdCompat<Button>(android.R.id.button1)
+                    val positiveBase438 = getString(if (hasNewName438) R.string.rename else positiveButtonRes)
+                    positiveButton438.text = FileJobNotificationRules.conflictButtonLabel438(positiveBase438, binding.allCheck.isChecked, hasNewName438, allSuffix438)
+                    val negativeButton438 = dialogButtons438.requireViewByIdCompat<Button>(android.R.id.button2)
+                    negativeButton438.text = FileJobNotificationRules.conflictButtonLabel438(getString(R.string.skip), binding.allCheck.isChecked, hasNewName438, allSuffix438)
+                }
+                binding.allCheck.setOnCheckedChangeListener { _, _ -> refreshConflictButtonLabels438() }
                 binding.nameEdit.doAfterTextChanged {
                     val hasNewName = hasNewName()
                     binding.allCheck.isEnabled = !hasNewName
                     if (hasNewName) {
                         binding.allCheck.isChecked = false
                     }
-                    val positiveButton = requireDialog()
-                        .requireViewByIdCompat<Button>(android.R.id.button1)
-                    positiveButton.setText(if (hasNewName) R.string.rename else positiveButtonRes)
+                    refreshConflictButtonLabels438()
                 }
                 binding.nameLayout.setEndIconOnClickListener {
                     binding.nameEdit.setTextWithSelection(targetFileName)
@@ -132,6 +143,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 if (savedInstanceState != null) {
                     binding.allCheck.isChecked = savedInstanceState.getState<State>().isAllChecked
                 }
+                // B438：旋转恢复勾选态后钮已建（create 已返回前经 watcher 刷新由 onStart 补刷一次）
+                binding.root.post { runCatching { refreshConflictButtonLabels438() } }
             }
             .setPositiveButton(positiveButtonRes, ::onDialogButtonClick)
             .setNegativeButton(R.string.skip, ::onDialogButtonClick)
