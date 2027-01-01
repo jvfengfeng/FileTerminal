@@ -1934,15 +1934,21 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             val indexSrc = File(snapshotDir, INDEX_FILE)
             val blobFiles = File(snapshotDir, BLOBS_DIR).listFiles { f -> f.isFile && f.name.endsWith(".bin") }?.sortedBy { it.name } ?: emptyList()
             val srcFiles = listOf(headerSrc, indexSrc) + blobFiles
+            // 第382批：导出进度 done 此前只报当前文件内已读字节（sha256OfFile 每文件从零计数），
+            // 界面 fraction = done/total 每换一个文件就跌回近零、进度条来回跳；此口径先算总量、回调报累计已完成字节
+            val grandTotal = totalBytesOf(srcFiles)
+            var hashedBytes = 0L
             for (src in srcFiles) {
                 if (isCancelled()) {
                     runCatching { tmpZip.delete() }
                     return BackupExportResult.Cancelled
                 }
                 val rel = if (src == headerSrc) HEADER_FILE else if (src == indexSrc) INDEX_FILE else "b/${src.name}"
-                val (hash, size) = sha256OfFile(src) { done -> onProgress(BackupProgress(done, totalBytesOf(srcFiles), rel)) }
+                val baseBytes = hashedBytes
+                val (hash, size) = sha256OfFile(src) { done -> onProgress(BackupProgress(baseBytes + done, grandTotal, rel)) }
                 files.add(VaultBackupRules.EntryInfo(rel, size, hash))
                 total += size
+                hashedBytes += size
             }
             val manifest = VaultBackupRules.Manifest(
                 formatVersion = VaultBackupRules.FORMAT_VERSION,

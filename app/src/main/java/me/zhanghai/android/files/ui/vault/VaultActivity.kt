@@ -577,6 +577,9 @@ private fun VaultBrowserScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         // 第 111 批：校验/导出/导入互斥，运行中再次选文件直接拒绝（不覆盖 backupCancelRequested/进度状态）
         if (!VaultTaskGuard.canValidateBackup(backupBusyText)) return@rememberLauncherForActivityResult
+        // 第382批：校验与导入均无字节回调，此前同一 busy 状态残留上次导出的 done/total，
+        // 校验期 fraction 会沿用旧值误显百分比；开工前统一清零走不确定型进度条
+        backupBusyDone = 0L; backupBusyTotal = 0L
         backupBusyText = "正在校验备份完整性…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -2034,6 +2037,7 @@ private fun VaultBrowserScreen(
                     showImportConfirm = false
                     val src = pendingImportFile ?: return@TextButton
                     backupCancelRequested = false; backupCancelling = false
+                    backupBusyDone = 0L; backupBusyTotal = 0L
                     backupBusyText = "正在导入备份…"
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { VaultManager.applyBackupImport(src) { backupCancelRequested } }
