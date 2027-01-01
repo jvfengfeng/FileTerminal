@@ -33,6 +33,9 @@ import me.zhanghai.android.files.file.fileSize
 import me.zhanghai.android.files.file.formatShort
 import me.zhanghai.android.files.file.iconRes
 import me.zhanghai.android.files.file.isApk
+import me.zhanghai.android.files.file.isAudio
+import me.zhanghai.android.files.file.isImage
+import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.provider.archive.ArchiveLimits
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.isEncrypted
@@ -384,25 +387,34 @@ class FileListAdapter(
         }
         // 第243批：归档条目名只显末段（全相对路径行内截断不可读），普通路径原名不变
         holder.nameText.text = if (path.isArchivePath) ArchiveLimits.displayListEntryName338(file.name) else file.name
-        holder.descriptionText?.text = if (isDirectory) {
-            // 第391批：归档加密目录补文字标记（二字，与加密文件行同口径），普通目录与非归档目录仍回空由 AutoGoneTextView 自动隐藏，不以 0 项冒充未知
-            if (path.isArchivePath) {
-                ArchiveLimits.directoryDescription391(attributes.isEncrypted()).ifEmpty { null }
+        holder.descriptionText?.text = run {
+            val descContext419 = holder.descriptionText!!.context
+            val lastMod419 = attributes.lastModifiedTime().toInstant().formatShort(descContext419)
+            val size419 = attributes.fileSize.formatHumanReadable(descContext419)
+            val sep419 = descContext419.getString(R.string.file_item_description_separator)
+            val desc419 = FileItemDescription.gridDescription419(isDirectory, path.isArchivePath, attributes.isEncrypted(), lastMod419, size419, sep419)
+            if (desc419.isEmpty()) null else desc419
+        }
+        holder.typeBadgeImage?.apply {
+            val isVideo419 = file.mimeType.isVideo
+            val isImage419 = file.mimeType.isImage
+            val isAudio419 = file.mimeType.isAudio
+            val showType419 = FileItemDescription.shouldShowTypeBadge419(isDirectory, isImage419, isVideo419, isAudio419, supportsThumbnail)
+            isVisible = showType419
+            if (showType419) {
+                val kind419 = FileItemDescription.typeBadgeDrawable419(isVideo419, isImage419, isAudio419)
+                setImageResource(when (kind419) {
+                    "video" -> R.drawable.file_item_type_video_badge
+                    "image" -> R.drawable.file_item_type_image_badge
+                    else -> R.drawable.file_item_type_audio_badge
+                })
+                contentDescription = when (kind419) {
+                    "video" -> "视频文件"
+                    "image" -> "图片文件"
+                    else -> "音频文件"
+                }
             } else {
-                null
-            }
-        } else {
-            val context = holder.descriptionText!!.context
-            val lastModificationTime = attributes.lastModifiedTime().toInstant()
-                .formatShort(context)
-            val size = attributes.fileSize.formatHumanReadable(context)
-            val descriptionSeparator = context.getString(R.string.file_item_description_separator)
-            // 第243批：归档加密条目描述追加加密标记与锁图标并行可分，普通条目与非归档口径不变
-            if (path.isArchivePath) {
-                ArchiveLimits.fileDescription(lastModificationTime, size, descriptionSeparator, attributes.isEncrypted())
-            } else {
-                // 第 106 批：过滤空段再拼接，时间/大小为空时不留悬空分隔符
-                FileItemDescription.join(listOf(lastModificationTime, size), descriptionSeparator)
+                setImageDrawable(null)
             }
         }
         val isArchivePath = path.isArchivePath
@@ -555,6 +567,7 @@ class FileListAdapter(
         val thumbnailImage: ImageView,
         val appIconBadgeImage: ImageView,
         val badgeImage: ImageView,
+        val typeBadgeImage: ImageView?,
         val nameText: TextView,
         val descriptionText: TextView?,
         val menuButton: ImageButton
@@ -570,6 +583,7 @@ class FileListAdapter(
             binding.thumbnailImage,
             binding.appIconBadgeImage,
             binding.badgeImage,
+            null,
             binding.nameText,
             binding.descriptionText,
             binding.menuButton
@@ -586,8 +600,9 @@ class FileListAdapter(
             binding.thumbnailImage,
             binding.appIconBadgeImage,
             binding.badgeImage,
+            binding.typeBadgeImage,
             binding.nameText,
-            null,
+            binding.descriptionText,
             binding.menuButton
         )
 

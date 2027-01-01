@@ -60,9 +60,23 @@
             android:duplicateParentState="true" />
     </me.zhanghai.android.files.ui.AspectRatioFrameLayout>
 
+    <me.zhanghai.android.files.ui.AutoGoneTextView
+        android:id="@+id/descriptionText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/screen_edge_margin"
+        android:layout_marginEnd="@dimen/screen_edge_margin"
+        android:layout_marginTop="4dp"
+        android:duplicateParentState="true"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textAppearance="?textAppearanceListItemSecondary"
+        android:textColor="?android:textColorSecondary" />
+
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/single_line_list_item_height"
+        android:layout_height="wrap_content"
         android:layout_marginBottom="@dimen/screen_edge_margin_minus_8dp"
         android:duplicateParentState="true"
         android:gravity="center_vertical"
@@ -88,19 +102,24 @@
                 android:id="@+id/appIconBadgeImage"
                 android:layout_width="@dimen/badge_size_plus_1dp"
                 android:layout_height="@dimen/badge_size_plus_1dp"
-                android:layout_gravity="end|bottom"
-                android:layout_marginStart="-0.5dp"
+                android:layout_gravity="end|top"
                 android:layout_marginEnd="-0.5dp"
                 android:layout_marginTop="-0.5dp"
-                android:layout_marginBottom="-0.5dp"
                 android:duplicateParentState="true" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
                 android:id="@+id/badgeImage"
                 android:layout_width="@dimen/badge_size"
                 android:layout_height="@dimen/badge_size"
-                android:layout_gravity="end|bottom"
+                android:layout_gravity="end|top"
                 android:background="@drawable/badge_background_18dp"
+                android:duplicateParentState="true" />
+
+            <me.zhanghai.android.files.ui.DisabledAlphaImageView
+                android:id="@+id/typeBadgeImage"
+                android:layout_width="@dimen/badge_size"
+                android:layout_height="@dimen/badge_size"
+                android:layout_gravity="end|bottom"
                 android:duplicateParentState="true" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
