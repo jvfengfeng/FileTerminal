@@ -43,6 +43,14 @@ object FileJobNotificationRules {
     // 第243批：本地解压进度通知文本纯逻辑。原以「idx/总数 + 相对路径全量」拼文本，标题已含归档名与目标目录名，
     // 长相对路径使单行通知不可见且与标题目录信息重复；此口径文本仅保留当前条目末段名（相对路径尾段），
     // 计数仍由通知进度条的 max/progress 承载不另拼文本避免同数双显，空名回退空串不悬空分隔。
+    // Batch450 extract progress entry name display pure logic; long last segment keeps extension tail visible.
+    fun extractProgressText450(relativePath: String?): String {
+        val tail450 = extractProgressText(relativePath)
+        if (tail450.isEmpty()) return ""
+        return displaySourceName(tail450)
+    }
+    // Batch450 archive password input gate pure logic; password value itself is never logged or persisted.
+    fun passwordInputNotice450(passwordLength: Int): String = if (passwordLength <= 0) "空密码不可继续，请输入密码" else ""
     fun extractProgressText(relativePath: String?): String {
         val raw = relativePath.orEmpty().replace('\\', '/').trim('/')
         if (raw.isEmpty()) return ""
