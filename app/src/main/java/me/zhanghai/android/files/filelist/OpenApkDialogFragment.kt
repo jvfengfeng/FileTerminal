@@ -13,6 +13,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.FileItem
+import me.zhanghai.android.files.filejob.FileJobNotificationRules
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.putArgs
@@ -26,6 +27,7 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return MaterialAlertDialogBuilder(requireContext(), theme)
+            .setTitle(getString(R.string.file_open_apk_title_format, FileJobNotificationRules.displaySourceName(args.file.path.name)))
             .setMessage(R.string.file_open_apk_message)
             .setPositiveButton(R.string.install) { _, _ -> listener.installApk(args.file) }
             // While semantically incorrect, this places the two most expected actions side by side.

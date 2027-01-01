@@ -45,7 +45,7 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
         // 第148批：按类型打开只读，写权限仅编辑意图另授。
         val intent = args.path.fileProviderUri.createViewIntent(mimeType)
             .apply { extraPath = args.path }
-            .withChooser()
+            .withChooser(me.zhanghai.android.files.util.ShareAccessRules.chooserTitle404(args.path.name?.toString(), 1))
         startActivitySafe(intent)
         finish()
     }

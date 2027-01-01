@@ -90,6 +90,14 @@ object ShareAccessRules {
         return shareTitleEllipsized(full)
     }
 
+    // 第404批：系��选择器标题纯逻辑——打开方式与按类型打开此前均以空标题起选择器（仅显示系统默认打开方式字样），
+    // 用户在选择器里看不到目标文件名，与分享标题（第292批取首文件名经 shareTitle 截断）口径不一致。
+    // 本口径有文件名时走 shareTitle 单文件截断（保扩展名第344批），无名（空、空白、纯控制字符）回退系统默认文案「打开方式」共四字，不伪造文件名。
+    fun chooserTitle404(firstName: String?, totalCount: Int): String {
+        val title = shareTitle(firstName, totalCount)
+        return title.ifEmpty { "打开方式" }
+    }
+
     /** 标题单行截断（纯）：不超上限原样，超长保留前 23 字加省略号共 24 字；空返空不伪造标题。 */
     fun shareTitleEllipsized(title: String?): String {
         val text = title.orEmpty()

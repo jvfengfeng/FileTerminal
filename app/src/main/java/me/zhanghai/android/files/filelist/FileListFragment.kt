@@ -1817,6 +1817,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 .let {
                     if (withChooser) {
                         it.withChooser(
+                            me.zhanghai.android.files.util.ShareAccessRules.chooserTitle404(path.name, 1),
                             EditFileActivity::class.createIntent()
                                 .putArgs(EditFileActivity.Args(path, mimeType)),
                             OpenFileAsDialogActivity::class.createIntent()

@@ -48,6 +48,7 @@ import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.navigation.BookmarkEntryRules
 import me.zhanghai.android.files.filelist.OpenFileAsDialogActivity
 import me.zhanghai.android.files.filelist.OpenFileAsDialogFragment
+import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.provider.archive.archiveFile
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveWriter
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
@@ -1768,6 +1769,7 @@ class OpenFileJob(
                 .let {
                     if (withChooser) {
                         it.withChooser(
+                            me.zhanghai.android.files.util.ShareAccessRules.chooserTitle404(file.name?.toString(), 1),
                             OpenFileAsDialogActivity::class.createIntent()
                                 .putArgs(OpenFileAsDialogFragment.Args(file))
                         )
