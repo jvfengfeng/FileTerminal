@@ -66,4 +66,18 @@ object VaultTags {
         if (kw.isEmpty()) return false
         return tags.orEmpty().any { normalizeOne(it).contains(kw) }
     }
+
+    // B425_TAG_OVERFLOW_SUMMARY
+    fun tagOverflowSummary425(raw: Collection<String>?): String {
+        val tags425 = normalizeAll(raw)
+        if (tags425.size <= 3) return tagsText425(tags425)
+        val head425 = tags425.take(3).joinToString(" ") { "#" + it }
+        return head425 + " …共" + tags425.size + "个"
+    }
+
+    // B425_TAGS_TEXT
+    fun tagsText425(tags: List<String>): String {
+        if (tags.isEmpty()) return ""
+        return tags.joinToString(" ") { "#" + it }
+    }
 }

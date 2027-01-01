@@ -112,4 +112,11 @@ object VaultRowInfo {
 
     /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
     fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
+
+    // B425_SECONDARY_LINE
+    fun secondaryLine425(tags: List<String>, note: String): String {
+        val tagText425 = VaultTags.tagOverflowSummary425(tags)
+        if (tagText425.isNotEmpty()) return tagText425
+        return note.trim()
+    }
 }

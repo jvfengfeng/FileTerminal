@@ -2341,7 +2341,7 @@ private fun VaultNodeRow(
             val normalizedTags = remember(node.id, node.tags) { VaultTags.normalizeAll(node.tags) }
             val normalizedNote = remember(node.id, node.note) { VaultTags.normalizeNote(node.note) }
             if (VaultRowInfo.hasSecondaryLine(normalizedTags, normalizedNote)) {
-                val secondaryText = VaultRowInfo.secondaryLine(normalizedTags, normalizedNote)
+                val secondaryText = VaultRowInfo.secondaryLine425(normalizedTags, normalizedNote)
                 val secondaryIsTags = VaultRowInfo.tagsText(normalizedTags).isNotEmpty()
                 Text(
                     secondaryText,
