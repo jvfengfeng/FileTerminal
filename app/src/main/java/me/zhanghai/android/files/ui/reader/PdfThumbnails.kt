@@ -88,6 +88,10 @@ object PdfThumbnails {
     // 第365批：缩略图当前页边框门控纯逻辑。当前格仅以底色 alpha 与蓝色页码字标识（267批去勾后仅剩两通道且底色 0.35 与 0.18 邻近难分），
     // 此口径当前格才开主题边框（调用方以 border 2dp 承接）、非当前格恒关，非法页码回当前页布尔同 thumbLabel 口径。
     fun thumbIsHighlighted365(pageIndex: Int, currentPage: Int): Boolean = pageIndex == currentPage
+
+    // B430_THUMB_SELECTED_DESC
+    fun thumbSelectedDesc430(pageIndex: Int, isCurrent: Boolean): String =
+        if (isCurrent) "第 " + (pageIndex + 1) + " 页，当前页" else "第 " + (pageIndex + 1) + " 页"
     /** 简单 LRU 模拟：与生产 LruCache 同口径（按页数上限淘汰最久未用）。 */
     class LruSim(private val maxPages: Int) {
         private val order = ArrayList<Int>()

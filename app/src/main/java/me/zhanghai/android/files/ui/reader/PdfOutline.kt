@@ -34,6 +34,20 @@ object PdfOutline {
 
     fun currentTitleText397(title: String, isCurrent: Boolean): String = if (isCurrent) "\u25cf " + title else title
 
+    // B430_PAGE_LINE
+    fun pageLine430(entryPageIndex: Int, isCurrent: Boolean): String {
+        val base430 = "第 " + (entryPageIndex + 1) + " 页"
+        return if (isCurrent) base430 + "（当前）" else base430
+    }
+
+    // B430_DISPLAY_TITLE
+    fun displayTitle430(rawTitle: String?, flattenTitle: String?): String {
+        val safeRaw430 = rawTitle?.trim().orEmpty()
+        if (safeRaw430.isNotEmpty()) return safeRaw430
+        val safeFlat430 = flattenTitle?.trim().orEmpty()
+        return safeFlat430.ifEmpty { UNTITLED }
+    }
+
     fun flatten(tree: List<OutlineNode>?, totalPages: Int): List<OutlineEntry> {
         if (tree.isNullOrEmpty()) return emptyList()
         val out = ArrayList<OutlineEntry>()

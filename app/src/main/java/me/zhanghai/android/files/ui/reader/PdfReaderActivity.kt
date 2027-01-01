@@ -12,6 +12,7 @@ import me.zhanghai.android.files.library.DisplayScaleRules
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import me.zhanghai.android.files.library.A11yLabels
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -745,7 +746,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }.semantics { selected = isOutlineCurrent372 }.layoutPadding(start = PdfOutline.indentDp372(entry.depth).dp, top = 8.dp, bottom = 8.dp, end = 8.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     Text(PdfOutline.currentTitleText397(entry.title, isOutlineCurrent372), style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfOutlineFontSize.spOf(outlineFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("第 " + (entry.pageIndex + 1) + " 页", fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, fontWeight = if (isOutlineCurrent372) FontWeight.Bold else FontWeight.Normal, color = if (isOutlineCurrent372) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                    Text(PdfOutline.pageLine430(entry.pageIndex, isOutlineCurrent372), fontSize = PdfOutlineFontSize.secondarySp(outlineFontSizeIndex).sp, fontWeight = if (isOutlineCurrent372) FontWeight.Bold else FontWeight.Normal, color = if (isOutlineCurrent372) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -776,7 +777,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     currentPage = target
                                     pdfView?.jumpTo(target, false)
                                     showPdfThumbs = false
-                                }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                }.semantics { selected = isCurrent; contentDescription = PdfThumbnails.thumbSelectedDesc430(pg, isCurrent) }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (bmp != null) {
                                         Image(bitmap = bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth().height(140.dp))
                                     } else if (ReaderBounds.pdfThumbShouldShowFailure(false, thumbFailedPages, pg)) {
