@@ -22,7 +22,9 @@ import me.zhanghai.android.fastscroll.PopupTextProvider
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.coil.AppIconPackageName
 import me.zhanghai.android.files.compat.foregroundCompat
+import android.content.res.ColorStateList
 import me.zhanghai.android.files.compat.getDrawableCompat
+import me.zhanghai.android.files.util.getColorByAttr
 import me.zhanghai.android.files.compat.isSingleLineCompat
 import me.zhanghai.android.files.databinding.FileItemGridBinding
 import me.zhanghai.android.files.databinding.FileItemListBinding
@@ -405,6 +407,12 @@ class FileListAdapter(
         menu.findItem(R.id.action_copy)
             .setTitle(R.string.copy)
         menu.findItem(R.id.action_delete).isVisible = !isReadOnly
+        // 第389批：单项长按菜单删除项图标染主题 error 色与普通项区分，长文案由系统菜单单行省略承载
+        menu.findItem(R.id.action_delete).icon = holder.itemLayout.context.getDrawableCompat(R.drawable.delete_icon_control_normal_24dp).apply {
+            if (FileListDisplayRules.isDangerousAction389(R.id.action_delete, R.id.action_delete)) {
+                setTintList(ColorStateList.valueOf(holder.itemLayout.context.getColorByAttr(com.google.android.material.R.attr.colorError)))
+            }
+        }
         menu.findItem(R.id.action_rename).isVisible = !isReadOnly
         // 第243批：归档内条目（含嵌套归档条目）一律可见提取入口（提取到当前归档目录/上级粘贴路径），
         // 隐藏同义的 action_copy 提取替题后，只留此一处提取入口（原仅归档文件本体显示，归档内普通条目靠改题复制达成提取易混）

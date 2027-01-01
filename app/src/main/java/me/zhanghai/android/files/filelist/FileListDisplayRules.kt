@@ -64,6 +64,17 @@ object FileListDisplayRules {
         return total > visible
     }
 
+    // 第389批：多选标题无障碍纯逻辑——标题仅裸数字时屏幕阅读器只读数字读不出已选量语义，
+    // 此口径在数字前补已选二字后拼数字（负数钳零），视觉标题仍只显数字不变。
+    fun selectTitleContentDescription389(count: Int): String {
+        val clamped = count.coerceAtLeast(0)
+        return "已选 " + clamped.toString()
+    }
+
+    // 第389批：删除危险项纯逻辑——单项菜单与多选栏删除项图标是否走危险色由动作等值判定，
+    // 供调用方在渲染删除项图标时取主题 error 色 tint，其余动作恒普通色不变。
+    fun isDangerousAction389(actionId: Int, deleteActionId: Int): Boolean = actionId == deleteActionId
+
     /** 特殊文件打开守门：其余类型（管道、字符与块设备、套接字）直接打开会阻塞或无意义，禁止进入打开链。 */
     fun shouldBlockOpen(isOther: Boolean): Boolean = isOther
 

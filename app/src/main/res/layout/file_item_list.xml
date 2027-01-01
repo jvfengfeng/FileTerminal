@@ -62,7 +62,7 @@
         <me.zhanghai.android.files.ui.DisabledAlphaImageView
             android:layout_width="@dimen/badge_size"
             android:layout_height="@dimen/badge_size"
-            android:layout_gravity="end|bottom"
+            android:layout_gravity="start|bottom"
             android:duplicateParentState="true"
             android:src="@drawable/checkable_badge_18dp" />
     </FrameLayout>

@@ -65,7 +65,10 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.clipboardManager
 import me.zhanghai.android.files.compat.checkSelfPermissionCompat
+import android.content.res.ColorStateList
 import me.zhanghai.android.files.compat.setGroupDividerEnabledCompat
+import me.zhanghai.android.files.compat.getDrawableCompat
+import me.zhanghai.android.files.util.getColorByAttr
 import me.zhanghai.android.files.databinding.FileListFragmentAppBarIncludeBinding
 import me.zhanghai.android.files.databinding.FileListFragmentBinding
 import me.zhanghai.android.files.databinding.FileListFragmentBottomBarIncludeBinding
@@ -1166,6 +1169,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private fun updateOverlayToolbar() {
         val files = viewModel.selectedFiles
         if (files.isEmpty()) {
+            binding.overlayToolbar.contentDescription = null
             if (overlayActionMode.isActive) {
                 overlayActionMode.finish()
             }
@@ -1174,11 +1178,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val pickOptions = viewModel.pickOptions
         if (pickOptions != null) {
             overlayActionMode.title = getString(R.string.file_list_select_title_format, files.size)
+            binding.overlayToolbar.contentDescription = FileListDisplayRules.selectTitleContentDescription389(files.size)
             overlayActionMode.setMenuResource(R.menu.file_list_pick)
             val menu = overlayActionMode.menu
             menu.findItem(R.id.action_select_all).isVisible = pickOptions.allowMultiple
         } else {
             overlayActionMode.title = getString(R.string.file_list_select_title_format, files.size)
+            binding.overlayToolbar.contentDescription = FileListDisplayRules.selectTitleContentDescription389(files.size)
             overlayActionMode.setMenuResource(R.menu.file_list_select)
             val menu = overlayActionMode.menu
             val isAnyFileReadOnly = files.any { it.path.fileSystem.isReadOnly }
@@ -1196,6 +1202,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     if (areAllFilesArchivePaths) R.string.file_list_select_action_extract else R.string.copy
                 )
             menu.findItem(R.id.action_delete).isVisible = !isAnyFileReadOnly
+            // 第389批：删除为危险操作，图标染主题 error 色与普通动作区分（禁用态仍随材质灰化）
+            menu.findItem(R.id.action_delete).icon = requireContext().getDrawableCompat(R.drawable.delete_icon_control_normal_24dp).apply {
+                if (FileListDisplayRules.isDangerousAction389(R.id.action_delete, R.id.action_delete)) {
+                    setTintList(ColorStateList.valueOf(requireContext().getColorByAttr(com.google.android.material.R.attr.colorError)))
+                }
+            }
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
             menu.findItem(R.id.action_zip).isVisible = !isCurrentPathReadOnly
