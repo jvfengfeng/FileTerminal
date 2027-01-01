@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.graphicsLayer
@@ -937,7 +938,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
-                                Text("字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("字号", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("字号").dp))
                                 TextButton(onClick = {
                                     fontSize = (fontSize - 1f).coerceIn(12f, 32f)
                                     persistSettings()
@@ -960,117 +961,122 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("字间距", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("字间距", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("字间距").dp))
                                 TextButton(onClick = { letterSpacingIndex = LetterSpacing.step(letterSpacingIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(LetterSpacing.label(letterSpacingIndex), color = palette.text)
                                 TextButton(onClick = { letterSpacingIndex = LetterSpacing.step(letterSpacingIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("段间距", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("段间距", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("段间距").dp))
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(ParagraphSpacing.label(paragraphSpacingIndex), color = palette.text)
                                 TextButton(onClick = { paragraphSpacingIndex = ParagraphSpacing.step(paragraphSpacingIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("顶栏字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("顶栏字号", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("顶栏字号").dp))
                                 TextButton(onClick = { topBarFontSizeIndex = NovelTopBarFontSize.step(topBarFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelTopBarFontSize.label(topBarFontSizeIndex), color = palette.text)
                                 TextButton(onClick = { topBarFontSizeIndex = NovelTopBarFontSize.step(topBarFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("搜索结果字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("搜索结果字号", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("搜索结果字号").dp))
                                 TextButton(onClick = { searchResultFontSizeIndex = SearchResultFontSize.step(searchResultFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(SearchResultFontSize.label(searchResultFontSizeIndex), color = palette.text)
                                 TextButton(onClick = { searchResultFontSizeIndex = SearchResultFontSize.step(searchResultFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("搜索结果行高", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("搜索结果行高", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("搜索结果行高").dp))
                                 TextButton(onClick = { searchResultRowHeightIndex = SearchResultRowHeight.step(searchResultRowHeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(SearchResultRowHeight.label(searchResultRowHeightIndex), color = palette.text)
                                 TextButton(onClick = { searchResultRowHeightIndex = SearchResultRowHeight.step(searchResultRowHeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("书签字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("书签字号", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("书签字号").dp))
                                 TextButton(onClick = { bookmarkFontSizeIndex = NovelBookmarkFontSize.step(bookmarkFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelBookmarkFontSize.label(bookmarkFontSizeIndex), color = palette.text)
                                 TextButton(onClick = { bookmarkFontSizeIndex = NovelBookmarkFontSize.step(bookmarkFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("书签行高", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("书签行高", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("书签行高").dp))
                                 TextButton(onClick = { bookmarkRowHeightIndex = NovelBookmarkRowHeight.step(bookmarkRowHeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelBookmarkRowHeight.label(bookmarkRowHeightIndex), color = palette.text)
                                 TextButton(onClick = { bookmarkRowHeightIndex = NovelBookmarkRowHeight.step(bookmarkRowHeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("底栏字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("底栏字号", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("底栏字号").dp))
                                 TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelBarFontSize.label(barFontSizeIndex), color = palette.text)
                                 TextButton(onClick = { barFontSizeIndex = NovelBarFontSize.step(barFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("目录行高", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("目录行高", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("目录行高").dp))
                                 TextButton(onClick = { tocRowHeightIndex = TocRowHeight.step(tocRowHeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(TocRowHeight.label(tocRowHeightIndex), color = palette.text)
                                 TextButton(onClick = { tocRowHeightIndex = TocRowHeight.step(tocRowHeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("行高", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("行高", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("行高").dp))
                                 TextButton(onClick = { settingRowHeightIndex = NovelSettingRowHeight.step(settingRowHeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelSettingRowHeight.label(settingRowHeightIndex), color = palette.text)
                                 TextButton(onClick = { settingRowHeightIndex = NovelSettingRowHeight.step(settingRowHeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("目录字号", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("目录字号", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("目录字号").dp))
                                 TextButton(onClick = { tocFontSizeIndex = TocFontSize.step(tocFontSizeIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(TocFontSize.label(tocFontSizeIndex), color = palette.text)
                                 TextButton(onClick = { tocFontSizeIndex = TocFontSize.step(tocFontSizeIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("首行缩进", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("首行缩进", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("首行缩进").dp))
                                 TextButton(onClick = { firstLineIndent = FirstLineIndent.next(firstLineIndent); persistSettings() }) { Text(FirstLineIndent.label(firstLineIndent), color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("左右边距", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("左右边距", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("左右边距").dp))
                                 TextButton(onClick = { sideMarginIndex = NovelSideMargin.step(sideMarginIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelSideMargin.label(sideMarginIndex), color = palette.text)
                                 TextButton(onClick = { sideMarginIndex = NovelSideMargin.step(sideMarginIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("亮度", color = palette.text, modifier = Modifier.width(52.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
+                                Text("亮度", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("亮度").dp))
                                 ReaderBrightness.LABELS.indices.forEach { i ->
-                                    TextButton(onClick = { brightnessIndex = i; persistSettings() }) {
-                                        Text(ReaderBrightness.label(i), color = if (brightnessIndex == i) MaterialTheme.colorScheme.primary else palette.text)
+                                    // 第395批：选中态加行首勾与无障碍选中（原仅颜色差），按钮语义先声明后用
+                                    val brightSelected395 = brightnessIndex == i
+                                    TextButton(onClick = { brightnessIndex = i; persistSettings() }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(brightSelected395) }) {
+                                        Text(NovelTopInfo.optionText395(ReaderBrightness.label(i), brightSelected395), color = if (brightSelected395) MaterialTheme.colorScheme.primary else palette.text, fontWeight = if (brightSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
                                     }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("阅读速度", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("阅读速度", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("阅读速度").dp))
                                 TextButton(onClick = { readingSpeedIndex = ReadingSpeed.step(readingSpeedIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(ReadingSpeed.label(readingSpeedIndex), color = palette.text)
                                 TextButton(onClick = { readingSpeedIndex = ReadingSpeed.step(readingSpeedIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("字体", color = palette.text, modifier = Modifier.width(52.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
+                                Text("字体", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("字体").dp))
                                 FONT_OPTIONS.forEachIndexed { index, option ->
+                                    // 第395批：字体选中加行首勾与无障碍选中（原仅颜色差）
+                                    val fontSelected395 = fontOption == index
                                     TextButton(onClick = {
                                         fontOption = index
                                         persistSettings()
-                                    }) {
+                                    }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(fontSelected395) }) {
                                         Text(
-                                            option.first,
-                                            color = if (fontOption == index) MaterialTheme.colorScheme.primary else palette.text
+                                            NovelTopInfo.optionText395(option.first, fontSelected395),
+                                            color = if (fontSelected395) MaterialTheme.colorScheme.primary else palette.text,
+                                            fontWeight = if (fontSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal
                                         )
                                     }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("粗细", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("粗细", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("粗细").dp))
                                 TextButton(onClick = { fontWeightIndex = NovelFontWeight.step(fontWeightIndex, -1); persistSettings() }) { Text("－", color = palette.text) }
                                 Text(NovelFontWeight.label(fontWeightIndex), color = palette.text)
                                 TextButton(onClick = { fontWeightIndex = NovelFontWeight.step(fontWeightIndex, 1); persistSettings() }) { Text("＋", color = palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
-                                Text("自动滚动", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("自动滚动", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("自动滚动").dp))
                                 TextButton(onClick = {
                                     autoScrollSpeed = AutoScrollSettings.restoreSpeed(
                                         AutoScrollSettings.SPEEDS_PX_PER_SEC.lastOrNull { it < autoScrollSpeed }
@@ -1094,14 +1100,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }) { Text(if (autoScrollEnabled) "开启" else "关闭", color = if (autoScrollEnabled) MaterialTheme.colorScheme.primary else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("翻章提示", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("翻章提示", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("翻章提示").dp))
                                 TextButton(onClick = {
                                     chapterToastEnabled = ChapterToast.next(chapterToastEnabled)
                                     persistSettings()
                                 }) { Text(ChapterToast.label(chapterToastEnabled), color = if (chapterToastEnabled) MaterialTheme.colorScheme.primary else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
-                                Text("语速", color = palette.text, modifier = Modifier.width(52.dp))
+                                Text("语速", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("语速").dp))
                                 TextButton(onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate - 0.25f)
                                     persistSettings(); applyTtsSettings()
@@ -1123,26 +1129,28 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("高", color = palette.text) }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("朗读定时", color = palette.text, modifier = Modifier.width(52.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
+                                Text("朗读定时", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("朗读定时").dp))
                                 TtsSleepTimer.OPTIONS.forEach { value ->
+                                    val ttsSleepSelected395 = ttsSleepOption == value
                                     TextButton(onClick = {
                                         ttsSleepOption = value
                                         ttsSleepDeadlineMs = if (speaking && TtsSleepTimer.isEnabled(value)) System.currentTimeMillis() + TtsSleepTimer.durationMs(value) else 0L
                                         persistSettings()
-                                    }) { Text(TtsSleepTimer.label(value), color = if (ttsSleepOption == value) MaterialTheme.colorScheme.primary else palette.text) }
+                                    }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(ttsSleepSelected395) }) { Text(NovelTopInfo.optionText395(TtsSleepTimer.label(value), ttsSleepSelected395), color = if (ttsSleepSelected395) MaterialTheme.colorScheme.primary else palette.text, fontWeight = if (ttsSleepSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal) }
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text("休息提醒", color = palette.text, modifier = Modifier.width(52.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
+                                Text("休息提醒", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("休息提醒").dp))
                                 listOf(0, 30, 60).forEach { mins ->
-                                    TextButton(onClick = { restMinutes = mins; persistSettings() }) {
-                                        Text(ReaderRestReminder.limitLabel(mins), color = if (ReaderRestReminder.restoreMinutes(restMinutes) == mins) MaterialTheme.colorScheme.primary else palette.text)
+                                    val restSelected395 = ReaderRestReminder.restoreMinutes(restMinutes) == mins
+                                    TextButton(onClick = { restMinutes = mins; persistSettings() }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(restSelected395) }) {
+                                        Text(NovelTopInfo.optionText395(ReaderRestReminder.limitLabel(mins), restSelected395), color = if (restSelected395) MaterialTheme.colorScheme.primary else palette.text, fontWeight = if (restSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
                                     }
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
-                                Text(if (novelSuggestDarkTheme) "背景（建议夜间）" else "背景", color = palette.text, modifier = Modifier.width(52.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
+                                Text(if (novelSuggestDarkTheme) "背景（建议夜间）" else "背景", color = palette.text, modifier = Modifier.width(104.dp), maxLines = 1)
                                 READER_THEMES.forEachIndexed { index, (themeName, themePalette) ->
                                     // 第154批：底色圆点触控扩到 48dp（视觉圈 30dp 内衬）、语义报档位名与当前态（原无描述仅靠边框色区分选中）
                                     Box(

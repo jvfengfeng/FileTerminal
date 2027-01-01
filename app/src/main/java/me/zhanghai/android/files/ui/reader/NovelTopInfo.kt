@@ -61,4 +61,12 @@ object NovelTopInfo {
     // 正文首行同为同章大标题；此口径提示期间底栏计数让位只留上一章/下一章钮与提示，提示消失恢复计数，
     // 同值不双报、非章节类提示（朗读/复制/书签）不受影响。
     fun shouldShowBottomChapterCount370(hintShowingChapterToast: Boolean): Boolean = !hintShowingChapterToast
+
+    // 第395批：设置面板标签列宽纯逻辑——原固定52dp装四至六字标签必折行撑高行、与控件错位；按标签字数每字16dp钳在52至104dp，短标签保旧宽、长标签单行完整（括号按整字计保建议夜间长注记不折）。
+    fun labelWidthDp395(label: String): Int = (label.length * 16).coerceIn(52, 104)
+
+    // 第395批：枚举选项选中态纯逻辑——原仅靠 primary 与 palette.text 颜色差区分，色弱与深浅主题下难辨；选中回行首勾加粗无障碍已选中，未选回原标签与未选中，与背景圆点第154批语义同口径。
+    fun optionText395(label: String, selected: Boolean): String = if (selected) "✓ " + label else label
+
+    fun optionStateDescription395(selected: Boolean): String = if (selected) "已选中" else "未选中"
 }
