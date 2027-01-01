@@ -47,6 +47,13 @@ object ChapterProgress {
     fun tocIndexText363(index: Int, chapterCount: Int): String =
         if (chapterCount <= 0) "" else ((index.coerceIn(0, chapterCount - 1) + 1).toString() + "/" + chapterCount.toString())
 
+    // 第384批：目录行序号口径收口——总章数已由抽屉标题 目录（N 章）单报，行首每行再报 /总章数同义双显；此口径只报一基章号（筛选期仍为全书序、与底栏一基计数同源），非法章数回空串与 363 同空口径供调用方拼空格门控。
+    fun tocIndexText384(index: Int, chapterCount: Int): String =
+        if (chapterCount <= 0) "" else (index.coerceIn(0, chapterCount - 1) + 1).toString()
+
+    // 第384批：目录行字数副行次要色门控纯逻辑——已读行主行带勾与已读后缀、副行再全字色与未读行同重扫读难分已读层级；此口径已读行副行走主题次要色弱化，未读与当前保全字色，非法章数按未读保全字色。
+    fun wordSuffixUsesVariant384(state: State): Boolean = state == State.READ
+
     /** 阅读进度百分比（已读章数/总章数）：current 为当前章序号（0 基已读含当前之前章节），钳制后计算；空书为 0。 */
     fun percent(currentIndex: Int, chapterCount: Int): Int {
         if (chapterCount <= 0) return 0

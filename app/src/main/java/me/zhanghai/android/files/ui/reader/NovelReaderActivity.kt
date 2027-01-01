@@ -1366,6 +1366,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes) + if (chapterLine.isNotEmpty()) " \u00b7 " + chapterLine else "",
                         fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                     OutlinedTextField(
@@ -1396,6 +1398,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             items(visibleIndices, key = { it }) { index ->
                                 val chapterState = ChapterProgress.stateOf(index, chapterIndex, current.chapterCount)
+                                // 第384批（防拆行）：行文本在闭包内先拼后用、括号锁定拼接结合序，序号为空时不留前导空格
+                                val tocLine384 = ChapterProgress.marker(chapterState) + ChapterProgress.tocIndexText384(index, current.chapterCount) + (if (ChapterProgress.tocIndexText384(index, current.chapterCount).isNotEmpty()) " " else "") + current.chapterTitle(index) + ChapterProgress.suffixText(chapterState)
                                 // 第364批：当前章行底色（与邻行同色时高亮只剩字色易混，此口径当前行才开底色，目录行其余不变）
                                 val tocHighlightedRow364 = ChapterProgress.isHighlightedRow(index, chapterIndex, current.chapterCount)
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).background(if (tocHighlightedRow364) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)).clickable {
@@ -1405,8 +1409,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                             showCatalog = false
                                         }.padding(vertical = 12.dp, horizontal = 4.dp)) {
                                 Text(
-                                    // 第364批：目录行序号在标题前一基计数（与底栏同数来源），已读当前标记与后缀口径不变
-                                    text = ChapterProgress.marker(chapterState) + ChapterProgress.tocIndexText363(index, current.chapterCount) + " " + current.chapterTitle(index) + ChapterProgress.suffixText(chapterState),
+                                    // 第384批：行首序号只报一基章号（总章数已由抽屉标题单报、筛选期序号仍为全书序不变），已读当前标记与后缀口径不变
+                                    text = tocLine384,
                                     color = if (index == chapterIndex) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -1416,7 +1420,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 )
                                 val wordSuffix = ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong())
                                 // 第364批：字数副行加单行省略（字数上限本身不长，但与标题同宽时超宽不撑行）
-                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                                // 第384批：字数副行次要色随已读态变暗两档走主题次要色（未读与当前保全字色、已读弱化），长串仍单行省略
+                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = if (ChapterProgress.wordSuffixUsesVariant384(chapterState)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }
