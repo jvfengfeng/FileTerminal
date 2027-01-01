@@ -20,7 +20,7 @@ class BmeBatch388PdfJumpUiTest {
         assertEquals(8, PdfPageJump.jumpFieldLabel388(5).length)
         assertEquals("\u9875\u7801", PdfPageJump.jumpFieldLabel388(0))
         assertEquals("\u9875\u7801", PdfPageJump.jumpFieldLabel388(-3))
-        assertEquals("\u8d85\u51fa\u8303\u56f4\u4f1a\u52a8\u9501\u5230\u7b2c\u4e00\u9875\u6216\u6700\u540e\u4e00\u9875。", PdfPageJump.jumpHelperText388())
+        assertEquals("\u8d85\u51fa\u8303\u56f4\u4f1a\u81ea\u52a8\u94b3\u5230\u7b2c\u4e00\u9875\u6216\u6700\u540e\u4e00\u9875。", PdfPageJump.jumpHelperText388())
         assertEquals(18, PdfPageJump.jumpHelperText388().length)
     }
 
