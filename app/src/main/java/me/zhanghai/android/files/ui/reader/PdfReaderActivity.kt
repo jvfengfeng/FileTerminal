@@ -609,7 +609,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("每页单独适应", modifier = Modifier.weight(1f))
-                            TextButton(onClick = { fitEachPage = !fitEachPage; persistPdfSettings() }) { Text(if (fitEachPage) "开" else "关") }
+                            TextButton(onClick = { fitEachPage = !fitEachPage; persistPdfSettings() }, modifier = Modifier.semantics { stateDescription = PdfPageJump.settingsOnOffStateDesc448(fitEachPage) }) { Text(if (fitEachPage) "开" else "关") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                             Text("滚动方向", modifier = Modifier.weight(1f))
@@ -618,7 +618,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("分页吸附", modifier = Modifier.weight(1f))
-                            TextButton(onClick = { pageSnap = !pageSnap; persistPdfSettings() }) { Text(if (pageSnap) "开" else "关") }
+                            TextButton(onClick = { pageSnap = !pageSnap; persistPdfSettings() }, modifier = Modifier.semantics { stateDescription = PdfPageJump.settingsOnOffStateDesc448(pageSnap) }) { Text(if (pageSnap) "开" else "关") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页间距", modifier = Modifier.weight(1f))
@@ -658,7 +658,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页码栏显示", modifier = Modifier.weight(1f))
-                            TextButton(onClick = { barVisible = PdfBarVisible.next(barVisible); persistPdfSettings() }) { Text(PdfBarVisible.label(barVisible)) }
+                            TextButton(onClick = { barVisible = PdfBarVisible.next(barVisible); persistPdfSettings() }, modifier = Modifier.semantics { stateDescription = PdfPageJump.settingsOnOffStateDesc448(barVisible) }) { Text(PdfBarVisible.label(barVisible)) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("页码字号", modifier = Modifier.weight(1f))
@@ -698,7 +698,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(PdfReadingTime.label(readingTimeIndex))
                             TextButton(onClick = { readingTimeIndex = PdfReadingTime.step(readingTimeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Text("夜间模式在顶栏切换，缩放仍可双指/双击。所用 PDF 库无页面文本提取 API，本地 PDF 暂不支持可选文字复制（见 docs/build.md 1.8.11 核查）。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(PdfPageJump.textSelectHint448(key.startsWith("v:")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
             }

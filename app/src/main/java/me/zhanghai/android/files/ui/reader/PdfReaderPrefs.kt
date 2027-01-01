@@ -92,6 +92,10 @@ object PdfPageJump {
         if (totalPages > 0) "页码（1.." + totalPages + "）" else "页码"
 
     // 第388批：跳页说明行纯逻辑。只报钳制行为（输入越界落到首尾页）；点跳转按钮的动作由按钮文案自明不再复报。
+    // Batch448 PDF settings on-off row a11y state pure logic; matches nightMode state wording pattern.
+    fun settingsOnOffStateDesc448(on: Boolean): String = if (on) "已开" else "已关"
+    // Batch448 PDF text selection unsupported hint pure logic; vault copy stays blocked by PdfTextCopy.
+    fun textSelectHint448(isVault: Boolean): String = if (isVault) "保险箱 PDF 禁止提取文本，页面文字不可选不可复制。" else "所用 PDF 库无页面文本提取接口，页面文字不可选不可复制；双指缩放与双击缩放可用。"
     fun jumpHelperText388(): String = "超出范围会自动钳到第一页或最后一页。"
 }
 
