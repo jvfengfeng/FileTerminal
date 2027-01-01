@@ -1789,6 +1789,7 @@ private fun GroupDetail(
     }
     var menuKey by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var coverEditItem445 by remember { mutableStateOf<MediaItem?>(null) }
     var pickerItem by remember { mutableStateOf<MediaItem?>(null) }
     val groupContext = LocalContext.current
     val groupUiPrefs = remember { groupContext.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
@@ -1901,6 +1902,7 @@ private fun GroupDetail(
                 onClick = { onOpenItem(item) },
                 onRemove = { onRemoveItem(item) },
                 onJoinGroups = { pickerItem = item },
+                onEditCover = { coverEditItem445 = item },
                 menuOpen = menuKey == item.key,
                 onMenuOpenChange = { open -> menuKey = if (open) item.key else null }
             )
@@ -1918,6 +1920,7 @@ private fun GroupDetail(
             onDismiss = { pickerItem = null }
         )
     }
+    coverEditItem445?.let { item -> CustomCoverDialog(item = item, onDismiss = { coverEditItem445 = null }) }
 }
 
 /** 最近记录的书架卡片：封面 + 角标 + 书名（两行）+ 进度 + 更多菜单（加入分组）。 */
@@ -2284,6 +2287,22 @@ private fun UngroupedItemCard(
                             showGroupPicker = true
                         }
                     )
+                    // 第445批：主卡菜单补封面三项与续看卡同源（此前仅刷新一项，自定义与恢复入口缺失）
+                    DropdownMenuItem(
+                        text = { Text("自定义封面…") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = { menuOpen = false; onEditCover() }
+                    )
+                    if (item.customCover != null) {
+                        DropdownMenuItem(
+                            text = { Text("恢复自动封面") },
+                            onClick = {
+                                menuOpen = false
+                                MediaLibrary.setCustomCover(item.key, null)
+                                MediaThumbnails.invalidate(item.key, item.type)
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("刷新封面") },
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
@@ -2416,6 +2435,7 @@ private fun GroupItemCard(
     onClick: () -> Unit,
     onRemove: () -> Unit,
     onJoinGroups: () -> Unit,
+    onEditCover: () -> Unit = {},
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit
 ) {
@@ -2486,6 +2506,22 @@ private fun GroupItemCard(
                             showRenameForGroup = true
                         }
                     )
+                    // 第445批：分组卡菜单补封面三项与续看卡同源（此前仅刷新一项，自定义与恢复入口缺失）
+                    DropdownMenuItem(
+                        text = { Text("自定义封面…") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = { onMenuOpenChange(false); onEditCover() }
+                    )
+                    if (item.customCover != null) {
+                        DropdownMenuItem(
+                            text = { Text("恢复自动封面") },
+                            onClick = {
+                                onMenuOpenChange(false)
+                                MediaLibrary.setCustomCover(item.key, null)
+                                MediaThumbnails.invalidate(item.key, item.type)
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("刷新封面") },
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
@@ -2930,10 +2966,11 @@ private fun CustomCoverDialog(item: MediaItem, onDismiss: () -> Unit) {
                 bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
                 val ok = MediaLibrary.setCustomCover(item.key, baos.toByteArray())
                 withContext(Dispatchers.Main) {
-                    if (ok) { MediaThumbnails.invalidate(item.key, item.type); onDismiss() } else errorText = "保存封面失败"
+                    if (ok) { MediaThumbnails.invalidate(item.key, item.type); onDismiss() } else errorText = DialogText.customCoverFailure445(item.title, null)
                 }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { errorText = e.message ?: "选择图片失败" }
+                // 第445批：读取异常不直显全串，短名加截断细节收口（条目名仍解锁态内存标题）
+                withContext(Dispatchers.Main) { errorText = DialogText.customCoverFailure445(item.title, e.message) }
             }
         }
     }

@@ -87,6 +87,14 @@ object DialogText {
     // 完整名仍在列表行与属性中可查，此函数只收口确认正文一段；短名与恰界原样，空回空串。
     fun confirmNameText337(name: String?): String = previewNameText(name)
 
+    // 第445批：自定义封面失败提示纯逻辑——此前保存失败恒显固定句、读取异常直显 e.message 全串（长异常可撑爆对话框且无条目上下文）；此口径带条目短名（同 confirmNameText337 保扩展 28 字截断）加固定原因，空名回固定句不拼空引号，保险箱条目名仍为解锁态内存标题不落盘。
+    fun customCoverFailure445(title: String?, detail: String?): String {
+        val detail445 = detail?.trim().orEmpty()
+        val shown445 = confirmNameText337(title?.trim().orEmpty())
+        val reason445 = if (shown445.isEmpty()) "保存封面失败" else "封面保存失败：" + shown445
+        return if (detail445.isEmpty()) reason445 else reason445 + "（" + detail445 + "）"
+    }
+
     // 第334批：对话框标题长名同源纯逻辑——标题后缀与组名拼装收口，组名超限截尾保标题可读（不改组名权威数据）。
     fun dialogTitleWithName(prefix: String, name: String?): String {
         val safePrefix = prefix.trim()
