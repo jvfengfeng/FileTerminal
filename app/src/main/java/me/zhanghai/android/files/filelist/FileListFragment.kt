@@ -280,6 +280,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             )
         }
         binding.swipeRefreshLayout.setOnRefreshListener { this.refresh() }
+        // 第412批：错误区重试钮与工具栏刷新、下拉刷新同走 refresh()，仅失败无文件时显（显隐纯逻辑见 SearchFilter.shouldShowErrorRetry412）
+        binding.errorRetryButton.setOnClickListener { this.refresh() }
         layoutManager = GridLayoutManager(activity, 1)
         binding.recyclerView.layoutManager = layoutManager
         adapter = FileListAdapter(this)
@@ -706,7 +708,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val hasFilesEarly = !files.isNullOrEmpty()
         when {
             // 第255批：无文件失败时错误区已显详细错误，副标题不再重复泛化错误标记
-            stateful is Failure -> binding.toolbar.subtitle = if (StorageAccessRules.shouldShowGenericFailureSubtitle(hasFilesEarly)) getString(R.string.error) else null
+            // 第412批：失败副标题不再显泛化 Error（有文件走 Toast 详细文案、无文件走错误区详细文案，双处均已报明细，副标题同义双报收口；纯判定见 SearchFilter.shouldShowFailureSubtitle412）
+            stateful is Failure -> binding.toolbar.subtitle = if (SearchFilter.shouldShowFailureSubtitle412(true, hasFilesEarly)) getString(R.string.error) else null
             stateful is Loading && !isSearching -> binding.toolbar.setSubtitle(R.string.loading)
             else -> binding.toolbar.subtitle = if (SearchFilter.searchedEmptyShouldClearSubtitle(isSearching, shownCountForSubtitle(files), stateful is Success)) null else getSubtitleAndSearchCount(files!!)
         }
@@ -724,7 +727,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (showEmptyNow && !isSearching) binding.toolbar.subtitle = null
         binding.swipeRefreshLayout.isRefreshing = stateful is Loading && (hasFiles || isSearching)
         binding.progress.fadeToVisibilityUnsafe(stateful is Loading && !(hasFiles || isSearching))
-        binding.errorText.fadeToVisibilityUnsafe(stateful is Failure && !hasFiles)
+        // 第412批：错误区整容器（含图标错误文案与重试钮）按失败无文件显隐，与空状态、加载圈互斥
+        binding.errorLayout.fadeToVisibilityUnsafe(SearchFilter.shouldShowErrorRetry412(stateful is Failure, hasFiles))
         val throwable = (stateful as? Failure)?.throwable
         if (throwable != null) {
             throwable.printStackTrace()
@@ -2326,6 +2330,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val contentLayout: ViewGroup,
         val progress: ProgressBar,
         val errorText: TextView,
+        val errorLayout: android.view.View,
+        val errorRetryButton: android.widget.Button,
         val emptyView: View,
         val swipeRefreshLayout: SwipeRefreshLayout,
         val recyclerView: RecyclerView,
@@ -2351,7 +2357,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     includeBinding.persistentBarLayout, appBarBinding.appBarLayout,
                     appBarBinding.toolbar, appBarBinding.overlayToolbar,
                     appBarBinding.breadcrumbLayout, contentBinding.contentLayout,
-                    contentBinding.progress, contentBinding.errorText, contentBinding.emptyView,
+                    contentBinding.progress, contentBinding.errorText, contentBinding.errorLayout, contentBinding.errorRetryButton, contentBinding.emptyView,
                     contentBinding.swipeRefreshLayout, contentBinding.recyclerView,
                     bottomBarBinding.bottomBarLayout, bottomBarBinding.bottomToolbar,
                     speedDialBinding.speedDialView

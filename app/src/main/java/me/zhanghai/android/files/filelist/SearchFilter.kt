@@ -152,6 +152,14 @@ object SearchFilter {
     fun hiddenOnlyEmptyHint(): String =
         "这里只有隐藏文件。打开工具栏菜单里的「显示隐藏文件」就能看到它们。"
 
+    // 第412批：文件列表失败重试入口显隐纯逻辑——与工具栏刷新、下拉刷新同走 reload，仅失败且无文件（错误区可见）时显，
+    // 与加载、成功、空状态三态互斥不同时在场，避免错误区与刷新圈同显双入口。
+    fun shouldShowErrorRetry412(isFailure: Boolean, hasFiles: Boolean): Boolean = isFailure && !hasFiles
+
+    // 第412批：失败副标题泛化标记显隐纯逻辑——有文件失败走 Toast 详细文案时副标题再显 Error 与 Toast 同义双报（第255批已收口无文件分支）；
+    // 此口径有文件失败也不再显泛化标记，无文件失败错误区已显详细文案同样不显，恒 false 保留函数供回归对照。
+    fun shouldShowFailureSubtitle412(isFailure: Boolean, hasFiles: Boolean): Boolean = false
+
     /** 筛选摘要（供对话框头部/工具栏）：空筛选空串；非空拼类型 + 大小 + 时间片段。 */
     fun summaryLine(filter: Filter): String {
         val f = filter.normalized
