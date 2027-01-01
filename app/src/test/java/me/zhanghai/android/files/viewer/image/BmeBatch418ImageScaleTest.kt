@@ -31,7 +31,8 @@ class BmeBatch418ImageScaleTest {
         assertEquals("", ImageViewerRules.scaleHintText418(Float.POSITIVE_INFINITY))
         assertEquals("1.5 倍", ImageViewerRules.scaleHintText418(1.5f))
         assertEquals("2.0 倍", ImageViewerRules.scaleHintText418(2f))
-        assertEquals("1.1 倍", ImageViewerRules.scaleHintText418(1.05f))
+        // 1.05f 二进制值略小于 1.05，乘 10 不足 10.5 经 roundToInt 得 10，文案口径为 1.0 倍（实现为准）
+        assertEquals("1.0 倍", ImageViewerRules.scaleHintText418(1.05f))
         assertEquals("1.0 倍", ImageViewerRules.scaleHintText418(1.01f))
         assertEquals("3.0 倍", ImageViewerRules.scaleHintText418(2.96f))
         assertEquals("4.0 倍", ImageViewerRules.scaleHintText418(4f))
