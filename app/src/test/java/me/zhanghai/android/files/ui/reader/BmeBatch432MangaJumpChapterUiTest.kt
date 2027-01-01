@@ -30,7 +30,7 @@ class BmeBatch432MangaJumpChapterUiTest {
         assertEquals("已是最后一话", MangaNextChapter.nextPromptDisplay432(last))
         val unknown = MangaNextChapter.Decision(MangaNextChapter.Reason.UNKNOWN_CURRENT, null)
         assertEquals("已是最后一话", MangaNextChapter.nextPromptDisplay432(unknown))
-        assertEquals("下一话：第02话.zip", MangaNextChapter.promptFor(found).trim())
+        assertEquals("下一话： 第02话.zip", MangaNextChapter.promptFor(found).trim())
     }
 
     @Test fun isCurrentBookmarkPage() {
