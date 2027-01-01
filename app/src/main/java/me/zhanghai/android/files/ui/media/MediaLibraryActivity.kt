@@ -2043,7 +2043,7 @@ private fun RecentOpenedText(atMs: Long, subtitleFontSizeIndex: Int = SubtitleFo
 private fun SizeText(item: MediaItem, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX) {
     val text = MediaSize.format(item.sizeBytes)
     if (text.isNotEmpty()) {
-        Text(text, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
