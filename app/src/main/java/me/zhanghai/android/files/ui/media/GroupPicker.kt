@@ -193,11 +193,18 @@ fun AddToLibraryDialog(
     var checked by remember(type, scope) { mutableStateOf(existing.keys) }
     var scanCancelFlag by remember(type, scope) { mutableStateOf(false) }
     var scanCancelled by remember(type, scope) { mutableStateOf(false) }
+    // 第410批：与 AddToGroupDialog 共用同源进度计数（此前仅转圈无计数，扫到第几目录找到几项无从得知）
+    var scanDirs by remember(type, scope) { mutableStateOf(0) }
+    var scanFound by remember(type, scope) { mutableStateOf(0) }
+    var scanRunId by remember(type, scope) { mutableStateOf(0) }
+    val scanScope410 = rememberCoroutineScope()
 
     DisposableEffect(type, scope) { onDispose { scanCancelFlag = true } }
-    LaunchedEffect(type, scope) {
+    LaunchedEffect(type, scope, scanRunId) {
         val outcome = withContext(Dispatchers.IO) {
-            MediaScanner.scanOutcome(scope, type, isCancelled = { scanCancelFlag })
+            MediaScanner.scanOutcome(scope, type,
+                onProgress = { d, f -> scanScope410.launch(Dispatchers.Main) { scanDirs = d; scanFound = f } },
+                isCancelled = { scanCancelFlag })
         }
         if (!scanCancelFlag || outcome.cancelled) {
             candidates = outcome.results
@@ -232,15 +239,29 @@ fun AddToLibraryDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("正在查找${typeLabel}文件…")
+                        Text(DialogText.scanProgressLine410(typeLabel, scanDirs, scanFound))
                     }
                     TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
             } else if (rows.isEmpty()) {
-                // 第334批：空候选长指引两行省略加宽上限，窄框不横溢（指引文案不变）
-                Text(DialogText.longHintText334("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”。"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+                Column {
+                    // 第410批：取消后无结果与扫完无结果同显没有找到易误读；先一行状态区分（文案走纯逻辑）
+                    val cancelledLine410 = DialogText.scanCancelledLine410(scanCancelled)
+                    if (cancelledLine410.isNotEmpty()) Text(cancelledLine410, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (DialogText.shouldShowRescan410(scanCancelled, loading)) {
+                        TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
+                    }
+                    // 第334批：空候选长指引两行省略加宽上限，窄框不横溢（指引文案不变）
+                    Text(DialogText.longHintText334("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”。"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+                }
             } else {
                 Column {
+                    // 第410批：取消后部分结果在列表顶部一行状态与完整结果可分，并给重新扫描入口（与取消扫描不同时在场）
+                    val cancelledLine410 = DialogText.scanCancelledLine410(scanCancelled)
+                    if (cancelledLine410.isNotEmpty()) Text(cancelledLine410, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (DialogText.shouldShowRescan410(scanCancelled, loading)) {
+                        TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
+                    }
                     Text(
                         "勾选要加入媒体库的内容（不加入任何分组，之后可在“未分组”里再加入分组）；已在媒体库中的项目会自动跳过，不会重复添加。",
                         style = MaterialTheme.typography.bodySmall,
@@ -327,9 +348,11 @@ fun AddToGroupDialog(
     var scanCancelled by remember { mutableStateOf(false) }
     var scanCancelFlag by remember { mutableStateOf(false) }
     val scanScope = rememberCoroutineScope()
+    // 第410批：重扫代次（取消后点重新扫描递增重跑 LaunchedEffect，完整扫描入口与取消扫描不同时在场）
+    var scanRunId by remember(group.id) { mutableStateOf(0) }
 
     DisposableEffect(group.id) { onDispose { scanCancelFlag = true } }
-    LaunchedEffect(group.id) {
+    LaunchedEffect(group.id, scanRunId) {
         val outcome = withContext(Dispatchers.IO) {
             MediaScanner.scanOutcome(group.scope, group.type,
                 onProgress = { d, f -> scanScope.launch(Dispatchers.Main) { scanDirs = d; scanFound = f } },
@@ -370,18 +393,26 @@ fun AddToGroupDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("正在查找${typeLabel}文件… 已扫描 $scanDirs 个目录，找到 $scanFound 项")
+                        Text(DialogText.scanProgressLine410(typeLabel, scanDirs, scanFound))
                     }
                     TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
             } else if (rows.isEmpty()) {
                 Column {
-                    if (scanCancelled) Text("已取消，显示部分结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val cancelledLine410 = DialogText.scanCancelledLine410(scanCancelled)
+                    if (cancelledLine410.isNotEmpty()) Text(cancelledLine410, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (DialogText.shouldShowRescan410(scanCancelled, loading)) {
+                        TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
+                    }
                     Text(DialogText.longHintText334("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
                 }
             } else {
                 Column {
-                    if (scanCancelled) Text("已取消，显示部分结果", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val cancelledLine410 = DialogText.scanCancelledLine410(scanCancelled)
+                    if (cancelledLine410.isNotEmpty()) Text(cancelledLine410, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (DialogText.shouldShowRescan410(scanCancelled, loading)) {
+                        TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
+                    }
                     Text(
                         DialogText.selectedCountLine334("勾选要加入分组的内容（已选", checked.size, rows.size) + "）",
                         style = MaterialTheme.typography.bodySmall,

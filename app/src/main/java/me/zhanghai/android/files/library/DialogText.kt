@@ -122,6 +122,18 @@ object DialogText {
     // 此口径条目数非负直拼共 N 项，负值钳零（调用方计数权威值透传，本函数只做展示拼装）。
     fun groupRowCount408(itemCount: Int): String = "共 " + itemCount.coerceAtLeast(0) + " 项"
 
+    // 第410批：媒体库扫描进度行纯逻辑（两弹窗共源）——计数钳非负直拼，已扫描目录与找到项是不同信息非同值双报；
+    // 此前 AddToGroupDialog 自行拼行、AddToLibraryDialog 无计数仅转圈，分叉口径在此收口。
+    fun scanProgressLine410(typeLabel: String, scannedDirs: Int, found: Int): String =
+        "正在查找" + typeLabel.trim() + "文件… 已扫描 " + scannedDirs.coerceAtLeast(0) + " 个目录，找到 " + found.coerceAtLeast(0) + " 项"
+
+    // 第410批：扫描取消状态行纯逻辑——取消后部分结果须与完整结果可分；未取消回空串不占行。
+    fun scanCancelledLine410(cancelled: Boolean): String = if (cancelled) "已取消，显示部分结果" else ""
+
+    // 第410批：取消后重扫入口显隐纯逻辑——仅取消态显重新扫描（完整结果不显，避免无谓重扫）；
+    // 扫描中不显（此时有取消扫描钮），两钮不同时在场不重叠。
+    fun shouldShowRescan410(cancelled: Boolean, loading: Boolean): Boolean = cancelled && !loading
+
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"
