@@ -60,6 +60,14 @@ object SleepTimer {
     fun shouldStopAtEpisodeEnd(value: Int, ended: Boolean): Boolean = isEndOfEpisode(value) && ended
 
     /** 按钮剩余时间文案：未启用显示「定时」，分钟定时显示剩余分钟（向上取整），播完本集显示「播完本集」。 */
+    // 第394批：按钮剩余来源纯逻辑——暂停中按钮此前恒按墙钟截止算剩余（remainingMs(截止,现在)），与第127批暂停冻结口径不一致：
+    // 暂停越久显示剩余越小、逾截止显定时0分钟，而实际恢复时按冻结剩余重建截止并未到时。暂停时改读冻结剩余（未启用回 -1 走标签口径），播放时读墙钟剩余。
+    fun displayRemainingMs394(deadlineMs: Long, frozenRemainingMs: Long, isPlaying: Boolean, nowMs: Long): Long =
+        if (isPlaying) remainingMs(deadlineMs, nowMs) else frozenRemainingMs
+
+    // 第394批：菜单选中态无障碍纯逻辑（与轨道菜单第385批已选中/未选中同口径，倍速与睡眠两菜单共用）。
+    fun menuStateDescription394(selected: Boolean): String = if (selected) "已选中" else "未选中"
+
     fun buttonText(value: Int, remainingMs: Long): String = when {
         value == OFF -> "定时"
         isEndOfEpisode(value) -> "播完本集"

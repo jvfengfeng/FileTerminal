@@ -1521,10 +1521,13 @@ private fun PlayerRoot(
                                 onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SPEED366, openMenu366) }
                             ) {
                                 SPEEDS.forEach { value ->
+                                    // 第394批：倍速菜单补无障碍选中态与单行省略（与轨道菜单第385批同口径）
                                     DropdownMenuItem(
+                                        modifier = Modifier.semantics { stateDescription = SleepTimer.menuStateDescription394(value == speed) },
                                         text = {
                                             Text(
-                                                PlaybackSpeed.menuItemText340(value, value == speed)
+                                                PlaybackSpeed.menuItemText340(value, value == speed),
+                                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                             )
                                         },
                                         onClick = {
@@ -1540,12 +1543,15 @@ private fun PlayerRoot(
                         }
                         Box {
                             TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }) {
-                                Text(SleepTimer.buttonText(sleepOption, SleepTimer.remainingMs(sleepDeadlineMs, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
+                                // 第394批：暂停中按钮剩余读冻结值（与恢复重建截止同源），播放中读墙钟截止剩余
+                                Text(SleepTimer.buttonText(sleepOption, SleepTimer.displayRemainingMs394(sleepDeadlineMs, sleepFrozenRemainingMs, player.isPlaying, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
                             }
                             DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_SLEEP366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SLEEP366, openMenu366) }) {
                                 SleepTimer.OPTIONS.forEach { value ->
+                                    // 第394批：睡眠菜单补无障碍选中态与单行省略（与轨道菜单第385批同口径）
                                     DropdownMenuItem(
-                                        text = { Text(SleepTimer.label(value) + if (value == sleepOption) "  ✓" else "") },
+                                        modifier = Modifier.semantics { stateDescription = SleepTimer.menuStateDescription394(value == sleepOption) },
+                                        text = { Text(SleepTimer.label(value) + if (value == sleepOption) "  ✓" else "", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                                         onClick = {
                                             sleepOption = value
                                             // 第127批：分钟档先记冻结剩余（暂停中设定不流逝）；播放中立即重建截止，暂停中待恢复播放再重建
