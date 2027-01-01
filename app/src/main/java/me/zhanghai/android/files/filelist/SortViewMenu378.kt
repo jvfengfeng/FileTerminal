@@ -20,4 +20,31 @@ object SortViewMenu378 {
         if (raw.length <= limit) return raw
         return raw.take(limit - 1) + "…"
     }
+
+    // B424_DIR_FIRST_LABEL
+    fun directoriesFirstLabel424(isOn: Boolean, baseTitle: String): String {
+        val base424 = baseTitle.trim()
+        if (base424.isEmpty()) return base424
+        return if (isOn) base424 + "（当前开启）" else base424
+    }
+
+    // B424_PATH_SPECIFIC_LABEL
+    fun pathSpecificLabel424(isOn: Boolean, baseTitle: String): String {
+        val base424 = baseTitle.trim()
+        if (base424.isEmpty()) return base424
+        return if (isOn) base424 + "（当前开启）" else base424
+    }
+
+    // B424_FILTER_ACTIVE_LABEL
+    fun filterActiveLabel424(hasActiveFilter: Boolean, baseTitle: String): String {
+        val base424 = baseTitle.trim()
+        if (base424.isEmpty()) return base424
+        return if (hasActiveFilter) base424 + "（已启用）" else base424
+    }
+
+    // B424_FILTER_ACTIVE
+    fun filterActive424(filter: SearchFilter.Filter): Boolean = !filter.isEmpty
+
+    // B424_ORDER_LABEL
+    fun orderLabel424(order: FileSortOptions.Order): String = FileSortOptions.sortOrderMenuLabel(order)
 }

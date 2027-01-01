@@ -980,6 +980,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         menuBinding.viewSortItem.isVisible = !searchViewExpanded
         // 第239批：搜索筛选仅搜索时生效（筛选对话框 tip 同口径），不在搜索态时隐藏入口避免无效进入
         menuBinding.searchFilterItem.isVisible = searchViewExpanded
+        menuBinding.searchFilterItem.title = SortViewMenu378.filterActiveLabel424(SortViewMenu378.filterActive424(viewModel.searchFilter), getString(R.string.file_list_action_search_filter))
         if (searchViewExpanded) {
             return
         }
@@ -1009,7 +1010,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         // 第254批：方向行直报当前方向，降序时不再只靠未勾选反推
         menuBinding.sortOrderAscendingItem.title = FileSortOptions.sortOrderMenuLabel(sortOptions.order)
         menuBinding.sortDirectoriesFirstItem.isChecked = sortOptions.isDirectoriesFirst
+        menuBinding.sortDirectoriesFirstItem.title = SortViewMenu378.directoriesFirstLabel424(sortOptions.isDirectoriesFirst, getString(R.string.file_list_action_sort_directories_first))
         menuBinding.viewSortPathSpecificItem.isChecked = viewModel.isViewSortPathSpecific
+        menuBinding.viewSortPathSpecificItem.title = SortViewMenu378.pathSpecificLabel424(viewModel.isViewSortPathSpecific, getString(R.string.file_list_action_view_sort_path_specific))
     }
 
     private fun navigateUp() {
