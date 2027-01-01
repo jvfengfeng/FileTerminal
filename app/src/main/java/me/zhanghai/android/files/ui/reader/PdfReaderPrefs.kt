@@ -95,6 +95,22 @@ object PdfPageJump {
     fun jumpHelperText388(): String = "超出范围会自动钳到第一页或最后一页。"
 }
 
+// 第415批：夜间反色与页面适配提示纯逻辑（无 Android 依赖，可单测）——顶栏夜间读数、适配钮文案、切适配后页码对账三处同源判定。
+object PdfFitNight415 {
+    fun nightLabel415(nightOn: Boolean): String = if (nightOn) "夜间" else "日间"
+    fun nightStateDesc415(nightOn: Boolean): String = if (nightOn) "夜间反色已开" else "夜间反色已关"
+    fun fitLabel415(fitIndex: Int): String = when (fitIndex.coerceIn(0, 2)) {
+        1 -> "适应高度"
+        2 -> "适应页面"
+        else -> "适应宽度"
+    }
+    fun normalizeFit415(fitIndex: Int): Int = fitIndex.coerceIn(0, 2)
+    fun fitOptionText415(fitIndex: Int, selected: Boolean): String =
+        if (selected) "● " + fitLabel415(fitIndex) else fitLabel415(fitIndex)
+    fun pageAfterFitChange415(currentPage: Int, totalPages: Int): Int =
+        PdfPageJump.displayPage(currentPage, totalPages) - 1
+}
+
 /** PDF 滚动方向纯逻辑：纵向连续滚动（默认）与横向翻页的切换口径。
  *  底层仍由 swipeHorizontal 布尔持久化（KEY_SWIPE_HORIZONTAL），本对象只提供方向语义与档位恢复，避免 UI 误读布尔含义。 */
 object PdfScrollDirection {

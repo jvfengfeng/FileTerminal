@@ -582,10 +582,11 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 TextButton(onClick = {
                     nightMode = !nightMode
                     persistPdfSettings()
-                }) {
+                }, modifier = Modifier.semantics { stateDescription = PdfFitNight415.nightStateDesc415(nightMode) }) {
                     Text(
                         // 第237批：夜间按钮文案与第236批漫画模式标签同口径——显示当前状态而非点击后动作，避免误读当前模式
-                        if (nightMode) "夜间" else "日间",
+                        // 第415批：文案与状态描述改走 PdfFitNight415 同源判定，色口径不变（开蓝关白）
+                        PdfFitNight415.nightLabel415(nightMode),
                         color = if (nightMode) Color(ContrastFix153.PLAYER_SELECTED_BLUE) else Color.White
                     )
                 }
@@ -597,9 +598,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Column(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogMaxHeightDp(520, LocalConfiguration.current.screenHeightDp, 56).dp).verticalScroll(rememberScrollState())) {
                         Text("页面适应", style = MaterialTheme.typography.labelLarge)
                         Row {
-                            listOf("适应宽度", "适应高度", "适应页面").forEachIndexed { idx, label ->
-                                TextButton(onClick = { fitPolicyIndex = idx; persistPdfSettings() }) {
-                                    Text(if (fitPolicyIndex == idx) "● $label" else label, color = if (fitPolicyIndex == idx) MaterialTheme.colorScheme.primary else Color.White)
+                            listOf(0, 1, 2).forEach { idx ->
+                                val fitSel415 = fitPolicyIndex == idx
+                                TextButton(onClick = { fitPolicyIndex = idx; persistPdfSettings() }, modifier = Modifier.semantics { selected = fitSel415 }) {
+                                    Text(PdfFitNight415.fitOptionText415(idx, fitSel415), color = if (fitSel415) MaterialTheme.colorScheme.primary else Color.White)
                                 }
                             }
                         }
@@ -672,7 +674,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp)) {
                             Text("夜间反色", modifier = Modifier.weight(1f))
-                            TextButton(onClick = { nightMode = !nightMode; persistPdfSettings() }) { Text(if (nightMode) "开" else "关") }
+                            TextButton(onClick = { nightMode = !nightMode; persistPdfSettings() }, modifier = Modifier.semantics { stateDescription = PdfFitNight415.nightStateDesc415(nightMode) }) { Text(if (nightMode) "开" else "关") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = pdfSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                             Text("亮度", modifier = Modifier.weight(1f))
