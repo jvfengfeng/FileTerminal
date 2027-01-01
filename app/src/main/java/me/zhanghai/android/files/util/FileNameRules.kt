@@ -113,6 +113,29 @@ object FileNameRules {
     fun archivePasswordMismatch409(password: String, confirm: String?): Boolean =
         password != (confirm ?: "")
 
+    // 第441批：归档与压缩弹窗后缀位有效后缀纯逻辑——目标后缀位原恒显目标扩展名，但用户已带已知归档后缀时
+    // 实际名经 409 剥离后拼目标后缀（结果与冻结口径仍为目标后缀），此前后缀位文案与输入文本叠看像双后缀重复；
+    // 此口径按实际落盘名（剥离已知后缀加目标后缀，空主名保持空）求后缀段：已知后缀输入恒回目标后缀、
+    // 普通名回目标后缀、纯后缀整体输入（落盘保持原样）回原输入后缀段，与 409 拼接共源不改结果判定。
+    fun effectiveArchiveSuffix441(typedName: String?, targetExtension: String?): String {
+        val typed441 = typedName.orEmpty()
+        val final441 = withArchiveSuffix409(typed441, targetExtension.orEmpty())
+        if (final441.isEmpty()) return ""
+        val stripped441 = stripKnownArchiveSuffix409(typed441)
+        if (stripped441.isNotEmpty() && final441.startsWith(stripped441)) return final441.substring(stripped441.length)
+        return archiveSuffix405(targetExtension.orEmpty())
+    }
+
+    // 第441批：重命名弹窗扩展名后缀提示纯逻辑——输入框初值含完整扩展名且选区仅主名，扩展名段无明示锚点，
+    // 用户改扩展名时分辨不清哪段是后缀；此口径按 FileName.extensions 共源取后缀段（双后缀如 tar.gz 一并算），
+    // 无点或空扩展回空串（隐藏文件首点后段按既有 extensions 口径整段为扩展）。
+    fun nameExtensionSuffix441(fileName: String?): String {
+        val trimmed441 = fileName?.trim().orEmpty()
+        if (trimmed441.isEmpty()) return ""
+        val extension441 = FileName(trimmed441).extensions
+        return if (extension441.isEmpty()) "" else ".$extension441"
+    }
+
     // 第405批：保险箱名称内联错误文案（纯逻辑，与 problem405 共源）——保险箱弹窗此前只判非空，
     // 非法名须提交后靠后端回滚加笼统失败提示才知晓；此处在输入时即分词提示，后端校验仍为最终闸口。
     fun vaultNameError405(name: String): String? = when (problem405(name)) {

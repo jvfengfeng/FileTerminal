@@ -21,6 +21,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.CreateArchiveDialogBinding
 import me.zhanghai.android.files.databinding.NameDialogNameIncludeBinding
 import me.zhanghai.android.files.util.ParcelableArgs
+import me.zhanghai.android.files.util.hideTextInputLayoutErrorOnTextChange
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setTextWithSelection
@@ -54,6 +55,21 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
             name?.let { binding.nameEdit.setTextWithSelection(it) }
         }
         binding.typeGroup.setOnCheckedChangeListener { _, _ -> updatePasswordLayoutVisibility() }
+        // 第441批：输入带已知后缀时后缀位同步有效后缀（纯逻辑见 FileNameRules.effectiveArchiveSuffix441）
+        binding.nameEdit.hideTextInputLayoutErrorOnTextChange(binding.nameLayout)
+        binding.nameEdit.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val typedExt441 = when (binding.typeGroup.checkedRadioButtonId) {
+                    R.id.zipRadio -> "zip"
+                    R.id.tarXzRadio -> "tar.xz"
+                    R.id.sevenZRadio -> "7z"
+                    else -> ""
+                }
+                binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.effectiveArchiveSuffix441(s.toString(), typedExt441)
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
         updatePasswordLayoutVisibility()
         return dialog
     }
@@ -98,7 +114,7 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
             R.id.sevenZRadio -> "7z"
             else -> ""
         }
-        binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.archiveSuffix405(suffixExt)
+        binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.effectiveArchiveSuffix441(binding.nameEdit.text.toString(), suffixExt)
     }
 
     override fun onOk(name: String) {

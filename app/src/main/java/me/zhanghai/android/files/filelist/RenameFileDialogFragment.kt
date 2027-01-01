@@ -25,6 +25,8 @@ class RenameFileDialogFragment : FileNameDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = super.onCreateDialog(savedInstanceState)
+        // 第441批：原名扩展名后缀位明示（纯逻辑见 FileNameRules.nameExtensionSuffix441），改名输入全名不变
+        binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.nameExtensionSuffix441(args.file.name)
 
         if (savedInstanceState == null) {
             binding.nameEdit.setSelection(0, args.file.baseName.length)

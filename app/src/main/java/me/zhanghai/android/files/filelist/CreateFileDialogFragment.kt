@@ -5,6 +5,8 @@
 
 package me.zhanghai.android.files.filelist
 
+import android.app.Dialog
+import android.os.Bundle
 import androidx.annotation.StringRes
 import androidx.fragment.app.Fragment
 import me.zhanghai.android.files.R
@@ -16,6 +18,14 @@ class CreateFileDialogFragment : FileNameDialogFragment() {
 
     @StringRes
     override val titleRes: Int = R.string.file_create_file_title
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val dialog = super.onCreateDialog(savedInstanceState)
+        // 第441批：新建文件扩展名提示——与归档后缀位（第405批）分工，错误行示校验结论、助手行示可选扩展名写法
+        binding.nameLayout.helperText = getString(R.string.file_create_file_name_hint)
+        binding.nameLayout.isHelperTextEnabled = true
+        return dialog
+    }
 
     override fun onOk(name: String) {
         listener.createFile(name)
