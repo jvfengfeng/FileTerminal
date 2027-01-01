@@ -28,7 +28,8 @@ class BmeBatch417MangaSpreadStripTest {
         assertEquals("5 / 20", ReaderPageLine.bubblePageText417(4, 20, 1, true))
         // 无总页与越界钳制
         assertEquals("", ReaderPageLine.bubblePageText417(0, 0, 2, false))
-        assertEquals("20 / 20", ReaderPageLine.bubblePageText417(99, 20, 2, false))
+        // 越界双页钳到末页所在跨页 [18, 19]，显区间而非末页单页号
+        assertEquals("19-20 / 20", ReaderPageLine.bubblePageText417(99, 20, 2, false))
         assertEquals("20 / 20", ReaderPageLine.bubblePageText417(99, 20, 1, false))
     }
 
