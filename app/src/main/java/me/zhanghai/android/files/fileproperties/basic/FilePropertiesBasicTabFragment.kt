@@ -73,9 +73,12 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             } else {
                 val parentPath = path.parent
                 if (parentPath != null) {
-                    addItemView(
-                        R.string.file_properties_basic_parent_directory, parentPath.toString()
-                    )
+                    val parentDisplay427 = FilePropertiesText.parentDisplay427(parentPath.toString())
+                    if (parentDisplay427.isNotEmpty()) {
+                        addItemView(
+                            R.string.file_properties_basic_parent_directory, parentDisplay427
+                        )
+                    }
                 }
             }
             addItemView(R.string.file_properties_basic_type, getTypeText(file))

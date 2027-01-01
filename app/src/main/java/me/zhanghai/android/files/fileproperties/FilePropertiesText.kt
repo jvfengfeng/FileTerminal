@@ -108,4 +108,31 @@ object FilePropertiesText {
     // Trailing note for partial folder traversal; empty when nothing failed.
     fun failedNote(failedCount: Int): String =
         if (failedCount <= 0) "" else "（" + failedCount + " 项无法访问，未计入）"
+
+    // B427_PARENT_DISPLAY
+    fun parentDisplay427(parentPath: String?): String {
+        val raw427 = parentPath?.trim().orEmpty()
+        if (raw427.isEmpty()) return ""
+        if (raw427.length <= DETAIL_LINE_ONE_MAX_CHARS) return raw427
+        val head427 = (DETAIL_LINE_ONE_MAX_CHARS - 1) / 2
+        val tail427 = DETAIL_LINE_ONE_MAX_CHARS - 1 - head427
+        return raw427.substring(0, head427) + "…" + raw427.substring(raw427.length - tail427)
+    }
+
+    // B427_SIZE_LINE
+    fun sizeLine427(isDirectory: Boolean, fileSizeText: String?, folderContentsText: String?): String {
+        if (isDirectory) {
+            val folder427 = folderContentsText?.trim().orEmpty()
+            return folder427
+        }
+        return fileSizeText?.trim().orEmpty()
+    }
+
+    // B427_LABEL_VALUE_DISTINCT
+    fun labelDistinct427(label: String?, value: String?): Boolean {
+        val labelText427 = label?.trim().orEmpty()
+        val valueText427 = value?.trim().orEmpty()
+        if (labelText427.isEmpty() || valueText427.isEmpty()) return false
+        return labelText427 != valueText427 && !valueText427.contains(labelText427)
+    }
 }
