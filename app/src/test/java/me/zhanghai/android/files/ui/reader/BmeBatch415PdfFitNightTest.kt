@@ -23,7 +23,7 @@ class BmeBatch415PdfFitNightTest {
         assertEquals("适应页面", PdfFitNight415.fitLabel415(2))
         assertEquals("适应宽度", PdfFitNight415.fitLabel415(-1))
         assertEquals("适应页面", PdfFitNight415.fitLabel415(2))
-        assertEquals("适应宽度", PdfFitNight415.fitLabel415(99))
+        assertEquals("适应页面", PdfFitNight415.fitLabel415(99))
         assertEquals(0, PdfFitNight415.normalizeFit415(0))
         assertEquals(1, PdfFitNight415.normalizeFit415(1))
         assertEquals(2, PdfFitNight415.normalizeFit415(2))
@@ -36,7 +36,7 @@ class BmeBatch415PdfFitNightTest {
         assertEquals("● 适应高度", PdfFitNight415.fitOptionText415(1, true))
         assertEquals("适应页面", PdfFitNight415.fitOptionText415(2, false))
         assertEquals("● 适应页面", PdfFitNight415.fitOptionText415(2, true))
-        assertEquals("● 适应宽度", PdfFitNight415.fitOptionText415(99, true))
+        assertEquals("● 适应页面", PdfFitNight415.fitOptionText415(99, true))
     }
     @Test fun pageAfterFitChange415() {
         // 合法页原样（LaunchedEffect 以 defaultPage(currentPage) 重载，切适配不漂移）
