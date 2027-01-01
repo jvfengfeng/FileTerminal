@@ -62,6 +62,19 @@ object StorageVolumeRules {
         return if (total <= 0L) null else Pair(total, free)
     }
 
+    // 第439批：抽屉卷根选中态纯逻辑——此前条目选中为路径逐字相等，浏览到卷根子目录时卷根行不高亮、
+    // 抽屉内无任何选中行难以定位当前位置；此口径导航根行（设备存储项与存储卷项）在当前位置等于或位于
+    // 其下（段边界匹配防前缀误认）时选中，普通条目仅精确相等选中，根目录本身仅精确相等防永亮。
+    fun navRootChecked439(currentPath: String?, rootPath: String?, isNavigationRoot: Boolean): Boolean {
+        val current439 = normalizePath(currentPath.orEmpty())
+        val root439 = normalizePath(rootPath.orEmpty())
+        if (current439.isEmpty() || root439.isEmpty()) return false
+        if (current439 == root439) return true
+        if (!isNavigationRoot) return false
+        if (root439 == "/") return false
+        return current439.startsWith(root439.trimEnd('/') + "/")
+    }
+
     // 路径是否位于保险箱私有目录之下（纯判定）：保险箱固定在应用私有 filesDir/vault，
     // 与任何外部存储卷无关；外部卷拔出不影响其可达性，调用方据此不把保险箱条目误判失效。
     fun isVaultPrivatePath(path: String, vaultDirPath: String): Boolean {

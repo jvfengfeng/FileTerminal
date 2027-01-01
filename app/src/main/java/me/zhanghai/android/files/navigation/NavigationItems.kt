@@ -80,7 +80,9 @@ private val storageItems: List<NavigationItem>
         }
 
 private abstract class PathItem(val path: Path) : NavigationItem() {
-    override fun isChecked(listener: Listener): Boolean = listener.currentPath == path
+    // 第439批：导航根行在子目录下亦选中（纯逻辑见 StorageVolumeRules.navRootChecked439），普通条目仅精确相等
+    override fun isChecked(listener: Listener): Boolean =
+        StorageVolumeRules.navRootChecked439(listener.currentPath.toString(), path.toString(), this is NavigationRoot)
 
     override fun onClick(listener: Listener) {
         if (this is NavigationRoot) {

@@ -110,6 +110,17 @@ object StorageAccessRules {
         return if (name?.trim().orEmpty() == desc) "" else desc
     }
 
+    // 第439批：存储列表行描述长址纯逻辑——描述为完整地址或 SAF 内容 URI 时原样交布局尾截，
+    // 长址首段占满行宽、尾段（真实文件夹与授权尾段）在行内不可见，同名存储难以区分；
+    // 此口径先沿用第255批与名逐字重复隐藏，超 64 字中段省略共 64 字保首尾，短址原样。
+    fun storageRowDescription439(name: String?, description: String?): String {
+        val desc439 = storageRowDescription(name, description)
+        if (desc439.length <= 64) return desc439
+        val head439 = 32
+        val tail439 = 64 - 1 - head439
+        return desc439.substring(0, head439) + '…' + desc439.substring(desc439.length - tail439)
+    }
+
     fun isPartialMedia(grantedCount: Int, totalKnownCount: Int): Boolean {
         val granted = grantedCount.coerceAtLeast(0)
         val total = totalKnownCount.coerceAtLeast(0)

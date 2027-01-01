@@ -40,8 +40,8 @@ class StorageListAdapter(
         binding.nameText.isActivated = storage.isVisible
         val displayName = storage.getName(binding.nameText.context)
         binding.nameText.text = displayName
-        // 第255批：名称与描述逐字相同时第二行同显同一址，隐藏第二行去重
-        val rowDescription = StorageAccessRules.storageRowDescription(displayName, storage.description)
+        // 第255批名称与描述去重加第439批长址中段省略（纯逻辑见 StorageAccessRules.storageRowDescription439）
+        val rowDescription = StorageAccessRules.storageRowDescription439(displayName, storage.description)
         binding.descriptionText.text = rowDescription
         binding.descriptionText.visibility = if (rowDescription.isEmpty()) View.GONE else View.VISIBLE
     }
