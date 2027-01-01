@@ -156,6 +156,45 @@ object DialogText {
         else -> "还没有未分组的文件。"
     }
 
+    // B434_GLOBAL_SEARCH_TITLE: global search dialog title count wording. The total is the sum
+    // of visible section hits from the same source as the list; blank query shows the bare
+    // title without a zero count so the empty prompt below is the only count-adjacent line.
+    fun globalSearchTitle434(totalHits: Int, queryBlank: Boolean): String {
+        val total434 = totalHits.coerceAtLeast(0)
+        return if (queryBlank) "全局搜索" else "全局搜索 · " + total434 + " 项"
+    }
+
+    // B434_SECTION_HEADER: per type section header without the duplicated hit count; the
+    // dialog title already reports the grand total, so the header only names the type.
+    fun globalSearchSectionHeader434(label: String, hitsInSection: Int): String = label.trim()
+
+    // B434_HIT_SUBLINE: global search hit secondary line. Group presence stays distinguishable,
+    // the matched source wording is appended, and the local file path parent segment is added
+    // only for local non vault titles so same name hits in different folders can be told apart;
+    // vault hits never carry a path segment and blank titles fall back to the key scope word.
+    fun globalSearchHitSubline434(groupName: String?, rankLabel: String, title: String?, key: String?, pathParent: String?): String {
+        val parts434 = ArrayList<String>()
+        val group434 = groupName?.trim().orEmpty()
+        parts434.add(if (group434.isNotEmpty()) "分组：" + group434 else "未分组")
+        val rank434 = rankLabel.trim()
+        if (rank434.isNotEmpty()) parts434.add(rank434)
+        val key434 = key?.trim().orEmpty()
+        val isVault434 = key434.startsWith("v:")
+        val path434 = pathParent?.trim().orEmpty()
+        if (!isVault434 && path434.isNotEmpty()) parts434.add(path434)
+        return parts434.joinToString(" · ")
+    }
+
+    fun globalSearchPathParent434(pathText: String?): String {
+        val raw434 = pathText?.trim().orEmpty()
+        if (raw434.isEmpty()) return ""
+        val trimmed434 = if (raw434.endsWith("/") && raw434.length > 1) raw434.dropLast(1) else raw434
+        val cut434 = trimmed434.lastIndexOf('/')
+        if (cut434 < 0) return ""
+        val parent434 = trimmed434.substring(0, cut434)
+        return if (parent434.isEmpty()) "/" else parent434
+    }
+
     /** 加载状态文案（已有圈时补文字，避免只有圈不知在加载什么）。 */
     fun loadingLine(what: String): String {
         val w = what.trim()

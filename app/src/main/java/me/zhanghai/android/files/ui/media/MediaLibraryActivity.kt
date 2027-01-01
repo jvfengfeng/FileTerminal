@@ -767,7 +767,7 @@ private fun MediaLibraryRoot(
         }
         AlertDialog(
             onDismissRequest = { showGlobalSearch = false },
-            title = { Text("全局搜索 · " + MediaLibraryQuery.globalSearchTitleCount(sections.map { it.hits.size }) + " 项") },
+            title = { Text(DialogText.globalSearchTitle434(MediaLibraryQuery.globalSearchTitleCount(sections.map { it.hits.size }), globalSearchQuery.isBlank())) },
             text = {
                 Column {
                     val showGlobalSearchClear375 = LibrarySearchBarUi.shouldShowSearchClear375(globalSearchFieldValue.text)
@@ -802,7 +802,7 @@ private fun MediaLibraryRoot(
                         LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             for (sec in sections) {
                                 item(key = "sec-" + sec.type) {
-                                    Text(sec.label + "（" + sec.hits.size + "）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                                    Text(DialogText.globalSearchSectionHeader434(sec.label, sec.hits.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                                 }
                                 items(sec.hits, key = { it.key }) { hit ->
                                     Column(
@@ -812,11 +812,11 @@ private fun MediaLibraryRoot(
                                         }.padding(horizontal = 4.dp, vertical = 6.dp)
                                     ) {
                                         Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        val sub = (hit.groupName?.let { "分组：" + it } ?: "未分组") + " · " + when (hit.rank) {
+                                        val sub = DialogText.globalSearchHitSubline434(hit.groupName, when (hit.rank) {
                                             LibraryGlobalSearch.Rank.TITLE -> "按标题命中"
                                             LibraryGlobalSearch.Rank.GROUP -> "按分组命中"
                                             LibraryGlobalSearch.Rank.TAG -> "按标签命中"
-                                        }
+                                        }, hit.title, hit.key, DialogText.globalSearchPathParent434(hit.key.removePrefix("f:")))
                                         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
