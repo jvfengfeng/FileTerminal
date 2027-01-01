@@ -82,4 +82,12 @@ object MangaNextChapter {
     }
 
     fun normalizeName(name: String): String = name.trim().lowercase(Locale.ROOT)
+
+    // B432_NEXT_PROMPT_DISPLAY
+    fun nextPromptDisplay432(decision: Decision): String {
+        val raw432 = promptFor(decision).trim()
+        if (raw432.isEmpty()) return raw432
+        val name432 = decision.next?.name?.trim().orEmpty()
+        return if (decision.reason == Reason.FOUND && name432.isNotEmpty()) "下一话：" + name432 else raw432
+    }
 }

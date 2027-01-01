@@ -119,4 +119,11 @@ object ReaderPageLine {
     // 第417批：条漫底栏页码行口径——当前页为条漫当前页后走既有合并行（剩余与预计尾口径不变），
     // 本函数只做 mode 到 perSpread 的映射收口：双页恒 2，其余（单页与条漫）恒 1，避免调用方漏传双页档位时区间消失。
     fun perSpreadOfMode417(mode: Int): Int = if (mode == 1) 2 else 1
+
+    // B432_JUMP_FIELD_LABEL
+    fun jumpFieldLabel432(totalPages: Int): String =
+        if (totalPages > 0) "页码（1.." + totalPages + "）" else "页码"
+
+    // B432_JUMP_HELPER
+    fun jumpHelperText432(): String = "超出范围会自动钳到第一页或最后一页。"
 }

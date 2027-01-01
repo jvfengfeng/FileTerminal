@@ -61,6 +61,13 @@ object MangaHighlightPages {
 
     fun bookmarkPageText396(baseText: String, isCurrent: Boolean): String = if (isCurrent) "\u25cf " + baseText else baseText
 
+    // B432_IS_CURRENT_BOOKMARK_PAGE
+    fun isCurrentBookmarkPage432(b: MangaBookmark, currentPage: Int, currentTotalPages: Int): Boolean {
+        if (currentTotalPages <= 0) return false
+        val safeCurrent432 = currentPage.coerceIn(0, currentTotalPages - 1)
+        return restorePage(b, currentTotalPages) == safeCurrent432 && b.pageIndex in 0 until currentTotalPages
+    }
+
     fun sorted(list: List<MangaBookmark>): List<MangaBookmark> =
         list.map { normalize(it) }.distinctBy { it.pageIndex }
             .sortedWith(compareBy({ it.pageIndex }, { it.createdAt }))

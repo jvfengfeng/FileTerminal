@@ -919,8 +919,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }
                     AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                         Column(modifier = Modifier.heightIn(min = MangaTocRowHeight.dpOf(tocRowHeightIndex).dp)) {
-                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text("页码（1..$pageCount）") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
-                            Text("超出范围会自动钳到第一页或最后一页；与滑条共用同一页码。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text(ReaderPageLine.jumpFieldLabel432(pageCount)) }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
+                            Text(ReaderPageLine.jumpHelperText432(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }, confirmButton = {
                         TextButton(onClick = { submitJump110() }) { Text("跳转") }
@@ -932,7 +932,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     AlertDialog(
                         onDismissRequest = { showNextDialog = false },
                         title = { Text("已读到最后一页") },
-                        text = { Text(MangaNextChapter.promptFor(decision)) },
+                        text = { Text(MangaNextChapter.nextPromptDisplay432(decision), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         confirmButton = {
                             if (decision.next != null) TextButton(onClick = { openNextChapter() }) { Text(MangaNextChapter.openLabel(decision)) }
                             else TextButton(onClick = { showNextDialog = false }) { Text("知道了") }
@@ -1083,7 +1083,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(list, key = { it.pageIndex }) { b ->
                     val bookmarkRestoredPage396 = MangaHighlightPages.restorePage(b, pageCount)
-                    val bookmarkIsCurrent396 = MangaHighlightPages.containsPage(listOf(b), bookmarkRestoredPage396, pageCount)
+                    val bookmarkIsCurrent396 = MangaHighlightPages.isCurrentBookmarkPage432(b, currentPage, pageCount)
                     val bookmarkBaseText396 = "第 ${bookmarkRestoredPage396 + 1} 页" + if (MangaHighlightPages.displayTotal(b, pageCount) > 0) " / 共 ${MangaHighlightPages.displayTotal(b, pageCount)} 页" else ""
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                         currentPage = bookmarkRestoredPage396; showMangaBookmarks = false
