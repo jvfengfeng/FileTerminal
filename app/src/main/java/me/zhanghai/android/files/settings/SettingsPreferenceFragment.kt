@@ -43,7 +43,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             autoLockPref433.summaryProvider = Preference.SummaryProvider<Preference> {
                 SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
             }
-            autoLockPref433.notifyChanged()
+            refreshAutoLockSummary433()
         }
         refreshAppearanceSummaries411()
         localePreference = preferenceScreen.findPreference(getString(R.string.pref_key_locale))!!
@@ -97,8 +97,14 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     }
 
     // B433_ON_AUTO_LOCK_CHANGED: refresh the vault auto lock row summary after the tier changes.
+    // notifyChanged is protected on Preference, so refresh through the public summary setter
+    // (which notifies internally and renders through the installed summary provider).
     private fun onVaultAutoLockChanged433(storedSec: String) {
-        autoLockPreference433?.notifyChanged()
+        autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(storedSec)
+    }
+
+    private fun refreshAutoLockSummary433() {
+        autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
     }
 
     // 第411批：外观行摘要与实际生效态对齐（纯判定在 SettingValueRules，本函数只做赋值与刷新）——
