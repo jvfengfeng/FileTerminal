@@ -373,6 +373,8 @@ class FileListAdapter(
                 null
             }
             val hasBadge = badgeIconRes != null
+            // 第391批：徽章图标加无障碍状态描述（锁形与断链仅靠小图屏幕阅读器不可读），选图口径不变、无徽章回空串
+            contentDescription = ArchiveLimits.badgeStateDescription391(isDirectory, file.attributesNoFollowLinks.isSymbolicLink && file.isSymbolicLinkBroken, file.attributesNoFollowLinks.isSymbolicLink, file.attributesNoFollowLinks.isEncrypted()).ifEmpty { null }
             isVisible = hasBadge
             if (hasBadge) {
                 setImageResource(badgeIconRes!!)
@@ -383,9 +385,12 @@ class FileListAdapter(
         // 第243批：归档条目名只显末段（全相对路径行内截断不可读），普通路径原名不变
         holder.nameText.text = if (path.isArchivePath) ArchiveLimits.displayListEntryName338(file.name) else file.name
         holder.descriptionText?.text = if (isDirectory) {
-            // 第243批：目录条目（归档内目录同口径）显子项计数文本由调用方计数口径传入时才有内容，
-            // 本行无计数缓存时保持原空描述（AutoGoneTextView 自动隐藏），不以 0 项冒充未知
-            null
+            // 第391批：归档加密目录补文字标记（二字，与加密文件行同口径），普通目录与非归档目录仍回空由 AutoGoneTextView 自动隐藏，不以 0 项冒充未知
+            if (path.isArchivePath) {
+                ArchiveLimits.directoryDescription391(attributes.isEncrypted()).ifEmpty { null }
+            } else {
+                null
+            }
         } else {
             val context = holder.descriptionText!!.context
             val lastModificationTime = attributes.lastModifiedTime().toInstant()

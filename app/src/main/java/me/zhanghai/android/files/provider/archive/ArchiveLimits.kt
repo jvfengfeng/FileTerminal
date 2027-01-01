@@ -84,6 +84,22 @@ object ArchiveLimits {
     /** 描述行尾加密标记文本：加密条目返回标记字（含既有锁形图标并行），普通条目为空串。 */
     fun encryptedSuffix(isEncrypted: Boolean): String = if (isEncrypted) " · 加密" else ""
 
+    // 第391批：归档目录条目描述纯逻辑——目录行原直接置空，加密目录与普通空目录描述同为空串、仅靠右下角小锁图标分辨，与加密文件行已有文字标记同类分工不一致。
+    // 此口径仅加密目录返回加密标记（复用加密二字、深浅色走既有副行次要色不另定义色值），普通目录与非归档目录回空串保持既有自动隐藏口径；文件行仍走文件描述口径不经此函数。
+    fun directoryDescription391(isEncrypted: Boolean): String = if (isEncrypted) "加密" else ""
+
+    // 第391批：列表徽章无障碍描述纯逻辑——锁形与断链与符号链接三徽章此前仅靠小图分辨，屏幕阅读器读不出（文件行加密已有文字标记、目录行本批补文字后读屏可读行文）。
+    // 损坏符号链接优先于可用符号链接（与图标选图顺序同源）、加密次之；皆非回空串使无徽章行不报误导状态，徽章图标选图口径不变。
+    fun badgeStateDescription391(isDirectory: Boolean, isSymbolicLinkBroken: Boolean, isSymbolicLink: Boolean, isEncrypted: Boolean): String {
+        val base391 = when {
+            isSymbolicLinkBroken -> "损坏的符号链接"
+            isSymbolicLink -> "符号链接"
+            isEncrypted -> if (isDirectory) "加密目录" else "加密文件"
+            else -> ""
+        }
+        return base391
+    }
+
     /** 文件条目描述拼接纯逻辑：时间与大小以既有分隔符连接，加密时追加标记；两者皆空时为空串。 */
     fun fileDescription(lastModifiedText: String?, sizeText: String?, separator: String, isEncrypted: Boolean): String {
         val parts = listOfNotNull(

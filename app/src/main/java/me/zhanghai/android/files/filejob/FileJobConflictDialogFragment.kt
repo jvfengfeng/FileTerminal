@@ -309,7 +309,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             } else {
                 R.string.file_job_replace_message_format
             }
-            return context.getString(messageRes, targetFile.path.parent.fileName)
+            // 第391批：正文父目录名经既有二十八字截断口径（与标题同源纯逻辑），长路径段全量进正文会撑高弹窗行、完整父目录仍由上层面包屑可辨，短名与恰界原样
+            return context.getString(messageRes, me.zhanghai.android.files.filejob.ZipArchiveRules.conflictParentName391(targetFile.path.parent.fileName.toString()))
         }
 
         private fun isMerge(sourceFile: FileItem, targetFile: FileItem): Boolean {

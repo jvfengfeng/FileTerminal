@@ -241,6 +241,9 @@ object ZipArchiveRules {
 
     fun autoRenamedName(desired: String, taken: Set<String>): String = uniqueEntryName(desired, taken)
 
+    // 第391批：解压与覆盖冲突弹窗正文父目录名纯逻辑——标题文件名已走二十八字截断，正文父目录名此前全量进正文，长目录段使弹窗正文折行撑高且与改名输入框争高；此处与标题同源委托既有截断，短名与恰界原样，空回空串。
+    fun conflictParentName391(name: String?): String = FileJobNotificationRules.displaySourceName(name)
+
     fun conflictLabel(action: ConflictAction, targetName: String): String = when (action) {
         ConflictAction.NONE -> ""
         ConflictAction.SKIP -> "跳过 " + targetName
