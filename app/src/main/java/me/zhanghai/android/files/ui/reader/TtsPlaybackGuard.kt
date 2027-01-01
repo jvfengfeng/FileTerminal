@@ -68,4 +68,21 @@ object TtsPlaybackGuard {
         !engineReady -> SpeakAction.ENGINE_UNAVAILABLE
         else -> SpeakAction.START
     }
+
+    // 第446批：听书钮无障碍描述纯逻辑——旧口径朗读中与未朗读同图标只靠 tint 区分，读屏与窄屏下分不清当前是听书还是停止、也看不出在读哪章；此口径带一基显示章号，章号小于一时钳到一章，文案不带正文。
+    fun speakButtonDescription446(speaking: Boolean, chapterNumber: Int): String {
+        val shownChapter446 = chapterNumber.coerceAtLeast(1)
+        return if (speaking) "停止朗读（第" + shownChapter446 + "章）" else "听书（第" + shownChapter446 + "章）"
+    }
+
+    // 第446批：听书钮朗读状态纯逻辑——在读时为朗读中、引擎就绪未读时为未朗读、未就绪时为引擎未就绪，与第370批按钮可用门控同源但只描述状态不改门控。
+    fun speakStateDescription446(speaking: Boolean, engineReady: Boolean): String = when {
+        speaking -> "朗读中"
+        engineReady -> "未朗读"
+        else -> "引擎未就绪"
+    }
+
+    // 第446批：朗读启动失败提示纯逻辑——旧口径本章切分为空或首块 speak 未成功时 speaking 恒假且无任何提示，界面看似点了听书无反应；此口径空章与启动失败分开提示，调用方后置到 hintText 浮条。
+    fun startFailureHint446(emptyChapter: Boolean): String =
+        if (emptyChapter) "本章无可朗读内容" else "朗读启动失败，请重试"
 }

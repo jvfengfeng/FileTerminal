@@ -453,7 +453,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         engine.stop()
         val text = current.chapterText(chapterIndex)
         val chunks = splitForTts(text, 2800)
-        if (chunks.isEmpty()) return
+        if (chunks.isEmpty()) { hintText = TtsPlaybackGuard.startFailureHint446(true); return }
         var started = false
         chunks.forEachIndexed { i, chunk ->
             val id = "novel-${chapterIndex}-${System.currentTimeMillis()}-$i"
@@ -462,6 +462,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             if (i == 0) started = result == TextToSpeech.SUCCESS
         }
         speaking = started
+        if (!started) hintText = TtsPlaybackGuard.startFailureHint446(false)
         if (started) lastSpokenChapter = chapterIndex
         if (started && TtsSleepTimer.isEnabled(ttsSleepOption) && ttsSleepDeadlineMs <= 0L) {
             ttsSleepDeadlineMs = System.currentTimeMillis() + TtsSleepTimer.durationMs(ttsSleepOption)
@@ -837,7 +838,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             IconButton(onClick = { showCatalog = true }) {
                                 Icon(Icons.Filled.List, contentDescription = "目录", tint = palette.text)
                             }
-                            IconButton(enabled = TtsPlaybackGuard.isSpeakButtonEnabled(ttsReady, speaking), onClick = {
+                            IconButton(enabled = TtsPlaybackGuard.isSpeakButtonEnabled(ttsReady, speaking), modifier = Modifier.semantics { stateDescription = TtsPlaybackGuard.speakStateDescription446(speaking, ttsReady) }, onClick = {
                                 when (TtsPlaybackGuard.speakAction(ttsReady, speaking)) {
                                     TtsPlaybackGuard.SpeakAction.STOP -> stopSpeaking()
                                     TtsPlaybackGuard.SpeakAction.ENGINE_UNAVAILABLE -> hintText = TtsPlaybackGuard.hintOf(TtsPlaybackGuard.Event.ENGINE_UNAVAILABLE, false, true)
@@ -845,7 +846,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             }) {
                                 Icon(
-                                    Icons.Filled.VolumeUp, contentDescription = if (speaking) "停止朗读" else "听书",
+                                    if (speaking) Icons.Filled.Close else Icons.Filled.VolumeUp, contentDescription = TtsPlaybackGuard.speakButtonDescription446(speaking, chapterIndex + 1),
                                     tint = if (speaking) MaterialTheme.colorScheme.primary else palette.text
                                 )
                             }
