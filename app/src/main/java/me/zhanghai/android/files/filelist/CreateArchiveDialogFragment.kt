@@ -73,7 +73,7 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
                 else -> throw AssertionError(checkedId)
             }
             // 第405批：空主名保持空串走空名拦截（此前拼成纯点后缀绕过判空）
-            return me.zhanghai.android.files.util.FileNameRules.withArchiveSuffix405(super.name, extension)
+            return me.zhanghai.android.files.util.FileNameRules.withArchiveSuffix409(super.name, extension)
         }
 
     private val isPasswordSupported: Boolean
@@ -84,7 +84,13 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         }
 
     private fun updatePasswordLayoutVisibility() {
-        binding.passwordLayout.isGone = !isPasswordSupported
+        val supported409 = isPasswordSupported
+        // 第409批：不支持加密的格式密码框置灰保留并在原位显说明（此前切到 tar.xz 与 7z 时密码区静默消失且已输密码被无声丢弃，
+        // 用户分不清是被隐藏还是加密不可用）；密码文本保留在输入框，回切 zip 恢复可编辑，确认框此时隐藏。
+        binding.passwordLayout.isEnabled = supported409
+        binding.passwordLayout.helperText = if (supported409) null else getString(R.string.file_create_archive_password_unsupported)
+        binding.passwordLayout.isHelperTextEnabled = !supported409
+        binding.passwordConfirmLayout.isGone = !supported409
         // 第405批：后缀位随类型单选同步明示最终扩展名（与 name 拼接共源，切换类型即时可见）
         val suffixExt = when (binding.typeGroup.checkedRadioButtonId) {
             R.id.zipRadio -> "zip"
@@ -102,11 +108,14 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
             R.id.sevenZRadio -> Archive.FORMAT_7ZIP to Archive.FILTER_NONE
             else -> throw AssertionError(checkedId)
         }
-        val password = if (isPasswordSupported) {
-            binding.passwordEdit.text!!.toString().takeIfNotEmpty()
-        } else {
-            null
+        val passwordText = if (isPasswordSupported) binding.passwordEdit.text!!.toString() else ""
+        // 第409批：加密密码二次确认——此前单框输错一字只能等解压失败才知晓且密码未落盘不可找回；
+        // 非空密码须与确认框一致才提交（空密码仍走不加密口径，确认框留空不拦），不一致在确认框就地提示不关弹窗。
+        if (passwordText.isNotEmpty() && me.zhanghai.android.files.util.FileNameRules.archivePasswordMismatch409(passwordText, binding.passwordConfirmEdit.text!!.toString())) {
+            binding.passwordConfirmLayout.error = getString(R.string.file_create_archive_password_mismatch)
+            return
         }
+        val password = passwordText.takeIfNotEmpty()
         listener.archive(args.files, name, format, filter, password)
     }
 
@@ -125,7 +134,9 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         nameEdit: EditText,
         val typeGroup: RadioGroup,
         val passwordLayout: TextInputLayout,
-        val passwordEdit: TextInputEditText
+        val passwordEdit: TextInputEditText,
+        val passwordConfirmLayout: TextInputLayout,
+        val passwordConfirmEdit: TextInputEditText
     ) : NameDialogFragment.Binding(root, nameLayout, nameEdit) {
         companion object {
             fun inflate(inflater: LayoutInflater): Binding {
@@ -134,7 +145,7 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
                 val nameBinding = NameDialogNameIncludeBinding.bind(bindingRoot)
                 return Binding(
                     bindingRoot, nameBinding.nameLayout, nameBinding.nameEdit, binding.typeGroup,
-                    binding.passwordLayout, binding.passwordEdit
+                    binding.passwordLayout, binding.passwordEdit, binding.passwordConfirmLayout, binding.passwordConfirmEdit
                 )
             }
         }

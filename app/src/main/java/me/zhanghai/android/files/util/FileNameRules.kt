@@ -88,6 +88,31 @@ object FileNameRules {
         return if (suffix.isEmpty()) base else base + suffix
     }
 
+    // 第409批：归档弹窗手动带入已知归档后缀时先剥离再拼接目标后缀（纯逻辑）——此前用户输入主名自带点zip
+    // 再选 zip 类型会叠成点zip点zip，与压缩弹窗去重口径不一致；切换类型时旧后缀残留同理一并剥离。
+    // 仅剥离末尾已知归档后缀且剥离后非空，普通扩展名如点jpg与点tar不在已知表内保持原样按既有口径拼接。
+    private val knownArchiveSuffixes409 = listOf(".tar.xz", ".tar.gz", ".tgz", ".zip", ".7z", ".xz", ".gz")
+
+    fun stripKnownArchiveSuffix409(base: String): String {
+        val lower = base.lowercase(java.util.Locale.ROOT)
+        for (suffix in knownArchiveSuffixes409) {
+            if (lower.endsWith(suffix) && base.length > suffix.length) return base.dropLast(suffix.length)
+        }
+        return base
+    }
+
+    fun withArchiveSuffix409(base: String, extension: String): String {
+        if (base.isEmpty()) return base
+        val stripped = stripKnownArchiveSuffix409(base)
+        val suffix = archiveSuffix405(extension)
+        return if (suffix.isEmpty()) stripped else stripped + suffix
+    }
+
+    // 第409批：加密密码与确认密码一致判定（纯逻辑）——两者逐字相等才算一致（含皆空走不加密）；
+    // 仅密码非空而确认空或不同、或仅确认非空皆判不一致，调用方在确认框就地提示且不提交。
+    fun archivePasswordMismatch409(password: String, confirm: String?): Boolean =
+        password != (confirm ?: "")
+
     // 第405批：保险箱名称内联错误文案（纯逻辑，与 problem405 共源）——保险箱弹窗此前只判非空，
     // 非法名须提交后靠后端回滚加笼统失败提示才知晓；此处在输入时即分词提示，后端校验仍为最终闸口。
     fun vaultNameError405(name: String): String? = when (problem405(name)) {

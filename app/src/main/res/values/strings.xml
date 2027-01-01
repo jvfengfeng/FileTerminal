@@ -266,6 +266,9 @@
     <string name="file_create_archive_type_tar_xz">.tar.xz</string>
     <string name="file_create_archive_type_7z">.7z</string>
     <string name="file_create_archive_password">Password (optional)</string>
+    <string name="file_create_archive_password_confirm">Confirm password</string>
+    <string name="file_create_archive_password_mismatch">Passwords do not match</string>
+    <string name="file_create_archive_password_unsupported">This format does not support encryption</string>
     <string name="file_add_bookmark_success">Bookmark added</string>
     <string name="file_add_bookmark_already_exists">This bookmark already exists</string>
     <string name="file_add_bookmark_unsupported">Archive contents cannot be bookmarked</string>
