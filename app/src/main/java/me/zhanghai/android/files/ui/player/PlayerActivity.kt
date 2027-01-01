@@ -1597,7 +1597,7 @@ private fun PlayerRoot(
                             }
                         }
                         Box {
-                            TextButton(enabled = MediaTracks.isTrackMenuEnabled(currentTrackInfos), onClick = { openMenu366 = PlayerControlLayout.MENU_TRACK366; touch() }) {
+                            TextButton(enabled = MediaTracks.isTrackMenuOpenable385(currentTrackInfos), onClick = { openMenu366 = PlayerControlLayout.MENU_TRACK366; touch() }) {
                                 Text("轨道", color = if (MediaTracks.isTrackMenuEnabled(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0))
                             }
                             DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_TRACK366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) }) {
@@ -1605,15 +1605,15 @@ private fun PlayerRoot(
                                     DropdownMenuItem(text = { Text(MediaTracks.menuHint(currentTrackInfos)) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) })
                                 } else {
                                     MediaTracks.audioTracks(currentTrackInfos).forEachIndexed { idx, tr ->
-                                        DropdownMenuItem(text = { Text(MediaTracks.menuText366(tr, idx, tr.isSelected), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyAudioTrackSelection(tr); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
+                                        DropdownMenuItem(modifier = Modifier.semantics { stateDescription = MediaTracks.trackMenuStateDescription385(tr.isSelected) }, text = { Text(MediaTracks.menuText366(tr, idx, tr.isSelected), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyAudioTrackSelection(tr); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                     }
                                     MediaTracks.embeddedTextTracks(currentTrackInfos).forEachIndexed { idx, tr ->
-                                        DropdownMenuItem(text = { Text(MediaTracks.menuText366(tr, idx, MediaTracks.embeddedTextMenuChecked(tr, subtitleSourceMode)), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyTextTrackSelection(tr); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
+                                        DropdownMenuItem(modifier = Modifier.semantics { stateDescription = MediaTracks.trackMenuStateDescription385(MediaTracks.embeddedTextMenuChecked(tr, subtitleSourceMode)) }, text = { Text(MediaTracks.menuText366(tr, idx, MediaTracks.embeddedTextMenuChecked(tr, subtitleSourceMode)), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyTextTrackSelection(tr); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                     }
                                     if (externalSubtitleLoaded) {
-                                        DropdownMenuItem(text = { Text(MediaTracks.externalMenuText366(subtitleSourceMode)) }, onClick = { applyExternalSubtitleSelection(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
+                                        DropdownMenuItem(modifier = Modifier.semantics { stateDescription = MediaTracks.trackMenuStateDescription385(SubtitleSourceMode.isExternalActive(subtitleSourceMode)) }, text = { Text(MediaTracks.externalMenuText366(subtitleSourceMode), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyExternalSubtitleSelection(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                     }
-                                    DropdownMenuItem(text = { Text(if (SubtitleSourceMode.isExternalActive(subtitleSourceMode)) "关闭内嵌字幕（外挂继续）" else "关闭字幕") }, onClick = { applyTextTrackSelection(null); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
+                                    DropdownMenuItem(modifier = Modifier.semantics { stateDescription = MediaTracks.trackMenuStateDescription385(subtitleSourceMode == SubtitleSourceMode.MODE_NONE) }, text = { Text(MediaTracks.closeMenuText385(subtitleSourceMode), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applyTextTrackSelection(null); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366); touch() })
                                 }
                             }
                         }

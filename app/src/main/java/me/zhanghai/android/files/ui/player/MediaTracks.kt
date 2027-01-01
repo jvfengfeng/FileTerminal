@@ -97,6 +97,18 @@ object MediaTracks {
     fun externalMenuText366(mode: Int): String =
         if (SubtitleSourceMode.isExternalActive(mode)) "\u2713 \u5916\u6302\u5b57\u5e55" else "\u5916\u6302\u5b57\u5e55"
 
+    // 第385批：关闭字幕行文案纯逻辑——外挂模式只关内嵌、其余关全部与现有调用方同源；模式为 NONE 时标行首勾与三路轨行同口径，免逐行看勾推断（此前关闭行无选中标记与列表混显）。
+    fun closeMenuText385(mode: Int): String {
+        val base = if (SubtitleSourceMode.isExternalActive(mode)) "关闭内嵌字幕（外挂继续）" else "关闭字幕"
+        return if (mode == SubtitleSourceMode.MODE_NONE) "\u2713 " + base else base
+    }
+
+    // 第385批：轨道菜单无轨时可打开纯逻辑——按钮此前无轨时置灰整钮不可点、菜单内提示行成死代码且点轨道钮无反馈；此口径恒可开，有轨时行为不变。
+    fun isTrackMenuOpenable385(tracks: List<TrackInfo>): Boolean = true
+
+    // 第385批：轨道菜单行选中态无障碍纯逻辑——供菜单项 stateDescription 共用（第383批漫画 OptionButton 同口径）。
+    fun trackMenuStateDescription385(checked: Boolean): String = if (checked) "已选中" else "未选中"
+
     fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
         textTracks(tracks).firstOrNull { it.isSelected }
 
