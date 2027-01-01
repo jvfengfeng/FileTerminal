@@ -2522,6 +2522,9 @@ private fun NameDialog(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initial) }
+    // 第405批：输入时内联分词错误（后缀位与错误行共用纯逻辑）；重命名未改名与新建空名同此前口径不误报于初始态
+    // 保险箱重命名主名为空属新建以外的既有拦截面，此处只把非法与过长即时显形，空名仍由按钮禁用通道表达
+    val nameError405 = me.zhanghai.android.files.util.FileNameRules.vaultNameError405(name)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -2531,15 +2534,21 @@ private fun NameDialog(
                 // 第 159 批：粘贴多行/超长文本时折叠空白并截断，避免脏名直达 VaultManager 后端拦截
                 onValueChange = { name = ClipboardPasteRules.toSingleLineName(it) },
                 label = { Text("名称") },
+                supportingText = {
+                    if (nameError405 != null && name.isNotBlank()) {
+                        Text(nameError405)
+                    }
+                },
+                isError = nameError405 != null && name.isNotBlank(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onConfirm(name) }),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank() && nameError405 == null) onConfirm(name) }),
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && nameError405 == null,
                 onClick = { onConfirm(name) }
             ) { Text(confirmText) }
         },

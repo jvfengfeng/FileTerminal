@@ -10,6 +10,7 @@ import androidx.fragment.app.Fragment
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.ParcelableArgs
+import me.zhanghai.android.files.util.asFileNameOrNull
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setTextWithSelection
@@ -39,19 +40,35 @@ class CreateZipDialogFragment : FileNameDialogFragment() {
             }
             name?.let { binding.nameEdit.setTextWithSelection(it) }
         }
+        // 第405批：固定 zip 后缀在后缀位明示，与 name 拼接的 .zip 共源（纯逻辑见 FileNameRules.archiveSuffix405）
+        binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.archiveSuffix405("zip")
         return dialog
     }
 
     override val name: String
         get() {
             val base = super.name
-            return if (base.endsWith(".zip", ignoreCase = true)) base else base + ".zip"
+            // 第405批：空主名经 withArchiveSuffix405 保持空串留在空名拦截里，不再拼成纯点zip绕过校验
+            return if (base.endsWith(".zip", ignoreCase = true)) base else me.zhanghai.android.files.util.FileNameRules.withArchiveSuffix405(base, "zip")
         }
 
     override fun isNameValid(name: String): Boolean {
-        // 重名不拦截：由 ZipCompressFileJob 落盘时自动编号；空名由 onOk 前的 trim 判空拦截
+        // 第405批：非法与过长名在对话框拦截（此前只判空、脏名直达 Job 才失败）；重名仍不拦截由 Job 自动编号
         if (name.isEmpty()) {
             binding.nameLayout.error = getString(R.string.file_name_error_empty)
+            return false
+        }
+        // 第405批：控制字符用专属文案，与父类分词口径一致
+        if (me.zhanghai.android.files.util.FileNameConflict.hasControlChar(name)) {
+            binding.nameLayout.error = getString(R.string.file_name_error_control_char)
+            return false
+        }
+        if (name.asFileNameOrNull() == null) {
+            binding.nameLayout.error = getString(R.string.file_name_error_invalid)
+            return false
+        }
+        if (me.zhanghai.android.files.util.FileNameRules.isTooLong(name)) {
+            binding.nameLayout.error = getString(R.string.file_name_error_too_long)
             return false
         }
         return true

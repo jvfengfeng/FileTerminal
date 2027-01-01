@@ -241,6 +241,7 @@
     <string name="file_open_from_background_text">Tap to open</string>
     <string name="file_name_error_empty">File name cannot be empty</string>
     <string name="file_name_error_invalid">Invalid file name</string>
+    <string name="file_name_error_control_char">File name contains invisible control characters</string>
     <string name="file_name_error_already_exists">A file with this name already exists</string>
     <string name="file_name_error_too_long">File name is too long (max 255 bytes)</string>
     <string name="file_delete_message_trash_file_format">将移入回收站，30 天后自动清理：%1$s</string>

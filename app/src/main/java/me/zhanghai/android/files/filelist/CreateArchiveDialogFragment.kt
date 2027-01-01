@@ -72,7 +72,8 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
                 R.id.sevenZRadio -> "7z"
                 else -> throw AssertionError(checkedId)
             }
-            return "${super.name}.$extension"
+            // 第405批：空主名保持空串走空名拦截（此前拼成纯点后缀绕过判空）
+            return me.zhanghai.android.files.util.FileNameRules.withArchiveSuffix405(super.name, extension)
         }
 
     private val isPasswordSupported: Boolean
@@ -84,6 +85,14 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
 
     private fun updatePasswordLayoutVisibility() {
         binding.passwordLayout.isGone = !isPasswordSupported
+        // 第405批：后缀位随类型单选同步明示最终扩展名（与 name 拼接共源，切换类型即时可见）
+        val suffixExt = when (binding.typeGroup.checkedRadioButtonId) {
+            R.id.zipRadio -> "zip"
+            R.id.tarXzRadio -> "tar.xz"
+            R.id.sevenZRadio -> "7z"
+            else -> ""
+        }
+        binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.archiveSuffix405(suffixExt)
     }
 
     override fun onOk(name: String) {

@@ -58,4 +58,43 @@ object FileNameRules {
 
     /** 是否过长（>255 字节）。超长纯由字节数判定，与字符个数无关（中英混排以字节为准）。 */
     fun isTooLong(name: String): Boolean = utf8ByteCount(name) > MAX_NAME_BYTES
+
+    // 第405批：新建弹窗名称问题分类（纯逻辑）——此前本地链把非法名与控制字符同归无效文件名一词，
+    // 用户分不清要删斜杠还是删不可见字符；压缩弹窗又绕过整段本地校验只判空。
+    // 本分类供本地与压缩弹窗分词提示、保险箱弹窗内联提示共用，判定顺序与既有链路一致：
+    // 空、控制字符、分隔符与保留名、过长；重名判定仍由调用方既有 exists 链负责，不在此重复。
+    enum class NameProblem405 { EMPTY, CONTROL_CHAR, SEPARATOR_OR_RESERVED, TOO_LONG }
+
+    fun problem405(name: String): NameProblem405? {
+        if (name.isBlank()) return NameProblem405.EMPTY
+        if (FileNameConflict.hasControlChar(name)) return NameProblem405.CONTROL_CHAR
+        if (!isValidSingleName(name)) return NameProblem405.SEPARATOR_OR_RESERVED
+        if (isTooLong(name)) return NameProblem405.TOO_LONG
+        return null
+    }
+
+    // 第405批：归档与压缩弹窗的扩展名后缀提示（纯逻辑）——输入框只填主名、后缀静默追加，
+    // 用户看不到最终文件名才发现多了点zip。此处供 TextInputLayout 后缀位显示最终后缀，与落盘拼接共源。
+    fun archiveSuffix405(extension: String): String {
+        val ext = extension.trim().trimStart('.')
+        return if (ext.isEmpty()) "" else ".$ext"
+    }
+
+    // 第405批：主名拼接后缀（纯逻辑）——空主名保持空串，使对话框空名拦截在拼接后仍生效；
+    // 此前空主名拼成纯点zip会绕过判空直接落盘。非空时按既有口径末尾拼后缀（调用方已去重时自行跳过）。
+    fun withArchiveSuffix405(base: String, extension: String): String {
+        if (base.isEmpty()) return base
+        val suffix = archiveSuffix405(extension)
+        return if (suffix.isEmpty()) base else base + suffix
+    }
+
+    // 第405批：保险箱名称内联错误文案（纯逻辑，与 problem405 共源）——保险箱弹窗此前只判非空，
+    // 非法名须提交后靠后端回滚加笼统失败提示才知晓；此处在输入时即分词提示，后端校验仍为最终闸口。
+    fun vaultNameError405(name: String): String? = when (problem405(name)) {
+        NameProblem405.EMPTY -> "名称不能为空"
+        NameProblem405.CONTROL_CHAR -> "名称包含不可见的控制字符"
+        NameProblem405.SEPARATOR_OR_RESERVED -> "名称无效：不能包含斜杠或以点号结尾"
+        NameProblem405.TOO_LONG -> "名称过长（最长 255 字节）"
+        null -> null
+    }
 }

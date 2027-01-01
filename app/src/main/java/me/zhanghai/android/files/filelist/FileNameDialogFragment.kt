@@ -29,9 +29,12 @@ abstract class FileNameDialogFragment : NameDialogFragment() {
         if (!super.isNameValid(normalizedName)) {
             return false
         }
-        if (name.asFileNameOrNull() == null || FileNameConflict.hasControlChar(name)) {
-            // 第147批：控制字符（<0x20，含内嵌 tab）与非法名同提示拦截（VaultBatchRename/本地批量重命名同口径）；
-            // trim 只去首尾，内嵌控制符原直达 Job 抛 ENAMETOOLONG/错误流。
+        // 第405批：控制字符与分隔符分词提示——不可见字符用控制字符专属文案，分隔符与保留名沿用无效文件名。
+        if (FileNameConflict.hasControlChar(name)) {
+            binding.nameLayout.error = getString(R.string.file_name_error_control_char)
+            return false
+        }
+        if (name.asFileNameOrNull() == null) {
             binding.nameLayout.error = getString(R.string.file_name_error_invalid)
             return false
         }
