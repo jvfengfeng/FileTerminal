@@ -1283,6 +1283,7 @@ private fun GroupsOverview(
     // 分组筛选由根持有（分组卡片菜单触发），这里仅做受控同步
     var groupFilterIdState by remember(type, scope) { mutableStateOf(groupFilterId) }
     LaunchedEffect(groupFilterId) { groupFilterIdState = groupFilterId }
+    LaunchedEffect(groupFilterIdState, groups) { if (LibrarySearchBarUi.groupFilterClearsWhenMissing451(groupFilterIdState, groups.any { it.id == groupFilterIdState })) { groupFilterIdState = null; onGroupFilterChange(null) } }
     val groupFilterIdEffective = groupFilterIdState
     // 多选（批量操作）：非空即进入多选模式，长按卡片进入。选择集经 rememberSaveable 列表保存，
     // 进程重建/旋转后按当前存活条目恢复并剪掉失效 key（第 97 批）。
@@ -1347,11 +1348,7 @@ private fun GroupsOverview(
             queryFieldValue = TextFieldValue("")
         }
     }
-    // 顶部统计条按类型计数：作用域内四类全量条目+进度，与统计总览同源计算；锁定时本地作用域不含保险箱条目（keyScope 隔离）
-    val scopeOverview = remember(version, scope) {
-        val ovEntries = LIB_TYPES.flatMap { (tp, _) -> MediaLibraryQuery.entries(MediaLibrary.libraryItems(tp, scope), MediaLibrary.progresses(tp, scope)) }
-        MediaLibraryOverviewCalc.compute(ovEntries)
-    }
+    // Batch451: toolbar stats are per-type page scope; four-type overview kept on overview surface only.
     val overviewGridState = rememberLazyGridState()
     // 第155批：主网格窄宽降列——用户列偏好不变，按屏宽与间距现算有效列数，分屏半宽下不把卡片挤到最小卡宽以下
     val overviewScreenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -1377,9 +1374,7 @@ private fun GroupsOverview(
                     if (ImeConfirmPolicy.shouldCommitSearchText(field.composition != null)) queryText = field.text
                 },
                 // 第259批：多选时批量条已显已选计数，统计行收口不报总数，避免同屏两处项数计数并列；非多选原样显示
-                statsText = if (TransientSelection.shouldShowStatsText(multiSelectMode)) "共 ${stats.total} 项 · ${MediaLibraryOverviewCalc.byTypeBarText(scopeOverview)} · 进行中 ${stats.reading} · 已读完 ${stats.finished}" +
-                    if (stats.percentKnown > 0) " · 平均 ${stats.avgPercent}%" else "" +
-                    if (stats.totalSpentMs > 0) " · 累计时长 ${MediaLibraryQuery.formatSpent(stats.totalSpentMs)}" else "" else "",
+                statsText = LibrarySearchBarUi.toolbarStatsText451(stats.total, stats.reading, stats.finished, stats.percentKnown, stats.avgPercent, stats.totalSpentMs, MediaLibraryQuery.formatSpent(stats.totalSpentMs), multiSelectMode),
                 filter = stateFilter,
                 onFilterChange = { stateFilter = it },
                 sortOrder = sortOrder,
@@ -2884,6 +2879,7 @@ private fun LibraryToolsBar(
                 Text("分组筛选：" + LibrarySearchBarUi.groupFilterName375(groupFilterName), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 TextButton(onClick = { onGroupFilterChange(null) }) { Text("清除", style = MaterialTheme.typography.labelMedium) }
             }
+            Text(LibrarySearchBarUi.groupFilterHint451(true), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
         }
         if (statsText.isNotBlank()) {
             Text(statsText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
