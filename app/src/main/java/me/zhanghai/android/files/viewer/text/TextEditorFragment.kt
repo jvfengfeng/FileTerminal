@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.children
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -123,6 +124,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 return@doAfterTextChanged
             }
             viewModel.isTextChanged.value = true
+            updateLineIndicator421()
         }
 
         // TODO: Request storage permission if not granted.
@@ -180,7 +182,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         updateEncodingMenuItems()
         // 第241批：编码变更同步副标题，与菜单勾选同源不另设入口；第390批：副标题兼报保存状态
         if (this::binding.isInitialized) {
-            binding.toolbar.subtitle = TextEncodingRules.subtitleStateLine390(encoding.name(), writeStateKey390())
+            binding.toolbar.subtitle = TextEncodingRules.subtitleWithUnsaved421(encoding.name(), writeStateKey390(), viewModel.isTextChanged.value)
         }
     }
 
@@ -227,6 +229,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         binding.textEdit.setText(text)
         isSettingText = false
         viewModel.isTextChanged.value = false
+        updateLineIndicator421()
+    }
+
+    private fun updateLineIndicator421() {
+        if (!this::binding.isInitialized) return
+        val lineCount421 = (binding.textEdit.lineCount.coerceAtLeast(1)).toString()
+        val hasText421 = binding.textEdit.text.isNotEmpty()
+        binding.lineIndicatorText.text = if (TextEncodingRules.lineIndicatorVisible421(hasText421)) TextEncodingRules.lineCountLabel421(lineCount421.toInt()) else ""
+        binding.lineIndicatorText.isVisible = hasText421
     }
 
     private fun onIsTextChangedChanged(changed: Boolean) {
@@ -240,7 +251,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // 未改星号仍由 displayTitle 内单独维度拼接；编码副标题与子菜单勾选同源，单处显示当前编码
         requireActivity().title = TextEncodingRules.displayTitle(fileName, changed)
         // 第390批：副标题统一走状态行（编码加保存状态），标题星号仍只由 displayTitle 承载不双显
-        binding.toolbar.subtitle = TextEncodingRules.subtitleStateLine390(viewModel.encoding.value.name(), writeStateKey390())
+        binding.toolbar.subtitle = TextEncodingRules.subtitleWithUnsaved421(viewModel.encoding.value.name(), writeStateKey390(), viewModel.isTextChanged.value)
     }
 
     private fun onReload() {
@@ -265,7 +276,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         when (state) {
             is ActionState.Ready, is ActionState.Running -> updateSaveMenuItem()
             is ActionState.Success -> {
-                showToast(R.string.text_editor_save_success)
+                showToast(TextEncodingRules.saveSuccessToast421())
                 viewModel.finishWritingFile()
                 viewModel.isTextChanged.value = false
             }
@@ -298,7 +309,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // 第390批：保存图标状态描述与副标题状态同步刷新（禁用三因可读、进度可见）
         menuBinding.saveItem.contentDescription = TextEncodingRules.saveButtonStateDescription390(writeState.isReady, writeState is ActionState.Running)
         if (this::binding.isInitialized) {
-            binding.toolbar.subtitle = TextEncodingRules.subtitleStateLine390(viewModel.encoding.value.name(), writeStateKey390())
+            binding.toolbar.subtitle = TextEncodingRules.subtitleWithUnsaved421(viewModel.encoding.value.name(), writeStateKey390(), viewModel.isTextChanged.value)
         }
     }
 

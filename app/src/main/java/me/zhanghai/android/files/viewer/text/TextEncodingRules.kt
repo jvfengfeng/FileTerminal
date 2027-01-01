@@ -244,4 +244,29 @@ object TextEncodingRules {
             else -> 0
         }
     }
+
+    // B421_LINE_COUNT
+    fun lineCountLabel421(lineCount: Int): String {
+        val n421 = lineCount.coerceAtLeast(1)
+        return n421.toString() + " 行"
+    }
+
+    // B421_UNSAVED_WORD
+    fun unsavedWord421(changed: Boolean): String = if (changed) "未保存" else ""
+
+    // B421_TITLE_MARK
+    fun titleMark421(changed: Boolean): String = if (changed) "*" else ""
+
+    // B421_SUBTITLE_UNSAVED
+    fun subtitleWithUnsaved421(charsetName: String?, writeState: String?, changed: Boolean): String {
+        val base421 = subtitleStateLine390(charsetName, writeState)
+        val word421 = unsavedWord421(changed)
+        return if (word421.isEmpty()) base421 else base421 + " · " + word421
+    }
+
+    // B421_SAVE_SUCCESS_TOAST
+    fun saveSuccessToast421(): String = "已保存"
+
+    // B421_LINE_INDICATOR_VISIBLE
+    fun lineIndicatorVisible421(hasText: Boolean): Boolean = hasText
 }

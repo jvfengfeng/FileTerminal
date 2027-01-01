@@ -62,7 +62,7 @@
             android:clipToPadding="false"
             android:fillViewport="true">
 
-            <me.zhanghai.android.files.ui.ScrollingChildEditText
+            <me.zhanghai.android.files.ui.LineNumberScrollingChildEditText
                 android:id="@+id/textEdit"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -73,7 +73,21 @@
                 android:inputType="textMultiLine"
                 android:textAppearance="?textAppearanceListItemSecondary">
                 <requestFocus />
-            </me.zhanghai.android.files.ui.ScrollingChildEditText>
+            </me.zhanghai.android.files.ui.LineNumberScrollingChildEditText>
         </me.zhanghai.android.fastscroll.FastScrollNestedScrollView>
+
+        <TextView
+            android:id="@+id/lineIndicatorText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="@dimen/screen_edge_margin"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/text_editor_status_bg"
+            android:maxLines="1"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:textColor="?android:textColorSecondary"
+            android:textSize="12sp" />
     </me.zhanghai.android.files.ui.CoordinatorScrollingFrameLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
