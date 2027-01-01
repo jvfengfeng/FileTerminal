@@ -539,7 +539,10 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 val lastVisible = info.visibleItemsInfo.maxByOrNull { it.index }
                                 val visibleBottom = info.visibleItemsInfo.maxOfOrNull { it.offset + it.size } ?: 0
                                 val vh = MangaNextChapter.stripViewportHeightPx(info.viewportStartOffset, info.viewportEndOffset, visibleBottom)
-                                Triple(listState.firstVisibleItemIndex, lastVisible?.index ?: -1, (lastVisible?.let { it.offset + it.size } ?: 0) to vh)
+                                val midY = vh / 2
+                                val middleIdx = info.visibleItemsInfo.firstOrNull { it.offset <= midY && midY < it.offset + it.size }?.index ?: listState.firstVisibleItemIndex
+                                val visibleIdx = info.visibleItemsInfo.map { it.index }
+                                Triple(ReaderPageLine.stripCurrentPage417(listState.firstVisibleItemIndex, visibleIdx, middleIdx, total), lastVisible?.index ?: -1, (lastVisible?.let { it.offset + it.size } ?: 0) to vh)
                             }.collect { snap ->
                                 val firstIdx = snap.first
                                 val lastIdx = snap.second
@@ -843,11 +846,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         )
                         // 第358批：拖动态页码气泡以左右占位比例跟随拇指（fraction 由当前页与总页算，两端占位自然内缩防溢出，与 bubbleInsetDp 同口径）；松手即隐，与主行页码不同时双报
                         if (mangaPageDragging358 && total > 0) {
+                            // 第417批：气泡文案改走跨页区间口径与静止页码行同口径，双页时气泡不再只报单页
                             val bubbleFractionM358 = ReaderPageLine.bubbleFraction414(currentPage, total, rtl)
+                            val bubblePerSpread417 = ReaderPageLine.perSpreadOfMode417(mode)
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.weight(bubbleFractionM358))
                                 Text(
-                                    (currentPage + 1).toString() + " / " + total.toString(),
+                                    ReaderPageLine.bubblePageText417(currentPage, total, bubblePerSpread417, coverAlone),
                                     color = Color.White,
                                     fontSize = MangaBarFontSize.spOf(barFontSizeIndex).sp,
                                     maxLines = 1,
@@ -862,7 +867,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             // 第367批：步进钮按可见 spread 整步（双页时整跨页进退，单页退化逐页），可用性与落点同源
-                            val mangaPerSpread367 = if (mode == 1) 2 else 1
+                            // 第417批：跨页档位收口到 ReaderPageLine（双页 2 其余 1），步进与页码行同源不漂移
+                            val mangaPerSpread367 = ReaderPageLine.perSpreadOfMode417(mode)
                             val mangaCanPrev367 = MangaPaging.canStep367(currentPage, total, mangaPerSpread367, coverAlone, -1)
                             val mangaCanNext367 = MangaPaging.canStep367(currentPage, total, mangaPerSpread367, coverAlone, 1)
                             IconButton(

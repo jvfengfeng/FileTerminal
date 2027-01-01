@@ -91,4 +91,32 @@ object ReaderPageLine {
 
     /** PDF 顶栏溢出菜单项：大纲与缩略图收进「更多」，添加书签/书签列表/夜间切换/设置常驻。 */
     fun pdfTopOverflowKeys(): List<String> = listOf("大纲目录", "页面缩略图")
+
+    // 第417批：双页拖动态页码气泡口径——旧气泡恒按单页 current 加一拼字，与静止页码行的跨页区间不一致，
+    // 双页时用户拖动看气泡误以为只停在该页。静止行走 pageLabelAfterModeSwitch414，气泡只报当前跨页区间头回落 merged 单页口径。
+    fun bubblePageText417(currentPage: Int, total: Int, perSpread: Int, coverAlone: Boolean): String {
+        if (total <= 0) return ""
+        val per = perSpread.coerceAtLeast(1)
+        val cur = currentPage.coerceIn(0, total - 1)
+        val spread = MangaPaging.spreadOfPage(cur, per, coverAlone)
+        val pages = MangaPaging.pagesOfSpread(spread, per, total, coverAlone)
+        return if (pages.size >= 2) (pages.first() + 1).toString() + "-" + (pages.last() + 1).toString() + " / " + total.toString()
+        else (cur + 1).toString() + " / " + total.toString()
+    }
+
+    // 第417批：条漫当前页口径——条漫列表首可见项按视口中线落在哪个条目内计当前页，
+    // 长页占满整屏时首可见项恒为该长页但用户已读到页尾，底栏页码应报已读到的那一页；
+    // 中线落在条目上半部取该条目、下半部取下一条目（仍在视口内时），无可见项回首可见项，有下项未进视口回中线所在项。
+    fun stripCurrentPage417(firstVisibleIndex: Int, visibleIndices: List<Int>, middleIndex: Int, total: Int): Int {
+        if (total <= 0) return 0
+        val first = firstVisibleIndex.coerceIn(0, total - 1)
+        if (visibleIndices.isEmpty()) return first
+        val mid = middleIndex.coerceIn(0, total - 1)
+        val visible = visibleIndices.map { it.coerceIn(0, total - 1) }.toSortedSet()
+        return if (visible.contains(mid)) mid else first
+    }
+
+    // 第417批：条漫底栏页码行口径——当前页为条漫当前页后走既有合并行（剩余与预计尾口径不变），
+    // 本函数只做 mode 到 perSpread 的映射收口：双页恒 2，其余（单页与条漫）恒 1，避免调用方漏传双页档位时区间消失。
+    fun perSpreadOfMode417(mode: Int): Int = if (mode == 1) 2 else 1
 }
