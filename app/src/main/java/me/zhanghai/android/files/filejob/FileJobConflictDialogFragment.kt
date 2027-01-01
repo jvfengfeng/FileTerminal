@@ -34,6 +34,7 @@ import me.zhanghai.android.files.compat.requireViewByIdCompat
 import me.zhanghai.android.files.databinding.FileJobConflictDialogViewBinding
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.fileSize
+import me.zhanghai.android.files.provider.archive.ArchiveLimits
 import me.zhanghai.android.files.file.formatShort
 import me.zhanghai.android.files.file.iconRes
 import me.zhanghai.android.files.file.lastModifiedInstant
@@ -205,7 +206,9 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
         // 第337批：副行单行省略（布局已声明 end 省略与单行，此处绑定层再收口防主题覆盖后多行挤高对比区）
         descriptionText.ellipsize = TextUtils.TruncateAt.END
         descriptionText.isSingleLine = true
-        descriptionText.text = listOf(lastModificationTime, size).joinToString(descriptionSeparator)
+        val kindMark428 = ArchiveLimits.entryKindMark428(attributes.isDirectory)
+        val sizeLine428 = ArchiveLimits.entrySizeLine428(attributes.fileSize.value, size)
+        descriptionText.text = listOf(lastModificationTime, kindMark428, sizeLine428).filter { it.isNotEmpty() }.joinToString(descriptionSeparator)
     }
 
     private fun onDialogButtonClick(dialog: DialogInterface, which: Int) {

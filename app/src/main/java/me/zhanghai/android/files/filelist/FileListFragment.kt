@@ -97,6 +97,7 @@ import me.zhanghai.android.files.navigation.NavigationFragment
 import me.zhanghai.android.files.navigation.NavigationRootMapLiveData
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.archive.ArchiveLimits
 import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.library.MediaLibrary
@@ -746,7 +747,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (showEmptyNow) {
             // 第306批：加载结果全为隐藏文件且开关关闭时专属提示隐藏口径，不误报真空（搜索命中全隐藏同口径）
             val allHiddenOnly = !showHiddenNow && hasFiles && visibleCountNow <= 0
+            val isArchiveEmpty428 = !isSearching && viewModel.currentPath.isArchivePath && files.isNullOrEmpty()
             val emptyHintText = if (allHiddenOnly) SearchFilter.hiddenOnlyEmptyHint()
+            else if (isArchiveEmpty428) ArchiveLimits.entryCountLine428(0)
             else SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
             (binding.emptyView as? TextView)?.text = emptyHintText
         }

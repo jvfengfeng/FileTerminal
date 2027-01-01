@@ -114,6 +114,23 @@ object ArchiveLimits {
 
     /** 超限错误文案中的上限展示（Locale.ROOT 固定格式，防区域设置改数字分隔）。 */
     fun limitDescription(): String = String.format(Locale.ROOT, "条目数上限 %d", MAX_ENTRY_COUNT)
+
+    // B428_ENTRY_COUNT_LINE
+    fun entryCountLine428(entryCount: Int): String {
+        val safe428 = entryCount.coerceAtLeast(0)
+        return if (safe428 == 0) "空压缩包" else "共 " + safe428 + " 项"
+    }
+
+    // B428_ENTRY_SIZE_LINE
+    fun entrySizeLine428(totalBytes: Long, sizeText: String?): String {
+        val safeBytes428 = totalBytes.coerceAtLeast(0L)
+        if (safeBytes428 <= 0L) return ""
+        val text428 = sizeText?.trim().orEmpty()
+        return if (text428.isEmpty()) "" else "大小 " + text428
+    }
+
+    // B428_ENTRY_KIND_MARK
+    fun entryKindMark428(isDirectory: Boolean): String = if (isDirectory) "文件夹" else "文件"
 }
 
 /** 超限异常：归档条目数超过浏览索引上限时抛出，经文件列表 Failure 走既有错误反馈链明确提示。 */
