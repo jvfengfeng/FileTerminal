@@ -22,7 +22,19 @@
         android:layout_height="wrap_content"
         android:background="?colorAppBarSurface">
 
-        <androidx.appcompat.widget.Toolbar
+        <!-- 第418批：缩放倍率居中短提示（900ms 自清，黑半透底白字，与顶栏标题和副标题页码分居两端不叠） -->
+    <TextView
+        android:id="@+id/scaleHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/image_viewer_scale_hint_bg"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp" />
+
+    <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?actionBarSize"

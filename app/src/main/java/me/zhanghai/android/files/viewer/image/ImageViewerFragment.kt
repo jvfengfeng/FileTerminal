@@ -57,6 +57,9 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private lateinit var adapter: ImageViewerAdapter
 
+    // 第418批：当前倍率短提示文案（回调内只比对该字段防旧延迟误删新文案）
+    private var imageScaleHintText418: String = ""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -101,7 +104,17 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
         // This will set up window flags.
         systemUiHelper.show()
-        adapter = ImageViewerAdapter(viewLifecycleOwner) { systemUiHelper.toggle() }.apply {
+        adapter = ImageViewerAdapter(viewLifecycleOwner, { systemUiHelper.toggle() }, { scale ->
+            // 第418批：缩放倍率居中短提示（900ms 自清，与顶栏标题与副标题页码分居两端不叠）；
+            // 放大时禁用 pager 横滑翻页（倍率回正恢复由 shouldAllowPagerSwipe418 同口径）。
+            val hint418 = ImageViewerRules.scaleHintText418(scale)
+            imageScaleHintText418 = hint418
+            if (hint418.isNotEmpty()) {
+                binding.scaleHint.postDelayed({ if (imageScaleHintText418 == hint418) { imageScaleHintText418 = ""; binding.scaleHint.text = "" } }, 900L)
+            }
+            binding.scaleHint.text = hint418
+            binding.viewPager.isUserInputEnabled = ImageViewerRules.shouldAllowPagerSwipe418(scale)
+        }).apply {
             replace(paths)
         }
         binding.viewPager.apply {

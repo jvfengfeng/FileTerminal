@@ -41,7 +41,8 @@ import kotlin.math.max
 
 class ImageViewerAdapter(
     private val lifecycleOwner: LifecycleOwner,
-    private val listener: (View) -> Unit
+    private val listener: (View) -> Unit,
+    private val onScaleChanged418: ((Float) -> Unit)? = null
 ) : SimpleAdapter<Path, ImageViewerAdapter.ViewHolder>() {
     override val hasStableIds: Boolean
         get() = true
@@ -54,6 +55,8 @@ class ImageViewerAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val path = getItem(position)
         val binding = holder.binding
+        // 第418批：普通图双击与捏合缩放后经 PhotoView 倍率回调上报倍率，片段据此居中短显倍数（回正自清）。
+        binding.image.setOnScaleChangeListener { _, _, _, _ -> onScaleChanged418?.invoke(binding.image.scale) }
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
         binding.largeImage.setOnClickListener(listener)
         loadImage(binding, path)

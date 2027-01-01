@@ -133,4 +133,30 @@ object ImageViewerRules {
         if (newSize <= 0) return -1
         return currentItem.coerceIn(0, newSize - 1)
     }
+
+    // 第418批：放大后平移与翻页冲突纯逻辑——ViewPager2 在放大页上横滑平移时仍可能把已到边但未回正的拖动
+    // 当作翻页起点，旧代码无任何倍率门控，放大态横滑既耗在平移又被 pager 截走翻页，用户看不到原因；
+    // 本口径以放大倍率（非法倍率回退 1）判定：倍率大于 1 时 pager 横滑应让位平移、翻页入口禁用，
+    // 倍率回到 1（含小 epsilon 内）恢复翻页。Subsampling 与 PhotoView 两路大图共用同判定。
+    const val ZOOM_EPSILON418: Float = 0.001f
+
+    fun isZoomed418(scale: Float): Boolean =
+        scale.isFinite() && scale > 1f + ZOOM_EPSILON418
+
+    fun shouldAllowPagerSwipe418(scale: Float): Boolean = !isZoomed418(scale)
+
+    // 第418批：缩放倍率短提示纯逻辑——双指与双击放大回正后用户看不到当前倍率，旧实现无倍率文案；
+    // 本口径倍率非法或不大于 1 回空串（回正不弹），放大中显一位小数值（如 1.5 倍），
+    // 与漫画阅读器倍率短提示同量级口径（居中短显由界面侧承载，本函数只拼文案）。
+    fun scaleHintText418(scale: Float): String {
+        if (!scale.isFinite() || scale <= 1f) return ""
+        val rounded = kotlin.math.round(scale * 10f) / 10f
+        val text = java.util.Locale.ROOT.let { String.format(it, "%.1f", rounded) }
+        return text + " 倍"
+    }
+
+    // 第418批：页码指示拼接纯逻辑——顶栏副标题当前页为 1 基显示，越界当前页钳到合法范围后拼字，
+    // 单张回空串（与 shouldShowSubtitle 同口径），计数格式化由调用方用既有资源承担，此处只定钳制后口径供单测锁定。
+    fun subtitlePage418(currentItem: Int, totalCount: Int): Int =
+        if (totalCount <= 0) 0 else currentItem.coerceIn(0, totalCount - 1) + 1
 }
