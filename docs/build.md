@@ -6545,3 +6545,11 @@ CI #572 报 menuTitleEllipsizeRegression ComparisonFailure（expected abcdefghij
 - 新增 vault/BmeBatch382BackupProgressTest（2 test，纯逻辑无需 Robolectric）：手工逐字复算累计进度两组（四文件 100/200/300/400 总 1000 累计量 50/100/200/300/450/600/800/1000 对照 fraction 0.05/0.2/0.45/1 与单调性、总量未知三档回 null）与既有文案回归（忙碌动词 9 字、短名拼后 18 字、长名 27 加省略号共 38 字且不含 .bin、导入确认正文 57 字不含内部名、成功提示无名 23 字有名 75 字、失败截断恰界与超限均 120 字）。断言逐字数清（1.10.269 与 424、57 与 23 与 75 与 120 与 38 与 18 与 9 均脚本复算）。局部变量先声明后用：导出循环内 baseBytes 与 hashedBytes 均在回调闭包引用之前声明、跨分支共用变量未新增，grandTotal 在循环前统一求值；跨包未新增 import（VaultManager 与 VaultBackupRules 同 vault 包，VaultActivity 既有导入不变），未用 produceState 与 java.time（导出时间格式仍 SimpleDateFormat 既有口径）与新图标（仅进度计数与清零），未改 Manifest 计数清单，注释均为行注无块定界字面序列（本节文字在文档内），Int 与 Long 对齐（字节与累计均为 Long、字数均为 Int），构造数据类参数表已核（Manifest 五参数、BackupProgress 三参数 doneBytes/totalBytes/currentName 未增删）。
 - 沙箱无 Gradle 未跑单测，需 CI 复核（重点：导出大库进度条单调推进至满格不再跌回、校验与导入期进度条为不确定型不残留上次比例、导出确认与导入确认文案逐字不变、回滚副本删除确认与成功提示口径不变、失败长路径 120 字截断不变、导出不泄露节点名与封面文件名口径不变）。
 - 硬约束：BME 分支操作、master 未动、未 commit 与未 push、版本 1.10.269/424、暗码 6 位与节流保留（未触）、无新增网络权限与依赖、保险箱不落明文（导出仍整库密文原样打包、校验与导入只读副本用后删、回滚副本在应用私有目录）、向后兼容（备份格式版本、manifest 口径、原子替换与回滚路径均不变）。
+
+### 第383批：漫画阅读器设置面板与阅读模式切换UI复查（1.10.270/425）
+暂停新大功能，不加字号间距类设置，不新增任何设置项。先用 graphify query（MangaReaderActivity settings panel reading mode single double webtoon）与 explain MangaReaderActivity，并读源码定位到设置面板（BottomCenter、110dp 底距、深底竖向滚动）、顶栏模式标签（第266批面板开时抑制）与底栏页码行，再逐项核对选中态、双显、长名截断、重叠、开关重复、次要文案对比度六项。
+1. 【真实，已修-页码显示两钮共用取反回调】此前关开两钮均为 MangaPageLabel.next 取反，与其余开关行直赋口径不一致，点当前态反向切换。修法：两钮改直赋 false 与 true，next 纯逻辑保留回归，persist 键与默认值不变。
+2. 【真实，已修-OptionButton 选中态仅圆点蓝色且长名无省略】修法：加 semantics stateDescription 已选中与未选中、Text 加 maxLines 1 与 Ellipsis，圆点蓝色保留。
+3. 【真实，已修-SettingRow 标签 84dp 列无省略可折行】修法：标签加单行省略，与顶栏标题同口径，横滑口径不变。
+4. 【核查合格不改-双显重叠对比度】顶栏标签面板开时已抑制、面板底距避开底栏页码行、白字与选中蓝对比达标、顶栏灰对有效底约 4.35。
+单测 ui/reader/BmeBatch383MangaSettingsPanelTest（2 test 纯逻辑）手工逐字复算：页码显示开 5 字、圆点空格双页 4 字、圆点空格关 3 字、模式标签三档各 2 字、长标签 9 字与 12 字。局部变量先声明后用、无跨分支新增变量、未新增 import（semantics 与 TextOverflow 均为既有导入）、未用 produceState 与 java.time 与新图标、未触 Manifest、注释行注无块定界序列、Int 对齐。沙箱无 Gradle 未跑单测需 CI 复核。硬约束：BME 分支、master 未动、未 commit 未 push、1.10.270/425、暗码节流未触、无新网络权限、保险箱不落明文、向后兼容。

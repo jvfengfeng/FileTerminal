@@ -1019,8 +1019,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             TextButton(onClick = { tapZoneIndex = MangaTapZone.step(tapZoneIndex, 1); persist() }) { Text("＋", color = Color.White) }
                         }
                         SettingRow("页码显示") {
-                            OptionButton("关", !pageLabelEnabled) { pageLabelEnabled = MangaPageLabel.next(pageLabelEnabled); persist() }
-                            OptionButton("开", pageLabelEnabled) { pageLabelEnabled = MangaPageLabel.next(pageLabelEnabled); persist() }
+                            OptionButton("关", !pageLabelEnabled) { pageLabelEnabled = false; persist() }
+                            OptionButton("开", pageLabelEnabled) { pageLabelEnabled = true; persist() }
                         }
                         SettingRow("底栏显示") {
                             OptionButton("关", !barVisibleEnabled) { barVisibleEnabled = false; persist() }
@@ -1122,7 +1122,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 private fun SettingRow(label: String, minHeightDp: Int = MangaSettingRowHeight.DEFAULT_DP, content: @Composable () -> Unit) {
     // 第331批：标签列固定，控件行横滑触达远端按钮（关与开等宽行不撑出屏外不可达）
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = minHeightDp.dp).horizontalScroll(rememberScrollState())) {
-        Text(label, color = Color.White, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.labelLarge)
+        // 第383批：设置行标签补单行省略，84dp 列下长标签尾段不折行撑高行、与顶栏标题同口径
+        Text(label, color = Color.White, modifier = Modifier.width(84.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             content()
         }
@@ -1131,10 +1132,12 @@ private fun SettingRow(label: String, minHeightDp: Int = MangaSettingRowHeight.D
 
 @Composable
 private fun OptionButton(text: String, selected: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
+    TextButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = if (selected) "已选中" else "未选中" }) {
         Text(
             if (selected) "● $text" else text,
-            color = if (selected) Color(ContrastFix153.PLAYER_SELECTED_BLUE) else Color.White
+            color = if (selected) Color(ContrastFix153.PLAYER_SELECTED_BLUE) else Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
