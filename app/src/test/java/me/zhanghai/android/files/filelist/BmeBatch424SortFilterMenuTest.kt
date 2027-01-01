@@ -35,7 +35,7 @@ class BmeBatch424SortFilterMenuTest {
     }
 
     @Test fun filterSummaryRegression239() {
-        assertEquals("符合 2 项", SearchFilter.countLine(2, 5, SearchFilter.Filter(kind = SearchFilter.Kind.IMAGE)))
+        assertEquals("符合 2 / 共 5 项", SearchFilter.countLine(2, 5, SearchFilter.Filter(kind = SearchFilter.Kind.IMAGE)))
         assertEquals("共 0 项", SearchFilter.countLine(0, 0, SearchFilter.Filter()))
     }
 }
