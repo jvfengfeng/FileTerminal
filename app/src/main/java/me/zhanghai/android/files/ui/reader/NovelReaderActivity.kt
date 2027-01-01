@@ -1186,7 +1186,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 val excerptPreview = remember(chapterIndex, addNoteOpen) { currentParagraphExcerpt() }
                 Text(if (excerptPreview.isBlank()) "当前段落为空。" else excerptPreview, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = addNoteText, onValueChange = { addNoteText = it }, label = { Text("批注（可选，200 字以内）") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = addNoteText, onValueChange = { addNoteText = it.take(EntryNotes.MAX_NOTE_CHARS) }, label = { Text("批注（可选，200 字以内）") }, modifier = Modifier.fillMaxWidth())
             }
         }, confirmButton = {
             TextButton(onClick = { addNoteForCurrentParagraph(addNoteText); addNoteOpen = false }) { Text("保存笔记") }
@@ -1226,10 +1226,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 items(visibleNotes, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { stopSpeaking(); saveProgress(); val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showNotes = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("第 " + (b.chapterIndex + 1) + " 章" + if (b.paragraphIndex >= 0) " · 第 " + (b.paragraphIndex + 1) + " 段" else "")
-                            if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            if (NovelHighlightNotes.normalizeAnnotation(b.note).isNotEmpty()) Text("批注：" + NovelHighlightNotes.normalizeAnnotation(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(b.createdAt)))
+                            Text(NovelBookmarkListUi380.noteChapterLine380(b.chapterIndex, b.paragraphIndex), style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
+                            if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
+                            if (NovelHighlightNotes.normalizeAnnotation(b.note).isNotEmpty()) Text("批注：" + NovelHighlightNotes.normalizeAnnotation(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
+                            val noteTimeLine380 = NovelBookmarkListUi380.timeLine380(b.createdAt)
+                            if (noteTimeLine380.isNotEmpty()) Text(noteTimeLine380, fontSize = NovelBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp)
                         }
                         TextButton(onClick = { editingNovelBookmark = b }) { Text("批注") }
                         TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }
@@ -1253,10 +1254,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { stopSpeaking(); saveProgress(); val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("第 ${b.chapterIndex + 1} 章" + if (b.paragraphIndex >= 0) " · 第 ${b.paragraphIndex + 1} 段" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
+                            Text(NovelBookmarkListUi380.chapterLine380(b.chapterIndex, b.paragraphIndex), style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
                             if (NovelBookmarkNote.summary(b.note).isNotEmpty()) Text("备注：" + NovelBookmarkNote.summary(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
-                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = NovelBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp)
+                            val bookmarkTimeLine380 = NovelBookmarkListUi380.bookmarkTimeLine380(b.createdAt)
+                            if (bookmarkTimeLine380.isNotEmpty()) Text(bookmarkTimeLine380, fontSize = NovelBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp)
                         }
                         if (NovelBookmarkNote.canEdit(key)) TextButton(onClick = { editingNovelBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = MaterialTheme.colorScheme.error) }
@@ -1271,7 +1273,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val target = editingNovelBookmark!!
         var noteText by remember(target.positionKey, target.note) { mutableStateOf(target.note) }
         AlertDialog(onDismissRequest = { editingNovelBookmark = null }, title = { Text("书签备注 · 第 " + (target.chapterIndex + 1) + " 章" + if (target.paragraphIndex >= 0) " · 第 " + (target.paragraphIndex + 1) + " 段" else "") }, text = {
-            OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("备注（200 字以内，空=清除）" + if (NovelBookmarkNote.usesEncryptedStorage(key)) " · 保险箱仅加密落盘" else "") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = noteText, onValueChange = { noteText = it.take(EntryNotes.MAX_NOTE_CHARS) }, label = { Text("备注（200 字以内，空=清除）" + if (NovelBookmarkNote.usesEncryptedStorage(key)) " · 保险箱仅加密落盘" else "") }, modifier = Modifier.fillMaxWidth())
         }, confirmButton = {
             TextButton(onClick = { if (MediaLibrary.setNovelBookmarkNote(key, target, noteText)) { bookmarkSeq++ }; editingNovelBookmark = null }) { Text("保存") }
         }, dismissButton = { TextButton(onClick = { editingNovelBookmark = null }) { Text("取消") } })

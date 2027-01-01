@@ -1,0 +1,34 @@
+package me.zhanghai.android.files.ui.reader
+
+/** 小说书签与笔记列表行呈现的纯逻辑（第380批）。
+ *  书签弹窗行与笔记弹窗行同源同一份 NovelBookmark 数据、同一批字体档位入口
+ *  （NovelBookmarkFontSize 与 NovelBookmarkRowHeight、无新增偏好键），此前笔记行四行
+ *  Text 均未传 fontSize（正文默认值）、时间行用短日期格式，与书签行已加书签字号档、
+ *  时间辅行小字号的口径不一致；本对象只收口行文案拼装与时间行格式判定，
+ *  不改变数据字段、筛选（filterByExcerpt 与 NovelHighlightNotes.filtered）、
+ *  定位（restoreTarget 与 anchoredFraction）与导出导出口径。 */
+object NovelBookmarkListUi380 {
+
+    /** 书签行章节主行文案：与书签弹窗既有拼法逐字一致（章号加可选段号），不改文案。 */
+    fun chapterLine380(bookmarkChapterIndex: Int, bookmarkParagraphIndex: Int): String =
+        "第 " + (bookmarkChapterIndex + 1) + " 章" + if (bookmarkParagraphIndex >= 0) " · 第 " + (bookmarkParagraphIndex + 1) + " 段" else ""
+
+    /** 笔记行章节主行文案：本批起与书签行共用上函数同一拼法，不再各自手拼后漂移。 */
+    fun noteChapterLine380(bookmarkChapterIndex: Int, bookmarkParagraphIndex: Int): String =
+        chapterLine380(bookmarkChapterIndex, bookmarkParagraphIndex)
+
+    /** 笔记行与书签行共用时间辅行格式：完整日期时间模板至分、与笔记导出行时间模板同口径；
+     *  时间未知（createdAt 不大于 0）时返回空串不渲染时间行，避免 1970 年时刻误读为真实创建时间。 */
+    fun timeLine380(createdAt: Long): String {
+        if (createdAt <= 0L) return ""
+        return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(createdAt))
+    }
+
+    /** 书签行时间辅行是否同口径：本批起书签行也走 timeLine380 全日期模板，
+     *  两弹窗同一条目的创建时间在两处逐字一致可核对，不再一处只到月日一处到年。 */
+    fun bookmarkTimeLine380(createdAt: Long): String = timeLine380(createdAt)
+
+    /** 行内备注摘要前缀：书签行与笔记行共用同一前缀判定（笔记行既有批注前缀与书签行备注前缀
+     *  文案不同属既有分工，本批不改前缀文案，只锁定非空才渲染的同一门禁口径）。 */
+    fun hasRowNote380(rawNote: String?): Boolean = !me.zhanghai.android.files.library.EntryNotes.normalize(rawNote).isEmpty()
+}
