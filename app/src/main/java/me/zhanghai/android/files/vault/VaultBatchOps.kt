@@ -66,6 +66,23 @@ object VaultBatchOps {
         return Summary(success, failed, skipped, lockedStopped, total, cancelledStopped)
     }
 
+    // 第442批：单条删除确认正文纯逻辑——原界面直拼 node.name 全名，长名撑高弹窗且与确认钮同名连报三遍；
+    // 此口径名经 truncatePreviewName406 同值截断（28字保尾段加短扩展，vault 包内同值复制与 library DialogText 互指同步），
+    // 文件夹加「及其中的所有内容」尾缀、正文保留30天可恢复句不变；整句供界面单处承载，标题移入回收站与正钮移入回收站同词，
+    // 调用方不再自拼确定将加名句（防标题正文钮三连同词）。
+    fun singleDeleteConfirmText442(name: String?, isDirectory: Boolean): String {
+        val shown442 = me.zhanghai.android.files.vault.VaultBatchRename.truncatePreviewName406(name.orEmpty())
+        val tail442 = if (isDirectory) "及其中的所有内容" else ""
+        return "确定将“" + shown442 + "”" + tail442 + "移入回收站吗？30 天内可在回收站恢复，逾期自动彻底删除。"
+    }
+
+    // 第442批：单条移入回收站成功 Snackbar 带名纯逻辑——见 DialogText.trashSuccessText442 同口径（vault 包内复制值，
+    // 界面已导入 DialogText 时优先走 library 版，本函数仅供 vault 包内调用与单测共源，名须先经 caller 截断再传入）。
+    fun trashSuccessText442(displayName: String?): String {
+        val shown442 = displayName?.trim().orEmpty()
+        return if (shown442.isEmpty()) "已移入回收站" else "已将“" + shown442 + "”移入回收站"
+    }
+
     /** 删除确认文案（第62批起进入保险箱回收站，30 天内可恢复）。 */
     fun deleteConfirmText(count: Int, folderCount: Int): String {
         val folderPart = if (folderCount > 0) "其中包含 $folderCount 个文件夹，将连同里面的全部子项一并移入回收站。" else ""

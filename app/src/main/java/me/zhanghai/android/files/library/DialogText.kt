@@ -195,6 +195,30 @@ object DialogText {
         return if (parent434.isEmpty()) "/" else parent434
     }
 
+    // 第442批：本地多选删除确认正文纯逻辑——三钮（移入回收站/彻底删除/取消）同屏时正文原直显「删除 N 个文件？」
+    // 与两条删除去向落点脱节（走彻底删除那钮的人读正文以为只删一次）；此口径正文双去向写全：可恢复入回收站或彻底删除不可恢复，计数钳非负，
+    // 调用方英文走 plurals 既有句，此函数只供中文（及默认语）双去向句；单文件正文含文件名一句不走本函数。
+    fun multiDeleteBody442(count: Int, folderCount: Int, fileCount: Int): String {
+        val total442 = count.coerceAtLeast(0)
+        val folders442 = folderCount.coerceAtLeast(0)
+        val files442 = fileCount.coerceAtLeast(0)
+        val kind442 = when {
+            total442 > 0 && folders442 == total442 -> "个文件夹"
+            total442 > 0 && files442 == total442 -> "个文件"
+            total442 > 0 -> "项文件和文件夹"
+            else -> "项"
+        }
+        return "确定将选中的 " + total442 + " " + kind442 + "移入回收站（可在回收站恢复），或点「彻底删除」直接永久删除吗？"
+    }
+
+    // 第442批：单条删除成功 Snackbar 带名纯逻辑——保险箱单条/批量成功提示原恒无名固定句，用户多项里刚删哪项不可确认须回列表核对；
+    // 此口径把已截断显示名拼入固定句（名经 confirmNameText337 同口径保扩展28字，空名回固定句不拼空引号）；
+    // 名称重复显示防线由调用方保证：列表行已显名的场景仍用本句（Snackbar 与行不同时在场，删后该行已不在）。
+    fun trashSuccessText442(displayName: String?): String {
+        val shown442 = displayName?.trim().orEmpty()
+        return if (shown442.isEmpty()) "已移入回收站" else "已将“" + shown442 + "”移入回收站"
+    }
+
     /** 加载状态文案（已有圈时补文字，避免只有圈不知在加载什么）。 */
     fun loadingLine(what: String): String {
         val w = what.trim()

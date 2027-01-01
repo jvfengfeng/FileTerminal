@@ -1408,15 +1408,14 @@ private fun VaultBrowserScreen(
             onDismissRequest = { deleteNode = null },
             title = { Text("移入回收站") },
             text = {
-                Text(
-                    "确定将“${node.name}”${if (node.isDirectory) "及其中的所有内容" else ""}移入回收站吗？30 天内可在回收站恢复，逾期自动彻底删除。"
-                )
+                Text(VaultBatchOps.singleDeleteConfirmText442(node.name, node.isDirectory))
             },
             confirmButton = {
                 TextButton(onClick = {
                     deleteNode = null
                     if (VaultManager.delete(node.id)) {
-                        scope.launch { snackbarHostState.showSnackbar("已移入回收站") }
+                        // 第442批：成功提示带已截断名（删除后该行已不在列表，与行名不同时在场不双报）
+                        scope.launch { snackbarHostState.showSnackbar(DialogText.trashSuccessText442(DialogText.confirmNameText337(node.name))) }
                     } else {
                         scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
                     }
