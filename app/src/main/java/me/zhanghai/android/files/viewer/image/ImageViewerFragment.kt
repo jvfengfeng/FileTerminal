@@ -234,9 +234,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private fun share() {
         val path = currentPath
+        // 第443批：图片查看器分享选择器此前空标题只显系统默认分享字样，接收方与用户均看不到目标文件名，与文件列表分享标题（第292批）不一致；此口径走 ShareAccessRules.shareTitle 单文件截断（保扩展名），空名走 chooser 空回退（分享语境回 null 沿用系统默认字样，不回打开方式四字）
+        val shareTitle443 = me.zhanghai.android.files.util.ShareAccessRules.shareTitle(path.name?.toString(), 1)
         val intent = path.fileProviderUri.createSendImageIntent()
             .apply { extraPath = path }
-            .withChooser()
+            .withChooser(shareTitle443.ifEmpty { null })
         startActivitySafe(intent)
     }
 

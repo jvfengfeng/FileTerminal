@@ -42,7 +42,8 @@ class BmeBatch344ShareExportUiTest {
         val withExt = ShareAccessRules.shareTitle("x".repeat(40) + ".jpg", 1)
         assertEquals("x".repeat(19) + "…" + ".jpg", withExt)
         assertEquals(24, withExt.length)
-        assertEquals("x".repeat(23) + "…", ShareAccessRules.shareTitle("x".repeat(40) + ".jpg", 3))
+        // 第443批：多文件长名改保扩展口径（整串尾截改预算截尾，单文件断言不变）
+        assertEquals("x".repeat(12) + "….jpg 等3 个文件", ShareAccessRules.shareTitle("x".repeat(40) + ".jpg", 3))
         assertEquals("a".repeat(23) + "…", ShareAccessRules.shareTitle("a".repeat(40), 1))
         assertEquals("照片.jpg", ShareAccessRules.shareTitle("照片.jpg", 1))
         assertEquals("a".repeat(20) + ".lo…", ShareAccessRules.shareTitle("a".repeat(20) + ".longextension", 1))

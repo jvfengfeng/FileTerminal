@@ -75,6 +75,23 @@ object ShareAccessRules {
         base = base.trim()
         val count = totalCount.coerceAtLeast(0)
         val full = if (count > 1) base + " 等" + count + " 个文件" else base
+        // 第443批：多文件标题此前整串尾截（第344批仅单文件保扩展）丢首文件扩展名，接收方在多文件面板分不清首项类型；
+        // 此口径多文件时先按「等N个文件」后缀预算截首名（预算至少六字才保扩展，短扩展名行同第344批单文件分支），
+        // 无扩展名或过长扩展名或预算不足回退整串尾截；短名整串不超上限逐值不变。
+        if (count > 1 && full.length > SHARE_TITLE_MAX_CHARS) {
+            val suffix443 = " 等" + count + " 个文件"
+            val budget443 = SHARE_TITLE_MAX_CHARS - suffix443.length
+            if (budget443 >= 6 && base.length > budget443) {
+                val dot443 = base.lastIndexOf('.')
+                if (dot443 > 0) {
+                    val ext443 = base.substring(dot443)
+                    if (ext443.length <= 8 && ext443.length < budget443) {
+                        val stemBudget443 = budget443 - ext443.length
+                        return base.take(stemBudget443 - 1) + "…" + ext443 + suffix443
+                    }
+                }
+            }
+        }
         // 第344批：单文件分享标题超 24 字时此前尾截会丢扩展名、接收方难分辨类型；此口径短扩展名恒保留在尾部（名干截尾加省略号），
         // 无扩展名、隐藏名开头点与过长扩展名回退既有尾截，多文件标题口径不变
         if (count <= 1 && full.length > SHARE_TITLE_MAX_CHARS) {
