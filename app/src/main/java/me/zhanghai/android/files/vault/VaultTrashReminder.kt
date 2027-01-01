@@ -158,6 +158,10 @@ object VaultTrashReminder {
         } else base
     }
 
+    // 第392批：回收站空态一处承载纯逻辑——保险箱回收站弹窗空时提醒行已报回收站是空的、其下空态文又报同句加保留期说明，同义双显占两行；此处空时提醒行回空串、只留空态文一处承载保留期说明，非空提醒行口径不变（标题回收站(N)已带计数、提醒行只报占用与最旧）。
+    fun reminderLineWithoutCountOnce392(reminder: Reminder, formatSize: (Long) -> String): String =
+        if (reminder.isEmpty) "" else reminderLineWithoutCount(reminder, formatSize)
+
     /** 锁定时提醒行：只显示数量与最旧天数，不显示名称、不显示占用大小。 */
     fun lockedLine(reminder: Reminder): String {
         if (reminder.isEmpty) return "回收站是空的。"

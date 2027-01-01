@@ -1400,7 +1400,8 @@ private fun VaultBrowserScreen(
                 Column {
                     if (items.isNotEmpty()) TextButton(onClick = { confirmEmptyTrash = true }) { Text("清空回收站", color = MaterialTheme.colorScheme.error) }
                     // 第244批：标题已带条数（回收站(N)），提醒行不再重复总数，只报占用与最旧/过期状态
-                    Text(VaultTrashReminder.reminderLineWithoutCount(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
+                    // 第392批：空回收站提醒行回空串只留空态文一处承载（防同义双显），非空提醒行口径不变
+                    Text(VaultTrashReminder.reminderLineWithoutCountOnce392(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
                     if (trashReminder.hasExpired) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
                     if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(items, key = { it.id }) { node ->

@@ -162,6 +162,10 @@ object TrashRules {
         return parts.joinToString(" · ")
     }
 
+    // 第392批：回收站过期条目状态色判定纯逻辑——行内删除状态此前恒 onSurface 全字色，过期条目只在文字尾段报已过期与未过期同重同色，扫读难分（保险箱弹出行同型）。
+    // 此口径复用既有过期判定（未知时间待清理、时钟回拨不算过期）：真过期走主题 error 色提醒先清，其余保 onSurface 不变；未知时间（deletedAt 非正）按待清理单列、非真过期不染 error 防时间缺失误报紧急。
+    fun statusUsesError392(deletedAt: Long, nowMs: Long): Boolean = deletedAt > 0L && isExpired(deletedAt, nowMs)
+
     /** 回收站条目是否“完整可用”（第 93 批）：有 payload 且大小已登记完整时才可恢复/计入总数。
      *  纯判定：purge/list 若 payload 缺失应删条目而非留孤儿元数据。
      *  注意 payloadExists 由调用方查文件系统传入，本函数不做 IO。 */
