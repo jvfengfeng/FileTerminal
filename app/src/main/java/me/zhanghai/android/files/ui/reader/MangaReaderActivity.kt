@@ -17,6 +17,7 @@ import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.ui.player.ContrastFix153
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import me.zhanghai.android.files.library.A11yLabels
 import android.app.Activity
 import android.content.Context
@@ -1072,14 +1073,17 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
         AlertDialog(onDismissRequest = { showMangaBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
             if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(list, key = { it.pageIndex }) { b ->
+                    val bookmarkRestoredPage396 = MangaHighlightPages.restorePage(b, pageCount)
+                    val bookmarkIsCurrent396 = MangaHighlightPages.containsPage(listOf(b), bookmarkRestoredPage396, pageCount)
+                    val bookmarkBaseText396 = "第 ${bookmarkRestoredPage396 + 1} 页" + if (MangaHighlightPages.displayTotal(b, pageCount) > 0) " / 共 ${MangaHighlightPages.displayTotal(b, pageCount)} 页" else ""
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
-                        currentPage = MangaHighlightPages.restorePage(b, pageCount); showMangaBookmarks = false
-                    }.padding(vertical = 8.dp)) {
+                        currentPage = bookmarkRestoredPage396; showMangaBookmarks = false
+                    }.semantics { selected = bookmarkIsCurrent396 }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("第 ${MangaHighlightPages.restorePage(b, pageCount) + 1} 页" + if (MangaHighlightPages.displayTotal(b, pageCount) > 0) " / 共 ${MangaHighlightPages.displayTotal(b, pageCount)} 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp)
-                            // 第121批：AlertDialog 面（主题 surface）上次要文字改主题次要色，深色模式下原浅灰 BDBDBD 与浅色面融为一体（浅色模式不变浅灰、不改）
-                            if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(MangaHighlightPages.bookmarkPageText396(bookmarkBaseText396, bookmarkIsCurrent396), style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // 第121批：AlertDialog 面（主题 surface）上次要文字改主题次要色，深色模式下原浅灰 BDBDBD 与浅色面融为一体（浅色模式不变浅灰、不改）；第396批：备注补单行省略防撑高行（摘要已截40字）
+                            if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (MangaBookmarkNote.canEdit(key)) TextButton(onClick = { editingMangaBookmark = b }) { Text("备注") }
                         TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }

@@ -59,6 +59,8 @@ object MangaHighlightPages {
         return list.filterNot { clampPage(it.pageIndex, it.totalPages) == page && (totalPages <= 0 || it.pageIndex < totalPages) }
     }
 
+    fun bookmarkPageText396(baseText: String, isCurrent: Boolean): String = if (isCurrent) "\u25cf " + baseText else baseText
+
     fun sorted(list: List<MangaBookmark>): List<MangaBookmark> =
         list.map { normalize(it) }.distinctBy { it.pageIndex }
             .sortedWith(compareBy({ it.pageIndex }, { it.createdAt }))
