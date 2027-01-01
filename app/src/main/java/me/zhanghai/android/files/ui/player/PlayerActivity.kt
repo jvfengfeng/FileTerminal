@@ -1638,7 +1638,7 @@ private fun PlayerRoot(
                         Box {
                             IconButton(onClick = { openMenu366 = PlayerControlLayout.MENU_BOTTOM_MORE366; touch() }) { Icon(Icons.Filled.MoreVert, contentDescription = "更多设置", tint = Color.White) }
                             DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366) }) {
-                                DropdownMenuItem(text = { Text(VideoLoop.label(loopEnabled)) }, onClick = {
+                                DropdownMenuItem(modifier = Modifier.semantics { stateDescription = QueueDrawerUi376.modeMenuState447(loopEnabled) }, text = { Text(QueueDrawerUi376.modeMenuText447(VideoLoop.label(loopEnabled), loopEnabled), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = {
                                     openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     loopEnabled = VideoLoop.next(loopEnabled)
                                     if (loopEnabled) { autoNextEnabled = VideoAutoNext.autoNextAfterEnablingLoop(); progressStore.prefs.edit().putBoolean(VideoAutoNext.PREF_KEY, autoNextEnabled).apply() }
@@ -1671,7 +1671,7 @@ private fun PlayerRoot(
                                     progressStore.prefs.edit().putInt(PlayerSettingRowHeight.PREF_KEY, settingRowHeightIndex).apply()
                                     hint = PlayerSettingRowHeight.label(settingRowHeightIndex); touch()
                                 })
-                                DropdownMenuItem(text = { Text(if (autoNextEnabled && !loopEnabled) VideoAutoNext.LABEL_ON else VideoAutoNext.LABEL_OFF) }, onClick = {
+                                DropdownMenuItem(modifier = Modifier.semantics { stateDescription = QueueDrawerUi376.modeMenuState447(autoNextEnabled && !loopEnabled) }, text = { Text(QueueDrawerUi376.modeMenuText447(if (autoNextEnabled && !loopEnabled) VideoAutoNext.LABEL_ON else VideoAutoNext.LABEL_OFF, autoNextEnabled && !loopEnabled), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = {
                                     openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     autoNextEnabled = !autoNextEnabled
                                     if (autoNextEnabled) { loopEnabled = VideoAutoNext.loopAfterEnablingAutoNext(); player.repeatMode = Player.REPEAT_MODE_OFF; progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply() }
@@ -1769,6 +1769,8 @@ private fun PlayerRoot(
                         }.padding(vertical = 8.dp)) {
                             Text((idx + 1).toString(), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                             Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            val epDur447 = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)
+                            if (epDur447.isNotEmpty()) Text(epDur447, fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val epMarker402 = QueueDrawerUi376.queueCurrentMarker402(isCurrent376, isPlaying)
                             if (epMarker402.isNotEmpty()) Text(epMarker402, fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
                         }
@@ -1790,6 +1792,8 @@ private fun PlayerRoot(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying) }.padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                val epDur447q = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)
+                                if (epDur447q.isNotEmpty()) Text(epDur447q, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val qMarker402 = QueueDrawerUi376.queueCurrentMarker402(isQueueCurrent376, isPlaying)
                                 if (qMarker402.isNotEmpty()) Text(qMarker402, color = MaterialTheme.colorScheme.primary)
                                 IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }

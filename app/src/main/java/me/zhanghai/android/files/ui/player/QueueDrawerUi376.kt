@@ -1,5 +1,7 @@
 package me.zhanghai.android.files.ui.player
 
+import java.util.Locale
+
 // 第376批：选集与连播队列抽屉纯逻辑。当前集指示与行底高亮、浅色面操作钮色收口。
 object QueueDrawerUi376 {
     // 当前集行底：半透明主色叠加（非当前行透明）；当前集另有尾标记与强调色，三通道可分。
@@ -22,6 +24,19 @@ object QueueDrawerUi376 {
         else -> "已选中，已暂停"
     }
     // 空队列文案：队列为空与单集不可管理分开。
+    // Batch447 queue row duration suffix pure logic; unknown duration or unsynced queue returns empty so no fake zero is shown.
+    fun queueDurationText447(durationMs: Long, queueSynced: Boolean): String {
+        val totalSeconds447 = durationMs / 1000L
+        val shownMs447 = if (!queueSynced || durationMs <= 0L) 0L else durationMs
+        if (shownMs447 <= 0L) return ""
+        val hours447 = totalSeconds447 / 3600L
+        val minutes447 = (totalSeconds447 % 3600L) / 60L
+        val seconds447 = totalSeconds447 % 60L
+        return if (hours447 > 0L) String.format(Locale.ROOT, "%d:%02d:%02d", hours447, minutes447, seconds447) else String.format(Locale.ROOT, "%02d:%02d", minutes447, seconds447)
+    }
+    // Batch447 play mode menu selected state pure logic; matches track and sleep menu wording.
+    fun modeMenuState447(selected: Boolean): String = if (selected) "已选中" else "未选中"
+    fun modeMenuText447(label: String, selected: Boolean): String = if (selected) label + "  ✓" else label
     fun emptyLine376(size: Int): String = when {
         size <= 0 -> "队列为空，暂无可管理的视频。"
         size == 1 -> "当前队列只有正在播放的这一集，无法移除或调整顺序。"
