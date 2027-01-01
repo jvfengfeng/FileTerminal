@@ -69,4 +69,13 @@ object NovelTopInfo {
     fun optionText395(label: String, selected: Boolean): String = if (selected) "✓ " + label else label
 
     fun optionStateDescription395(selected: Boolean): String = if (selected) "已选中" else "未选中"
+
+    // 第416批：底栏章节计数与全书百分比口径——旧底栏只报章序号不带百分比，与目录估算行含章内比例的 overallPercent 分属两处易漂。
+    // 此口径计数后加百分比且只报一次（章节名不在底栏出现，无同值双报），总章数非法回空串与底栏旧让位口径互补。
+    fun bottomCountText416(chapterIndex: Int, chapterCount: Int, withinChapterFraction: Float): String {
+        if (chapterCount <= 0) return ""
+        val cur = chapterIndex.coerceIn(0, chapterCount - 1)
+        val pct = me.zhanghai.android.files.reader.ChapterProgress.overallPercent(cur, chapterCount, withinChapterFraction)
+        return (cur + 1).toString() + " / " + chapterCount.toString() + " · " + pct.toString() + "%"
+    }
 }

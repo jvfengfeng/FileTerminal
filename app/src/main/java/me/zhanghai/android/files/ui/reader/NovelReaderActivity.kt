@@ -619,11 +619,25 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     LaunchedEffect(autoScrollEnabled, autoScrollPaused, autoScrollSpeed, book, chapterIndex) {
         val current = book ?: return@LaunchedEffect
         if (!autoScrollEnabled || autoScrollPaused) return@LaunchedEffect
+        var zeroMaxFrames416 = 0
         while (true) {
             delay(16)
             if (!autoScrollEnabled || autoScrollPaused) break
             val max = scrollState.maxValue
-            if (max <= 0) break
+            if (max <= 0) {
+                zeroMaxFrames416++
+                if (AutoScrollSettings.isStalled416(max, zeroMaxFrames416)) {
+                    if (current.chapterCount > 0 && chapterIndex < current.chapterCount - 1) {
+                        stopSpeaking()
+                        chapterIndex += 1
+                    } else if (current.chapterCount > 0) {
+                        autoScrollPaused = true
+                    }
+                    break
+                }
+                continue
+            }
+            zeroMaxFrames416 = 0
             val target = (scrollState.value + AutoScrollSettings.stepPxPerFrame(autoScrollSpeed))
                 .coerceAtMost(max)
             scrollState.scrollTo(target)
@@ -845,7 +859,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }) {
                                 Icon(
                                     if (autoScrollEnabled && !autoScrollPaused) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (autoScrollEnabled && !autoScrollPaused) "暂停自动滚动" else "开启自动滚动",
+                                    contentDescription = AutoScrollSettings.iconDescription416(autoScrollEnabled, autoScrollPaused),
                                     tint = if (autoScrollEnabled && !autoScrollPaused) MaterialTheme.colorScheme.primary else palette.text
                                 )
                             }
@@ -888,9 +902,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 }
                             ) { Text("上一章", color = if (chapterIndex > 0) palette.text else palette.text.copy(alpha = 0.55f)) }
                             // 第370批：翻章提示在显期底栏计数让位防同值双报（正文同章大标题与顶栏副行既有抑制口径不变）
+                            // 第416批：底栏计数改走 bottomCountText416 与目录估算同口径含章内比例百分比，百分比只在底栏报一次
                             if (NovelTopInfo.shouldShowBottomChapterCount370(hintText != null && hintText!!.startsWith("第") && current.chapterTitle(chapterIndex).isNotBlank() && hintText!!.contains(current.chapterTitle(chapterIndex)))) {
+                                val withinFraction416 = if (scrollState.maxValue > 0) (scrollState.value.toFloat() / scrollState.maxValue.toFloat()).coerceIn(0f, 1f) else 0f
                                 Text(
-                                    "${chapterIndex + 1} / ${current.chapterCount}",
+                                    NovelTopInfo.bottomCountText416(chapterIndex, current.chapterCount, withinFraction416),
                                     color = palette.text,
                                     fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp
                                 )
@@ -915,7 +931,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             )
                         } else if (autoScrollEnabled) {
                             Text(
-                                if (autoScrollPaused) "自动滚动已暂停（点按正文恢复）" else "自动滚动中",
+                                AutoScrollSettings.bottomHint416(autoScrollEnabled, autoScrollPaused),
                                 color = palette.text.copy(alpha = 0.7f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1097,7 +1113,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     autoScrollEnabled = !autoScrollEnabled
                                     if (autoScrollEnabled) autoScrollPaused = false
                                     persistSettings()
-                                }) { Text(if (autoScrollEnabled) "开启" else "关闭", color = if (autoScrollEnabled) MaterialTheme.colorScheme.primary else palette.text) }
+                                }) { Text(AutoScrollSettings.toggleLabel416(autoScrollEnabled, autoScrollPaused), color = if (autoScrollEnabled && !autoScrollPaused) MaterialTheme.colorScheme.primary else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
                                 Text("翻章提示", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("翻章提示").dp))

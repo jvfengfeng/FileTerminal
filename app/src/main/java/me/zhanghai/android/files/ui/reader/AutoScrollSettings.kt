@@ -28,4 +28,38 @@ object AutoScrollSettings {
     /** 每帧步进（px）：按 16ms 帧率四舍五入（60px/s→1px、120px/s→2px），下限 1px 保证最低速也能动。 */
     fun stepPxPerFrame(speedPxPerSec: Int): Int =
         ((normalize(speedPxPerSec) / 1000f) * 16f).roundToInt().coerceAtLeast(1)
+
+    // 第416批：自动滚动三态（关闭、运行、暂停）此前在顶栏钮、设置行钮与底栏提示三面各写一遍，
+    // 暂停态在顶栏与关闭态同为播放图标同为正文色只靠底栏小字区分；此口径三面共用同一判定拼字。
+    // 关闭优先于暂停存量（设置行关时可能残留暂停标记），恒按关闭报状态。
+    fun iconDescription416(enabled: Boolean, paused: Boolean): String = when {
+        !enabled -> "开启自动滚动"
+        paused -> "恢复自动滚动"
+        else -> "暂停自动滚动"
+    }
+
+    fun stateDescription416(enabled: Boolean, paused: Boolean): String = when {
+        !enabled -> "自动滚动已关闭"
+        paused -> "自动滚动已暂停"
+        else -> "自动滚动已开启"
+    }
+
+    fun toggleLabel416(enabled: Boolean, paused: Boolean): String = when {
+        !enabled -> "关闭"
+        paused -> "已暂停"
+        else -> "开启"
+    }
+
+    fun bottomHint416(enabled: Boolean, paused: Boolean): String = when {
+        !enabled -> ""
+        paused -> "自动滚动已暂停（点按正文恢复）"
+        else -> "自动滚动中"
+    }
+
+    // 第416批：短章节正文不足一屏时滚动上限为零，旧逻辑直接退出循环致自动滚动停滞在该章永不翻页；
+    // 章节切换初帧上限也可能暂为零，故须连续多帧为零才认作真短章（约半秒量级）再进下一章，末章则暂停。
+    const val ZERO_MAX_FRAMES416 = 30
+
+    fun isStalled416(maxValue: Int, zeroFrames: Int): Boolean =
+        maxValue <= 0 && zeroFrames >= ZERO_MAX_FRAMES416
 }
