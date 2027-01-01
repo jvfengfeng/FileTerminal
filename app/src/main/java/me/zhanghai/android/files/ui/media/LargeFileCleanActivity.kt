@@ -232,7 +232,7 @@ private fun LargeFileCleanRoot(onExit: () -> Unit) {
                             Checkbox(checked = checked, onCheckedChange = { on -> selected = if (on) selected + cand.path else selected - cand.path })
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(cand.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(cand.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(CleanSummaryDedup.displayPath454(cand.path, 56), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, contentDescription = cand.path, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(MediaSize.format(cand.size) + " · " + LargeFileCleaner.formatModified(cand.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }

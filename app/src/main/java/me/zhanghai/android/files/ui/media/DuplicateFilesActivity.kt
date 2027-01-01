@@ -56,6 +56,7 @@ import kotlinx.coroutines.delay
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.core.ui.AppTheme
 import me.zhanghai.android.files.filejob.FileJobService
+import me.zhanghai.android.files.library.CleanSummaryDedup
 import me.zhanghai.android.files.library.DuplicateFiles
 import me.zhanghai.android.files.library.MediaSize
 import java.io.File
@@ -253,7 +254,7 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                     items(groups, key = { it.hash }) { group ->
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                             Text(
-                                DuplicateFiles.formatSize(group.size) + " · " + group.count + " 个文件 · 可释放 " + DuplicateFiles.formatSize(group.reclaimableBytes),
+                                CleanSummaryDedup.duplicateGroupHeadLine(group.size, group.count) { DuplicateFiles.formatSize(it) },
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -282,7 +283,7 @@ private fun DuplicateFilesRoot(onExit: () -> Unit) {
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(entry.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(CleanSummaryDedup.displayPath454(entry.path, 56), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, contentDescription = entry.path, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(DuplicateFiles.formatModified(entry.modifiedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
