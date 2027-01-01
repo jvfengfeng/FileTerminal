@@ -906,18 +906,26 @@ private fun VaultBrowserScreen(
                         },
                         label = { Text("按文件名搜索保险箱") },
                         singleLine = true,
+                        trailingIcon = {
+                            val showVaultClear403 = searchFieldValue.text.isNotEmpty()
+                            if (showVaultClear403) {
+                                IconButton(onClick = { searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue() }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "清除搜索")
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                     )
                     if (VaultSearch.normalizeKeyword(searchQuery).isEmpty()) {
                         Text(
-                            VaultSearch.searchEmptyHint(searchQuery),
+                            VaultSearch.searchEmptyGuideText403(searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     } else if (searchHits.isEmpty()) {
                         Text(
-                            VaultSearch.searchEmptyHint(searchQuery),
+                            VaultSearch.searchEmptyGuideText403(searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)

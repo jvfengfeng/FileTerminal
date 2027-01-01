@@ -20,8 +20,21 @@ object VaultSearch {
     fun normalizeKeyword(raw: String?): String = SearchKeywordGuard.normalizeQuery(raw)
 
     /** 第 117 批：保险箱搜索空状态文案（纯逻辑）：空关键词提示下一步、关键词无命中带关键词回显与下一步，真空与搜不到分开说。 */
-    fun searchEmptyHint(rawKeyword: String?): String {
+    // 第403批：空提示内长关键词截断纯逻辑（与文件列表 SearchFilter 同口径：超 24 字时首尾保留中间省略号）；短词原样、空词空串。
+    fun displayKeyword403(rawKeyword: String?): String {
         val kw = normalizeKeyword(rawKeyword)
+        if (kw.length <= 24) return kw
+        val head = 11
+        val tail = 12
+        return kw.substring(0, head) + "…" + kw.substring(kw.length - tail)
+    }
+    // 第403批：空关键词提示文案纯逻辑——只报输入指引，不再把搜索框标签同义复述（标签在上、指引在下仅一处口径由调用方承载）；非空走无命中回显（长词经 displayKeyword403 截断）。
+    fun searchEmptyGuideText403(rawKeyword: String?): String {
+        val kw = displayKeyword403(rawKeyword)
+        return if (kw.isEmpty()) "在保险箱全部文件夹中按文件名搜索" else "没有找到匹配「" + kw + "」的文件。换个关键词，或返回浏览查看全部文件。"
+    }
+    fun searchEmptyHint(rawKeyword: String?): String {
+        val kw = displayKeyword403(rawKeyword)
         return if (kw.isEmpty()) "输入关键词，在保险箱全部文件夹中按文件名搜索" else "没有找到匹配「" + kw + "」的文件。换个关键词，或返回浏览查看全部文件。"
     }
 
