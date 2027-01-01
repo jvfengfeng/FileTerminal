@@ -78,6 +78,11 @@ object FileHash {
         return head + "…" + tail
     }
 
+    // 第400批：哈希弹窗首行与结果行去重。首行报文件名，结果区只回 SHA-256（大小）加展示截断串，文件名不再于结果行重复。
+    fun titleLine400(fileName: String): String = fileName.trim()
+
+    fun resultLine400(hex: String?, sizeBytes: Long): String = "SHA-256（" + formatBytes(sizeBytes) + "）：\n" + displayHex(hex)
+
     /** 复制口径：永远复制完整十六进制串（trim 后），不以展示截断串代替。 */
     fun copyHex(hex: String?): String = hex.orEmpty().trim()
 

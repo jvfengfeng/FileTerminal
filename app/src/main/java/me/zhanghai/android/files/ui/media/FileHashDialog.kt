@@ -150,7 +150,7 @@ object FileHashDialog {
         }
 
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(source.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(FileHash.titleLine400(source.fileName), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             if (computing) {
                 CircularProgressIndicator()
@@ -159,7 +159,7 @@ object FileHashDialog {
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { cancelCompute() }) { Text("取消计算") }
             } else if (resultHex != null) {
-                Text(FileHash.resultText(source.fileName, FileHash.displayHex(resultHex!!), resultSize), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(FileHash.resultLine400(resultHex!!, resultSize), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 // 第194批：哈希结果经系统剪贴板复制（Compose ClipboardManager 不能写敏感标记）；保险箱来源标敏感，本地来源普通
                 Button(onClick = { clipboardManager.copyText(FileHash.copyHex(resultHex!!), clipboardContext, sensitive = me.zhanghai.android.files.util.ClipboardPasteRules.shouldMarkHashSensitive(source is HashSource.Vault)) }) { Text("复制") }
