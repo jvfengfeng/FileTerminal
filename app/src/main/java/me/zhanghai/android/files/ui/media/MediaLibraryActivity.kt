@@ -3106,6 +3106,13 @@ private fun BatchGroupPickerDialog(
                             Checkbox(checked = isChecked, onCheckedChange = { checked = if (isChecked) checked - g.id else checked + g.id })
                             Spacer(Modifier.width(4.dp))
                             Text(DialogText.ellipsizeOneLine(g.name), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            // 第408批：批量选择行同口径已选标记加条目数（与单条选择器分工一致不双报）
+                            val state408 = DialogText.groupRowState408(isChecked)
+                            if (state408.isNotEmpty()) {
+                                Text(state408, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(DialogText.groupRowCount408(MediaLibrary.groupItems(g.id).size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

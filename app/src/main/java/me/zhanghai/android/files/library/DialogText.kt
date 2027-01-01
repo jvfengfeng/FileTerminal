@@ -103,6 +103,25 @@ object DialogText {
     fun selectedCountLine334(prefix: String, checkedCount: Int, totalCount: Int): String =
         prefix.trim() + " " + checkedCount.coerceAtLeast(0) + " 项"
 
+    // 第408批：新建分组名错误分词纯逻辑（纯函数，复用 GroupNameValidation 既有判定）——
+    // 此前 GroupPickerDialog 新建分组按钮仅判非空，重名或全角空白名点创建后静默失败无任何反馈（后端 createGroup 已返 null）；
+    // 此口径输入时即分词：空、全角纯空白同空，重名（忽略大小写含全角空格等价）给已存在文案，合法返 null；
+    // 后端 GroupNameValidation.validate 仍为最终闸口，调用方仍以 createGroup 返回值为准。
+    fun newGroupNameError408(rawName: String?, existingNames: Collection<String>): String? =
+        when (GroupNameValidation.validate(rawName, existingNames).status) {
+            GroupNameValidation.Status.EMPTY -> "分组名不能为空"
+            GroupNameValidation.Status.DUPLICATE -> "已存在同名分组"
+            GroupNameValidation.Status.OK -> null
+        }
+
+    // 第408批：分组选择行已选状态尾随纯逻辑——勾选框为行内唯一已选信号，扫读多组时已选与未选仅靠小方框分辨不清；
+    // 此口径已选行在组名后追加已选标记（未选回空串不占位），条目数尾随由调用方另行拼（见 groupRowCount408）。
+    fun groupRowState408(isChecked: Boolean): String = if (isChecked) "已选" else ""
+
+    // 第408批：分组选择行条目数尾随纯逻辑——选择器行此前只显组名无条目数，同名前缀多组扫读时无法分辨规模；
+    // 此口径条目数非负直拼共 N 项，负值钳零（调用方计数权威值透传，本函数只做展示拼装）。
+    fun groupRowCount408(itemCount: Int): String = "共 " + itemCount.coerceAtLeast(0) + " 项"
+
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"

@@ -120,19 +120,34 @@ fun GroupPickerDialog(
                             }
                         )
                         Spacer(Modifier.width(4.dp))
+                        // 第408批：行尾已选标记加条目数（与书架卡片共 N 本分工：选择器内快速分辨规模与已选）
                         Text(DialogText.ellipsizeOneLine(group.name), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        val state408 = DialogText.groupRowState408(isChecked)
+                        if (state408.isNotEmpty()) {
+                            Text(state408, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(DialogText.groupRowCount408(MediaLibrary.groupItems(group.id).size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                // 第408批：新建分组名输入时分词内联错误（空名初始态不误报，重名与纯空白即时显形）
+                val newGroupError408 = DialogText.newGroupNameError408(newName, groups.map { it.name })
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     label = { Text("新建分组") },
+                    supportingText = {
+                        if (newGroupError408 != null && newName.isNotBlank()) {
+                            Text(newGroupError408)
+                        }
+                    },
+                    isError = newGroupError408 != null && newName.isNotBlank(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 TextButton(
-                    enabled = newName.isNotBlank(),
+                    enabled = newName.isNotBlank() && newGroupError408 == null,
                     onClick = {
                         val created = MediaLibrary.createGroup(type, newName, scope)
                         if (created != null) {
