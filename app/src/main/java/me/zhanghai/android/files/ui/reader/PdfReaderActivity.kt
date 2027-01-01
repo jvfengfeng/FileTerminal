@@ -174,7 +174,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val context = LocalContext.current
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
     if (key.startsWith("v:") && !unlocked) {
-        LaunchedEffect(Unit) { onExit() }
+        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
+        LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(context, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }
 

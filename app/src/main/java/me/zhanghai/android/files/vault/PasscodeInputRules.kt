@@ -56,4 +56,26 @@ object PasscodeInputRules {
     /** 节流文件解析失败回退：保留内存计数与高水位（不静默清零绕过节流）。返回三元组（failures, nextAllowedAtMs, highWaterAtMs）。 */
     fun throttleFallbackOnParseFailure(currentFailures: Int, currentNextAllowedAtMs: Long, currentHighWaterAtMs: Long): Triple<Int, Long, Long> =
         Triple(currentFailures.coerceAtLeast(0), currentNextAllowedAtMs.coerceAtLeast(0L), currentHighWaterAtMs.coerceAtLeast(0L))
+
+    // B420_LOCKED_NOTICE
+    fun lockedNoticeLine420(wasUnlocked: Boolean, nowLocked: Boolean): String {
+        return if (wasUnlocked && nowLocked) "保险箱已自动上锁" else ""
+    }
+
+    // B420_LOCKED_TOAST
+    fun lockedToastText420(isVaultScope: Boolean, wasUnlocked: Boolean, nowLocked: Boolean): String {
+        return if (isVaultScope && wasUnlocked && nowLocked) "保险箱已自动上锁" else ""
+    }
+
+    // B420_AUTO_LOCK_SUMMARY
+    fun autoLockSummary420(rawSec: Long): String {
+        val sec420 = VaultAutoLock.normalize(rawSec)
+        return when (sec420) {
+            0L -> "从不自动上锁（保险箱将一直保持解锁，隐私风险自担）"
+            60L -> "离开保险箱界面 1 分钟后自动上锁"
+            300L -> "离开保险箱界面 5 分钟后自动上锁"
+            900L -> "离开保险箱界面 15 分钟后自动上锁"
+            else -> "离开保险箱界面后自动上锁"
+        }
+    }
 }

@@ -312,7 +312,8 @@ private fun MediaLibraryRoot(
     var topBarFontSizeIndex by remember { mutableStateOf(LibraryTopBarFontSize.restoreIndex(topBarPrefs.getInt(LibraryTopBarFontSize.PREF_KEY, LibraryTopBarFontSize.DEFAULT_INDEX))) }
     var bottomNavFontSizeIndex by remember { mutableStateOf(BottomNavFontSize.restoreIndex(topBarPrefs.getInt(BottomNavFontSize.PREF_KEY, BottomNavFontSize.DEFAULT_INDEX))) }
     if (vaultScope && !unlocked) {
-        LaunchedEffect(Unit) { onExit() }
+        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
+        LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(context, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }
 

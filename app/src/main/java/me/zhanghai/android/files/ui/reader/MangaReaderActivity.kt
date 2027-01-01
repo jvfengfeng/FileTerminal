@@ -220,7 +220,8 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val activity = context as Activity
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
     if (key.startsWith("v:") && !unlocked) {
-        LaunchedEffect(Unit) { onExit() }
+        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
+        LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(context, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }
     val scope = rememberCoroutineScope()

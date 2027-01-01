@@ -179,6 +179,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.app.AppActivity
@@ -262,6 +263,26 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // B420 throttle countdown tick: recompute remaining seconds once per second only while the locked unlock screen shows a throttle error; attempt execution and audit unchanged
+    var throttleTick420 by remember { mutableStateOf(0L) }
+    var everUnlocked420 by remember { mutableStateOf(false) }
+    LaunchedEffect(unlocked) {
+        if (unlocked) everUnlocked420 = true
+    }
+    LaunchedEffect(error, unlocked) {
+        while (!unlocked && error != null && error!!.contains("请")) {
+            kotlinx.coroutines.delay(1000L)
+            throttleTick420 = VaultManager.unlockRemainingSeconds()
+            val refreshed420 = me.zhanghai.android.files.vault.PasscodeInputRules.appendFreeAttempts386(me.zhanghai.android.files.vault.PasscodeInputRules.unlockFailureLine(VaultManager.lastUnlockError.name, throttleTick420), VaultManager.unlockConsecutiveFailures(), VaultManager.unlockFreeFailureLimit())
+            if (refreshed420 != error) {
+                error = refreshed420
+            }
+            if (VaultManager.unlockRemainingSeconds() <= 0L) {
+                error = null
+                break
+            }
+        }
+    }
     var ingestHandled by rememberSaveable { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -297,6 +318,7 @@ private fun VaultRoot(fromEntry: Boolean, incomingFiles: List<File>) {
             !unlocked -> UnlockScreen(
                 busy = busy,
                 error = error,
+                wasUnlockedSession420 = everUnlocked420,
                 onUnlock = { passcode ->
                     if (!busy) {
                         scope.launch {
@@ -429,7 +451,7 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
 // ---------------- 解锁 ----------------
 
 @Composable
-private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Unit) {
+private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: Boolean = false, onUnlock: (String) -> Unit) {
     var passcode by remember { mutableStateOf("") }
     // 第363批：本轮提交在途标记（键盘 Done 与解锁按钮共用同一闸，双入口连按只提交一次；busy 落回 false 时由下方 LaunchedEffect 清标记）
     var unlockInFlight363 by remember { mutableStateOf(false) }
@@ -443,6 +465,12 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
     LaunchedEffect(busy) {
         if (!busy) unlockInFlight363 = false
     }
+    // B420 relock clears stale passcode: after auto lock the previous entry must not survive to the next unlock screen
+    LaunchedEffect(error) {
+        if (error != null) {
+            passcode = ""
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -455,6 +483,10 @@ private fun UnlockScreen(busy: Boolean, error: String?, onUnlock: (String) -> Un
         Spacer(Modifier.height(16.dp))
         Text("保险箱已上锁", style = MaterialTheme.typography.headlineSmall)
         Text(me.zhanghai.android.files.vault.PasscodeInputRules.unlockIntroLine386(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val lockedNotice420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedNoticeLine420(wasUnlockedSession420, true)
+        if (lockedNotice420.isNotEmpty()) {
+            Text(lockedNotice420, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         OutlinedTextField(
             value = passcode,
             onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(passcode, it)) passcode = it },

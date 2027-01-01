@@ -305,7 +305,8 @@ private fun PlayerRoot(
     val activity = LocalContext.current as Activity
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
     if (isVault && !unlocked) {
-        LaunchedEffect(Unit) { onExit() }
+        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
+        LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(activity, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }
 
