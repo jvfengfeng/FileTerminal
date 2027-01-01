@@ -37,6 +37,12 @@ object PlaybackSpeed {
         return if (selected) label + "  ✓" else label
     }
 
+    // B431_MENU_TEXT431
+    fun menuText431(value: Float, selected: Boolean): String {
+        val label = if (value == 1.0f) "1.0x（正常）" else formatSpeedLabel(value) + "x"
+        return if (selected) "✓ " + label else label
+    }
+
     fun buttonText(baseSpeed: Float, boosting: Boolean): String {
         val base = if (baseSpeed.isFinite()) baseSpeed else DEFAULT_SPEED
         return if (base == 1.0f) "倍速" else formatSpeedLabel(base) + "x"

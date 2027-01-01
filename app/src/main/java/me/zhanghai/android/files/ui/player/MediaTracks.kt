@@ -109,6 +109,16 @@ object MediaTracks {
     // 第385批：轨道菜单行选中态无障碍纯逻辑——供菜单项 stateDescription 共用（第383批漫画 OptionButton 同口径）。
     fun trackMenuStateDescription385(checked: Boolean): String = if (checked) "已选中" else "未选中"
 
+    // B431_TRACK_BUTTON_HINT
+    fun trackButtonHint431(tracks: List<TrackInfo>, mode: Int): String {
+        val selectedText431 = tracks.firstOrNull { it.kind == KIND_TEXT && it.isSelected }
+        if (selectedText431 != null && SubtitleSourceMode.isEmbeddedActive(mode)) return "字幕 " + selectedText431.language.trim().ifEmpty { "轨" }
+        if (SubtitleSourceMode.isExternalActive(mode)) return "外挂字幕"
+        val selectedAudio431 = tracks.firstOrNull { it.kind == KIND_AUDIO && it.isSelected }
+        if (selectedAudio431 != null) return "音轨 " + selectedAudio431.language.trim().ifEmpty { "轨" }
+        return "轨道"
+    }
+
     fun selectedTextTrack(tracks: List<TrackInfo>): TrackInfo? =
         textTracks(tracks).firstOrNull { it.isSelected }
 

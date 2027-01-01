@@ -1538,7 +1538,7 @@ private fun PlayerRoot(
                                         modifier = Modifier.semantics { stateDescription = SleepTimer.menuStateDescription394(value == speed) },
                                         text = {
                                             Text(
-                                                PlaybackSpeed.menuItemText340(value, value == speed),
+                                                PlaybackSpeed.menuText431(value, value == speed),
                                                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                             )
                                         },
@@ -1609,14 +1609,14 @@ private fun PlayerRoot(
                                 Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFFA8C7FA) else Color.White)
                             }
                             DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_DELAY366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366) }) {
-                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1))) }, onClick = { applySubtitleDelay(-1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
-                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1))) }, onClick = { applySubtitleDelay(1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
-                                DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel()) }, onClick = { resetSubtitleDelay(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1)), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { applySubtitleDelay(-1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1)), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applySubtitleDelay(1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { resetSubtitleDelay(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
                             }
                         }
                         Box {
                             TextButton(enabled = MediaTracks.isTrackMenuOpenable385(currentTrackInfos), onClick = { openMenu366 = PlayerControlLayout.MENU_TRACK366; touch() }) {
-                                Text("轨道", color = if (MediaTracks.isTrackMenuEnabled(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0))
+                                Text(MediaTracks.trackButtonHint431(currentTrackInfos, subtitleSourceMode), color = if (MediaTracks.isTrackMenuEnabled(currentTrackInfos)) Color(0xFFA8C7FA) else Color(0xFFE0E0E0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_TRACK366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_TRACK366, openMenu366) }) {
                                 if (!MediaTracks.isTrackMenuEnabled(currentTrackInfos)) {
