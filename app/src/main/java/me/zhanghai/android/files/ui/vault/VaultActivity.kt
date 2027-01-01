@@ -831,10 +831,8 @@ private fun VaultBrowserScreen(
                         IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = SearchKeywordGuard.cleared(); searchFieldValue = TextFieldValue() }) {
                             Icon(Icons.Filled.Search, contentDescription = "在保险箱内搜索")
                         }
-                        if (currentDirId == null) {
-                            IconButton(onClick = { showNewFolderDialog = true }) {
-                                Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
-                            }
+                        IconButton(onClick = { showNewFolderDialog = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = "新建文件夹")
                         }
                         IconButton(onClick = {
                             context.startActivity(
@@ -985,7 +983,7 @@ private fun VaultBrowserScreen(
                         // 第368批：空状态补可点导入引导——根目录走文件管理移入说明、子目录走新建文件夹入口
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = { showNewFolderDialog = true }) {
-                            Text("新建文件夹")
+                            Text(VaultSearch.emptyGuideButtonText401())
                         }
                     }
                 }

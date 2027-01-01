@@ -33,6 +33,9 @@ object VaultSearch {
     // 仅空搜索结果不给（搜索态走搜索空提示另分支），避免空状态只读文案无入口可达。
     fun emptyStateHasIngestGuide368(isFolderEmpty: Boolean, isSearchEmpty: Boolean): Boolean = isFolderEmpty && !isSearchEmpty
 
+    // 第401批：空状态引导按钮纯逻辑——根目录与子文件夹同显新建文件夹（与顶栏新建入口同名同动作），避免第368批引导钮仅在子目录可达时与工具栏入口分叉。
+    fun emptyGuideButtonText401(): String = "新建文件夹"
+
     /** 第143批：截断提示纯逻辑：真实命中数超过上限时界面需明示「仅显示前 N 项」，否则「找到 200 项」会被误读为全部命中。 */
     fun isTruncated(matchCount: Int): Boolean = matchCount > MAX_RESULTS
 
