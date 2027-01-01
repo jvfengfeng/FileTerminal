@@ -547,7 +547,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false).clickable { if (PdfPageJump.canOpenJump379(pageCount, barVisible)) showPageJump = true }
+                        modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false).semantics { stateDescription = PdfPageJump.pageLineStateDesc388(PdfPageJump.canOpenJump379(pageCount, barVisible)) }.clickable { if (PdfPageJump.canOpenJump379(pageCount, barVisible)) showPageJump = true }
                     )
                 }
                 val measuredLine = PdfReadingStats.topSummaryLine(PdfReadingStats.statsOf(MediaLibrary.spentMsOf(key), currentPage, pageCount), pageCount > 0 && PdfBarVisible.shouldShow(barVisible))
@@ -714,8 +714,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 }
                 AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                     Column {
-                        OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { ch -> ch.isDigit() }.take(9) }, label = { Text("页码（1.." + pageCount + "）") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
-                        Text("输入页码后点「跳转」；超出范围会自动钳到第一页或最后一页。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                        OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { ch -> ch.isDigit() }.take(9) }, label = { Text(PdfPageJump.jumpFieldLabel388(pageCount)) }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
+                        Text(PdfPageJump.jumpHelperText388(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }, confirmButton = {
                     TextButton(enabled = PdfPageJump.jumpConfirmEnabled379(jumpText, pageCount, jumpInFlight365), onClick = { submitJump110() }) { Text("跳转") }
@@ -748,7 +748,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
             if (showPdfThumbs) {
                 val window = PdfThumbnails.loadWindow(thumbBatch * PdfThumbnails.PAGE_BATCH, pageCount)
-                AlertDialog(onDismissRequest = { showPdfThumbs = false }, title = { Text("页面缩略图 · " + PdfThumbnails.batchLabel(thumbBatch, pageCount)) }, text = {
+                AlertDialog(onDismissRequest = { showPdfThumbs = false }, title = { Text("页面缩略图 · " + PdfThumbnails.batchLabel(thumbBatch, pageCount), maxLines = 1, overflow = TextOverflow.Ellipsis) }, text = {
                     Column {
                         // 窗口变化时为窗口内页触发懒加载（produceState 不在此对话框使用）
                         LaunchedEffect(thumbBatch, showPdfThumbs) {
@@ -771,14 +771,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     showPdfThumbs = false
                                 }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (bmp != null) {
-                                        Image(bitmap = bmp.asImageBitmap(), contentDescription = PdfThumbnails.pageLabel(pg), modifier = Modifier.fillMaxWidth().height(140.dp))
+                                        Image(bitmap = bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth().height(140.dp))
                                     } else if (ReaderBounds.pdfThumbShouldShowFailure(false, thumbFailedPages, pg)) {
                                         Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { Text(ReaderBounds.pdfThumbPlaceholderLine(pg), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     } else {
                                         Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
                                     }
                                     // 第121批：弹窗面（主题 surface）上页码标签改主题文字色（当前页保留选中蓝并加 ✓），原白色在浅色模式下与弹窗面融为一体
-                                    Text(PdfThumbnails.thumbLabel(pg, isCurrent), color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                                    Text(PdfThumbnails.thumbLabel(pg, isCurrent), color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

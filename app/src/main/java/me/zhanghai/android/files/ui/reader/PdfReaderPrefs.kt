@@ -80,6 +80,19 @@ object PdfPageJump {
     // 点后静默无反应（对话框保持打开），现改禁用态明确不可提交，键盘 Done 拒绝路径不变。
     fun jumpConfirmEnabled379(input: String?, totalPages: Int, inFlight: Boolean): Boolean =
         !inFlight && acceptsInput(input, totalPages)
+
+    // 第388批：顶栏页码行无障碍状态描述纯逻辑。页码标签自第379批起可点开跳页对话框，
+    // 但仅靠可点外观、屏幕阅读器只读页码文本读不出可跳转入口（底部滑杆已有第351批状态描述同口径）；
+    // 此口径可开时报点击打开跳页，不可开时回空串不报误导状态，页码文本口径不变。
+    fun pageLineStateDesc388(canOpen: Boolean): String = if (canOpen) "点击打开跳页" else ""
+
+    // 第388批：跳页输入框标签纯逻辑。字段标签报页码（1..总页数）即为唯一范围口径（总页未知回页码两字），
+    // 说明行不再复报范围与点跳转按钮的自明动作、只保留超出范围的钳制行为说明，范围只报一处。
+    fun jumpFieldLabel388(totalPages: Int): String =
+        if (totalPages > 0) "页码（1.." + totalPages + "）" else "页码"
+
+    // 第388批：跳页说明行纯逻辑。只报钳制行为（输入越界落到首尾页）；点跳转按钮的动作由按钮文案自明不再复报。
+    fun jumpHelperText388(): String = "超出范围会自动钳到第一页或最后一页。"
 }
 
 /** PDF 滚动方向纯逻辑：纵向连续滚动（默认）与横向翻页的切换口径。
