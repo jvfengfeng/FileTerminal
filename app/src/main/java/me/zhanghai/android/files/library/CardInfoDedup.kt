@@ -93,4 +93,33 @@ object CardInfoDedup {
 
     /** Locale.ROOT 固定格式的累计时长（复用 MediaLibraryQuery.formatSpent 口径的入口）。 */
     fun formatSpentMs(ms: Long): String = MediaLibraryQuery.formatSpent(ms)
+
+    // B422_NEAR_FINISHED
+    fun nearFinishedText422(percent: Int): String {
+        val p422 = percent.coerceIn(0, 100)
+        return if (p422 in 95..99) "接近看完" else ""
+    }
+
+    // B422_CARD_DETAIL_CONSISTENT
+    fun cardDetailConsistent422(cardPercent: Int?, entryPercent: Int?): Boolean = cardPercent == entryPercent
+
+    // B422_RESUME_LINE
+    fun resumeLine422(positionMs: Long, totalMs: Long): String {
+        if (totalMs <= 0L) return ""
+        val pos422 = positionMs.coerceIn(0L, totalMs)
+        val pct422 = ((pos422 * 100L + totalMs / 2L) / totalMs).toInt().coerceIn(0, 100)
+        val rem422 = totalMs - pos422
+        val remSec422 = rem422 / 1000L
+        val remText422 = if (rem422 <= 0L) "" else " · 还剩 " + remSec422 + " 秒"
+        return "已播 " + pct422 + "%" + remText422
+    }
+
+    // B422_FINISHED_STATE
+    fun finishedStateText422(percent: Int, readFinished: Boolean): String {
+        val p422 = percent.coerceIn(0, 100)
+        if (readFinished && p422 < 100) return "已读完"
+        if (p422 >= 100) return "已读完 100%"
+        val near422 = nearFinishedText422(p422)
+        return if (near422.isNotEmpty()) near422 + " " + p422 + "%" else percentText(p422)
+    }
 }

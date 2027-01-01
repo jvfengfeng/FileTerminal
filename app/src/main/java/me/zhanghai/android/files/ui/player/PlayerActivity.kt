@@ -1150,7 +1150,7 @@ private fun PlayerRoot(
                 resumePromptPosition = null
             },
             title = { Text("继续播放？") },
-            text = { Text("上次播放到 ${formatPlayTime(pos)}，是否继续上次位置？") },
+            text = { Text("上次播放到 ${formatPlayTime(pos)}，是否继续上次位置？" + me.zhanghai.android.files.library.CardInfoDedup.resumeLine422(pos, player.duration).let { if (it.isEmpty()) "" else "\n" + it }) },
             confirmButton = {
                 TextButton(onClick = {
                     player.seekTo(dedupStart, pos)

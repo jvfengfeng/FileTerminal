@@ -2727,7 +2727,7 @@ private fun ProgressLine(progress: MediaProgress?, subtitleFontSizeIndex: Int = 
     Spacer(Modifier.height(2.dp))
     // 第327批：底部行已报累计时长（无进度摘要时）时，百分比文案同卡收口不重复报时长类信息；进度条本身保留。
     // 第393批：文案收口时不再渲染空 Text（空行下多占一行高）；手动已读完且百分比未满时报已读完三字与自动满百分口径可辨
-    val progressText393 = if (showPercentText) CardInfoDedup.progressLineText393(pct, readFinished) else ""
+    val progressText393 = if (showPercentText) CardInfoDedup.finishedStateText422(pct, readFinished) else ""
     if (progressText393.isNotEmpty()) {
         Text(
             progressText393,
