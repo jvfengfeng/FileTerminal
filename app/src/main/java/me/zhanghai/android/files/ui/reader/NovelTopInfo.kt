@@ -69,6 +69,14 @@ object NovelTopInfo {
     fun optionText395(label: String, selected: Boolean): String = if (selected) "✓ " + label else label
 
     fun optionStateDescription395(selected: Boolean): String = if (selected) "已选中" else "未选中"
+    // 第453批：背景长标签列宽纯逻辑——原固定104dp装8字长标签(建议夜间注记)每字预算不足必折行截断；
+    // 按第395批同口径每字16dp钳在52至128dp，短标签保旧宽、长注记单行完整（与背景圆点行同口径消费）。
+    fun backgroundLabelWidthDp453(label: String): Int = (label.length * 16).coerceIn(52, 128)
+
+    // 第453批：设置面板选中色口径纯逻辑(布尔位)——原选中恒取系统主题primary：系统浅主题蓝在羊皮纸底上对比不足、
+    // 系统深主题浅蓝在纸白底上跳色，与当前阅读底色无配对；此口径选中改走阅读色板标题色(各底色原标题同源配对)，
+    // 未选走正文色不变；渲染点只消费此布尔位取标题色或正文色，本函数不持色值便于单测。
+    fun useTitleColorForSelected453(selected: Boolean): Boolean = selected
 
     // 第416批：底栏章节计数与全书百分比口径——旧底栏只报章序号不带百分比，与目录估算行含章内比例的 overallPercent 分属两处易漂。
     // 此口径计数后加百分比且只报一次（章节名不在底栏出现，无同值双报），总章数非法回空串与底栏旧让位口径互补。

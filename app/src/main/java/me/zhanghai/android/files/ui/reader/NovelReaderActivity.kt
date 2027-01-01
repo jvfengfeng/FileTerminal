@@ -1061,7 +1061,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     // 第395批：选中态加行首勾与无障碍选中（原仅颜色差），按钮语义先声明后用
                                     val brightSelected395 = brightnessIndex == i
                                     TextButton(onClick = { brightnessIndex = i; persistSettings() }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(brightSelected395) }) {
-                                        Text(NovelTopInfo.optionText395(ReaderBrightness.label(i), brightSelected395), color = if (brightSelected395) MaterialTheme.colorScheme.primary else palette.text, fontWeight = if (brightSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
+                                        Text(NovelTopInfo.optionText395(ReaderBrightness.label(i), brightSelected395), color = if (NovelTopInfo.useTitleColorForSelected453(brightSelected395)) palette.title else palette.text, fontWeight = if (brightSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
                                     }
                                 }
                             }
@@ -1082,7 +1082,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(fontSelected395) }) {
                                         Text(
                                             NovelTopInfo.optionText395(option.first, fontSelected395),
-                                            color = if (fontSelected395) MaterialTheme.colorScheme.primary else palette.text,
+                                            color = if (NovelTopInfo.useTitleColorForSelected453(fontSelected395)) palette.title else palette.text,
                                             fontWeight = if (fontSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal
                                         )
                                     }
@@ -1116,14 +1116,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     autoScrollEnabled = !autoScrollEnabled
                                     if (autoScrollEnabled) autoScrollPaused = false
                                     persistSettings()
-                                }) { Text(AutoScrollSettings.toggleLabel416(autoScrollEnabled, autoScrollPaused), color = if (autoScrollEnabled && !autoScrollPaused) MaterialTheme.colorScheme.primary else palette.text) }
+                                }) { Text(AutoScrollSettings.toggleLabel416(autoScrollEnabled, autoScrollPaused), color = if (NovelTopInfo.useTitleColorForSelected453(autoScrollEnabled && !autoScrollPaused)) palette.title else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp)) {
                                 Text("翻章提示", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("翻章提示").dp))
                                 TextButton(onClick = {
                                     chapterToastEnabled = ChapterToast.next(chapterToastEnabled)
                                     persistSettings()
-                                }) { Text(ChapterToast.label(chapterToastEnabled), color = if (chapterToastEnabled) MaterialTheme.colorScheme.primary else palette.text) }
+                                }) { Text(ChapterToast.label(chapterToastEnabled), color = if (NovelTopInfo.useTitleColorForSelected453(chapterToastEnabled)) palette.title else palette.text) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("语速", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("语速").dp))
@@ -1156,7 +1156,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                         ttsSleepOption = value
                                         ttsSleepDeadlineMs = if (speaking && TtsSleepTimer.isEnabled(value)) System.currentTimeMillis() + TtsSleepTimer.durationMs(value) else 0L
                                         persistSettings()
-                                    }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(ttsSleepSelected395) }) { Text(NovelTopInfo.optionText395(TtsSleepTimer.label(value), ttsSleepSelected395), color = if (ttsSleepSelected395) MaterialTheme.colorScheme.primary else palette.text, fontWeight = if (ttsSleepSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal) }
+                                    }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(ttsSleepSelected395) }) { Text(NovelTopInfo.optionText395(TtsSleepTimer.label(value), ttsSleepSelected395), color = if (NovelTopInfo.useTitleColorForSelected453(ttsSleepSelected395)) palette.title else palette.text, fontWeight = if (ttsSleepSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal) }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
@@ -1164,12 +1164,13 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 listOf(0, 30, 60).forEach { mins ->
                                     val restSelected395 = ReaderRestReminder.restoreMinutes(restMinutes) == mins
                                     TextButton(onClick = { restMinutes = mins; persistSettings() }, modifier = Modifier.semantics { stateDescription = NovelTopInfo.optionStateDescription395(restSelected395) }) {
-                                        Text(NovelTopInfo.optionText395(ReaderRestReminder.limitLabel(mins), restSelected395), color = if (restSelected395) MaterialTheme.colorScheme.primary else palette.text, fontWeight = if (restSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
+                                        Text(NovelTopInfo.optionText395(ReaderRestReminder.limitLabel(mins), restSelected395), color = if (NovelTopInfo.useTitleColorForSelected453(restSelected395)) palette.title else palette.text, fontWeight = if (restSelected395) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
                                     }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
-                                Text(if (novelSuggestDarkTheme) "背景（建议夜间）" else "背景", color = palette.text, modifier = Modifier.width(104.dp), maxLines = 1)
+                                val bgLabel453 = if (novelSuggestDarkTheme) "背景（建议夜间）" else "背景"
+                                Text(bgLabel453, color = palette.text, modifier = Modifier.width(NovelTopInfo.backgroundLabelWidthDp453(bgLabel453).dp), maxLines = 1)
                                 READER_THEMES.forEachIndexed { index, (themeName, themePalette) ->
                                     // 第154批：底色圆点触控扩到 48dp（视觉圈 30dp 内衬）、语义报档位名与当前态（原无描述仅靠边框色区分选中）
                                     Box(
@@ -1192,7 +1193,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                                 .background(themePalette.background, CircleShape)
                                                 .border(
                                                     width = if (themeIndex == index) 2.dp else 1.dp,
-                                                    color = if (themeIndex == index) MaterialTheme.colorScheme.primary
+                                                    color = if (NovelTopInfo.useTitleColorForSelected453(themeIndex == index)) palette.title
                                                     else palette.text.copy(alpha = 0.55f),
                                                     shape = CircleShape
                                                 )
