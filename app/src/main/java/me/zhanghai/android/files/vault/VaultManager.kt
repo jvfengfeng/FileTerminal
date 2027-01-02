@@ -1932,6 +1932,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         // 2) 锁外：对快照算 SHA-256 与写 zip；上锁不影响快照
         val tmpZip = File(destDir, "$fileName.tmp")
         var result: BackupExportResult? = null
+        var tmpOut: java.io.FileOutputStream? = null
         try {
             val files = ArrayList<VaultBackupRules.EntryInfo>()
             var total = 0L
@@ -1963,7 +1964,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 files = files
             )
             val destFile = File(destDir, fileName)
-            ZipOutputStream(tmpZip.outputStream()).use { zip ->
+            // CI #686 真 bug：原口径先以 tmpZip.outputStream() 写 zip 再以 FileOutputStream(tmpZip)
+            // 重开同文件做 fd.sync()——FileOutputStream(File) 构造即截断文件为 0 字节，sync 的是
+            // 空文件，随后 rename 成正式备份并 Success，真机导出一直是空备份（第468批真实文件
+            // 往返单测首次抓到）。这里全程持有同一个底层流：zip 写完 finish/flush 后对该流
+            // fd.sync() 再关闭，保证刷盘后半成品仍完整、rename 前内容可信。
+            tmpOut = java.io.FileOutputStream(tmpZip)
+            ZipOutputStream(tmpOut!!).use { zip ->
                 fun putFile(src: File?, entryName: String) {
                     if (src == null) return
                     zip.putNextEntry(ZipEntry(entryName))
@@ -1976,8 +1983,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 zip.putNextEntry(ZipEntry(VaultBackupRules.MANIFEST_NAME))
                 zip.write(VaultBackupRules.manifestToJson(manifest).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
+                zip.finish()
+                zip.flush()
             }
-            java.io.FileOutputStream(tmpZip).use { it.fd.sync() }
+            tmpOut!!.flush()
+            tmpOut!!.fd.sync()
+            tmpOut!!.close()
+            tmpOut = null
             if (isCancelled()) {
                 runCatching { tmpZip.delete() }
                 return BackupExportResult.Cancelled
@@ -1990,6 +2002,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             result = BackupExportResult.Success(destFile, files.size, manifest.totalSizeBytes)
         } catch (e: Exception) {
             runCatching { tmpZip.delete() }
+            runCatching { tmpOut?.close() }
             result = BackupExportResult.Failed("导出备份失败：${e.message ?: "未知错误"}")
         } finally {
             runCatching { snapshotDir.deleteRecursively() }
