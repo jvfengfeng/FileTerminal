@@ -17,9 +17,9 @@ class BmeBatch457VaultTrashUiTest {
     @Test fun rowSublineStatusFirstAndFolderCounts() {
         val day = 24L * 60L * 60L * 1000L
         val now = 100L * day
-        // 普通文件：状态段在前，日期尾随，顺序为剩余天数在删除日期前
+        // 普通文件：大小段在前，状态段在删除日期前（日期尾随），顺序为大小 · 剩余天数 · 日期
         assertEquals(
-            "剩余 15 天 · 2026-01-01 10:00",
+            "1.0 KB · 剩余 15 天 · 2026-01-01 10:00",
             VaultTrash.rowSubline457("1.0 KB", null, "2026-01-01 10:00", now - 15L * day, now)
         )
         // 文件夹：kind 加括号内子树文件数与占用，状态段随后
