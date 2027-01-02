@@ -9086,3 +9086,12 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 1. 【真实，已修-搜索展开态筛选钮与搜索框同占顶栏】file_list.xml 中筛选钮 showAsAction never、updateViewSortMenuItems 经 586 恒真口径收起态常驻，但展开态排序钮已按 261 互斥隐藏只留搜索框，筛选钮却仍 isVisible=true 与搜索框展开宽同行争位，小宽屏溢出钮被顶出截断、读屏在搜索框外多一停靠。修法：新增 FileListDisplayRules.searchFilterOverflowWhenExpanded594（展开真、收起假）与 searchFilterOverflowContentDescription594（活跃拼筛选已启用尾缀、空基础回硬编码基础句），updateViewSortMenuItems 显隐改走展开回溢出与运算（收起态保持 586 常驻不回退、入口不删、展开态溢出仍可达）、同处以 MenuItemCompat（已补 import，API21 安全）给筛选钮补溢出读屏与 586 搜索框尾缀同源，排序钮展开互斥（261）与筛选确认链不变。
 
 核查合格未改动：顶栏搜索/排序两钮走 AppCompat 框架以 title 自动作讲解名（非缺失、与动作相符）；导航抽屉钮布局已声明 open_navigation_drawer 讲解名；标题为应用名或搜索态文案不与面包屑末段重复（516 已记结论）、副标题计数单行整句读屏（542/586）不变；591 菜单行保后缀截断与勾状态、568 底栏粘贴三档、516 面包屑段读屏与滚动钳制、414/494 溢出长行、深浅色走框架主题色与菜单弹出主题、排序与筛选无第二入口均不变。保险箱静态联动一致性：本批为本地文件列表顶栏显隐与读屏拼装，不触暗码提交链（123）、不解密保险箱、不新增网络权限与落盘字段，数据向后兼容，暗码下限与解锁节流保留。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch594FileListTopBarUiTest 手工核算断言（两口径四档与合成显隐两态、586/591/568/516 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。
+
+## 第595批（1.10.482 / 637）：媒体库顶栏与标签页切换界面UI复查修复
+
+图谱定位：graphify query 'media library top bar TabRow tabs MediaLibraryActivity scope search groups'（1829 节点：MediaLibrary/MediaLibraryActivity/SmartGroups）+ explain MediaLibraryActivity（18 连接），再回源码逐行核对 CenterAlignedTopAppBar（标题、返回钮、五动作钮与溢出十项）、TabRow 四标签（小说/漫画/视频/PDF）、全局搜索弹窗与 GroupsOverview/GroupDetail/SmartGroupDetail 三态分工。先查 git log 与 docs/build.md 避重复：第574批智能分组（详情头合并与卡片副行）、第581批多选批量栏、第525批筛选分组弹窗、第594批文件列表顶栏均已收口，本批只补分组详情态顶栏标题一处真实面。
+
+问题清单（位置+问题，逐项核对）：
+1. 【真实，已修-分组详情态顶栏标题恒显库名与详情头重复】CenterAlignedTopAppBar 标题两态恒为媒体库或保险箱媒体库，进入普通分组或智能分组详情后详情头已报分组名加计数（426/540 与 574），顶栏再报库名不增信息且层级不符，返回钮讲解名恒为返回听不出退回总览还是退出库。修法：新增 GroupStats.detailTopBarTitle595（详情态顶栏回分组名短标题：长名走 348 二十四字中段截断保首尾、空名回分组），MediaLibraryRoot 在 Scaffold 前同源取当前组名与智能组标题消费之，总览态回原库名两档不变；详情头计数行、540 读屏整句、五动作钮显隐与返回链逐字不变。
+
+核查合格未改动：TabRow 四标签为硬编码短文案（小说/漫画/视频/PDF）无长标签截断面、框架选中态播报与指示条分工不变（不虚构角标计数）；顶栏五钮讲解名齐全（添加到媒体库/全局搜索/新建分组/统计总览/更多操作）与动作相符、溢出十项 leadingIcon 讲解名 null 由行文本承载不变；标题与所选 Tab 标签不重复（库名对类型名分工）；深浅色走 TopAppBarColors surface 主题色无写死灰；574/581/525/594 既有口径均不变。保险箱静态联动：详情态顶栏分组名只在已解锁态可达（锁定即整屏退出守卫在前，569 口径），与详情头同源同作用域过滤、不新增落盘字段或明文临时文件，不触保险箱计数来源，数据向后兼容，暗码下限与解锁节流保留。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch595MediaTopBarUiTest 手工核算断言（短名/空名/长名30转24/恰界、540/574/525 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。

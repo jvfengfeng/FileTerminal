@@ -1,6 +1,7 @@
 package me.zhanghai.android.files.library
 
 import java.util.Locale
+import me.zhanghai.android.files.filelist.FileListDisplayRules
 
 /** 媒体库分组条目统计的纯逻辑：条目数与已读完数（已读完口径与 MediaEntry.readState 一致：手动标记优先、否则按进度判定）。
  *  scopedCounts 按作用域隔离计数：scope="vault" 只计保险箱条目（v: key），其余（含本地）只计非保险箱条目；
@@ -32,6 +33,11 @@ object GroupStats {
     // 第540批：分组详情头读屏纯逻辑——详情头 Text 经 groupDetailTitle426 拼「分组名（共 N 项 · 已读完 M）」单行省略，窄屏/长名时计数段常被截到折外且 Text 无整句读屏；
     // 此口径读屏回同一整句（分组名 trim、空名回「分组」、计数与 lineOf/426 标题同源），视觉行不变（与 456/525 同为省略行补整句读屏）。
     fun groupDetailTitleContentDescription540(name: String?, c: Count): String = groupDetailTitle426(name ?: "", c)
+
+    // 第595批：分组详情顶栏标题纯逻辑——顶栏标题此前在总览与详情两态恒显库名，进入分组后详情头已报分组名计数、顶栏再报库名不增信息且层级不符；
+    // 此口径详情态顶栏回分组名短标题（长名复用 348 二十四字中段截断保首尾、空名回「分组」），总览态由调用方回原库名（保险箱媒体库或媒体库）；读屏回分组名整值（调用方以本口径短标题配 540 整句读屏分工），详情头计数行本体不变。
+    fun detailTopBarTitle595(name: String?): String =
+        FileListDisplayRules.pickDirectoryTitleName348(name?.trim().orEmpty().ifEmpty { "分组" })
     fun groupCardLine426(c: Count): String = lineOf(c)
 
     // B426_GROUP_DETAIL_TITLE

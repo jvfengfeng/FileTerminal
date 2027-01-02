@@ -594,10 +594,20 @@ private fun MediaLibraryRoot(
         }
     }
 
+    // 第595批：详情态顶栏标题同源取组名（与下方详情 remember 同键组名），总览态回原库名；智能分组详情态回其标题短标题
+    val detailTopGroup595 = if (selectedGroupId != null) remember(version, selectedGroupId, type, dataScope) { MediaLibrary.groups(type, dataScope).firstOrNull { it.id == selectedGroupId } } else null
+    val detailTopSmart595 = if (selectedSmartKind != null) remember(version, type, dataScope, selectedSmartKind) { val es595 = MediaLibraryQuery.entries(MediaLibrary.libraryItems(type, dataScope), MediaLibrary.progresses(type, dataScope)); SmartGroups.groups(es595, dataScope, System.currentTimeMillis()).firstOrNull { it.kind.name == selectedSmartKind } } else null
+    fun detailTopBarTitleText595(vault: Boolean, gid: String?, sk: String?): String {
+        val base595 = if (vault) "保险箱媒体库" else "媒体库"
+        if (gid == null && sk == null) return base595
+        val name595 = detailTopGroup595?.name ?: detailTopSmart595?.title
+        return if (name595.isNullOrEmpty()) base595 else GroupStats.detailTopBarTitle595(name595)
+    }
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(if (vaultScope) "保险箱媒体库" else "媒体库", fontSize = LibraryTopBarFontSize.spOf(topBarFontSizeIndex).sp) },
+                // 第595批：详情态顶栏标题回分组名短标题（与详情头分工不重复报库名），总览态回原库名；分组名长时走 348 中段截断、空名回「分组」，读屏由详情头 540 整句承载不变
+                title = { Text(detailTopBarTitleText595(vaultScope, selectedGroupId, selectedSmartKind), fontSize = LibraryTopBarFontSize.spOf(topBarFontSizeIndex).sp) },
                 navigationIcon = {
                     IconButton(onClick = {
                         if (selectedSmartKind != null) selectedSmartKind = null
