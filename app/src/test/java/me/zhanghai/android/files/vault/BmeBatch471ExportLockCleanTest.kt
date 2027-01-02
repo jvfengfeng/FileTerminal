@@ -71,7 +71,7 @@ class BmeBatch471ExportLockCleanTest {
         if (!root.exists()) return emptyList()
         val hits = ArrayList<String>()
         root.walkTopDown().forEach { f ->
-            if (f.isFile && !f.isSymbolicLink()) {
+            if (f.isFile && !java.nio.file.Files.isSymbolicLink(f.toPath())) {
                 val bytes = f.readBytes()
                 var found = false
                 if (bytes.size >= needle.size) {

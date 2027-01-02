@@ -7449,3 +7449,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 导出失败路径：目标父路径为普通文件触发写盘失败，断言 export 返回 null、consumeLastExportFailure 记有失败原因（断言消息显形实际值）、blocker 本身仍是原普通文件且其下无样本文件冒充成功（无 0 字节半成品）、会话仍解锁且随后正常导出逐字节一致。
 
 仍未覆盖及原因：批量导出 exportMany 的逐项进度/取消/锁定跳过口径由第182批纯逻辑与既有测试覆盖，本批不重复；文件夹子树导出失败整棵删的目录级路径、空间不足预检（freeSpace）与 fd.sync 在 Robolectric 影子文件系统上的平台差异属仪器化层；关书异常路径（CleanupZipMangaBook 构造失败删临时明文）与超大归档 512MiB 上限不在 JVM 层作门。改动范围：仅新增上述单测、递增版本至 1.10.358 (513) 与本记录；生产零改动，不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## CI #692 修复：导出测试符号链接判断改 NIO 写法（未升版，仍 1.10.358 / 513）
+
+根因：第471批 BmeBatch471ExportLockCleanTest.filesContaining 用了 java.io.File.isSymbolicLink()，该方法不存在（符号链接判断在 java.nio.file.Files 下），CI compileDebugUnitTestKotlin 报 Unresolved reference: isSymbolicLink（L74）。先用 graphify query/explain 定位该测试类与 filesContaining 方法（图谱中同名 isSymbolicLink 节点指向 CursorUtil/CacheUsage 的既有实现，本测试内为误用），以源码为准核对。
+修法：仅把 f.isSymbolicLink() 改为 java.nio.file.Files.isSymbolicLink(f.toPath())，断言口径与语义不变（仍跳过符号链接、不递归跟随）；不升版本、不改其他断言。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地编译单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
