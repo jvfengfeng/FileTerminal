@@ -856,7 +856,7 @@ private fun MediaLibraryRoot(
                         }
                         Text(RatingStats.summaryLine(scopedStats.rating), style = MaterialTheme.typography.bodyMedium)
                         Text(FavoriteStats.summaryLine(scopedStats.favorite), style = MaterialTheme.typography.bodyMedium)
-                        Text(UngroupedStats.summaryLine(scopedStats.ungrouped), style = MaterialTheme.typography.bodyMedium)
+                        Text(UngroupedStats.dialogLine456(scopedStats.ungrouped), style = MaterialTheme.typography.bodyMedium)
                         Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         Text(RecentOpenStats.summaryLine(scopedStats.recent), style = MaterialTheme.typography.bodyMedium)
                         val calendarSummary = remember(version, dataScope, unlocked) { ReadingCalendar.summary(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis())) }
@@ -902,7 +902,8 @@ private fun MediaLibraryRoot(
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             // 第251批：同行已有总数与已读完原始计数，完成率可直接算得不再附第二份百分比
-                            Text(label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.overviewTypeLineSuffix(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else "", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val typeLine456 = label + "：" + s.total + " 项 · 已读完 " + s.finished + TypeCompletion.overviewTypeLineSuffix(s) + " · 累计时长 " + MediaLibraryQuery.formatSpent(s.spentMs) + if (s.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", s.avgRating) else ""
+                            Text(OverviewExport.typeRowDisplayLine456(typeLine456), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = typeLine456 })
                         }
                     }
                 }

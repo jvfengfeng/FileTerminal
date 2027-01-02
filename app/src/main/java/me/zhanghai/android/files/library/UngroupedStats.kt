@@ -21,4 +21,9 @@ object UngroupedStats {
         if (c.total <= 0) "未分组 0 项" else "未分组：" + c.ungrouped + " 项（共 " + c.total + " 项）"
 
     fun summaryLine(c: Count): String = lineOf(c)
+
+    // 第456批：统计弹窗同屏去重纯逻辑。弹窗首行已报作用域总数，lineOf 的括号总数在同屏重复同数；
+    // 此口径弹窗行只报未分组数（总数为零仍回零值短行），导出文本与 lineOf/summaryLine 原口径不变。
+    fun dialogLine456(c: Count): String =
+        if (c.total <= 0) "未分组 0 项" else "未分组：" + c.ungrouped + " 项"
 }

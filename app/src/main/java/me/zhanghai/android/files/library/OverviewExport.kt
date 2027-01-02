@@ -15,6 +15,12 @@ object OverviewExport {
 
     fun heroLine398(overview: MediaLibraryOverview): String = if (overviewEmptyLine398(overview.total, overview.spentMs)) "暂无媒体条目。添加到媒体库后此处显示统计。" else "总计：" + overview.total + " 项 · 已读完 " + overview.finished
 
+    // 第456批：统计弹窗类型行显示截断纯逻辑。类型行含总数与已读完大数、累计时长与平均评分时常超弹窗单行宽，
+    // 原 maxLines 1 尾截会把尾段平均评分整段切掉且无省略号；此口径渲染点先拼全行走 semantics 全文（读屏报全行），
+    // 屏幕显示超 30 字时截至 29 字加省略号共 30 字；导出 format 仍用全行原口径不截。
+    fun typeRowDisplayLine456(fullLine: String): String =
+        if (fullLine.length <= 30) fullLine else fullLine.substring(0, 29) + "…"
+
     fun totalLine398(overview: MediaLibraryOverview): String = "总计：" + overview.total + " 项 · 已读完 " + overview.finished + " · 累计时长 " + MediaLibraryQuery.formatSpent(overview.spentMs) + if (overview.ratedCount > 0) " · 平均评分 " + String.format(Locale.ROOT, "%.1f", overview.avgRating) + "（" + overview.ratedCount + " 项已评分）" else ""
 
     fun format(
