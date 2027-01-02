@@ -409,6 +409,9 @@ object MediaLibrary {
 
     fun addToGroup(groupId: String, key: String, title: String): Boolean = synchronized(lock) {
         val record = groups[groupId] ?: return false
+        // 第491批：作用域守卫——目标分组作用域与条目 key 前缀作用域必须一致（与 setItemGroups 按 scope 参数同口径）；
+        // 此前可把保险箱 key 登记进本地分组（或反之），libraryItems 按 key 前缀过滤、分组页却按分组过滤，两侧计数长期不一致。
+        if (keyScope(key) != record.group.scope) return false
         registerLibraryItemLocked(record.group.type, key, title)
         if (!record.itemKeys.contains(key)) {
             record.itemKeys.add(key)
@@ -422,8 +425,10 @@ object MediaLibrary {
     /** 用给定的 (key -> title) 列表整体替换分组条目（媒体库内“添加内容”用）。 */
     fun setGroupItems(groupId: String, items: List<Pair<String, String>>): Boolean = synchronized(lock) {
         val record = groups[groupId] ?: return false
+        // 第491批：与单条 addToGroup 同作用域守卫过滤越界 key（越界条目不入组、不登记、也不误移出组内已有成员的登记）；
+        // 混合作用域列表仅保留同作用域成员。整批替换语义下已有越界成员（旧数据）亦应一并剔除。
         val wanted = LinkedHashMap<String, String>()
-        for ((key, title) in items) wanted[key] = title
+        for ((key, title) in items) { if (keyScope(key) == record.group.scope) wanted[key] = title }
         val existing = record.itemKeys.toList()
         for (key in existing) {
             if (!wanted.containsKey(key)) {
@@ -661,6 +666,8 @@ object MediaLibrary {
         var nowDirty = false
         // 第289批：批量入组先去重，重复 key 不重复计入新增（幂等口径不变）
         for (key in BatchClearProgress.uniqueKeys(keys)) {
+            // 第491批：与单条 addToGroup 同作用域守卫——越界 key 跳过不计数、不登记（组内计数与列表页口径恒一致）
+            if (keyScope(key) != record.group.scope) continue
             val title = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) "" else (libraryItems[key]?.title ?: titles[key] ?: key.substringAfterLast('/'))
             registerLibraryItemLocked(record.group.type, key, title)
             if (!record.itemKeys.contains(key)) {
@@ -881,6 +888,9 @@ object MediaLibrary {
         scope: String = keyScope(key)
     ) {
         synchronized(lock) {
+            // 第491批：作用域守卫——条目 key 前缀作用域与方法 scope 参数不一致时拒绝（不登记、不改任何分组）；
+            // 此前越界调用会把保险箱条目登记进本地分组候选集，两侧计数与未分组集长期不一致。
+            if (keyScope(key) != scope) return
             // 只要保存就视为已加入媒体库（不勾选任何分组时即为“仅加入媒体库、不分组”）
             registerLibraryItemLocked(type, key, title)
             for (record in groups.values) {

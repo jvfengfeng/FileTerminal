@@ -7867,3 +7867,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 备份合并与导出脱敏（与第484批对账）：本地可清空、保险箱保留现值而评分以导入为准，导出 JSON 不含保险箱标签备注标题，往返解析本地恢复而保险箱侧归空。
 
 仍未覆盖及原因：Compose 编辑对话框的输入解析与实时预览需模拟器，本批以生产入口加纯逻辑往返对账互补；旧库明文标签迁移中（legacyVaultPlainTags）由第131批与既有落盘口径覆盖。改动范围：MediaLibrary.kt（setRating 钳后比较、setNote 保险箱锁定跳过、setNoteForKeys 解锁允许并刷新密文）、新增单测、版本递增至 1.10.377（532）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第491批 媒体库分组管理数据联动一致性复查（1.10.378 / 533）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「createGroup renameGroup deleteGroup groups itemKeys groupItems setGroupItems reorder pin MediaGroup」（330 节点）命中 GroupItemKeys、SmartGroups（智能只读分组，与本批手工分组无关已排除）、MediaLibrary.createGroup/renameGroup/deleteGroup/groupItems/setItemGroups 与 GroupPicker；explain createGroup 确认其调用 validate/scheduleSaveLocked/bump 后以路径直读 MediaLibrary 各分组入口（groups 按 createdAt 排序、createGroup/renameGroup/deleteGroup、addToGroup 单条与批量、setGroupItems、setItemGroups、removeFromGroup 单条与批量、groupItems 读侧去重、libraryItems 兼容补登记、migrateLocalKey 分组跟随、removeFromLibrary 与 purgeVaultKeys 分组同步清理、onVaultLocked/onVaultUnlocked 占位回填、buildJsonLocked 分组落盘、load 分组解析回退）、GroupNameValidation、GroupItemKeys、LibraryBackupMerge 与 LibraryBackupJson，并与第108/137/142/164/169/184/305/484/488批结论对账。注：分组无手动排序与置顶功能入口（groups 仅按 createdAt 升序、置顶仅条目收藏置顶开关），本批按 createdAt 顺序口径复查。
+
+排查清单（位置+问题，逐个核对九面）：
+1. 单条入组无作用域守卫（真 bug 1）：addToGroup 单条对目标分组作用域零校验，可把保险箱条目登记进本地分组（或本地条目进保险箱分组）；libraryItems 按 key 前缀作用域过滤、分组页却按分组列出，两侧计数与未分组集长期不一致。修法：目标分组作用域与条目 key 前缀作用域不一致时直接返回 false（不登记、不入组）。
+2. setGroupItems 无作用域守卫（真 bug 2）：整体替换时混合作用域列表全部入组登记，越界条目与 bug 1 同型污染。修法：仅保留与分组作用域一致的成员，越界 key 不登记不入组（整批替换语义下旧越界成员一并剔除）。
+3. 批量入组与 setItemGroups 无作用域守卫（真 bug 3）：批量 addToGroup 与 setItemGroups 的 scope 参数未与 key 前缀核对，与单条拒绝口径双标，同一越界条目经不同入口结果不一致。修法：批量越界 key 跳过不计数；setItemGroups 前缀与 scope 参数不一致时拒绝（不登记、不改分组）。
+4. 新建、重命名、删除与同名规范化面：GroupNameValidation 做全角空格归一加 trim、判空判重（同类型同作用域大小写不敏感）、异作用域同名允许、重命名排除自身允许改大小写；deleteGroup 仅删分组关系保留条目。核查合格，仅单测锁死，不改。
+5. 成员幂等与计数面：单条与批量入组均防重复、批量计数仅新增（重复 key 去重第289批口径）；多分组同条目各计一份；移出单组后条目仍在媒体库与未分组口径一致；groupItems 读侧去重（第108批）。核查合格，仅单测锁死，不改。
+6. 删除条目与改名迁移面：removeFromLibrary、removeFromLibrary(keys)、removeEntriesCompletely 与 purgeVaultKeys 均同步清各分组引用与 itemAddedAt（与第480批同口径）；migrateLocalKey 按索引替换分组 key 并保留加入时间（第487/490批）。核查合格，仅单测锁死，不改。
+7. 保险箱锁定占位与计数面：锁定态组内标题全占位、成员计数不变（条目存在性仅本机作用域内可见、界面不展示锁定条目）、落盘只写密文标题、解锁回填真实标题（第116/161批）。核查合格，仅单测锁死，不改。
+8. 顺序落盘重启面：groups 按 createdAt 升序（无分组置顶功能，收藏置顶仅条目排序开关第142批）；buildJsonLocked 与 load 对称落盘分组与成员加入时间，重启恢复顺序、成员、作用域原样。核查合格，仅单测锁死，不改。
+9. 备份并集与幽灵过滤面（与第484批对账不重复改）：merge 分组同 id 并集成员、仅保留合并集内存在的 key（幽灵过滤）；生产入口 importBackupData 经既有合并落地；导出再解析往返一致。核查合格，仅单测锁死，不改。
+
+新增单测 BmeBatch491GroupManagementConsistencyTest（Robolectric sdk 34，全程生产入口 init/createGroup/renameGroup/deleteGroup/addToGroup 单条与批量/setGroupItems/removeFromGroup/setItemGroups/removeFromLibrary/migrateLocalKey/groupItems/ungroupedItems/libraryItems/groups/purgeVaultKeys/importBackupData/backupSnapshot 与纯逻辑 GroupNameValidation/GroupItemKeys 与 LibraryBackupMerge/LibraryBackupJson；TestCipher 模拟 seal 与锁定回填）：
+1. 新建重命名删除与同名规则：空名与全角空格名拒绝、同作用域大小写不敏感重名拒绝、异作用域同名允许、重命名改大小写允许而异组重名拒绝、删组后条目保留回落未分组。
+2. 作用域守卫（bug1/2/3 锁死）：单条跨作用域拒绝不登记、批量混合列表仅同作用域计 2、setGroupItems 混合替换仅留同作用域、setItemGroups 矛盾 scope 参数零登记而正常参数入组。
+3. 重复加入幂等与计数：单条重复仅一份、批量重复计 0、多分组同条目各一份、移出逐层同源。
+4. 删除条目与改名迁移无幽灵：迁移后成员仅新 key、移出媒体库后各分组无残留。
+5. 锁定占位与计数不泄露：落盘不含真实标题、锁定全占位计数 2 不变、解锁回填、purge 同步清成员。
+6. 顺序与备份往返：按 createdAt 升序、重启恢复三者原样、合并并集与幽灵过滤、生产入口导入落地、导出解析往返一致。
+
+仍未覆盖及原因：Compose 分组详情与选择器交互需模拟器，本批以生产入口加纯逻辑往返对账互补；无分组拖拽排序功能，未做对应锁死（不存在的手动顺序不硬造）。改动范围：MediaLibrary.kt（addToGroup 单条与批量、setGroupItems、setItemGroups 四入口作用域守卫）、新增单测、版本递增至 1.10.378（533）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
