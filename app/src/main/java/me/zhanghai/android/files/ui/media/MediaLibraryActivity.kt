@@ -3052,15 +3052,17 @@ private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: (
         title = { Text("批量标签（已选 ${keys.size} 项）") },
         text = {
             Column {
-                if (existingTags377.isEmpty()) Text("已选条目暂无标签。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) else Text("已有标签：" + VaultTags.commonTagsText341(existingTags377), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (existingTags377.isEmpty()) Text("已选条目暂无标签。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) else Text("已有标签：" + VaultTags.commonTagsText341(existingTags377), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = BatchTags.existingTagsContentDescription564(existingTags377) })
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("标签（逗号分隔）") }, singleLine = false, modifier = Modifier.fillMaxWidth())
+                // 第564批：批量标签输入钳长（同保险箱377口径），防超长粘贴撑高多行输入框挤压弹窗按钮
+                OutlinedTextField(value = text, onValueChange = { text = BatchTags.clampTagInput564(it) }, label = { Text("标签（逗号分隔）") }, singleLine = false, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(4.dp))
                 Text("最多 8 个，单标签 ≤24 字符；添加为与现有标签合并，移除为删去所列标签。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
+        // 第564批：添加/移除两钮按解析后非空才可点（同保险箱 canSaveBatch377 无动作禁用口径，双钮共用同一输入故一门同值）
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = BatchTags.canBatchTagEdit564(BatchTags.parseInput(text).size), onClick = {
                 val changed = MediaLibrary.addTagsToItems(keys, BatchTags.parseInput(text))
                 val ctx = context
                 android.widget.Toast.makeText(ctx, BatchEditReport.line("标签", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show()
@@ -3069,7 +3071,7 @@ private fun BatchTagsDialog(keys: Set<String>, onDismiss: () -> Unit, onSaved: (
         },
         dismissButton = {
             Row {
-                TextButton(onClick = {
+                TextButton(enabled = BatchTags.canBatchTagEdit564(BatchTags.parseInput(text).size), onClick = {
                     val changed = MediaLibrary.removeTagsFromItems(keys, BatchTags.parseInput(text))
                     val ctx = context
                     android.widget.Toast.makeText(ctx, BatchEditReport.line("标签", keys.size, changed, keys.size - changed), android.widget.Toast.LENGTH_SHORT).show()

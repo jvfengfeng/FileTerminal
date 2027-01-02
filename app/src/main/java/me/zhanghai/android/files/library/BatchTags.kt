@@ -55,6 +55,23 @@ object BatchTags {
         return out
     }
 
+    // 第564批：媒体库批量标签弹窗空操作门纯逻辑——弹窗此前添加/移除两钮恒可点，输入为空/纯分隔符/全空白时
+    // parseInput 回空、addTagsToItems/removeTagsFromItems 对空标签集恒回 0 变更却照走 Toast「0 项变更（共 N 项）」并关窗，
+    // 与保险箱批量标签弹窗（VaultTagUi377.canSaveBatch377 两侧均空禁用确认钮）同类无动作假成功；同口径到媒体库侧。
+    // 单标签编辑弹窗留空=清空是真实动作，不在此门内（其保存门另行判定）；此处只管批量增/删两侧各「解析后非空才可点」。
+    fun canBatchTagEdit564(parsedCount: Int): Boolean = parsedCount > 0
+
+    // 第564批：批量标签输入钳长纯逻辑——输入框此前无长度上限，粘贴数千字时多行输入框被撑高、弹窗滚动与按钮被挤；
+    // 与保险箱 VaultTagUi377.clampTagInput377 同口径（8 个标签 × 24 字 + 7 个分隔符），在此自持上限避免 library 反向依赖 vault；权威规范化仍由 parseInput/normalizeAll 再钳。
+    const val MAX_TAG_INPUT_CHARS564: Int = MAX_TAGS * MAX_TAG_LENGTH + (MAX_TAGS - 1)
+
+    fun clampTagInput564(text: String?): String = (text ?: "").take(MAX_TAG_INPUT_CHARS564)
+
+    // 第564批：已有标签行完整读屏纯逻辑——行内文案经 VaultTags.commonTagsText341 截断（90 字加"…共 N 个"），
+    // 读屏只剩截断段且"…共 N 个"尾缀被当正文读；此口径回规范化后全量井号串（至多 8 个 × 24 字+井号，长度有限），空回空不渲染；视觉截断口径不变。
+    fun existingTagsContentDescription564(existing: Collection<String>?): String =
+        normalizeAll(existing).joinToString(" ") { "#" + it }
+
     /** 从现有标签批量移除（差集，规范化后比较）。 */
     fun removed(existing: Collection<String>?, toRemove: Collection<String>?): List<String> {
         val drop = normalizeAll(toRemove).toSet()
