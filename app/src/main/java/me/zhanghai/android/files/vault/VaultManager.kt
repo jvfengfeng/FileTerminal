@@ -2229,8 +2229,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             is BackupImportResult.Failed -> return BackupApplyResult.Failed(v.message, null)
             is BackupImportResult.Validated -> v.manifest
         }
+        var savedHeader: VaultHeader? = null
+        var savedMasterKey: ByteArray? = null
+        var savedIndex: VaultIndex? = null
+        var wasUnlocked = false
         synchronized(lock) {
             if (ingestRunning) return BackupApplyResult.Failed("保险箱正在导入文件，无法导入备份", null)
+            savedHeader = header; savedMasterKey = masterKey?.copyOf(); savedIndex = index; wasUnlocked = _unlocked.value
             // 导入前先收回会话：必须走与正常上锁同一套清理（lockLocked：主密钥清零+元数据通知
             // （媒体库据此清保险箱内存明文标题/摘录/备注）+缓存处理器同步清内存并递增代次+后台清旧
             // 缓存），绝不能只清主密钥就替换——否则导入期间/锁定时旧保险箱的内存明文标题与解密
@@ -2242,12 +2247,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             header = null
             _hasVault.value = headerFile.exists()
         }
+        fun restoreSavedSession() { synchronized(lock) { if (!wasUnlocked) return; header = savedHeader; masterKey = savedMasterKey?.copyOf(); index = savedIndex; _unlocked.value = true; _hasVault.value = headerFile.exists(); bump() }; savedMasterKey?.fill(0); VaultMetadataCiphers.notifyUnlocked() }
         val rollbackDir = File(appContext.filesDir, "vault.rollback.${System.currentTimeMillis()}")
         val newDir = File(appContext.filesDir, "vault.new.${System.nanoTime()}")
         var movedOld = false
         try {
             if (vaultDir.exists()) {
                 if (!vaultDir.renameTo(rollbackDir)) {
+                    restoreSavedSession()
                     return BackupApplyResult.Failed("无法备份现有保险箱，未导入", null)
                 }
                 movedOld = true
@@ -2255,6 +2262,7 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             // 解包到临时新目录（路径穿越已在校验阶段拦截，此处再复核一遍）
             if (!newDir.mkdirs()) {
                 if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                if (movedOld) restoreSavedSession()
                 return BackupApplyResult.Failed("无法创建导入临时目录，已恢复原保险箱", null)
             }
             File(newDir, BLOBS_DIR).mkdirs()
@@ -2292,16 +2300,19 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             } catch (e: Exception) {
                 runCatching { newDir.deleteRecursively() }
                 if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                if (movedOld) restoreSavedSession()
                 return BackupApplyResult.Failed("备份头部损坏或版本不受支持，已恢复原保险箱", null)
             }
             if (!File(newDir, INDEX_FILE).isFile || File(newDir, INDEX_FILE).length() <= 0L) {
                 runCatching { newDir.deleteRecursively() }
                 if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                if (movedOld) restoreSavedSession()
                 return BackupApplyResult.Failed("备份缺少加密索引，已恢复原保险箱", null)
             }
             if (!newDir.renameTo(vaultDir)) {
                 runCatching { newDir.deleteRecursively() }
                 if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+                if (movedOld) restoreSavedSession()
                 return BackupApplyResult.Failed("替换保险箱失败，已恢复原保险箱", null)
             }
             synchronized(lock) {
@@ -2325,14 +2336,17 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                     if (f.isFile && ("b/" + f.name) !in keepNames) f.delete()
                 }
             }
+            savedMasterKey?.fill(0)
             return BackupApplyResult.Success(rollbackDir.takeIf { movedOld })
         } catch (e: java.io.InterruptedIOException) {
             runCatching { newDir.deleteRecursively() }
             if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+            if (movedOld) restoreSavedSession()
             return BackupApplyResult.Failed("已取消导入，已恢复原保险箱", null)
         } catch (e: Exception) {
             runCatching { newDir.deleteRecursively() }
             if (movedOld) runCatching { rollbackDir.renameTo(vaultDir) }
+            if (movedOld) restoreSavedSession()
             return BackupApplyResult.Failed("导入备份失败：${e.message ?: "未知错误"}${if (movedOld) "，已恢复原保险箱" else ""}", null)
         }
     }

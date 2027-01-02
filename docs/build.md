@@ -7662,3 +7662,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 幂等：首次 unlock 自愈真条目完好；显式重复自愈返回 0；二次 lock+unlock 后真条目与进度完好、孤儿仍清、导出一致。
 
 仍未覆盖及原因：密码学层面的历史 v1 明文库迁移由 onVaultUnlocked 既有路径负责，本批以 v2 落盘无明文断言锁死现行格式；自动封面缩略图内存缓存失效走 onVaultNodeDeleted 既有路径，Robolectric 不断言渲染面；备份导入恢复旧登记指向已删节点属导入合并面（LibraryBackup 已有孤儿进度丢弃口径），本批以解锁自愈统一覆盖残留面，未重复构造备份包场景。改动范围：VaultManager.existsInIndex、MediaLibrary.purgeOrphanVaultKeys、AppInitializers 解锁回调接线、上述单测、版本递增至 1.10.368（523）与本记录；不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容（library.json 格式与节点结构不变）。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第482批 保险箱备份导入恢复后媒体库登记一致性复查（1.10.369 / 524）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager backup export import restore applyBackupImport exportEncryptedBackup」、query「MediaLibrary titleEnc onVaultUnlocked purgeOrphanVaultKeys orphan vault」、explain applyBackupImport 命中 VaultManager.kt、BackupImportPreview、MediaLibraryActivity/VaultActivity 回调面；再通读 applyBackupImport/validateBackupZip/exportEncryptedBackup、lockLocked/unlock/notifyUnlocked 时序、MediaLibrary.onVaultUnlocked/buildJsonLocked/parseFileLocked 的 titleEnc 读写（META_AAD=library-meta-v1 以主密钥 seal/open）、purgeOrphanVaultKeys 守卫、VaultActivity 备份导入确认调用方（约 L620/L667/L2099）、既有测试 BmeBatch468VaultBackupRoundTripTest 与 BmeBatch470ChangePasscodeRoundTripTest 的 Robolectric renameTo 注意事项。
+
+排查清单（现状与证据）：
+1. 同主密钥备份恢复：恢复后 nodeId 不变（index.bin 与 blob 原样）、titleEnc 以同一主密钥可正常解密回填，登记/进度/自定义封面/分组完好；恢复后持主密钥解 library.json titleEnc 得真名、落盘无明文。无真 bug（本批以断言锁死）。
+2. 换主密钥备份恢复：旧 titleEnc 解不开 → open 返 null、标题停留占位（不崩、不落明文）；节点存在的登记不被孤儿自愈删除，指向不存在节点的登记由第481批 purgeOrphanVaultKeys — 以备份暗码解锁后确证清理。换主密钥标题解不开只占位属既有安全口径，本批不修此面。
+3. 恢复失败回滚（真问题）：applyBackupImport 校验通过后先 lockLocked() 销毁会话再替换，任一步失败回滚原 vaultDir 但会话保持锁定，登记标题停留占位、失败路径下媒体库状态与原保险箱不一致。修法：校验通过后、lockLocked() 前快照 header/masterKey 副本/index/_unlocked；失败回滚改回原 vaultDir 后恢复快照会话并 notifyUnlocked()（密文不落明文、老占位不失守）；成功路径保持锁定态不变并清零快照副本。
+4. 锁定态恢复入口守卫：生产语义为 validate/apply 不要求已解锁，锁定态可恢复且保持锁定，purgeOrphanVaultKeys 锁定态返回 0 不删登记；断言按此语义学（第478批 CI #711 教训）。
+
+新增单测 BmeBatch482BackupRestoreMediaTest（Robolectric sdk 34，全程生产入口；组合根注入按 AppInitializers 同口径；新节点只用 id 差集定位；裸空集显式类型；字节导入前留存、导出 SHA 对账；备份用生产 exportEncryptedBackup 真实生成，不手造包）：
+1. 同主密钥恢复：登记/进度/自定义封面/分组完好，锁定态标题占位、锁定 purge 返回 0，恢复密文与备份逐字节一致，恢复头部 MK 解 titleEnc 得真名，落盘 library.json 无明文，导出逐字节一致。
+2. 旧备份覆盖：先导入 A 后备份、再导入 B 登记，恢复 A 备份后 B blob 不存、锁定间登记不删；恢复 index 解密锚定 restoredIds={A}（oracle 用恢复头部 MK，不是避免循环），孤儿谓词恰 B，正是生产解锁 purgeOrphanVaultKeys{existsInIndex} 会清的集合，A 不误伤；A titleEnc 以恢复 MK 可解真名。
+3. 损坏备份/错暗码：校验失败不触碰 vault，会话仍解锁、标题/进度完好，头部逐字节不变，导出一致；错暗码 unlock 被拒、登记/进度存留，正确暗码解锁回填真名且导出一致。
+4. 锁定态恢复守卫：锁定时 validate+apply 按生产语义成功、保持锁定，purgeOrphanVaultKeys 返回 0 不删，恢复密文与备份逐字节一致。
+
+仍未覆盖及原因：Robolectric 对 applyBackupImport 的 renameTo 目录替换存在影子语义差异（第468/470批已确立，恢复后完整 unlock 可能假阴），故恢复后标题回填以「恢复头部 MK + library.json titleEnc 解密」等价证据覆盖，不写假断言；十分钟实机/模拟器层完整 unlock+export 仍按该口径复验；内部 renameTo/newDir 失败时 restoreSavedSession 的补断言需磁盘故障注入，Robolectric 沙箱不可靠触发，以结构性落点（restoreSavedSession 位于所有失败返回前、wasUnlocked、成功清零）与校验失败实质路径间接锁死；自动封面缩略图内存缓存失效走 onVaultNodeDeleted 既有路径本批不重复断言。改动范围：VaultManager.applyBackupImport 会话快照/恢复/清零、上述单测、版本递增至 1.10.369（524）与本记录；不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容（备份/library.json 格式不变）；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
