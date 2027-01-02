@@ -8444,3 +8444,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：章节标题回退与当前标记（429）、时间全日期辅行与未知不渲染（380）、摘录搜索计数与无结果回显（书签弹窗标题 filtered/total、normalizeQuery 空引号防护）、笔记筛选摘要（NovelHighlightNotes.filterSummary）、定位钳制与段落锚点（499/203）、备注规范化上限与保险箱密文落盘（NovelBookmarkNote）、导出仅位置口径均不变。保险箱静态联动：书签摘录/备注内存态与 noteEnc 落盘口径不变，弹窗本身为既有保险箱阅读器界面（FLAG_SECURE 入口不变），本批仅改滚动落点与读屏描述。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项（书签字号/行高既有档位不变）。新增 BmeBatch527NovelBookmarkListUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第528批（1.10.415 / 570）：漫画阅读器页码跳转弹窗 UI 复查修复
+
+图谱定位：graphify query 'manga reader page jump dialog go to page page number input'（783 节点）+ explain ReaderPageLine（23 连接），定位页码跳转弹窗（MangaReaderActivity showPageJump、ReaderPageLine 432 标签与钳制说明、MangaPaging.pageFromInput/displayPage 权威解析与回填）、底栏滑杆（351 读屏、358/417 气泡、367 双页区间）与设置面板步进（519），再回源码核对弹窗输入过滤、确认钮可用性与键盘类型接线。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不与 351/358/367/414/417/432/519 重复。
+
+问题清单与修法：
+1. 跳转弹窗空输入点跳转静默关窗假报（MangaReaderActivity 页码跳转 AlertDialog）：确认钮此前恒可用，清空输入（或删空回填值）后点「跳转」时 pageFromInput 回 null 只走静默关窗、页码不变且无任何反馈，用户误以为已跳转，与同类零动作假成功分叉。修法：新增 ReaderPageLine.jumpCanSubmit528（与 MangaPaging.pageFromInput 权威解析同源判定：能解析出合法页才可跳转，越界钳制档仍可提交与 432 说明一致），确认钮接 enabled=jumpCanSubmit528(jumpText,pageCount)；回填当前页时恒可用，删空即禁用、输入修正后恢复；自动页停靠（showPageJump 计入暂停）与取消关窗不变。
+2. 跳转弹窗当前页不可达且无数字键盘（同弹窗）：Popup 回填虽为当前页，但下方说明行只报越界钳制口径，回填被删改后弹窗内无当前页可核对；输入框 onValueChange 已过滤数字却未设键盘类型，仍弹全键盘字母区易误触。修法：新增 ReaderPageLine.jumpCurrentLine528（「当前第 X / 总页 页」，钳制与 MangaPaging.displayPage 同源、无总页回空串），弹窗内在钳制说明行上方接该行；输入框 keyboardOptions 补 KeyboardType.Number（保留 ImeAction.Done 与 onDone 提交本体不变）。
+
+核查合格未改动：跳转标签（432 页码 1..总页）、钳制说明（432）、回填与解析（MangaPaging.displayPage/pageFromInput：1 基输入、越界钳首末页、非法回 null）、滑杆读屏（351）、双页气泡与静止区间（417/367/414）、底栏页码尾口径（266/84）、步进端点禁用与读屏（519）均不变；PDF 跳页（388 标签/379 闸）为独立面本批不重复。保险箱静态联动：跳转仅改会话 currentPage 与进度存盘口径不变，明文不落盘，FLAG_SECURE 入口不变。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项，仅改确认钮可用性、当前页说明行与键盘类型接线。新增 BmeBatch528MangaPageJumpUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

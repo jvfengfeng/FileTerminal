@@ -139,6 +139,18 @@ object ReaderPageLine {
     // 本函数只做 mode 到 perSpread 的映射收口：双页恒 2，其余（单页与条漫）恒 1，避免调用方漏传双页档位时区间消失。
     fun perSpreadOfMode417(mode: Int): Int = if (mode == 1) 2 else 1
 
+    // 第528批：跳转输入有效性纯逻辑——弹窗此前恒可点，清空输入点跳转时 pageFromInput 回 null 只静默关窗、
+    // 页码不变且无任何反馈，用户误以为已跳转（与组弹窗零勾选假成功同类）；此口径以权威解析同源判定：
+    // 能解析出合法页（钳后在范围内）才可跳转，空/非法/无总页恒不可点，输入修正后即恢复。
+    fun jumpCanSubmit528(input: String?, totalPages: Int): Boolean =
+        MangaPaging.pageFromInput(input, totalPages) != null
+    // 第528批：跳转弹窗当前行纯逻辑——下方说明行此前只报越界钳制口径，当前页仅靠回填值与标签 1..总页间接可知；
+    // 此口径把当前页与总页并入说明行（与底栏页码行当前/总页同源），回填失效时弹窗内仍可核对当前位置。
+    fun jumpCurrentLine528(currentPage: Int, totalPages: Int): String {
+        if (totalPages <= 0) return ""
+        val cur528 = currentPage.coerceIn(0, totalPages - 1) + 1
+        return "当前第 " + cur528 + " / " + totalPages + " 页"
+    }
     // B432_JUMP_FIELD_LABEL
     fun jumpFieldLabel432(totalPages: Int): String =
         if (totalPages > 0) "页码（1.." + totalPages + "）" else "页码"

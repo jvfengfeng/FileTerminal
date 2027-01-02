@@ -920,11 +920,12 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }
                     AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                         Column(modifier = Modifier.heightIn(min = MangaTocRowHeight.dpOf(tocRowHeightIndex).dp)) {
-                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text(ReaderPageLine.jumpFieldLabel432(pageCount)) }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text(ReaderPageLine.jumpFieldLabel432(pageCount)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
+                            Text(ReaderPageLine.jumpCurrentLine528(currentPage, pageCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ReaderPageLine.jumpHelperText432(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }, confirmButton = {
-                        TextButton(onClick = { submitJump110() }) { Text("跳转") }
+                        TextButton(enabled = ReaderPageLine.jumpCanSubmit528(jumpText, pageCount), onClick = { submitJump110() }) { Text("跳转") }
                     }, dismissButton = { TextButton(onClick = { showPageJump = false }) { Text("取消") } })
                 }
 
