@@ -209,6 +209,9 @@ class BmeBatch471ExportLockCleanTest {
         var nodeId: String? = null
         var book: MangaBook? = null
         try {
+            // CI #698：ingest 提交成功后第 3 步删除源文件（移动语义既定设计，删失败明确报错），
+            // 导入前先把 ZIP 字节读入内存留作对账基线，不再在导出后回读源文件。
+            val zipBytesBeforeIngest = zipFile.readBytes()
             val res = VaultManager.ingest(listOf(zipFile))
             assertTrue("导入应成功: 实际failed=" + res.failed.toString() + " imported=" + res.imported, res.failed.isEmpty() && res.imported == 1)
             val nodes = VaultManager.listAllNodes()
@@ -240,7 +243,7 @@ class BmeBatch471ExportLockCleanTest {
             try {
                 val exported = VaultManager.export(nodeId!!, outDir)
                 assertNotNull("实际=reExport:null", exported)
-                assertArrayEquals("实际=reExportSha:" + sha256Hex(exported!!.readBytes()), zipFile.readBytes(), exported.readBytes())
+                assertArrayEquals("实际=reExportSha:" + sha256Hex(exported!!.readBytes()), zipBytesBeforeIngest, exported.readBytes())
             } finally { outDir.deleteRecursively() }
         } finally {
             runCatching { book?.close() }

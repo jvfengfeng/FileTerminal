@@ -7485,3 +7485,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 判定（设计应清、非保留）：用 graphify query/explain 定位 clearVaultCache/newVaultGeneration 后通读确认——既定设计是锁定时同步递增 MangaBooks 代次、后台线程删除代次小于新代次的全部 varc_*/x_v_* 缓存目录（含 archive.zip.enc 加密缓存整目录），依据：VaultManager.lockLocked 注释「由组合根注册的缓存处理器同步清内存并递增代次，再在后台线程清理旧代次磁盘缓存」、AppInitializers.onBeforeLock「同步步骤清缩略图并推进代次，后台步骤只清理小于新代次的旧缓存」、MangaBooks.clearVaultCache 注释「清理保险箱内容的全部磁盘缓存（上锁时调用，避免明文解包副本在锁后残留）」，目录判定按 varc_<gen>_/x_v_<gen>_ 前缀与下划线前代次数字解析，archive.zip.enc 正在 varc_ 目录内属清理范围。CI #697 残留 archive.zip.enc 的根因是测试前置缺失：组合根的 VaultCacheHooks.install 对象只在 AppInitializers.initializeVault() 安装，单测此前补了 ContentStores.vault 与 VaultMetadataCiphers.cipher 两桥、漏了第三项钩子安装，lock() 的 onBeforeLock 恒为 null，后台清理从未触发；关书顺序（先 close 删临时明文再 lock）与轮询等待均无问题，生产无真 bug。
 修法：仅在测试 resetVaultState() 内按组合根同口径补 VaultCacheHooks.install（onBeforeLock 同步递增代次并返回后台清理 lambda，回调语义与 AppInitializers 一致，其他回调空实现），加注释说明；既有「lock 后无 .enc/临时明文/标记明文」断言口径不变，不删断言、不改恒真。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## CI #698 修复：471 批 ZIP 对账改导入前内存基线（未升版，仍 1.10.358 / 513）
+
+根因（测试写法错误，非生产 bug）：用 graphify query/explain 定位 ingest 后通读 VaultManager.ingest 提交阶段确认——导入是移动语义既定设计：第 1 步锁外加密写密文、第 2 步短暂持锁登记节点并保存索引、第 3 步锁外删除源文件（deleteRecursively），原件删除失败明确报「已加密到保险箱，但原件删除失败，请手动删除」且不计 imported；失败/取消/会话丢失路径不删除源文件（只删已写出的密文）。本批测试在重解锁导出后回读源 zipFile 对账，文件此时已被导入删除，readBytes 抛 FileNotFoundException。
+修法：仅改测试——导入前先把 ZIP 字节读入内存 zipBytesBeforeIngest 留作基线，导出后用该内存字节与导出文件逐字节对账；断言口径（导出与原 ZIP 逐字节一致）不变。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
