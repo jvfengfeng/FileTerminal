@@ -8847,3 +8847,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 睡眠定时钮讲解名无归属、关闭态孤字难辨（底栏睡眠钮）：562 已补 stateDescription 开关态，但钮讲解名此前仅有 buttonText，关闭时只播「定时」与分钟档首字同形、读屏聚焦不知这是睡眠定时钮（菜单行 394 均有完整 label）。修法：新增 VideoSegmentLoop.sleepButtonDescription566（「睡眠定时，」+buttonText(-1 口径回 label 档位名)），底栏钮 semantics.contentDescription 消费之；562 stateDescription 开关态、394 菜单选中态与 buttonText 剩余分钟口径均不变（讲解名回静态档位名，实时剩余仍由可见文案与 394 displayRemainingMs394 承载）。
 
 核查合格未改动：60 段循环判定/shouldLoopBack/segmentLabel/statusLabel、53/394 SleepTimer label/buttonText/displayRemainingMs394/menuStateDescription394、562 sleepButtonStateDescription562、447 单集循环与连播模式行均不变（566 只补设A/设B 与清除行、睡眠钮的讲解名与状态读屏）。保险箱静态联动：566 均为底栏可见文案与内存点位时间读屏，不改变段循环会话态（仍不持久化、切集清空口径不变）、不读盘不解密、不新增落盘字段或明文临时文件（点位时间只读内存毫秒值），不新增网络权限，数据向后兼容。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch566PlayerSleepAbUiTest 手工核算断言（设A/B 讲解名已设两态时间折算与未设、状态两态、清除行四态前缀、睡眠钮关闭/播完/分钟档讲解名；并回归 60/53/394/562）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第567批（1.10.454 / 609）：漫画阅读器自动翻页与预加载提示界面 UI 复查修复
+
+图谱定位：graphify query 'manga reader auto page scroll autoTurn preload hint MangaReaderActivity interstitial strip'（1147 节点）+ explain MangaAutoPage（12 连接：shouldAdvance/shouldAdvanceSpread/档位步进）/MangaPreload（8 连接：pagesForPager/pagesForStrip/missingPages），定位设置面板自动翻页行（开/关 OptionButton）与翻页间隔行（519 端点步进已收口）、页面加载占位（CircularProgressIndicator 小圈）与失败重试面。再回源码逐行核对：间隔两钮 enabled 仅叠 519 端点门，未开启/条漫时恒可点改档存档却永不生效；加载占位圈无 contentDescription，读屏聚焦不知在加载预计页；预加载窗口本身静默纯后台无提示面。只修 2 个扎实问题，不动 20/59/519/560 既有本体。
+
+问题清单与修法：
+1. 翻页间隔行在未开启/条漫时假改（设置面板翻页间隔行两步进钮与值行）：间隔档位仅在自动翻页开启且分页模式（mode!=2，与 shouldAdvance 分页门同口径）时生效，关闭或条漫下两钮此前恒可点（仅至端由 519 禁用），用户误触改档存档要到开启自动翻页后才发现间隔变了，与第560批双页中缝/条漫行「无关模式假改」同型面（560 已收口其三行，间隔行同批未覆盖）。修法：新增 MangaAutoPage.intervalRowUsable567（enabled && mode!=2）与 intervalRowMismatchSuffix567（未开启回「（自动翻页未开启）」、条漫回「（仅分页模式可用）」、可用回空），间隔行两钮 enabled 叠加此门、文字与值行在不可用时变灰、步进钮读屏 = 519 讲解 + 尾缀原因，519 端点门照常叠加不变。
+2. 页面加载占位无读屏（MangaPageImage 加载中占位圈）：预加载/解码中仅显 32dp CircularProgressIndicator 小圈，此前无 contentDescription，读屏聚焦该页只得进度圈空语义，不知在加载预计页（页图本身有「第 N 页」讲解、失败态有失败文案与重试钮，唯加载态无）。修法：新增 MangaAutoPage.loadingContentDescription567（「第 N 页加载中」，一基页码与页图讲解同源、负索引钳 1 起），占位圈 semantics.contentDescription 消费之；预加载窗口（59 纯逻辑）与解码链路本身静默不变，不新增预加载进度提示面。
+
+核查合格未改动：20 shouldAdvance/shouldAdvanceSpread 推进判定（条漫恒 false、末页停、暂停门）与档位/开关键、59 pagesForPager/pagesForStrip/missingPages/LruSim 预加载口径、519 步进端点与讲解、560 三专属行模式门与尾缀本体均不变（567 只给间隔行加可用门与尾缀、给加载占位补读屏）。保险箱静态联动：567 均为设置面板内可见门控与占位圈读屏，不改变自动翻页 prefs 键口径、不触预加载解码与保险箱缓存代次、不新增落盘字段或明文临时文件（加载讲解只含页码数字），不新增网络权限，数据向后兼容。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch567MangaAutoPreloadUiTest 手工核算断言（间隔门开/关/条漫/未知 mode 四态、加载讲解一基钳制；并回归 20/59/519/560）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

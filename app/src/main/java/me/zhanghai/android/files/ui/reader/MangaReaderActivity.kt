@@ -1019,10 +1019,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             OptionButton("关", !autoPageEnabled) { autoPageEnabled = false; persist() }
                             OptionButton("开", autoPageEnabled) { autoPageEnabled = true; persist() }
                         }
+                        // 第567批：翻页间隔行加可用门（开且分页才生效，同 560 模式门分工）——未开启/条漫时两钮禁用变灰并读屏尾缀原因，519 端点门照常叠加
                         SettingRow("翻页间隔") {
-                            TextButton(enabled = !ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("翻页间隔", -1, MangaAutoPage.label(autoPageIntervalIndex), ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) }, onClick = { autoPageIntervalIndex = MangaAutoPage.step(autoPageIntervalIndex, -1); persist() }) { Text("－", color = if (ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) Color.Gray else Color.White) }
-                            Text(MangaAutoPage.label(autoPageIntervalIndex), color = Color.White)
-                            TextButton(enabled = !ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("翻页间隔", 1, MangaAutoPage.label(autoPageIntervalIndex), ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) }, onClick = { autoPageIntervalIndex = MangaAutoPage.step(autoPageIntervalIndex, 1); persist() }) { Text("＋", color = if (ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) Color.Gray else Color.White) }
+                            TextButton(enabled = MangaAutoPage.intervalRowUsable567(autoPageEnabled, mode) && !ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("翻页间隔", -1, MangaAutoPage.label(autoPageIntervalIndex), ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) + MangaAutoPage.intervalRowMismatchSuffix567(autoPageEnabled, mode) }, onClick = { autoPageIntervalIndex = MangaAutoPage.step(autoPageIntervalIndex, -1); persist() }) { Text("－", color = if (!MangaAutoPage.intervalRowUsable567(autoPageEnabled, mode) || ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) Color.Gray else Color.White) }
+                            Text(MangaAutoPage.label(autoPageIntervalIndex), color = if (MangaAutoPage.intervalRowUsable567(autoPageEnabled, mode)) Color.White else Color.Gray)
+                            TextButton(enabled = MangaAutoPage.intervalRowUsable567(autoPageEnabled, mode) && !ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("翻页间隔", 1, MangaAutoPage.label(autoPageIntervalIndex), ReaderPageLine.mangaStepIsMin519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size), ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) + MangaAutoPage.intervalRowMismatchSuffix567(autoPageEnabled, mode) }, onClick = { autoPageIntervalIndex = MangaAutoPage.step(autoPageIntervalIndex, 1); persist() }) { Text("＋", color = if (!MangaAutoPage.intervalRowUsable567(autoPageEnabled, mode) || ReaderPageLine.mangaStepIsMax519(autoPageIntervalIndex, MangaAutoPage.INTERVALS_SEC.size)) Color.Gray else Color.White) }
                         }
                         SettingRow("亮度") {
                             MangaBrightness.LABELS.indices.forEach { i ->
@@ -1338,7 +1339,8 @@ private fun MangaPageImage(
             modifier = if (fitWidth) Modifier.fillMaxWidth().aspectRatio(0.7f) else modifier,
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = foregroundTint, modifier = Modifier.size(32.dp))
+            // 第567批：加载占位圈补「第 N 页加载中」读屏（此前小圈无语义，读屏不知在加载预计页），与页图「第 N 页」讲解同源
+            CircularProgressIndicator(color = foregroundTint, modifier = Modifier.size(32.dp).semantics { contentDescription = MangaAutoPage.loadingContentDescription567(index) })
         }
     }
 }
