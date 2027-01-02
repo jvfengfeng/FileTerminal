@@ -9126,3 +9126,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 【真实，已修-视频最近观看行标题与副行无整句读屏】最近观看弹窗标题经 440 的 28 字截尾单行省略、副行经 197 时间守卫拼「进度/已看完 · 时间」单行省略，长视频名与时间尾段常被截到折外，Text 无整句读屏时只听截断段。修法：新增 RecentWatched.recentTitleContentDescription598（原标题 trim 全文、空回空串）与 watchedRowContentDescription598（lineOf 主体加已拼时间尾段同源整句、尾段空只回主体），标题行与副行接 contentDescription；视觉 440/197/440续播/339清空口径与实际打开原标题不变。
 
 核查合格未改动：546 收藏行读屏、557 最近卡底行与空行门控、257 继续与最近去重、503 卡菜单状态项、440 续播钮、339 清空确认、398 首行去重均不变；统计总览其余行（评分分布、阅读日历551、周目标、月报、里程碑、热力图）的可达性经核对与既有口径一致不在本批扩面。保险箱静态联动：统计行经 dataScope 隔离取数（锁定时 overview 为 null 不展示保险箱统计），最近观看经 recentWatchedOf(dataScope) 同源过滤；本批只补读屏整句，不改计数/进度落盘与 setFavorite 口径，暗码下限与节流保留，不新增网络权限，数据向后兼容。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch598ReadingHistoryUiTest 手工核算断言（书签四档、今日打开三档、观看行标题与副行整值、546/440/339 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。
+
+## 第599批（1.10.486 / 641）：修 CI 红
+
+图谱定位：graphify query 'BmeBatch597VaultBackupUiTest charArrayOf importConfirmFooter437 VaultBackupRules'（118 节点）+ explain VaultBackupRules（39 连接），定位到报错单测与被测的 importConfirmFooter437；再回源码确认该函数返回以两个换行字符为前缀的尾段。全仓 charArrayOf 仅此一处，其余 .toChar()、.code、intArrayOf 均正确。
+
+CI annotation 原文与根因：GitHub Actions Android CI #832（第597批 fa15402d，HEAD 1.10.484）在 app/src/test/java/me/zhanghai/android/files/vault/BmeBatch597VaultBackupUiTest.kt:44:41 报 "The integer literal does not conform to the expected type Char"。根因：第44行的 String(charArrayOf(10,10)) 把整数字面量 10 直接放进 charArrayOf(int) 数组，Kotlin 要求 Char 或 Int 全为 Char 元素，整数字面量不自动转 Char（而 9.toChar() 为显式转换）。只在单测构造期望字符串时触发，不涉及生产代码语义。
+
+修法：按任务要求的最小修复，把该行改为等价的换行字符串字面量（文件中两个换行转义序列），与 importConfirmFooter437 前缀语义逐字等价，断言不变。若误写双反斜杠加 n，会变字面反斜杠加 n 与实际函数输出不符，本批已核对文件含单反斜杠各一处（共两处），断言目标仍为真实换行。
+
+同类扫描与 598 复核：全仓 charArrayOf 仅 597:44 一处整数误用，BmeBatch405 的 9.toChar()、BmeBatch476/477 的 92.toChar() 与 10.toChar()、BmeBatch473 的 'X'.code.toByte() 均为合法显式类型用法，主代码 intArrayOf 属性数组与测试中整数数组类型无误。597 之外第594、595 单测签名与期望已复核，无 Char 类型问题。第598批 BmeBatch598ReadingHistoryUiTest 已静态复核：BookmarkStats.Count(novel,manga,pdf,video)、RecentOpenStats.Count(today,last7Days)、RecentWatchedEntry(key,title,valueMs,totalMs,updatedAt) 参数类型与被测 summaryContentDescription598、recentTitleContentDescription598、watchedRowContentDescription598 签名一致；期望值复刻核对 percentOf(55000,100000)=55% 不是已看完、percentOf(95000,100000)=95% 已看完，及书签汇总、今日打开、546 收藏行回归均正确，无类型错误，本批不动 598 本体。本地单测因 Gradle daemon 无法启动仍如实记录待 CI 复验。第596批 CI #830 已由用户提交修复，后续 CI 应转绿，本批只清 597 单测这一处新根因。
+
+约束：仅在 BME 分支改，未动 master，未 commit 与 push；不新增网络权限，保险箱不落明文，数据向后兼容。版本升至 1.10.486 (641)。

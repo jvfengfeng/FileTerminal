@@ -41,7 +41,7 @@ class BmeBatch597VaultBackupUiTest {
     @Test fun regression508_437_341_544() {
         assertEquals("备份已导出到 Download/a.zip（1 个文件，1.0 KB），请用原暗码妥善保管", VaultBackupRules.exportSuccessText508("a.zip", 1, 1024L))
         assertEquals("", VaultBackupRules.importConfirmFooter437("", 3))
-        assertEquals(String(charArrayOf(10,10)) + "备份导出时间：2026-01-01 12:00，含 3 个文件。", VaultBackupRules.importConfirmFooter437("2026-01-01 12:00", 3))
+        assertEquals("\n\n备份导出时间：2026-01-01 12:00，含 3 个文件。", VaultBackupRules.importConfirmFooter437("2026-01-01 12:00", 3))
         assertEquals("备份清单损坏或缺失", VaultBackupRules.displayFailure341("备份清单损坏或缺失"))
         val body544 = VaultBackupRules.importConfirmBodyContentDescription544("", 0, emptyList())
         assertTrue(body544.startsWith("导入将覆盖当前保险箱"))
