@@ -7431,3 +7431,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 规则拒绝不触盘：新暗码 5 位与空回 NEW_TOO_SHORT、同旧回 SAME_AS_OLD，头部逐字节不变；恰 6 位新暗码放行 SUCCESS 且可解锁（下限 6 位既定口径）。
 
 结论：未发现真 bug，生产代码零改动；改密链路（重包裹同主密钥、旧头原子保留、节流同计数）与备份口径均与设计一致。仍未覆盖：applyBackupImport 后的完整 unlock 成功路径属仪器化层（见第468批口径）；改密对话框 UI 渲染由第275批纯逻辑与既有测试覆盖，本批不重复 UI 复查。改动范围：仅新增上述单测、递增版本至 1.10.357 (512) 与本记录；不新增设置/网络权限，暗码下限 6 位与节流保留。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK（wrapper 下载 SSL 失败），以静态通读 + CI testDebugUnitTest 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## CI #690 修复：改密前备份恢复后 index 逐字节断言改语义等价（未升版，仍 1.10.357 / 512）
+
+根因（测试口径错误，非生产 bug）：用 graphify query "applyBackupImport restore index.bin seal VaultHeader unwrapMasterKey change passcode backup BmeBatch470" 与 explain VaultManager 定位后通读 VaultManager.kt 导出/导入全路径确认——applyBackupImport 本身只把 zip 条目原样解包到临时目录再 rename 替换，不重新密封 index.bin；但 exportEncryptedBackup 在锁内先 saveIndexLocked() 再复制快照，而 VaultCrypto.seal 每次生成随机 12 字节 nonce 重新密封（nonce + AES-256-GCM 密文），故 zip 内 index.bin 与测试在导出前拍下的 indexBefore 必然逐字节不同（CI #690 报首字节 expected -98 but was -100，正是随机 nonce 首字节）。恢复后 index.bin 与备份条目逐字节一致（上一断言保留）已证文件层面无损，语义内容亦未变，生产代码零改动。
+修法：仅改 BmeBatch470ChangePasscodeRoundTripTest.preChangeBackupStillUsesBackupTimePasscodeAfterChange 的恢复后 index 断言——删掉「与改密前 indexBefore 逐字节一致」一行，改为语义等价断言：用恢复后头部以备份当时暗码 unwrap 出的主密钥（同一处证据链，不新增解密钥路径）解开 indexBefore 与恢复后 index.bin（AAD "vault-index"，与 VaultManager.saveIndexLocked/loadIndexLocked 同口径），VaultIndex.fromJson 解析后节点清单关键字段（id/parentId/name/isDirectory/size/mtime）排序后逐项相等，且节点数恰 1、含原样本节点 id 与标题（防空索引恒真通过）；blob 与改密前逐字节断言、头部 unwrap 证据、错误暗码被拒、锁定态与第468批口径不变，主密钥用后清零。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。

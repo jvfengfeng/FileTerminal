@@ -211,7 +211,8 @@ class BmeBatch470ChangePasscodeRoundTripTest {
             assertEquals("实际=mkNewRestored非空长度:" + (mkNewRestored?.size ?: -1).toString(), null, mkNewRestored)
             val mkOldRestored = VaultHeader.unwrapMasterKey(restoredHeader, backupPass)
             assertNotNull("实际=mkOldRestored:null (恢复后头部应仍由备份当时暗码包裹)", mkOldRestored)
-            mkOldRestored!!.fill(0)
+            // 主密钥先留到下方索引语义比对用完再清零（恢复头部与备份头部同一把主密钥）
+            val mkRestored = mkOldRestored!!
             // 错误暗码完整 unlock 路径被拒且不泄漏
             val wrongOk = VaultManager.unlock(newPass)
             assertFalse("实际=newPassUnlockAfterRestore:" + wrongOk.toString() + " err=" + VaultManager.lastUnlockError.toString(), wrongOk)
@@ -220,7 +221,29 @@ class BmeBatch470ChangePasscodeRoundTripTest {
             assertEquals("实际=恢复后nodes(锁定态):" + VaultManager.listAllNodes().size.toString(), 0, VaultManager.listAllNodes().size)
             // 恢复密文与备份条目逐字节一致
             assertArrayEquals("实际=restoredIndexLen:" + File(vaultDir(), "index.bin").length(), readZipEntryBytes(backupFile, "index.bin"), File(vaultDir(), "index.bin").readBytes())
-            assertArrayEquals("实际=restoredIndexVsBefore变化检查", indexBefore, File(vaultDir(), "index.bin").readBytes())
+            // CI #690 修口径：恢复后 index.bin 与改密前（导出前拍下的）indexBefore 不作逐字节断言——
+            // exportEncryptedBackup 在锁内先 saveIndexLocked() 再快照，而 VaultCrypto.seal 每次生成
+            // 随机 12 字节 nonce 重新密封，zip 内 index.bin 与导出前读到的 indexBefore 的 nonce/密文
+            // 必然不同（首字节即异，CI 报 expected -98 but was -100）；applyBackupImport 本身只原样
+            // 解包、不重密封，故恢复 index 与备份条目逐字节一致（上一行）已证文件层面无损。
+            // 改密前与恢复后的等价性改以语义断言：用恢复头部解出的同一把主密钥解开 indexBefore 与
+            // 恢复后 index.bin（AAD "vault-index"、VaultManager.saveIndexLocked/loadIndexLocked 同口径），
+            // 解析 VaultIndex 后节点清单关键字段（id/parentId/name/isDirectory/size/mtime）逐项一致，
+            // 且恢复后索引仍恰含原样本节点（防空索引/恒真通过）；blob 内容一致由下一行逐字节断言证明。
+            fun nodeSummary(indexBytes: ByteArray): List<String> {
+                val plain = VaultCrypto.open(mkRestored, indexBytes, "vault-index".toByteArray(Charsets.UTF_8))
+                return try {
+                    VaultIndex.fromJson(String(plain, Charsets.UTF_8)).allNodes().map {
+                        listOf(it.id, it.parentId ?: "", it.name, it.isDirectory.toString(), it.size.toString(), it.lastModified.toString()).joinToString("|")
+                    }.sorted()
+                } finally { plain.fill(0) }
+            }
+            val beforeSummary = nodeSummary(indexBefore)
+            val restoredSummary = nodeSummary(File(vaultDir(), "index.bin").readBytes())
+            assertEquals("实际=restoredIndexNodes:" + restoredSummary.toString() + " before=" + beforeSummary.toString(), beforeSummary, restoredSummary)
+            assertEquals("实际=restoredNodeCount:" + restoredSummary.size.toString(), 1, restoredSummary.size)
+            assertTrue("实际=restoredContainsSample:" + restoredSummary.toString(), restoredSummary[0].contains(sampleTitle + ".bin") && restoredSummary[0].contains(nodeId))
+            mkRestored.fill(0)
             assertArrayEquals("实际=restoredBlobLen:" + File(vaultDir(), "b/" + nodeId + ".bin").length(), blobBefore, File(vaultDir(), "b/" + nodeId + ".bin").readBytes())
             VaultManager.lock()
         } finally { outDir.deleteRecursively() }
