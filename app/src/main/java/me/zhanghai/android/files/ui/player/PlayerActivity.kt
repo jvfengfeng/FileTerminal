@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.ui.player
 
+import androidx.compose.ui.text.style.TextAlign
 import me.zhanghai.android.files.vault.VaultDataSourceFactory
 import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.core.content.ContentNode
@@ -309,9 +310,13 @@ private fun PlayerRoot(
 ) {
     val activity = LocalContext.current as Activity
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
+    // 第558批：本会话曾解锁标记（同 VaultActivity everUnlocked420 口径）——播放器冷启动即锁定（从未解锁）不得误报自动上锁
+    var everUnlocked558 by remember { mutableStateOf(false) }
+    LaunchedEffect(unlocked) { if (unlocked) everUnlocked558 = true }
     if (isVault && !unlocked) {
-        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
-        LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(activity, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
+        // 第558批：锁定 Toast 取真实三参——曾解锁回自动上锁句、从未解锁回已上锁句，不再硬编码恒报自动上锁误报
+        val lockedToast558 = me.zhanghai.android.files.vault.PasscodeInputRules.playerLockedToast558(true, everUnlocked558, true)
+        LaunchedEffect(Unit) { if (lockedToast558.isNotEmpty()) { android.widget.Toast.makeText(activity, lockedToast558, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }
 
@@ -1378,14 +1383,20 @@ private fun PlayerRoot(
                 }
             }
             hint != null -> {
+                // 第558批：中央长提示四边收口（40字截断+屏幕90%宽度上限），整行仅经读屏描述不落盘；短提示文案与原样式不变
                 Text(
-                    hint!!,
+                    PlayerControlLayout.centerHintText558(hint),
                     color = Color.White,
                     fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.9f).dp)
                         .background(Color.Black.copy(alpha = 0.6f))
                         .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .semantics { contentDescription = PlayerControlLayout.centerHintContentDescription558(hint) }
                 )
             }
         }

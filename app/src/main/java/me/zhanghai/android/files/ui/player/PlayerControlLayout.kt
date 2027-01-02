@@ -44,6 +44,12 @@ object PlayerControlLayout {
     // 第369批：竖滑亮度音量提示归属纯逻辑——松手或取消只清本手势自己置的那条提示，
     // 不清长按加速/菜单反馈等同槽其它归属文案（原竖滑 onDragEnd 无条件清 hint 会把长按加速提示一并抹掉）；
     // 当前提示非竖滑归属（亮度/音量前缀）时保留原样，空回空串。
+    // 第558批：中央提示长文本收口纯逻辑——居中单行提示此前无 maxLines/省略/宽度收口且无读屏整行，长串（如队列移除说明）贴边溢出且读屏只读被截面；
+    // 此口径可见文案超 40 字尾截加省略号（与解锁错误行423同上限防撑高），未截断整行经 contentDescription 供读屏（控制字符折单行空格、trim、空回空）。
+    fun centerHintText558(hint: String?): String = (hint ?: "").let { if (it.length <= 40) it else it.take(39) + "…" }
+
+    fun centerHintContentDescription558(hint: String?): String = (hint ?: "").replace(Regex("[\r\n\t\u0000-\u001F\u007F]+"), " ").trim()
+
     fun hintAfterVerticalDrag369(currentHint: String?): String? {
         if (currentHint == null) return null
         return if (currentHint.startsWith("亮度 ") || currentHint.startsWith("音量 ")) null else currentHint

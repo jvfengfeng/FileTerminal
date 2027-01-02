@@ -87,6 +87,15 @@ object PasscodeInputRules {
         return if (isVaultScope && wasUnlocked && nowLocked) "保险箱已自动上锁" else ""
     }
 
+    // 第558批：播放器锁定退出 Toast 纯逻辑——原锁定守卫硬编码 lockedToastText420(true,true,true) 恒报自动上锁，冷启动未解锁/手动上锁也误报；
+    // 此口径由调用方传入本会话是否曾解锁（PlayerRoot 内 remember everUnlocked 标记，同 VaultActivity everUnlocked420 口径）：
+    // 曾解锁后被自动上锁回自动上锁句，从未解锁过回已上锁句（与 lockedTitle501 同词），本地作用域恒空不弹。
+    fun playerLockedToast558(isVaultScope: Boolean, wasUnlockedSession: Boolean, nowLocked: Boolean): String = when {
+        !isVaultScope || !nowLocked -> ""
+        wasUnlockedSession -> "保险箱已自动上锁"
+        else -> "保险箱已上锁"
+    }
+
     // B420_AUTO_LOCK_SUMMARY
     fun autoLockSummary420(rawSec: Long): String {
         val sec420 = VaultAutoLock.normalize(rawSec)
