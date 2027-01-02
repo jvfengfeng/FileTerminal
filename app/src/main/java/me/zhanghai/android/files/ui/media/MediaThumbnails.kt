@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -543,13 +545,16 @@ private fun PlaceholderCover(type: String, modifier: Modifier = Modifier, failed
     ) {
         // 第362批：真加载中（无失败标记）转圈加短名，失败只显短名加加载失败字样不转圈，两状态分得清（与失败图标重复面已合并为一行文案）
         if (!failed) CircularProgressIndicator(Modifier.padding(bottom = 4.dp).size(14.dp))
+        // 第600批：占位失败读屏——失败时整句讲解名，加载中回空由界面不设（类型短名与转圈口径不变）
+        val failureDesc600 = LoadFeedback.placeholderFailureDescription600(failed)
         Text(
             text = LoadFeedback.placeholderStateLabel(type, failed),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = if (failureDesc600.isNotEmpty()) Modifier.semantics { contentDescription = failureDesc600 } else Modifier
         )
     }
 }

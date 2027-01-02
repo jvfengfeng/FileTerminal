@@ -32,6 +32,11 @@ object LoadFeedback {
 
     // 第362批：封面占位状态文案纯逻辑。加载中与加载失败此前共用同一类型短名占位（无从分辨是转圈中还是已失败须等重试窗），
     // 此口径失败时在短名后追加失败字样（与类型标识合为一行不另加图标），加载中仍只显短名（转圈由界面承载）。
+    // 第600批：封面占位失败读屏纯逻辑——362 视觉行失败回短名加加载失败（单行省略短圆角内可读），
+    // 但 Text 无整句读屏时依次聚焦只能听到短名，失败语义不可达；此口径失败回加载失败整句（类型短名由卡片标题承载不双报）、
+    // 加载中回空串由界面不设讲解名（转圈与类型短名计数不变）。
+    fun placeholderFailureDescription600(failed: Boolean): String = if (failed) "封面加载失败" else ""
+
     fun placeholderStateLabel(type: String, failed: Boolean): String {
         val label = placeholderLabel(type)
         return if (failed) label + " \u00b7 \u52a0\u8f7d\u5931\u8d25" else label

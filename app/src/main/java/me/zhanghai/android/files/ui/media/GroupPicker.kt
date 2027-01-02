@@ -248,7 +248,8 @@ fun AddToLibraryDialog(
                     // 第410批：取消后无结果与扫完无结果同显没有找到易误读；先一行状态区分（文案走纯逻辑）
                     val cancelledLine410 = DialogText.scanCancelledLine410(scanCancelled)
                     if (cancelledLine410.isNotEmpty()) Text(cancelledLine410, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (DialogText.shouldShowRescan410(scanCancelled, loading)) {
+                    // 第600批：扫完真空也给重新扫描（新加入文件的场景不必关弹窗重开），取消态与410闸分工不变
+                    if (DialogText.shouldShowRescan600(scanCancelled, loading)) {
                         TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
                     }
                     // 第334批：空候选长指引两行省略加宽上限，窄框不横溢（指引文案不变）
@@ -401,7 +402,8 @@ fun AddToGroupDialog(
                 Column {
                     val cancelledLine410 = DialogText.scanCancelledLine410(scanCancelled)
                     if (cancelledLine410.isNotEmpty()) Text(cancelledLine410, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (DialogText.shouldShowRescan410(scanCancelled, loading)) {
+                    // 第600批：扫完真空也给重新扫描（新加入文件的场景不必关弹窗重开），取消态与410闸分工不变
+                    if (DialogText.shouldShowRescan600(scanCancelled, loading)) {
                         TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
                     }
                     Text(DialogText.longHintText334("没有找到可添加的${typeLabel}文件。可在文件管理器中点文件右侧 ⋮ → “加入媒体库”，或在查看器里点“加入分组”。"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))

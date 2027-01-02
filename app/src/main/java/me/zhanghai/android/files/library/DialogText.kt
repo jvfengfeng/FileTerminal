@@ -142,6 +142,11 @@ object DialogText {
     // 扫描中不显（此时有取消扫描钮），两钮不同时在场不重叠。
     fun shouldShowRescan410(cancelled: Boolean, loading: Boolean): Boolean = cancelled && !loading
 
+    // 第600批：扫描空结果重试入口显隐纯逻辑——410 口径仅取消态给重新扫描，扫完真空无重试入口，用户只能关弹窗重开被迫重扫，
+    // 且与下方没有找到指引同面时指引，像是只可按指引去文件管理器操作；此口径非加载（完整或取消）均显重新扫描，
+    // 取消态与扫描中仍由 410 闸分工（扫描中不显、见取消扫描钮），与空态指引句分工：指引说明去哪加文件，重扫说明再找一遍。
+    fun shouldShowRescan600(cancelled: Boolean, loading: Boolean): Boolean = shouldShowRescan410(cancelled, loading) || !loading
+
     // 第458批：媒体库导入扫描进度行（两弹窗共源升级）——仅扫描中不显；结束且此前有计数时显最终目录与找到项，防空态与列表态重复告知尝试范围；
     // 取消后显已取消部分结果不再报找到几项（与取消状态行同义防双报），无计数回空串不占行。
     fun scanProgressLine458(typeLabel: String, scannedDirs: Int, found: Int, loading: Boolean, cancelled: Boolean): String {
