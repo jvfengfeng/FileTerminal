@@ -90,11 +90,26 @@ object PasscodeInputRules {
     // 第558批：播放器锁定退出 Toast 纯逻辑——原锁定守卫硬编码 lockedToastText420(true,true,true) 恒报自动上锁，冷启动未解锁/手动上锁也误报；
     // 此口径由调用方传入本会话是否曾解锁（PlayerRoot 内 remember everUnlocked 标记，同 VaultActivity everUnlocked420 口径）：
     // 曾解锁后被自动上锁回自动上锁句，从未解锁过回已上锁句（与 lockedTitle501 同词），本地作用域恒空不弹。
-    fun playerLockedToast558(isVaultScope: Boolean, wasUnlockedSession: Boolean, nowLocked: Boolean): String = when {
-        !isVaultScope || !nowLocked -> ""
+    fun playerLockedToast558(isVaultScope: Boolean, wasUnlockedSession: Boolean, nowLocked: Boolean): String =
+        // 第569批：与 vaultLockedExitToast569 同实现（558 分档口径不变，此处仅收敛四处接线同一实现，nowLocked=false 仍恒空）
+        if (!nowLocked) "" else vaultLockedExitToast569(isVaultScope, wasUnlockedSession)
+
+    // 第569批：保险箱界面锁定退出 Toast 统一纯逻辑——第558批已在播放器把硬编码三参恒报自动上锁改为曾解锁分档
+    // （playerLockedToast558），但小说/漫画/PDF 阅读器与保险箱作用域媒体库四处仍硬编码 lockedToastText420(true,true,true)
+    // 恒报自动上锁：冷启动未解锁（进程重启后直接开保险箱媒体/阅读器）与手动上锁后打开均误报，与 501 标题分档打架。
+    // 此口径与 558 同分工（曾解锁回自动上锁句、从未解锁回已上锁句、本地作用域恒空不弹），四处接线替换硬编码三参后
+    // lockedToastText420 本体保留兼容（420/501 回归不变），558 播放器委托此同一实现不再另起分支。
+    fun vaultLockedExitToast569(isVaultScope: Boolean, wasUnlockedSession: Boolean): String = when {
+        !isVaultScope -> ""
         wasUnlockedSession -> "保险箱已自动上锁"
         else -> "保险箱已上锁"
     }
+
+    // 第569批：自动锁定设置行「永不」档警告读屏纯逻辑——433 行摘要可见文案已含括号风险说明
+    // （「从不自动上锁（…隐私风险自担）」），但 Preference 行本身无 contentDescription（系统行控件读屏只播标题+摘要截断长句），
+    // 且 420 PasscodeInputRules 侧 else 分支回「离开保险箱界面后自动上锁」无档位、与 433 归一 60 秒句不一致（仅纯逻辑分叉、无界面接线）。
+    // 此口径：永不档读屏回完整警告句（不截断）、其余档位回各自完整摘要（60/300/900 分钟口径同 420/433），非法值按 60 秒归一同源。
+    fun autoLockRowContentDescription569(rawSec: Long): String = autoLockSummary420(rawSec)
 
     // B420_AUTO_LOCK_SUMMARY
     fun autoLockSummary420(rawSec: Long): String {

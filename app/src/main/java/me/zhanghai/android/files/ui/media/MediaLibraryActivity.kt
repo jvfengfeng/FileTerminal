@@ -313,12 +313,16 @@ private fun MediaLibraryRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val version by MediaLibrary.version.collectAsStateWithLifecycle()
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
+    // 第569批：本会话曾解锁标记（同 558 播放器与 501 标题口径）——冷启动未解锁不得误报自动上锁
+    var everUnlocked569 by remember { mutableStateOf(false) }
+    LaunchedEffect(unlocked) { if (unlocked) everUnlocked569 = true }
     val dataScope = if (vaultScope) MediaLibrary.SCOPE_VAULT else MediaLibrary.SCOPE_LOCAL
     val topBarPrefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     var topBarFontSizeIndex by remember { mutableStateOf(LibraryTopBarFontSize.restoreIndex(topBarPrefs.getInt(LibraryTopBarFontSize.PREF_KEY, LibraryTopBarFontSize.DEFAULT_INDEX))) }
     var bottomNavFontSizeIndex by remember { mutableStateOf(BottomNavFontSize.restoreIndex(topBarPrefs.getInt(BottomNavFontSize.PREF_KEY, BottomNavFontSize.DEFAULT_INDEX))) }
     if (vaultScope && !unlocked) {
-        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
+        // 第569批：锁定退出 Toast 取真实两参（曾解锁分档回自动/已上锁句），不再硬编码恒报自动上锁
+        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.vaultLockedExitToast569(vaultScope, everUnlocked569)
         LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(context, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }

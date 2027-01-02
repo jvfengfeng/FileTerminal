@@ -220,8 +220,12 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
     val context = LocalContext.current
     val activity = context as Activity
     val unlocked by ContentStores.vaultOrThrow.unlocked.collectAsStateWithLifecycle()
+    // 第569批：本会话曾解锁标记（同 558 播放器与 501 标题口径）——冷启动未解锁不得误报自动上锁
+    var everUnlocked569 by remember { mutableStateOf(false) }
+    LaunchedEffect(unlocked) { if (unlocked) everUnlocked569 = true }
     if (key.startsWith("v:") && !unlocked) {
-        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedToastText420(true, true, true)
+        // 第569批：锁定退出 Toast 取真实两参（曾解锁分档回自动/已上锁句），不再硬编码恒报自动上锁
+        val lockedToast420 = me.zhanghai.android.files.vault.PasscodeInputRules.vaultLockedExitToast569(true, everUnlocked569)
         LaunchedEffect(Unit) { if (lockedToast420.isNotEmpty()) { android.widget.Toast.makeText(context, lockedToast420, android.widget.Toast.LENGTH_SHORT).show() }; onExit() }
         return
     }

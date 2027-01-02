@@ -42,6 +42,10 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         val autoLockPref433 = preferenceScreen.findPreference<Preference>(getString(R.string.pref_key_vault_auto_lock_delay))
         autoLockPreference433 = autoLockPref433
         if (autoLockPref433 != null) {
+            // 第569批：自动锁定行补读屏讲解——系统行本身无 contentDescription，永不档括号风险警告在摘要长句截断时读屏亦不可全达；
+            // 讲解由 569 纯逻辑与档位同源（回完整摘要，非法值按 60 秒归一），随摘要一同刷新（见 onVaultAutoLockChanged433/refresh）
+            autoLockPref433.contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(
+                Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat.trim().toLongOrNull() ?: 60L)
             autoLockPref433.summaryProvider = Preference.SummaryProvider<Preference> {
                 SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
             }
@@ -107,6 +111,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     // notifyChanged is protected on Preference, so refresh through the public summary setter
     // (which notifies internally and renders through the installed summary provider).
     private fun onVaultAutoLockChanged433(storedSec: String) {
+        // 第569批：档位变化时行读屏讲解与摘要一同刷新（永不档警告句同步切换）
+        autoLockPreference433?.contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(storedSec.trim().toLongOrNull() ?: 60L)
         autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(storedSec)
     }
 
@@ -119,6 +125,9 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     }
 
     private fun refreshAutoLockSummary433() {
+        // 第569批：初装行读屏讲解与摘要一同落档（同 onVaultAutoLockChanged433 口径）
+        autoLockPreference433?.contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(
+            Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat.trim().toLongOrNull() ?: 60L)
         autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
     }
 
