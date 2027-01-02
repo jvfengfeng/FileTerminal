@@ -7536,3 +7536,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 锁定与错误状态：重复删、删回收站内子文件、恢复活动文件、恢复子树子文件、彻底删除活动文件与子树子文件、不存在 id 三入口全被拒且现状不变；锁定态 delete/restore/purge/emptyTrash/emptyTrashOutcome 全拒（名单空、列表空）、子树 blob 原样保留；错误暗码回 WRONG_PASSCODE 后仍拒；正确解锁后恢复文件夹且三层与保留文件导出逐字节一致。
 
 仍未覆盖及原因：回收站过期自动清理（purgeExpiredTrashOutcome）与 emptyTrash 的成功名单口径同源（原始父子遍历），本批聚焦手动清空/彻底删除，过期触发（需改 trashedAt 或等 30 天、界面解锁自动清理时机）留既有提醒批次与仪器化覆盖；deleteMany/exportMany 批量子树口径由第471/472批等既有测试覆盖、与本批单项链路不重叠；界面回收站列表渲染/恢复按钮文案与 Snackbar 提示属 Compose 层，Robolectric 不断言控件文案（已以生产状态面断言等价语义）。改动范围：修复 subtreeIds 一处生产逻辑、新增上述单测、版本递增至 1.10.361（516）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第475批 保险箱重命名与移动真实文件往返（1.10.362 / 517）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager rename move moveMany uniqueName folder cycle target parent」命中 VaultRenameStatus/VaultRenameResult/VaultMoveResult 与 VaultMoveDialog 节点，explain rename/move 因多文件同名符号需限定文件；再通读 VaultManager.rename（第897行起）/move（第1007行起）/moveMany（第1042行起）、VaultIndex.rename/move/uniqueName/inTrash/children、VaultActivity 重命名结果文案映射与 VaultMoveDialog 防环与编号口径。排查结论：防环、同名不覆盖、非法名拦截、锁定拒收均有既有实现；发现一处真 bug 并已修复生产代码——rename/move/moveMany 缺回收站双向守卫：(1) 把回收站顶层项 move 到活动目录时只改 parentId、trashedAt 仍在，节点脱离回收站根成为既不在活动列表也无法 restoreFromTrash（其守卫要求 parentId 为回收站根）的孤儿；(2) 把活动节点 move 进回收站文件夹后，文件夹被 purgeTrashItem 递归删除索引与 blob 时会连带永久删除该活动文件；(3) 回收站子树子文件可被 rename 改名落盘（togglePin/batchEditTagsAndNote 均已拒回收站节点，此三入口漏守卫）。修法：rename 对 inTrash 节点回 INVALID 不改动；move 对源在回收站或目标文件夹在回收站返回 false；moveMany 同口径整批 failed 拒绝不修改数据；活动节点行为不变。
+
+新增单测 BmeBatch475VaultRenameMoveTest（Robolectric sdk 34，全程生产入口 init/createVault/createDirectory/ingest/move/moveMany/rename/delete/restoreFromTrash/lock/unlock/export 与 MediaScanner/MediaLibrary 口径；组合根三项注入按 AppInitializers 同口径前置；样本本地落盘、字节导入前留存内存对账；全文件零字面转义换行字符，控制字符经 toChar 拼接）：
+1. 防环：文件夹移入自身、直属子、深层子孙及中层移入其子全被拒且树不变；已在当前父目录移动返回 false 不编号不变名；合法反向移动（子树移到根、文件移到根）子链完整、导出逐字节一致。
+2. 同名不覆盖：move 到目标目录已有同名节点自动编号（两份内容各自导出逐字节一致、目标目录并存）；rename 到同级已有名同样编号回 RENAMED；编号恰等于旧名时回 CONFLICT 不假报成功且名不变。
+3. 非法名与明文：空、纯空白、路径分隔符、正斜杠反斜杠、换行与 tab 控制字符、尾随点、点与双点保留名、256 字节超长名全部 INVALID 回旧名不改动；同名与去空白同名回 UNCHANGED；正常改名 RENAMED 且导出一致；改名后 vault.json/index.bin/blob 三处密文面均不含新旧标题明文。
+4. 移动/改名后一致性：nodeId 媒体 key（v:）与媒体库条目不变、扫描仍命中、导出逐字节一致；移动后再 delete/restore 回到移动后的父目录且名为改名后名。
+5. 回收站双向拒收（真 bug 回归面）：回收站顶层文件与文件夹、子树子文件的 rename 均 INVALID、move/moveMany 均拒且仍在回收站；活动文件移入回收站文件夹单项与批量均拒、仍在根目录；恢复后名与内容不变、导出逐字节一致。
+6. 锁定与错误调用：不存在 id 与不存在目标父目录、文件作目标父目录均拒不崩；锁定态 rename INVALID、move false、moveMany failed 且活动列表为无索引口径、blob 保留；错误暗码回 WRONG_PASSCODE 后仍拒；正确解锁后改名与移动恢复可用且导出逐字节一致。
+
+仍未覆盖及原因：批量重命名（batchRename 预览/执行）与批量移动界面文案、VaultMoveDialog 防环的 Compose 交互属界面层，Robolectric 不断言控件文案（已以生产状态面断言等价语义；batchRename 既有预览/回滚逻辑本批未触）；导出到本地目录时目标文件命名与编号（uniqueFile）由既有导出批次覆盖，本批只断言导出内容字节；仅大小写变化的改名（FileNameRules.isOnlyCaseChange）在保险箱链路按精确名判重属既有口径，本批不改判重语义。改动范围：三处生产守卫修复、新增上述单测、版本递增至 1.10.362（517）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

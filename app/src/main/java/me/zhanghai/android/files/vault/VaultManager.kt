@@ -897,6 +897,10 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun rename(nodeId: String, rawName: String): VaultRenameResult = synchronized(lock) {
         val idx = index ?: return VaultRenameResult(VaultRenameStatus.INVALID, "")
         val node = idx.get(nodeId) ?: return VaultRenameResult(VaultRenameStatus.INVALID, "")
+        // 第475批：回收站内节点不可重命名（与 togglePin/batchEditTagsAndNote 同口径拒回收站节点）。
+        // 旧实现无此守卫：在回收站顶层项改名后恢复时新名会被 uniqueRestoreName 避让/覆盖口径处理，
+        // 且子树子文件改名会把 trashedAt==0 的子节点改名落盘，与回收站语义不一致；一律 INVALID 不改动。
+        if (idx.inTrash(node)) return VaultRenameResult(VaultRenameStatus.INVALID, node.name)
         val name = rawName.trim()
         // 第 159 批：与 createDirectory 及 VaultBatchRename.isValidName 同口径补控制字符与反斜杠拦截，
         // 此前多行粘贴（换行/tab）直入库或仅靠对话框提示，粘贴两行文本得到含换行脏名。
@@ -1007,10 +1011,16 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     fun move(nodeId: String, targetParentId: String?): Boolean = synchronized(lock) {
         val idx = index ?: return false
         val node = idx.get(nodeId) ?: return false
+        // 第475批：回收站双向守卫。源在回收站（顶层或子树内）不可移出——旧实现会把顶层项
+        // 的 parentId 改到活动目录但 trashedAt 仍在，节点既不在活动列表也不在回收站列表、
+        // 无法 restoreFromTrash 恢复成孤儿；目标是回收站内文件夹亦不可移入——旧实现把活动
+        // 节点挂到回收站子树下，文件夹被 purgeTrashItem 递归删除时会连带永久删除该文件。
+        if (idx.inTrash(node)) return false
         if (node.parentId == targetParentId) return false
         if (targetParentId != null) {
             val target = idx.get(targetParentId) ?: return false
             if (!target.isDirectory) return false
+            if (idx.inTrash(target)) return false
             // 禁止移入自身或自身的子目录
             var current: VaultNode? = target
             while (current != null) {
@@ -1056,6 +1066,16 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 current = current.parentId?.let { idx.get(it) }
             }
             return false
+        }
+        // 第475批：与单项 move 同口径——被选节点或目标在回收站时整批拒绝不修改数据
+        // （目标为回收站内文件夹时若放行，活动节点会被挂进回收站子树，随后 purge 时连带删除）。
+        if (targetParentId != null) {
+            val targetNode = idx.get(targetParentId) ?: return VaultMoveResult(0, emptyList(), failed = true)
+            if (idx.inTrash(targetNode)) return VaultMoveResult(0, emptyList(), failed = true)
+        }
+        if (uniqueIds.any { id -> idx.get(id)?.let { idx.inTrash(it) } == true }) {
+            val names = uniqueIds.mapNotNull { idx.get(it)?.name }
+            return VaultMoveResult(0, names, failed = true)
         }
         val selectedSet = uniqueIds.toSet()
         // 目标位于任一被选节点的子树内：整批拒绝（不修改任何数据）
