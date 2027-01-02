@@ -179,7 +179,7 @@ object VaultImportCheck {
                 Issue.OK -> "将跳过"
             }
         }
-        return VaultBatchRename.truncatePreviewName406(checked.displayName) + " · " + sizeText + " · " + checked.issue.label + " · " + actionText
+        return VaultBatchRename.truncatePreviewName406(displayOriginalName563(checked)) + " · " + sizeText + " · " + checked.issue.label + " · " + actionText
     }
 
     // 第444批：导入确认弹窗顶部此前复述前6项文件名，与下方预检全量列表重复，且长名靠 maxLines 硬裁无省略号；删此冗余面后预检列表一行成唯一准绳，此口径保留为恒空以便回归锁死去重。
@@ -210,6 +210,21 @@ object VaultImportCheck {
     // 视觉勾选前缀与点选本体不变（与 518 轨道勾、525 筛选选中同分工）。
     fun strategyStateDescription534(strategy: Strategy, selected: Strategy): String =
         strategy.label + if (strategy == selected) "，已选" else "，未选"
+    // 第563批：导入确认弹窗问题面纯逻辑——行首改原名后，"编号为 …" 与行首在自动编号行同报编号名两次、且原名
+    // 只剩问题标签；顶部署名把全部 pending 项也数作"将移入"（空/超大/不支持/同名跳过皆计入，用户被告知项数与真实移入数不一致）。
+    fun importHeaderLine563(checked: List<Checked>, pendingTotal: Int): String {
+        val total = pendingTotal.coerceAtLeast(0)
+        val toImport = checked.count { it.shouldImport }.coerceAtMost(total)
+        val skipped = (total - toImport).coerceAtLeast(0)
+        return if (skipped > 0) "将以下 $toImport 项加密后移入保险箱，并删除原件；另有 $skipped 项将跳过（见下方冲突与问题列表）：" else "将以下 $toImport 项加密后移入保险箱，并删除原件："
+    }
+
+    // 第563批：预检行首名——同名自动编号行首回原始文件名（与534读屏以 original 开头同源），编号名只留"编号为"段，
+    // 原名与编号后名在同一行可对照；非编号行首沿用 displayName 既有口径不变（正常/跳过行原名与入库名本就同值）。
+    fun displayOriginalName563(checked: Checked): String {
+        return if (checked.shouldImport && checked.importName != null && checked.importName != checked.entry.name) checked.entry.name else checked.displayName
+    }
+
     /** 目录名是否为空白（界面层快速口径，底层判定见 issueOf）。 */
     fun isBlankName(name: String?): Boolean = name.isNullOrBlank() || name.lowercase(Locale.ROOT).isBlank()
 }

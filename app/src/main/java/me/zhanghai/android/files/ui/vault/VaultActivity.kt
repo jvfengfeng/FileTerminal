@@ -1269,7 +1269,7 @@ private fun VaultBrowserScreen(
             title = { Text("移入保险箱") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("将以下 ${pendingFiles.size} 项加密后移入保险箱，并删除原件：")
+                    Text(VaultImportCheck.importHeaderLine563(checkedEntries, pendingFiles.size))
                     // 第444批：顶部不再复述前6项文件名（与下方预检全量列表重复、长名硬裁无省略），只留预检列表一行作准绳
                     val topNames444 = VaultImportCheck.topNames444(pendingFiles.map { it.name })
                     if (topNames444.isNotEmpty()) Text(

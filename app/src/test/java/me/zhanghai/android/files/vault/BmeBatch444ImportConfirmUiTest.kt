@@ -38,13 +38,15 @@ class BmeBatch444ImportConfirmUiTest {
     }
 
     @Test fun lineOfAutoRenameTruncatesBothNames() {
-        // 同名自动编号：行首入库名与编号为后的名字同截断（.log 4字，头23字含编号尾段）
+        // 第563批变更：行首回原始文件名（原名同样经406截断为28字），编号名只在后段"编号为"出现一次（原名与编号后名各自406截断）
         val raw = "b".repeat(40) + " (1).log"
-        val c = VaultImportCheck.Checked(VaultImportCheck.Entry("b".repeat(40) + ".log", 5L), VaultImportCheck.Issue.SAME_NAME, raw, true)
+        val orig = "b".repeat(40) + ".log"
+        val c = VaultImportCheck.Checked(VaultImportCheck.Entry(orig, 5L), VaultImportCheck.Issue.SAME_NAME, raw, true)
         val line = VaultImportCheck.lineOf(c)
-        val shown = VaultBatchRename.truncatePreviewName406(raw)
-        assertEquals(28, shown.length)
-        assertEquals(shown + " \u00b7 5 \u5b57\u8282 \u00b7 \u540c\u540d\u51b2\u7a81 \u00b7 " + "\u7f16\u53f7\u4e3a " + shown, line)
+        val shownNum = VaultBatchRename.truncatePreviewName406(raw)
+        val shownOrig = VaultBatchRename.truncatePreviewName406(orig)
+        assertEquals(28, shownNum.length)
+        assertEquals(shownOrig + " \u00b7 5 \u5b57\u8282 \u00b7 \u540c\u540d\u51b2\u7a81 \u00b7 " + "\u7f16\u53f7\u4e3a " + shownNum, line)
     }
 
     @Test fun lineOfShortNameRegression() {
