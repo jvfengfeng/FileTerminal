@@ -7372,3 +7372,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 失败用例：BmeBatch467RealZipMangaE2eTest#realZipCorruptSurfacesDamageCategoryNotGeneric（AssertionError）。图谱与本机复现根因：截断 PK 头 7 字节在 ZipFile 构造期即抛 ZipException（zip END header not found），发生在 ZipFileMangaBook.entries 初始化之前，绕过第277批 entries 内损坏归类包装，裸 ZipException 直达测试 catch（非 IOException）走 fail 分支；本机 JDK 17 同字节复现一致。
 修法：生产在 ZipFile 构造点补同口径包装——IOException 包成 archiveDamageLabel 类别加原信息并保留 cause 链，非 IOException 原样透出；测试断言收紧为类别词加 ZIP 细节头加 cause 类名三项非恒真口径，其余已通过真实 ZIP 用例未动。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，单测待 CI 复验。
+## 第468批 保险箱备份导出导入往返真实文件测试覆盖（1.10.355 / 510）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「vault backup export import LibraryBackup restore archive」命中 VaultBackupRules（manifest 生成解析、路径规范与穿越判定、清单比对 Problem 类别）、LibraryBackup 与 BackupImportPreview、VaultManager（explain 显示 Degree 11，备份入口不在其 connections 显形需通读源码）、VaultActivity 备份确认与结果文案。通读 VaultManager.kt 1865 行至 2260 行确认导出导入全路径：exportEncryptedBackup 在全局锁内先落盘索引再复制 header/index/blobs 到快照临时目录，锁外算 SHA-256 写 manifest.json 与条目 zip 后原子替换；validateBackupZip 流式枚举拦截穿越、解包到临时副本算校验和与清单比对、头部严格解析；applyBackupImport 先锁外完整复验，再 lockLocked 收回会话、旧 vault 改名回滚副本、新目录解包校验后原子替换，失败自动回滚且节流文件保留。导入后保持锁定，用备份暗码经既有 unlock 解密验证。结论：生产入口在 Robolectric JVM 下全部可达（init/createVault/ingest/exportEncryptedBackup/validateBackupZip/applyBackupImport/unlock/export），未发现构造层漏包装类真 bug，中途未改生产代码。
+
+新增单测 BmeBatch468VaultBackupRoundTripTest（三用例，Robolectric sdk 34，全程生产入口不手造备份包）：
+1. 往返逐字节一致加明文不泄漏：建箱（暗码 468-pass-abc，下限 6 位 satisfies）→ ingest 样本文件（名 SAMPLE_SECRET_TITLE_467468.bin，5028 字节标记内容）→ exportEncryptedBackup 导出真实 zip → 断言备份文件字节不含样本标题字符串 → validateBackupZip 通过 → applyBackupImport 成功且保持锁定 → 错误暗码 unlock 被拒（lastUnlockError 为 WRONG_PASSCODE、blob 计数不变无半成品登记）→ 正确暗码解锁 → listAllNodes 节点名与原一致 → export 导出文件与样本逐字节 assertArrayEquals；另对解包出的 index.bin 与 vault.json 双保险断言不含标题明文。
+2. 截断与损坏备份拒收透类别：7 字节截断 PK 头伪 zip 与截掉末尾三分之一的合法 zip，validateBackupZip 与 applyBackupImport 均回 Failed 且文案含无法读取或清单或损坏类别字样，不抛异常崩溃、不留半成品（apply 前复验失败绝不触碰现有 vault 目录）。
+3. 导出条目集精确：流式枚举导出 zip 条目恰为 manifest.json、vault.json、index.bin 与单个 b/*.bin 共 4 条，无多余明文条目且条目名不含样本标题。
+
+仍未覆盖及原因：真实设备冷启动后 unlock 节流墙钟与进程重启恢复、界面确认弹窗与回滚副本删除交互、超大备份（数百 MB）的进度与取消中断恢复，属仪器化与 UI 自动化层，JVM 测不到；本批覆盖的是换机重装最关键的密文包生成、校验、导入替换、暗码门禁与内容一致性，UI 文案纯逻辑已由第114/256/341批覆盖。
+
+改动范围：仅新增上述单测文件、递增版本至 1.10.355 (510) 与本记录；生产代码零改动，暗码下限 6 位与解锁节流保留、不新增网络权限、保险箱不落明文、备份包内标题仅存于加密 index.bin、无新持久化字段。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未本地跑单测，待 CI 的 testDebugUnitTest 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
