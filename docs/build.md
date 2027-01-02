@@ -7892,3 +7892,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 顺序与备份往返：按 createdAt 升序、重启恢复三者原样、合并并集与幽灵过滤、生产入口导入落地、导出解析往返一致。
 
 仍未覆盖及原因：Compose 分组详情与选择器交互需模拟器，本批以生产入口加纯逻辑往返对账互补；无分组拖拽排序功能，未做对应锁死（不存在的手动顺序不硬造）。改动范围：MediaLibrary.kt（addToGroup 单条与批量、setGroupItems、setItemGroups 四入口作用域守卫）、新增单测、版本递增至 1.10.378（533）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第492批 阅读器书签数据联动一致性复查（1.10.379 / 534）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「NovelBookmark MangaBookmark PdfBookmark addBookmark removeBookmark bookmarks vaultBookmarkExcerptCipher」（321 节点）命中 NovelBookmarks/MangaBookmarks/PdfBookmarks 纯逻辑、BookmarkStats 与 MediaLibrary.addBookmark/removeBookmark；explain addMangaBookmark 确认其走 MangaHighlightPages.add 后直读 MediaLibrary 四类书签入口（addBookmark/removeBookmark/clearBookmarks/setNovelBookmarkNote、addMangaBookmark/removeMangaBookmark/removeMangaBookmarkPage/setMangaBookmarkNote、addPdfBookmark/removePdfBookmark/setPdfBookmarkNote、addVideoBookmark/removeVideoBookmark/setVideoBookmarkNote）、onVaultLocked/onVaultUnlocked 保险箱清空与回填、buildJsonLocked 书签落盘、parseFileLocked 四类书签解析、migrateLocalKey 与 removeFromLibrary/purgeVaultKeys 同步清理、backupSnapshot/importBackupData，以及 NovelBookmarkNote/MangaBookmarkNote/PdfBookmarkNote/VideoBookmarkNote 与 MangaHighlightPages，并与第135/136/164/184/203/209/210/485批结论对账。
+
+排查清单（位置+问题，逐个核对九面）：
+1. 保险箱锁定态可新增小说书签（真 bug 1）：addBookmark 对保险箱条目不查锁定状态，锁定态写入含摘录或备注的书签内存，落盘 seal 失败且无密文缓存复用而永久丢失摘录与备注，界面却误示已保存；与第490批 setNote 锁定跳过口径双标。修法：保险箱条目锁定态（主密钥不可用）返回 false 不入内存，与 setNote 同守卫。
+2. setNovelBookmarkNote 锁定态可改备注（真 bug 2）：同类漏守卫，锁定态内存备注恒为空串时新备注写入即永不落盘。修法：保险箱锁定态拒绝（与本批新增书签守卫一致）；解锁态照旧走密文刷新。
+3. 小说书签负章节判重漏判（真 bug 3）：NovelBookmarks.add 先以原始负章节 positionKey 判重、后钳零保存，重复调用同位置产生双条目（已存条目为规范化后）；MediaLibrary.addBookmark 同病（误报 true 多落一次盘）。与漫画页负值先钳零判重双标。修法：add 先规范化（钳章节、钳比例、摘录归一）再判重；MediaLibrary 判重本函数同步先钳负章节。
+4. 附带对齐：PdfBookmarks.remove 按原页删除时负页目标未钳零删不到页 0，与漫画 removeBookmark 负页钳零双标。修法：remove 先钳负页，正页口径不变（纯逻辑一处）。
+5. 新增、删除、重命名与重启恢复面：四类书签增删与备注改写落盘对称恢复（小说摘录备注明文本地、normalize 钳制；漫画与 PDF 页钳制加上限 200；video 时间钳零）；removeFromGroup 式单条删除按位置键删、空表清 key。核查合格，仅单测锁死，未改。
+6. 越界污染守卫面：第135/136批钳制判重（页 99 与页 9 同页保留首条）、第203批段落锚点、restoreTarget/restorePage 钳制、MAX_BOOKMARKS=200 上限挤出最早。核查合格，仅单测锁死，未改。
+7. 条目删除与保险箱彻底删除无幽灵面：removeFromLibrary 与 purgeVaultKeys 均同步清四类书签与小说摘录备注密文缓存（第480批同口径）；改名迁移四类书签跟随新 key（第487/490批）。核查合格，仅单测锁死，未改。
+8. 保险箱加密与锁定不可见面：小说摘录与备注只写 excerptEnc/noteEnc 密文、无密文不写明文（第209批）、上锁内存清空、解锁只经密文回填；漫画与 PDF 与视频书签只含数字、备注保险箱恒禁用（canEdit 对 v: 为假）。核查合格，仅单测锁死，未改。
+9. 备份与进度口径面（与第485批对账）：backupSnapshot 与 LibraryBackupData 均不带书签（既有口径，导入不覆盖现库书签），本批不扩大备份格式；书签跳转经各自 restore 纯逻辑与进度互不覆盖（progress 按章节页存、书签按位置存）。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch492ReaderBookmarkConsistencyTest（Robolectric sdk 34，全程生产入口引言所述与纯逻辑 NovelBookmarks/MangaBookmarks/PdfBookmarks/VideoBookmarks/MangaHighlightPages；TestCipher 模拟 seal 与锁定回填）：
+1. 小说书签增删改与重启往返：手工核算比例钳 1.0、摘录归一、同位置幂等 false、备注同值不落盘、重启恢复、删除计数同源、清空入口计数 null。
+2. 负章节判重与越界上限（bug3 锁死）：手工核算钳零后同 key 拒绝、生产入口一致、恢复目标钳制、201 条挤出最早剩 200。
+3. 保险箱密文与锁定守卫（bug1/2 锁死）：落盘非明文、锁定摘录备注清空位置保留、锁定新增与改备注均拒绝、解锁回填、清空重启不复活。
+4. 漫画与 PDF 与视频书签越界与备注：手工核算页钳制判重、负页钳零、备注仅本地、PDF 负页删除对齐（纯逻辑探针已内嵌断言）、视频负时间钳零与幂等。
+5. 删除迁移与彻底删除无幽灵：手工核算迁移后四类跟随新 key、移出媒体库四表清零、purge 后无残留。
+6. 跳转与进度口径（与第485批对账）：手工核算锚点分数 0.475、漫画与 PDF 恢复页双口径、备份往返不覆盖现库书签。
+
+仍未覆盖及原因：Compose 阅读器书签面板交互需模拟器，本批以生产入口加纯逻辑往返对账互补；备份格式不带书签为既有设计取舍，本批只锁死「导入不覆盖」不扩格式。改动范围：MediaLibrary.kt（addBookmark 与 setNovelBookmarkNote 保险箱锁定守卫、判重前钳负章节）、NovelBookmarks.kt（先规范化后判重）、PdfBookmarks.kt（remove 负页钳零）、新增单测、版本递增至 1.10.379（534）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

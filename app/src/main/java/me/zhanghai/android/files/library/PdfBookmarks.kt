@@ -101,6 +101,8 @@ object PdfBookmarks {
         return list.filterNot { clampPage(it.pageIndex, it.totalPages) == target && (totalPages <= 0 || it.pageIndex < totalPages) }
     }
 
+    // 第492批：与 removePage 及漫画 removeBookmark 同口径——按原页删除时先钳负页（负页目标钳零删页 0 条目），
+    // 此前负页目标恒删不到页 0、与漫画侧负页钳不一致；正页原样不变。列表传整条删除与 removeMangaBookmark 同路。
     fun remove(list: List<PdfBookmark>, b: PdfBookmark): List<PdfBookmark> =
-        list.filterNot { it.pageIndex == b.pageIndex }
+        list.filterNot { it.pageIndex == b.pageIndex.coerceAtLeast(0) }
 }

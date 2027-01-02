@@ -51,8 +51,10 @@ object NovelBookmarks {
 
     fun contains(list: List<NovelBookmark>, b: NovelBookmark): Boolean = list.any { it.positionKey == b.positionKey }
     fun add(list: List<NovelBookmark>, b: NovelBookmark): List<NovelBookmark> {
-        if (contains(list, b)) return list
+        // 第492批：先规范化再判重——负章节钳零后 positionKey 与已存「0:段」一致；此前先以原始负章节判重恒漏判，
+        // 重复调用同位置产生双条目（已存规范化条目），与漫画页负值钳零判重口径不一致。
         val nb = b.copy(scrollFraction = b.scrollFraction.coerceIn(0f, 1f), excerpt = excerptOf(b.excerpt), chapterIndex = b.chapterIndex.coerceAtLeast(0))
+        if (contains(list, nb)) return list
         return (list + nb).sortedWith(compareBy({ it.chapterIndex }, { it.paragraphIndex }, { it.createdAt })).takeLast(MAX_BOOKMARKS)
     }
     fun remove(list: List<NovelBookmark>, b: NovelBookmark): List<NovelBookmark> = list.filterNot { it.positionKey == b.positionKey }

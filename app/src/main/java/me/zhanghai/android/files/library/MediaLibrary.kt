@@ -1213,8 +1213,13 @@ object MediaLibrary {
     // ---- 小说书签 ----
     fun bookmarksOf(key: String): List<NovelBookmark> = synchronized(lock) { bookmarks[key] ?: emptyList() }
     fun addBookmark(key: String, bookmark: NovelBookmark): Boolean = synchronized(lock) {
+        // 第492批：与 setNote 同口径——保险箱条目锁定态（主密钥不可用）拒绝新增书签；此前可写入含摘录或备注明文的书签入内存，
+        // 落盘时 seal 失败且无密文缓存复用而永久丢失摘录与备注、界面却误示已保存，与 setNovelBookmarkNote 同类漏守卫。
+        if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) return false
         val list = bookmarks[key] ?: emptyList()
-        if (NovelBookmarks.contains(list, bookmark)) return false
+        // 第492批：判重前先钳负章节（与 NovelBookmarks.add 规范化后判重同口径），避免负章节重复新增误报 true 并多落一次盘
+        val normBookmark492 = bookmark.copy(chapterIndex = bookmark.chapterIndex.coerceAtLeast(0))
+        if (NovelBookmarks.contains(list, normBookmark492)) return false
         // 内存保留摘录（解锁会话内与标题同等级）；落盘时保险箱条目只写 excerptEnc 密文，上锁时 onVaultLocked 清空内存摘录并先补密文缓存
         bookmarks[key] = NovelBookmarks.add(list, bookmark)
         if (isVaultKey(key) && VaultMetadataCiphers.isUnlocked()) {
@@ -1249,6 +1254,8 @@ object MediaLibrary {
     /** 设置小说书签备注：本地条目明文落盘、保险箱条目只走 noteEnc 密文落盘（绝不新增明文落盘，与摘录同一密文口径）；
      *  未找到位置或规范化后无变化返回 false、不落盘。内存保留备注明文（解锁会话内，与摘录同等级），上锁时清空。 */
     fun setNovelBookmarkNote(key: String, bookmark: NovelBookmark, rawNote: String?): Boolean = synchronized(lock) {
+        // 第492批：与 setNote 同口径——保险箱条目锁定态拒绝改备注（内存备注恒为空串时新备注写入即丢，与新增书签同守卫）。
+        if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) return false
         if (!NovelBookmarkNote.canEdit(key)) return false
         val list = bookmarks[key] ?: return false
         val note = NovelBookmarkNote.normalize(rawNote)
