@@ -852,7 +852,7 @@ private fun MediaLibraryRoot(
                     Column(modifier = Modifier.fillMaxWidth().heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         // 第398批：概览首行总时长与下方分类行逐类时长同值双报，故首行只报总数与已读完数（时长与评分归分类行与导出文本），空数据回空态文案而非零值行
                         val overviewHeroLine398 = OverviewExport.heroLine398(overview)
-                        Text(overviewHeroLine398, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(overviewHeroLine398, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = overviewHeroLine398 })
                         val groupedKeysOverview = remember(version, dataScope) {
                             LIB_TYPES.flatMap { (tp, _) -> MediaLibrary.groups(tp, dataScope) }.flatMap { g -> MediaLibrary.groupItems(g.id).map { it.key } }.toSet()
                         }
@@ -866,7 +866,9 @@ private fun MediaLibraryRoot(
                         Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         Text(RecentOpenStats.summaryLine(scopedStats.recent), style = MaterialTheme.typography.bodyMedium)
                         val calendarSummary = remember(version, dataScope, unlocked) { ReadingCalendar.summary(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis())) }
-                        Text("今日 " + MediaLibraryQuery.formatSpent(calendarSummary.todayMs) + " · 本周 " + MediaLibraryQuery.formatSpent(calendarSummary.weekMs) + " · 连续阅读 " + calendarSummary.streakDays + " 天", style = MaterialTheme.typography.bodyMedium)
+                        val todayText551 = MediaLibraryQuery.formatSpent(calendarSummary.todayMs)
+                        val weekText551 = MediaLibraryQuery.formatSpent(calendarSummary.weekMs)
+                        Text("今日 " + todayText551 + " · 本周 " + weekText551 + " · 连续阅读 " + calendarSummary.streakDays + " 天", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = ReadingCalendar.statRowContentDescription551(todayText551, weekText551, calendarSummary.streakDays) })
                         val weekGoalProgress = remember(version, dataScope, unlocked) {
                             ReadingWeekGoal.progress(MediaLibrary.dailySpentForScope(dataScope), MediaLibrary.weeklyGoalMinutes(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis()))
                         }
@@ -904,7 +906,8 @@ private fun MediaLibraryRoot(
                                 Spacer(Modifier.width(4.dp))
                             }
                         }
-                        Text("近12周阅读热力图（按日累计，本地/保险箱分开统计）", style = MaterialTheme.typography.labelSmall)
+                        val heatmapDesc551 = ReadingCalendar.heatmapContentDescription551(calendarSummary.weeks.flatten()) { MediaLibraryQuery.formatSpent(it) }
+                        Text("近12周阅读热力图（按日累计，本地/保险箱分开统计）", style = MaterialTheme.typography.labelSmall, modifier = Modifier.semantics { contentDescription = heatmapDesc551 })
                         overview.byType.forEach { s ->
                             val label = LIB_TYPES.firstOrNull { it.first == s.type }?.second ?: s.type
                             // 第251批：同行已有总数与已读完原始计数，完成率可直接算得不再附第二份百分比

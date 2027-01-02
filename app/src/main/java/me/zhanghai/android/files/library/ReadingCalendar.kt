@@ -170,6 +170,23 @@ object ReadingCalendar {
         return columns
     }
 
+    // 第551批：统计总览日历首行读屏纯逻辑——「今日 X · 本周 Y · 连续阅读 Z 天」视觉单行省略长尾折外且无整句读屏。
+    // 此口径与总览行拼装同源（调用方以同一 today/week/formatSpent 文本传入），时长格式化委托 formatSpentText 注入，避免本文件反依 MediaLibraryQuery。
+    fun statRowContentDescription551(todayText: String, weekText: String, streakDays: Int): String =
+        "今日 " + todayText.trim() + " · 本周 " + weekText.trim() + " · 连续阅读 " + streakDays.coerceAtLeast(0) + " 天"
+
+    // 第551批：统计总览近12周热力图整图读屏纯逻辑——84 个色块 Box 无文字无点击焦点，读屏完全跳过热力图、只听图下说明行不知分布。
+    // 此口径回「近12周阅读热力图，共 N 个活跃日，累计 <formatSpentText(总量)>，最长单日 <最高日的 <dateText>>>」整句；
+    // 无活跃日只回「近12周阅读热力图，暂无阅读记录」；future 格与零毫秒不计、负毫秒钳零、空weeks 回暂无口径。总量与最长单日由注入格式化口径（调用方以 MediaLibraryQuery.formatSpent 传入），并列最高单日取输入顺序首个（grid 按周列序调用方已排好序）。
+    fun heatmapContentDescription551(cells: List<DayCell>, formatSpentText: (Long) -> String): String {
+        val active551 = cells.filter { !it.future && it.ms > 0L }
+        if (active551.isEmpty()) return "近12周阅读热力图，暂无阅读记录"
+        val total551 = active551.sumOf { it.ms }
+        val best551 = active551.maxByOrNull { it.ms } ?: return "近12周阅读热力图，暂无阅读记录"
+        return "近12周阅读热力图，共 " + active551.size + " 个活跃日，累计 " + formatSpentText(total551) +
+            "，最长单日 " + formatSpentText(best551.ms) + "（" + best551.dateText + "）"
+    }
+
     fun summary(map: Map<String, Long>, today: Long, weeks: Int = WEEKS): Summary {
         val norm = normalize(map)
         return Summary(
