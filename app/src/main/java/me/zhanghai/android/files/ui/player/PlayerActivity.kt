@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.zhanghai.android.files.ui.reader.ReaderPageLine
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
@@ -1786,11 +1788,13 @@ private fun PlayerRoot(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("选集字号", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, -1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("－") }
+                    TextButton(enabled = !ReaderPageLine.mangaStepIsMin519(episodeFontSizeIndex, EpisodeFontSize.LABELS.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("选集字号", -1, EpisodeFontSize.label(episodeFontSizeIndex), ReaderPageLine.mangaStepIsMin519(episodeFontSizeIndex, EpisodeFontSize.LABELS.size), ReaderPageLine.mangaStepIsMax519(episodeFontSizeIndex, EpisodeFontSize.LABELS.size)) }, onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, -1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("－") }
                     Text(EpisodeFontSize.label(episodeFontSizeIndex))
-                    TextButton(onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, 1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("＋") }
+                    TextButton(enabled = !ReaderPageLine.mangaStepIsMax519(episodeFontSizeIndex, EpisodeFontSize.LABELS.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("选集字号", 1, EpisodeFontSize.label(episodeFontSizeIndex), ReaderPageLine.mangaStepIsMin519(episodeFontSizeIndex, EpisodeFontSize.LABELS.size), ReaderPageLine.mangaStepIsMax519(episodeFontSizeIndex, EpisodeFontSize.LABELS.size)) }, onClick = { episodeFontSizeIndex = EpisodeFontSize.step(episodeFontSizeIndex, 1); progressStore.prefs.edit().putInt(EpisodeFontSize.PREF_KEY, episodeFontSizeIndex).apply() }) { Text("＋") }
                 }
-                LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
+                val episodeListState522 = rememberLazyListState()
+                LaunchedEffect(showEpisodes) { if (showEpisodes) { val t522 = QueueDrawerUi376.queueScrollTarget522(currentIndex, queueIds.size); if (t522 >= 0) episodeListState522.scrollToItem(t522) } }
+                LazyColumn(state = episodeListState522, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(queueIds.indices.toList(), key = { it }) { idx ->
                         val isCurrent376 = idx == currentIndex
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowAccessibilityLabel459(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')) }.clickable {
@@ -1817,7 +1821,9 @@ private fun PlayerRoot(
                 if (!VideoQueue.canManage(queueIds.size)) {
                     Text(VideoQueue.emptyText(queueIds.size))
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
+                    val queueListState522 = rememberLazyListState()
+                    LaunchedEffect(showQueue) { if (showQueue) { val t522 = QueueDrawerUi376.queueScrollTarget522(currentIndex, queueIds.size); if (t522 >= 0) queueListState522.scrollToItem(t522) } }
+                    LazyColumn(state = queueListState522, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(queueIds.indices.toList(), key = { it }) { idx ->
                             val isQueueCurrent376 = idx == currentIndex
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowAccessibilityLabel459(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')) }.padding(vertical = 6.dp)) {

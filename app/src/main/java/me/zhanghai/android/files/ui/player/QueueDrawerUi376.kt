@@ -43,6 +43,11 @@ object QueueDrawerUi376 {
     // Batch447 play mode menu selected state pure logic; matches track and sleep menu wording.
     fun modeMenuState447(selected: Boolean): String = if (selected) "已选中" else "未选中"
     fun modeMenuText447(label: String, selected: Boolean): String = if (selected) label + "  ✓" else label
+    // 第522批：队列/选集列表打开时滚动落点纯逻辑——两列表此前无 LazyListState，打开恒从首行起滚，
+    // 长队列当前曲在数十集之后须手动狂滑才见；此口径当前下标钳制后即落点（越界就近钳端），空队列回 -1 跳过滚动，
+    // 与目录 520 tocVisibleScrollTarget 同钳制口径（无筛选基集时位置即章号）。
+    fun queueScrollTarget522(currentIndex: Int, size: Int): Int =
+        if (size <= 0) -1 else currentIndex.coerceIn(0, size - 1)
     fun emptyLine376(size: Int): String = when {
         size <= 0 -> "队列为空，暂无可管理的视频。"
         size == 1 -> "当前队列只有正在播放的这一集，无法移除或调整顺序。"

@@ -8372,3 +8372,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：夜间反色与页面适应（415）、开关行读屏（448：每页单独适应/分页吸附/页码栏）、跳页闸与标签（379/388）、横滑门（332）、文本不可选提示分作用域（448）口径不变；开关钮 toggle 本体与枚举赋值均未动。保险箱静态一致性：设置面板为本地与保险箱 PDF 共用阅读器入口，保险箱 PDF 走内存解密，本批仅改步进钮可用性与枚举读屏，不触明文落盘口径。
 
 约束遵守：未新增字号/间距类微调设置项，未改档位集合、钳制界与持久化键；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch521PdfSettingsPanelUiTest 手工核算断言。
+
+## 第522批（1.10.409 / 564）：音频播放器播放列表 UI 复查修复
+
+图谱定位：graphify query 'audio player playlist queue current track list scroll'（135 节点）+ explain PlayerActivity（23 连接）+ query 'PlayerPlaylist playlist dialog queue list current index item title'（140 节点），定位 PlayerActivity 选集/连播队列两弹窗列表、QueueDrawerUi376（376 高亮/402 标记与读屏态/447 时长/459 行读屏名）与 VideoQueue 队列纯逻辑，再回源码核对两列表打开时的滚动状态与选集字号行步进钮。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（FLAG_SECURE、保险箱音频内存名不落盘、锁定时控件不可达）未触其安全逻辑。
+
+问题清单与修法：
+1. 播放列表打开不定位当前曲（PlayerActivity 选集与连播队列两 LazyColumn）：两列表此前无 LazyListState，打开恒从首行起滚，长队列（数十集）当前曲在列表深处须手动狂滑才见，与小说目录 520 已定位当前章的口径分叉。修法：新增 QueueDrawerUi376.queueScrollTarget522（当前下标钳制、空队列回 -1 跳过，与目录 tocVisibleScrollTarget520 同钳制口径），两列表接 rememberLazyListState 并在打开（showEpisodes/showQueue）时 scrollToItem 落点；行底高亮、标记、点按切换与移序/移除逻辑不变。
+2. 选集字号步进钮到端不禁用且读屏缺失（PlayerActivity 选集弹窗字号行）：－/＋钮恒可用、单字读屏只听符号，与漫画 519/小说 460 已收口口径分叉。修法：复用 ReaderPageLine.mangaStepIsMin/Max519（总量取 EpisodeFontSize.LABELS 真实大小 3）接 enabled 取反，读屏走 mangaStepButtonLabel519（选集字号减小/增大，当前档名，端点后缀已是最小/最大），档位持久化本体不变。
+
+核查合格未改动：行高亮（376）、当前标记按播放/暂停分档与行读屏态（402）、时长副行未知不冒充零与模式菜单（447）、行读屏全名（459）、随机下一首（497）、顶栏队列计数去重（242）、移序/移除/清空队列口径不变。保险箱静态一致性：播放列表为本地与保险箱音频/视频共用播放器入口，曲名仅内存态，本批仅改打开落点与字号步进钮可用性与读屏，不触明文落盘口径。
+
+约束遵守：未新增字号/间距类微调设置项（选集字号为既有档位，仅补端点态），未改队列顺序与切集逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch522AudioPlaylistUiTest 手工核算断言。
