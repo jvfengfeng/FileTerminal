@@ -68,6 +68,27 @@ object SleepTimer {
     // 第394批：菜单选中态无障碍纯逻辑（与轨道菜单第385批已选中/未选中同口径，倍速与睡眠两菜单共用）。
     fun menuStateDescription394(selected: Boolean): String = if (selected) "已选中" else "未选中"
 
+    // 第572批：定时关闭设定回执纯逻辑——菜单选档后中央提示此前仅回 label 本体（「定时15分钟」），
+    // 与其余动作回执同形（只报值不知已生效），且暂停中设定不立即计时（127 冻结口径）时提示与「已开始计时」预期相反；
+    // 此口径区分在播已计时（动作+全额剩余「…后关闭」）与暂停待计时（提示恢复播放后开始）与关闭/播完本集原样，
+    // 菜单 label 与按钮文案本体不变，调用方以 (value,isPaused) 消费。
+    fun sleepArmedHint572(value: Int, isPlaying: Boolean): String = when {
+        isTimedMinutes(value) && isPlaying -> label(value) + "，已开始计时，到时关闭播放"
+        isTimedMinutes(value) -> label(value) + "，暂停中，恢复播放后开始计时"
+        else -> label(value)
+    }
+
+    // 第572批：定时关闭剩余分钟行读屏纯逻辑——底栏钮可见文案 buttonText 分钟档报向上取整剩余分钟，
+    // 566 讲解名 sleepButtonDescription566 回静态档位名（-1 口径同 label），读屏聚焦钮只知档位不知真实剩余（播放中墙钟/暂停冻结 394）；
+    // 此口径由调用方以 displayRemainingMs394 实算剩余入参，讲解名在分钟档尾缀「，还剩 N 分钟」（向上取整同 buttonText、不足一分钟回不到 1 分钟不报 0 分钟误导），
+    // 关闭/播完本集/无剩余三态回 566 原讲解不加尾缀；562 状态与 566 本体不变。
+    fun sleepButtonDescription572(value: Int, remainingMs: Long): String {
+        val base572 = VideoSegmentLoop.sleepButtonDescription566(value)
+        if (!isTimedMinutes(value) || remainingMs < 0L) return base572
+        val mins572 = (remainingMs + 59_999L) / 60_000L
+        return if (mins572 <= 0L) base572 else base572 + "，还剩 " + mins572.toString() + " 分钟"
+    }
+
     fun buttonText(value: Int, remainingMs: Long): String = when {
         value == OFF -> "定时"
         isEndOfEpisode(value) -> "播完本集"

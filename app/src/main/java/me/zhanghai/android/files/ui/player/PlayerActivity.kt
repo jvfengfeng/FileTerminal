@@ -1601,7 +1601,8 @@ private fun PlayerRoot(
                         Box {
                             // 第562批：睡眠钮补开关态读屏（文案报剩余/关闭不变），与倍速钮526状态描述同分工
                             // 第566批：睡眠钮讲解名补参数归属「睡眠定时，<文案>」（562 状态描述不变），与设A/设B 同批收口
-                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }, modifier = Modifier.semantics { contentDescription = VideoSegmentLoop.sleepButtonDescription566(sleepOption); stateDescription = AudioPlaybackGuard.sleepButtonStateDescription562(sleepOption) }) {
+                            // 第572批：钮讲解名补真实剩余分钟尾缀（566 静态档位名为底，分钟档以 394 实算剩余尾缀还剩 N 分钟，562 状态不变）
+                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }, modifier = Modifier.semantics { contentDescription = SleepTimer.sleepButtonDescription572(sleepOption, SleepTimer.displayRemainingMs394(sleepDeadlineMs, sleepFrozenRemainingMs, player.isPlaying, System.currentTimeMillis())); stateDescription = AudioPlaybackGuard.sleepButtonStateDescription562(sleepOption) }) {
                                 // 第394批：暂停中按钮剩余读冻结值（与恢复重建截止同源），播放中读墙钟截止剩余
                                 Text(SleepTimer.buttonText(sleepOption, SleepTimer.displayRemainingMs394(sleepDeadlineMs, sleepFrozenRemainingMs, player.isPlaying, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
                             }
@@ -1619,7 +1620,8 @@ private fun PlayerRoot(
                                             if (SleepTimer.isTimedMinutes(value) && player.isPlaying) { sleepFrozenRemainingMs = -1L }
                                             sleepWasPlaying = player.isPlaying
                                             openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_SLEEP366, openMenu366)
-                                            hint = SleepTimer.label(value)
+                                            // 第572批：选档回执分在播已计时与暂停待计时（127 冻结口径下暂停设定不流逝），不再仅回档位名
+                                            hint = SleepTimer.sleepArmedHint572(value, player.isPlaying)
                                             touch()
                                         }
                                     )

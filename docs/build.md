@@ -8897,3 +8897,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 阅读区长按无选区无提示（PdfReaderRoot 的 AndroidView(PDFView) 阅读区）：阅读区本体无 semantics、无手势拦截，长按页面文字无选区无复制无任何反馈，读屏聚焦只得空白；用户须自行猜测要去翻设置面板底部小字才知为何不可选。修法：新增 PdfPageJump.pdfPageAreaContentDescription571（PDF 页面+作用域分档说明：保险箱回禁止提取句、本地回无接口句，与 448 同词不另造原因），阅读区 Modifier.semantics.contentDescription 消费之；仅语义说明不拦截手势，库本体双指/双击缩放、滑动翻页与 configurator 链路均不变，保险箱仍禁止提取（PdfTextCopy 门禁不变）。
 
 核查合格未改动：448 提示本体与开关态、PdfTextCopy canCopy/textToCopy 门禁（保险箱恒禁止、空文本不可复制、空白折叠规范化）、379 跳页入口与 388 页线状态、415 夜间文案、392 缩放手势库本体均不变（571 只给既有提示行补读屏整句、给阅读区补不可选说明语义）。保险箱静态联动：571 均为语义文案，不触 pdfBytes 解密字节与 fromBytes 内存口径、不新增剪贴板写入或明文临时文件（保险箱复制仍恒禁止），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch571PdfTextSelectUiTest 手工核算断言（提示行读屏整句两档、阅读区说明两档；并回归 448/PdfTextCopy/379/415）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第572批（1.10.459 / 614）：音频播放器定时关闭界面UI复查修复
+
+图谱定位：graphify query 'audio player sleep timer timed close SleepTimer AudioPlaybackGuard PlayerActivity MENU_SLEEP'（220 节点：SleepTimer/AudioPlaybackGuard/.sleepButtonStateDescription562()/.buttonText()/.displayRemainingMs394()/MENU_SLEEP 底栏钮与下拉菜单）+ 回源码逐行核对：菜单选档 onClick（L1610，设 sleepOption/冻结剩余/截止后 hint=label(value)）、底栏钮讲解名（L1604，566 静态档位名+562 开关态）、暂停冻结（127）、跨切歌重置（310）、到时暂停并清除（L1100）与播完本集停留（936/973）均已收口。再核对剩余缺口：选档回执仅回档位名「定时30分钟」，在播已计时与暂停待计时同文，暂停中设定（127 冻结不流逝）后提示与预期相反；底栏钮可见文案虽报实时剩余分钟（394 实算），566 讲解名却回静态档位名，读屏聚焦钮只知档位不知还剩多久。只修 2 个扎实问题，不动 55/127/310/394/562/566 既有本体，不与第566批（设A/B 与睡眠钮归属名）重复。
+
+问题清单与修法：
+1. 选档回执同文分不清已计时与待计时（睡眠菜单选档 onClick 的 hint）：分钟档选档后中央提示恒为 SleepTimer.label(value)（如「定时15分钟」），播放中已开始计时与暂停中尚未计时（恢复播放才重建截止）同文，用户以为暂停设定即已在走、到时不响必误判。修法：新增 SleepTimer.sleepArmedHint572（分钟档在播回「<label>，已开始计时，到时关闭播放」、暂停回「<label>，暂停中，恢复播放后开始计时」、关闭/播完本集/未知值回 label 本体原样），选档接线以 (value,player.isPlaying) 消费之；中央提示仍走 558 截断与读屏整句口径。
+2. 睡眠钮读屏只知档位不知剩余（底栏睡眠钮 contentDescription）：566 讲解名回静态「睡眠定时，定时15分钟」，底栏可见文案却报实时剩余（394：播放读墙钟截止、暂停读冻结剩余），读屏聚焦钮听不到还剩几分钟、须另行切菜单核对。修法：新增 SleepTimer.sleepButtonDescription572（以 566 静态档位名为底，分钟档以调用方 displayRemainingMs394 实算剩余为入参尾缀「，还剩 N 分钟」，向上取整同 buttonText、不足一分钟不报 0 分钟；关闭/播完本集/无剩余回 566 原讲解），底栏钮接线以同一实算剩余消费之；562 开关态、566 函数本体与菜单选中态（394）不变。
+
+核查合格未改动：55 label/buttonText 本体、127 暂停冻结/恢复重建/暂停设定不流逝 initialRemainingMs、310 跨切歌分钟档重置、394 displayRemainingMs394 剩余来源与菜单选中态、562 开关态、566 静态讲解名、到时清除（分钟到时暂停并清、播完本集停留并清）本体均不变（572 只给选档回执分计时态、给钮讲解名加剩余尾缀）。保险箱静态联动：572 均为回执文案与读屏拼装，不改变 sleepOption/截止/冻结三态与金钟口径、不触保险箱 DataSource 与锁定守卫、不新增落盘字段或明文临时文件（回执只在内存会话），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch572PlayerSleepTimerUiTest 手工核算断言（两态回执、剩余尾缀向上取整与三态原样；并回归 55/127/310/394/562/566）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
