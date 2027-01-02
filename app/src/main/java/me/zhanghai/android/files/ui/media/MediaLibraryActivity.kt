@@ -1838,7 +1838,7 @@ private fun GroupDetail(
                         GroupStats.groupDetailTitle426(group.name, GroupStats.Count(items.size, detailFinished)),
                         style = MaterialTheme.typography.titleMedium,
                         fontSize = GroupHeaderFontSize.spOf(groupHeaderFontSizeIndexDetail).sp,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = GroupStats.groupDetailTitleContentDescription540(group.name, GroupStats.Count(items.size, detailFinished)) },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2617,6 +2617,7 @@ private fun CoverWithBadge(
 private fun CardTitle(title: String, titleLines: Int = GridTitleLines.DEFAULT_LINES, titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX) {
     Text(
         text = title,
+        modifier = Modifier.semantics { contentDescription = CardInfoDedup.cardTitleContentDescription540(title) },
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
         fontSize = GridTitleFontSize.spOf(titleFontSizeIndex).sp,

@@ -29,6 +29,9 @@ object GroupStats {
         if (c.total <= 0) "共 0 项" else lineOf(c) + " · " + String.format(Locale.ROOT, "%d%%", percentOf(c))
 
     // B426_GROUP_CARD_LINE
+    // 第540批：分组详情头读屏纯逻辑——详情头 Text 经 groupDetailTitle426 拼「分组名（共 N 项 · 已读完 M）」单行省略，窄屏/长名时计数段常被截到折外且 Text 无整句读屏；
+    // 此口径读屏回同一整句（分组名 trim、空名回「分组」、计数与 lineOf/426 标题同源），视觉行不变（与 456/525 同为省略行补整句读屏）。
+    fun groupDetailTitleContentDescription540(name: String?, c: Count): String = groupDetailTitle426(name ?: "", c)
     fun groupCardLine426(c: Count): String = lineOf(c)
 
     // B426_GROUP_DETAIL_TITLE

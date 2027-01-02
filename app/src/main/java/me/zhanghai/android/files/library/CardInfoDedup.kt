@@ -75,6 +75,9 @@ object CardInfoDedup {
     // 无百分比文案（无进度或文案被门控收口）时手动已读完只在底部行补一段已读完（与收藏标记同行可辨），自动满百分不补（避免与收藏行重复报已读完百分）。
     // 第393批：分组详情卡标记行纯逻辑——组内卡此前只渲染标题备注大小最近打开，无收藏已读标记与进度行（进度数据仍可经筛选搜到但卡面不可见）；
     // 此口径仅在组内卡底行补收藏与手动已读完段（与主卡底行同文同序），不加进度条避免组内卡与主卡渲染分叉过大亦不重复百分比。
+    // 第540批：卡片标题读屏纯逻辑——CardTitle 按设置行数（1~3 行）省略截断且无整句读屏，长标题（如小说长书名）只剩可见行；
+    // 此口径标题为空回空串（调用方卡片整体点击已有覆盖，空标题不虚构文案），非空回 trim 整值。视觉行数/字号设置档不变，主卡/组内卡/继续卡同源。
+    fun cardTitleContentDescription540(title: String?): String = title?.trim().orEmpty()
     fun groupMarkLine393(favorite: Boolean, readFinished: Boolean): String {
         val parts = ArrayList<String>()
         if (favorite) parts.add("★ 收藏")

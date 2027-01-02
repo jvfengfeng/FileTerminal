@@ -8588,3 +8588,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：244 标题条数去重复、392 空态单显、457 副行状态段前置与 error 色（未知时间不染）、505 待清理谓词/日期缩短/空态谓词、彻底删除与清空确认弹窗（337 确认名、129 部分失败如实提示、480 出口清理）、恢复标题跟随（282）均不变。保险箱静态联动：回收站读屏只拼内存索引已有元数据（名/大小/时间），不解密 blob、不落明文；上锁清理与会话计数不变，弹窗本身不新增界面计数（沿用既有 VaultActivity 打开态）。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch539VaultTrashUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第540批（1.10.427 / 582）：媒体库详情页界面复查修复
+
+图谱定位：graphify query 'media library group detail page items grid'（1891 节点）+ explain MediaLibraryActivity（18 连接），定位 GroupDetail 详情面（详情头计数、添加内容/导出/重命名/删除操作行、设置档横滚行、GroupItemCard 组内卡）与共用 CardTitle/CoverWithBadge、GroupStats 426 计数同源，再回源码核对详情头与卡片标题的读屏。只修 2 个扎实问题，不与 426/393/517/525 重复。
+
+问题清单与修法：
+1. 分组详情头读屏只剩可见部分（GroupDetail 头行 Text）：标题经 groupDetailTitle426 拼「分组名（共 N 项 · 已读完 M）」单行省略，长名或窄屏时计数段常被截到折外且 Text 无整句读屏。修法：新增 GroupStats.groupDetailTitleContentDescription540（与 groupDetailTitle426 同源整句：空名回「分组」、名 trim、计数同 lineOf），详情头接 semantics { contentDescription }；视觉单行省略、五档设置字号与操作行不变。
+2. 书架卡标题读屏只剩可见行（共用 CardTitle，主卡/组内卡/继续卡同源）：标题按设置行数（GridTitleLines 1~3 行）省略截断且无整句读屏，长书名读屏只剩前几行，与 456/525 省略行补整句读屏分叉。修法：新增 CardInfoDedup.cardTitleContentDescription540（trim 整值、空回空串），CardTitle 接 semantics { contentDescription }；视觉行数/字号设置档、封面角标（121 既定深彩底）与 362 封面内不双报标题不变。
+
+核查合格未改动：426 卡片行/详情标题计数同源与空分组口径、393 组内卡标记行与进度行已读完三字、517 空态、525 筛选读屏、设置档横滚行 optionGroupLabel 读屏、作用域隔离（详情 items 按 keyScope 过滤、计数 scopedCounts）均不变。保险箱静态联动：详情头计数只数已过滤作用域条目，锁定时保险箱分组不进详情面（既有口径），本批仅补读屏、不解密不落盘，保险箱标题不外泄口径不变。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch540MediaGroupDetailUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
