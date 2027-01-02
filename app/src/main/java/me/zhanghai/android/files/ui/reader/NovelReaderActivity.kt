@@ -930,7 +930,8 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 color = palette.text.copy(alpha = 0.85f),
                                 fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 560.dp).align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                // 第565批：中央提示浮条补未截断读屏（引擎不可用/启动失败等关键句可见单行尾截、读屏不可达），可见省略与自清不变
+                                modifier = Modifier.widthIn(max = 560.dp).align(Alignment.BottomCenter).padding(bottom = NovelTopInfo.hintBottomPaddingDp(showSettings, novelSettingRowHeightDp, 520).dp).background(palette.background.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp).semantics { contentDescription = TtsPlaybackGuard.hintContentDescription565(hintText) }
                             )
                         } else if (autoScrollEnabled) {
                             Text(
@@ -1129,23 +1130,23 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("语速", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("语速").dp))
                                 // 第559批：语速慢/快钮至端禁用（端点判定见 TtsSettings.speechRateAtMin559/Max559，与第460批指数步进口径一致）
-                                TextButton(enabled = !TtsSettings.speechRateAtMin559(ttsSpeechRate), onClick = {
+                                TextButton(enabled = !TtsSettings.speechRateAtMin559(ttsSpeechRate), modifier = Modifier.semantics { contentDescription = TtsPlaybackGuard.speechRateStepDescription565(true, ttsSpeechRate) }, onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate - 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("慢", color = palette.text) }
                                 Text(TtsPlaybackGuard.speechRateLabel370(ttsSpeechRate), color = palette.text)
-                                TextButton(enabled = !TtsSettings.speechRateAtMax559(ttsSpeechRate), onClick = {
+                                TextButton(enabled = !TtsSettings.speechRateAtMax559(ttsSpeechRate), modifier = Modifier.semantics { contentDescription = TtsPlaybackGuard.speechRateStepDescription565(false, ttsSpeechRate) }, onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate + 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("快", color = palette.text) }
                                 Spacer(Modifier.width(12.dp))
                                 Text("音调", color = palette.text)
-                                TextButton(enabled = !TtsSettings.pitchAtMin559(ttsPitch), onClick = {
+                                TextButton(enabled = !TtsSettings.pitchAtMin559(ttsPitch), modifier = Modifier.semantics { contentDescription = TtsPlaybackGuard.pitchStepDescription565(true, ttsPitch) }, onClick = {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch - 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("低", color = palette.text) }
                                 Text(TtsPlaybackGuard.pitchLabel370(ttsPitch), color = palette.text)
-                                TextButton(enabled = !TtsSettings.pitchAtMax559(ttsPitch), onClick = {
+                                TextButton(enabled = !TtsSettings.pitchAtMax559(ttsPitch), modifier = Modifier.semantics { contentDescription = TtsPlaybackGuard.pitchStepDescription565(false, ttsPitch) }, onClick = {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch + 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("高", color = palette.text) }

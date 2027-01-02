@@ -8827,3 +8827,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 批量标签输入无上限撑高弹窗、已有标签行长串读屏只剩截断段（同一弹窗输入框与已有标签行）：输入框此前 onValueChange 直存 text，粘贴数千字时多行输入框撑高挤压弹窗按钮区；已有标签行经 VaultTags.commonTagsText341 截到 90 字加省略共 N 个，读屏只剩截断段、尾缀被当正文。修法：新增 BatchTags.clampTagInput564（上限 8x24+7=199，与保险箱 VaultTagUi377.clampTagInput377 同值，library 侧自持避免反向依赖）钳输入；新增 BatchTags.existingTagsContentDescription564：已有标签行 contentDescription 回规范化后全量井号串（至多 8 个、空回空），341 视觉截断不变。
 
 核查合格未改动：13 parseInput 分隔口径与 normalizeOne/normalizeAll 上限、289 renamed 改名合并、added/removed 并集差集本体、131 BatchEditReport.line 文案、单条 TagEditDialog 留空清空口径、377/524 保险箱侧门与钳长均不变（564 只给媒体库批量弹窗补无动作门、输入钳长与已有标签行读屏）。保险箱静态联动：媒体库批量标签作用域可含 v: 条目，564 门与钳长均为弹窗内可见文案与内存计数，不改变作用域隔离（keys 仍由调用方按作用域筛选）、不新增落盘字段、不解密 blob、不新增明文临时文件；已有标签读屏只回既有规范化标签文本本身（锁定时保险箱条目不在已选集内，行自然不显保险箱标签），不新增网络权限，数据向后兼容。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch564MediaBatchTagsUiTest 手工核算断言（两钮门空/非空、钳长 199 上限与恰限原样、已有标签读屏短串/长串全量/空回空；并回归 13/289/131/377）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第565批（1.10.452 / 607）：小说阅读器朗读TTS控制界面 UI 复查修复
+
+图谱定位：graphify query 'novel reader TTS text to speech control speechRate pitch voice NovelReaderActivity speak'（1107 节点）+ explain TtsPlaybackGuard（17 连接：decide/hintOf/speakAction、370 值标签、446 听书钮描述与状态及失败提示）/TtsSpeed（TtsSettings 档位钳制与 559 端点），定位顶栏听书钮（446 描述与状态已收口）、设置面板语速/音调行四步进钮与朗读定时行（395 选中态已收口）、底部中央 hintText 浮条。再回源码逐行核对：四步进钮 TextButton 无 contentDescription、中央浮条纯展示 Text 无 semantics，而 446 失败提示与 171 引擎不可用等关键长句正经此浮条呈现。只修 2 个扎实问题，不动 370/446/559/171 既有口径。
+
+问题清单与修法：
+1. 语速/音调步进钮读屏只播单字无归属（设置面板语速与音调行四步进钮）：慢/快/低/高四钮此前 TextButton 无 contentDescription，读屏只播单字钮文案，同行并排时靠视觉邻接分归属，读屏用户无法区分调的是语速还是音调、当前值多少；可见单字文案与 559 端点禁用本身正确。修法：新增 TtsPlaybackGuard.speechRateStepDescription565/pitchStepDescription565：钮 semantics.contentDescription 拼参数名加动作加当前值（如「调慢语速，当前 语速 1.00x」），值段与同行 370 标签同源同格式，可见文案与端点禁用不变。
+2. 中央短提示浮条无读屏、关键长句尾截不可达（底部 hintText 浮条）：引擎不可用（171）、朗读启动失败（446）、焦点丢失/拔出停朗读等关键提示全经此浮条以单行尾截显示，浮条此前为纯展示 Text 无 semantics，读屏用户既不能聚焦播报，长句后半（处理办法）视觉上也被截断。修法：新增 TtsPlaybackGuard.hintContentDescription565：浮条 semantics.contentDescription 回未截断整行（控制字符折单行空格、trim、空回空不渲染），可见单行省略、560dp 上限与 2.5 秒自清不变；文案均为程序固定句不含正文/文件名，保险箱小说共用同一浮条不新增展示面。
+
+核查合格未改动：446 speakButtonDescription446/speakStateDescription446 与 isSpeakButtonEnabled 门控、370 speechRateLabel370/pitchLabel370 值格式、559 四端点禁用、171 decide/hintOf 事件文案、395 朗读定时行选中态与 TtsSleepTimer 档位本体均不变（565 只补步进钮讲解名与中央浮条读屏）。保险箱静态联动：565 讲解名与浮条读屏只含参数值与既有固定提示句，不读正文、不解密 blob、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；语速/音调仍走既有 prefs 键。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch565NovelTtsControlUiTest 手工核算断言（四钮讲解名逐字与 370 值段同源、浮条读屏空/折空格/长句整行；并回归 370/446/559/171）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

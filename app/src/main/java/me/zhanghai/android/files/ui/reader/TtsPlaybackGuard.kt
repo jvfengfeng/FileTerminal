@@ -85,4 +85,20 @@ object TtsPlaybackGuard {
     // 第446批：朗读启动失败提示纯逻辑——旧口径本章切分为空或首块 speak 未成功时 speaking 恒假且无任何提示，界面看似点了听书无反应；此口径空章与启动失败分开提示，调用方后置到 hintText 浮条。
     fun startFailureHint446(emptyChapter: Boolean): String =
         if (emptyChapter) "本章无可朗读内容" else "朗读启动失败，请重试"
+
+    // 第565批：语速/音调步进钮讲解名纯逻辑——四钮此前 TextButton 无 contentDescription，读屏只播单字钮文案（慢/快/低/高），
+    // 在同行并排时归属全靠视觉邻接；此口径拼参数名加动作加当前值（值与同行 speechRateLabel370/pitchLabel370 同格式），
+    // 可见单字文案与 559 端点禁用不变（与 519 步进钮讲解、565 中央提示读屏同为钮/浮条缺口补法）。
+    fun speechRateStepDescription565(decrease: Boolean, rate: Float): String =
+        (if (decrease) "调慢语速，当前 " else "调快语速，当前 ") + speechRateLabel370(rate)
+
+    fun pitchStepDescription565(decrease: Boolean, pitch: Float): String =
+        (if (decrease) "调低音调，当前 " else "调高音调，当前 ") + pitchLabel370(pitch)
+
+    // 第565批：中央短提示浮条读屏纯逻辑——底部 hintText 浮条此前为纯展示 Text 无 semantics，朗读启动失败（446）/
+    // 引擎不可用（171）等关键提示只靠视觉单行尾截，长句读屏不可达且不可播报；此口径回未截断整行
+    // （控制字符折单行空格、trim、空回空不渲染），与可见单行省略和 2.5 秒自清不变；文案均为程序固定句不含正文/文件名。
+    fun hintContentDescription565(text: String?): String =
+        (text ?: "").replace(Regex("[\\r\\n\\t\\u0000-\\u001F\\u007F]+"), " ").trim()
+
 }
