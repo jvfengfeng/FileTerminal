@@ -200,6 +200,13 @@ object ImageViewerRules {
     fun largeImageScaleHint509(scale: Float): String = scaleHintText418(scale)
 
     fun largeImageShouldAllowPagerSwipe509(scale: Float): Boolean = shouldAllowPagerSwipe418(scale)
+
+    // 第536批：顶栏长标题读屏纯逻辑——标题经 ellipsizedTitle 截为24字保扩展（263/335），读屏只剩省略形；
+    // 此口径读屏回完整文件名（trim 整值），视觉截断不变（与 529/534/535 长行读屏同分工）。
+    fun titleContentDescription536(fileName: String?): String = fileName?.trim().orEmpty()
+    // 第536批：错误行读屏纯逻辑——错误文案经 errorShortText 截为80字入 maxLines=2 椭圆 TextView，
+    // 读屏只剩可见尾；此口径读屏回该行全文（trim），视觉两行省略不变。
+    fun errorContentDescription536(shortText: String?): String = shortText?.trim().orEmpty()
     // B435_DANGER_MENU_ORDER: overflow menu ids in display order. Sharing stays first and the
     // dangerous delete stays last, matching the menu XML orderInCategory intent, so menu code
     // can gate on this single source instead of relying on declaration order alone.

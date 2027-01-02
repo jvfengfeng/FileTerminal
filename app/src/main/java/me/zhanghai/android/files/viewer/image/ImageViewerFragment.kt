@@ -222,6 +222,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         val fileName = path.fileName.toString()
         // 第263批：长文件名标题截断口径收归 ImageViewerRules（门控与 24 字上限同源），防折行挤压副标题与右侧菜单；短名原样。
         requireActivity().title = ImageViewerRules.ellipsizedTitle(fileName)
+        binding.toolbar.contentDescription = ImageViewerRules.titleContentDescription536(fileName).ifEmpty { null }
         val size = paths.size
         // 第263批：副标题显隐同走纯逻辑（多于一张才显示页码计数，单张不设副标题）
         val subtitlePage435 = ImageViewerRules.subtitlePageAfterDelete509(ImageViewerRules.clampInitialIndex509(binding.viewPager.currentItem, size), size)

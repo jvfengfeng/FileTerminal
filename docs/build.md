@@ -8540,3 +8540,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：245 短名省名称行与长名保全名、338 行数分档（56/120/3行）、427 上级目录与 449 归档/链接目标中段截断本体、449 可点击行「可点击修改」读屏、145/507 大小与媒体标题去重、145 文件夹大小与占用分析同源、219 饱和累加与 316 内容计数均不变。保险箱静态联动：属性弹窗为本地文件详情（保险箱内文件经既有入口不走此弹窗的归档条目行口径不变），本批仅改四截断行读屏与整值承载，不触路径明文落盘。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch535FilePropertiesDetailUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第536批（1.10.423 / 578）：图片查看器信息面板界面复查修复
+
+图谱定位：graphify query 'image viewer info panel exif details metadata'（325 节点）+ explain ImageViewerRules（24 连接），定位顶栏信息面（ImageViewerFragment.updateTitle 标题 ellipsizedTitle 与副标题页码、263/335 截断保扩展、435/509 单张抑制）、单页三态（ImageViewerAdapter 加载进度/240 错误短文案错误行/图片可见）、倍率短提示（418/509 两路）与溢出菜单（374 分享在前删除殿后），再回源码核对标题与错误行的读屏接线。全图谱与源码均无独立图片信息面板（EXIF 详情走属性弹窗图像页，本批 535 已收口四截断行读屏），本批不虚构新面板、只修现有顶栏与错误行信息面毛病。只修 2 个扎实问题，不与 240/263/335/374/418/435/509 重复。
+
+问题清单与修法：
+1. 顶栏长标题读屏只剩截断名（ImageViewerFragment.updateTitle）：标题经 ellipsizedTitle 截为 24 字保扩展（263/335），Toolbar 无 contentDescription，长文件名读屏只剩省略形、完整文件名听不到，与 529/534/535 长行读屏回全文分叉。修法：新增 ImageViewerRules.titleContentDescription536（完整文件名 trim 整值），updateTitle 接 toolbar.contentDescription（空转 null）；视觉 24 字截断与副标题页码不变。
+2. 加载错误行读屏只剩两行可见尾（ImageViewerAdapter.showError 错误 TextView）：错误短文案（240 已截 80 字）入 maxLines=2 Ellipsis 的错误行，无 contentDescription，超长错误读屏只剩可见尾。修法：新增 errorContentDescription536（短文案全文 trim），showError 接 errorText.contentDescription（空转 null）；视觉两行省略、240 短文案口径与三态（509）不变。
+
+核查合格未改动：263/335 标题截断保扩展与 24 字上限、240 错误短文案（类名/路径末段/80 字截）、418/509 倍率提示与翻页门控两路、435/509 副标题页码单张抑制、374 菜单序与删除回收站口径、属性弹窗图像页 EXIF 字段均不变。保险箱静态联动：图片查看器本地路径与保险箱预览分流不变（保险箱预览走 VaultActivity 内存解码不经此顶栏），本批仅改本地查看器标题与错误行读屏。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch536ImageViewerInfoUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
