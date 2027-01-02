@@ -819,7 +819,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 DropdownMenuItem(text = { Text("加入分组") }, leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) }, onClick = { mangaTopMoreMenu = false; showGroups = true })
                             }
                         }
-                        IconButton(onClick = { showSettings = !showSettings }) {
+                        IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.semantics { selected = showSettings }) {
                             Icon(Icons.Filled.Settings, contentDescription = "阅读设置", tint = Color.White)
                         }
                     }
@@ -1092,10 +1092,11 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(MangaHighlightPages.bookmarkPageText396(bookmarkBaseText396, bookmarkIsCurrent396), style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // 第121批：AlertDialog 面（主题 surface）上次要文字改主题次要色，深色模式下原浅灰 BDBDBD 与浅色面融为一体（浅色模式不变浅灰、不改）；第396批：备注补单行省略防撑高行（摘要已截40字）
                             if (MangaBookmarkNote.summary(b.note).isNotEmpty()) Text(MangaBookmarkNote.summary(b.note), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val bookmarkTimeText461 = MangaHighlightPages.bookmarkTimeText461(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), bookmarkIsCurrent396)
+                            if (bookmarkTimeText461.isNotEmpty()) Text(bookmarkTimeText461, fontSize = MangaBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (MangaBookmarkNote.canEdit(key)) TextButton(onClick = { editingMangaBookmark = b }) { Text("备注") }
-                        TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
+                        TextButton(onClick = { MediaLibrary.removeMangaBookmark(key, b); bookmarkSeq++ }, modifier = Modifier.semantics { contentDescription = MangaHighlightPages.deleteBookmarkLabel461(b.pageIndex) }) { Text("删除", color = Color.Red) }
                     }
                 }
             }

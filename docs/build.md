@@ -7245,3 +7245,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch460NovelSettingsUiTest：步进端点两端口径（最小档、最大档、中间档、单档双端、总数非正、越界钳端点）、十二行真实档位总数 wiring 复核、开关态两态与第395批枚举读屏同词回归、面板行高改名后列宽64与旧行高52及长标签96回归。
 版本 1.10.347 (502)；未新增任何字号间距设置项，暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱正文与设置均不落明文新字段（面板行高改名仅界面标签、键名不变向后兼容）。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第461批 漫画阅读器书签与收藏页界面 UI 复查（1.10.348 / 503）
+
+问题清单（先用 graphify query/explain 定位 MangaReaderActivity 书签弹窗与顶栏收藏钮，通读 796至823行顶栏与 1080至1130行书签弹窗及 MangaHighlightPages 纯逻辑，再核）：
+1. 书签行删除钮读屏同文无法定位（MangaReaderActivity.kt 书签弹窗行，约1098行）：每行删除钮文案同为删除，读屏逐行只听删除无法区分所删页；备注钮同理曾无辨识但保险箱行无备注钮、本地行备注钮亦简文，删除为破坏性动作优先补页码辨识。
+2. 时间副行与页码标记双报同一当前态（同弹窗行约1095行）：页码行当前页前缀圆点（bookmarkPageText396）已报当前页，时间行又单占一行仅日期，与备注摘要各占一行使行高与尾按钮拥挤，且当前态在同一行两处重复出现。
+3. 设置面板打开态顶栏钮读屏无选中语义（顶栏设置钮约823行）：IconButton 仅 contentDescription 阅读设置，面板展开时读屏不报已选中，与小说阅读器设置钮已补 selected 语义（NovelReaderActivity 第881行）口径不一致；书签列表文字入口与行 selected 已完备不重复。
+4. 其余核查无真实问题不硬改：无独立收藏页缩略图网格（漫画收藏即书签页码加时间，MediaLibrary 媒体库封面走 MediaThumbnails 既有缩略图通道且保险箱上锁清缓存，不在本阅读器内另建缩略图列表）、空态文暂无书签点顶栏书签图标添加一处承载、行内页码与备注与时间均单行省略、删除走 removeMangaBookmark 按条目删除且点行跳转 restorePage 钳制（第396与432批）、备注仅本地可编且保险箱导出仅页码不含书名（MangaBookmarkNote 与导出发射器本批不动）、深浅色走 MaterialTheme.colorScheme 与 AlertDialog surface 无自绘低对比、设置面板步进至端保持可点已钳制（与小说面板第460批端点禁用口径不同但漫画设置行含模式与背景等枚举混排，端点禁用需逐行核档位总数易漏，本批不动设置步进）、顶栏收藏钮实心空心加文案双通道已可辨，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- MangaHighlightPages 新增 deleteBookmarkLabel461 纯逻辑：拼删除第 N 页书签（页码入参 0 基转 1 基、负值钳零），书签行删除钮补 Modifier.semantics contentDescription（文件已有 semantics 与 selected import，补 contentDescription 语义属性不新增文件外符号），视觉删除二字不变。
+- MangaHighlightPages 新增 bookmarkTimeText461 纯逻辑：当前页时间前加圆点标记、非当前原样、入参去首尾空格、空回空串。书签行时间行改调该函数并以非空守护渲染，空时间不占空行；页码行既有圆点标记与行 selected 语义保留，时间行不再重复单列裸日期。
+- 顶栏设置钮补 Modifier.semantics selected = showSettings，与小说设置钮同口径，面板开时读屏报已选中、关时未选中；钮图标与点击切换逻辑不变。
+- 书签字号与书签行高既有设置、跳转与删除与导出逻辑、保险箱仅页码纪律全部保留，本批不新增任何字号间距设置。
+
+单测新增 BmeBatch461MangaBookmarkUiTest：删除标签三例页码加两例负值钳零、时间标记六例（当前圆点、非当前原样、两态去空白、空与纯空白回空串）、第396批页码圆点与第432批当前页判定回归（含总页未知永不当前）。构造 MangaBookmark 已核参数表（pageIndex、totalPages、createdAt、note 默认）。
+版本 1.10.348 (503)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱漫画书签仍仅页码数字不落明文，无新持久化字段向后兼容。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

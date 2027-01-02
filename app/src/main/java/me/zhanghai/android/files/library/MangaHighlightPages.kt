@@ -59,6 +59,19 @@ object MangaHighlightPages {
         return list.filterNot { clampPage(it.pageIndex, it.totalPages) == page && (totalPages <= 0 || it.pageIndex < totalPages) }
     }
 
+    // 第461批：书签行删除钮读屏辨识纯逻辑——列表多行删除钮同文，读屏逐行只听删除无法定位所删页；
+    // 此口径拼页码后缀供 contentDescription 消费，无删钮的保险箱备注行同样适用，负页钳零防旧数据。
+    fun deleteBookmarkLabel461(pageIndex: Int): String = "删除第 " + (pageIndex.coerceAtLeast(0) + 1) + " 页书签"
+
+    // 第461批：书签行时间副行与当前页标记合并纯逻辑——原日期单与页码同行重复显示同一当前态，
+    // 与备注摘要各占一行使窄屏行尾按钮被挤；此口径当前页时间前加圆点标记、非当前原样，
+    // 时间串由调用方格式化传入（年内短格式），空时间串回空串不渲染空行。
+    fun bookmarkTimeText461(timeText: String, isCurrent: Boolean): String {
+        val trimmed461 = timeText.trim()
+        if (trimmed461.isEmpty()) return ""
+        return if (isCurrent) "● " + trimmed461 else trimmed461
+    }
+
     fun bookmarkPageText396(baseText: String, isCurrent: Boolean): String = if (isCurrent) "\u25cf " + baseText else baseText
 
     // B432_IS_CURRENT_BOOKMARK_PAGE
