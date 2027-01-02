@@ -149,6 +149,9 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             if ((idName411 == "title" || idName411 == "summary") && SettingValueRules.shouldEllipsizeRow504(v.text?.toString())) {
                 v.ellipsize = TextUtils.TruncateAt.END
                 v.isSingleLine = true
+                // 第541批：被省略的标题/摘要行补整值读屏（空白不覆盖既有读屏），视觉省略不变
+                val full541 = SettingValueRules.rowContentDescription541(v.text?.toString(), null)
+                if (full541.isNotEmpty()) v.contentDescription = full541
             }
         }
         if (v is android.view.ViewGroup) {

@@ -112,6 +112,18 @@ object SettingValueRules {
 
     // (4) 整屏单行省略门控：设置行标题与摘要均须省略（411 起只走外观刷新与 onResume 两条触发路径，
     //     列表项重绑后长路径可绕过；504 在视图创建后对整屏子树统一走此门控）。
+    // 第541批：设置行整句读屏纯逻辑——411/504 起标题与摘要单行省略，长路径/长摘要行视觉截断且 Preference 行无整句读屏；
+    // 此口径按「标题，摘要」拼读屏（各自 trim，单侧空只回另一侧、双空回空串），视觉省略不变（与 525/540 省略行补整句同分工）。
+    fun rowContentDescription541(title: String?, summary: String?): String {
+        val t541 = title?.trim().orEmpty()
+        val s541 = summary?.trim().orEmpty()
+        return when {
+            t541.isEmpty() && s541.isEmpty() -> ""
+            t541.isEmpty() -> s541
+            s541.isEmpty() -> t541
+            else -> t541 + "，" + s541
+        }
+    }
     fun shouldEllipsizeRow504(text: String?): Boolean = shouldEllipsizeSummary(text)
 
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */

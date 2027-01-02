@@ -40,6 +40,7 @@ class AboutFragment : Fragment() {
         val versionTitle: View = binding.versionTitleText
         val versionValue: String = getString(me.zhanghai.android.files.R.string.app_version)
         versionTitle.visibility = if (AboutInfoDedup.shouldShowVersionTitle(versionValue)) View.VISIBLE else View.GONE
+        binding.versionValueText.contentDescription = AboutInfoDedup.versionValueContentDescription541(getString(me.zhanghai.android.files.R.string.about_version_title), versionValue)
         binding.authorGitHubLayout.visibility = if (AboutInfoDedup.shouldShowAuthorRepoRow(true)) View.VISIBLE else View.GONE
         binding.gitHubLayout.setOnClickListener { startActivitySafe(GITHUB_URI.createViewIntent()) }
         binding.licensesLayout.setOnClickListener { LicensesDialogFragment.show(this) }

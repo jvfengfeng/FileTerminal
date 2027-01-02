@@ -8600,3 +8600,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：426 卡片行/详情标题计数同源与空分组口径、393 组内卡标记行与进度行已读完三字、517 空态、525 筛选读屏、设置档横滚行 optionGroupLabel 读屏、作用域隔离（详情 items 按 keyScope 过滤、计数 scopedCounts）均不变。保险箱静态联动：详情头计数只数已过滤作用域条目，锁定时保险箱分组不进详情面（既有口径），本批仅补读屏、不解密不落盘，保险箱标题不外泄口径不变。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch540MediaGroupDetailUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第541批（1.10.428 / 583）：设置页与关于页界面复查修复
+
+图谱定位：graphify query 'settings page about page preferences version'（463 节点）+ explain SettingsPreferenceFragment（19 连接），定位设置面（SettingsPreferenceFragment 外观/编码/自动上锁摘要刷新、ellipsizeIn411 整屏单行省略、SettingValueRules 411/433/504 纯逻辑）与关于面（AboutFragment 版本行与仓库行、AboutInfoDedup 258 去重与 455 许可头行、LicensesDialogExtensions 渲染），再回源码核对省略行与版本行的读屏。只修 2 个扎实问题，不与 239/258/411/433/455/504 重复。
+
+问题清单与修法：
+1. 设置行省略读屏只剩可见尾（SettingsPreferenceFragment.ellipsizeIn411）：411/504 起标题与摘要单行省略，长路径/长摘要视觉截断且行无整句读屏，读屏只剩可见部分。修法：新增 SettingValueRules.rowContentDescription541（标题，摘要拼读屏，单侧空只回另一侧、双空回空串），ellipsizeIn411 被省略行接整值 contentDescription（空白不覆盖）；视觉省略口径、411/504 触发路径不变。
+2. 关于页版本号裸读无标签（AboutFragment 版本副行 TextView）：258 起副行非空时标题隐藏只留版本号裸值，读屏只剩「1.10.428 (583)」数字串无标签，与同页其余行带标题读法分叉。修法：新增 AboutInfoDedup.versionValueContentDescription541（本地化标题由调用方传入，拼「标题，版本号」；版本号空回空串、标题空只回版本号），布局给副行补 id versionValueText，AboutFragment 接整句读屏；视觉只留版本号、258 标题显隐与仓库行去重不变。
+
+核查合格未改动：411 外观摘要生效态、504 主题色名/编码规范名/同义去摘要与整屏省略门控、433 自动上锁整句与风险注、239 黑色夜间开关可用性、455 许可头行三段与长 URL 断行、隐私政策行 gone 口径均不变。保险箱静态联动：自动上锁设置行摘要仍只报档位句、不读保险箱内容；关于页无保险箱条目，本批仅补读屏。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch541SettingsAboutUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
