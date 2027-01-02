@@ -941,7 +941,10 @@ object MediaLibrary {
             val resolvedTotal = if (total > 0) total else (progress[key]?.total ?: 0L)
             val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
             val nowMs = System.currentTimeMillis()
-            progress[key] = MediaProgress(key, type, memTitle, value, extra, nowMs, resolvedTotal)
+            // 第489批：新进度行以条目累计为冗余口径（第305批条目为准），此前在清进度/移除最近观看后
+            // 形成的新进度行 spentMs 恒 0，与条目 spentMs 双轨不一致（漫画页速、最近列表时长读进度行恒 0）。
+            val carriedSpent489 = libraryItems[key]?.spentMs?.coerceAtLeast(0L) ?: 0L
+            progress[key] = MediaProgress(key, type, memTitle, value, extra, nowMs, resolvedTotal, carriedSpent489)
             if (type == TYPE_VIDEO) {
                 recentWatched[key] = RecentWatchedEntry(key, memTitle, value.coerceAtLeast(0L), resolvedTotal, nowMs)
                 val kept = RecentWatched.sorted(recentWatched.values.toList())
@@ -1089,6 +1092,9 @@ object MediaLibrary {
     fun removeRecentWatched(key: String): Boolean = synchronized(lock) {
         if (recentWatched.remove(key) == null) return false
         progress.remove(key)
+        // 第489批：移除最近观看与清进度同口径回滚条目累计时长（日历按日累计不回滚，已发生时间不可抹），
+        // 否则重启由 progress 重建时专区已无此条、统计页条目时长却残留且与日历脱钩。
+        libraryItems[key]?.let { libraryItems[key] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked(); bump(); true
     }
 
@@ -1096,6 +1102,8 @@ object MediaLibrary {
         val keys = recentWatched.values.filter { keyScope(it.key) == scope }.map { it.key }
         if (keys.isEmpty()) return 0
         keys.forEach { recentWatched.remove(it); progress.remove(it) }
+        // 第489批：批量清最近观看同单条口径回滚条目累计时长（日历按日累计不回滚）
+        for (k489 in keys) libraryItems[k489]?.let { libraryItems[k489] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked(); bump(); keys.size
     }
 

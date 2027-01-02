@@ -7819,3 +7819,27 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 分组筛选基集与组内同口径（bug2 锁死）：分组条目不在未分组集（旧交恒空）、经分组基集搜索命中 n1；组内标签与收藏筛选同口径；移出分组后组为空且未分组集恢复含该条目。
 
 仍未覆盖及原因：Compose 界面 remember 键与 LazyGrid 渲染、真实旋转/进程重建恢复态需模拟器，本批以生产入口加纯逻辑往返对账互补；详情页分组基集修复以数据层同源子集对账锁死（界面基集取分组条目、未选仍取未分组的分支口径不变）。改动范围：NoteSearch.kt（占位标题不参与标题匹配）、MediaLibraryActivity.kt（分组筛选基集改取分组条目）、新增单测、版本递增至 1.10.375（530）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第489批 每日阅读时长与统计一致性复查（1.10.376 / 531）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「dailySpent spentMs reading time duration statistics CalendarUtils formatSpent clampSpentDelta wallClockSpent」（227 节点）命中 ReadingCalendar、SpentDaySplit、ViewerForegroundTime、MediaLibraryQuery.clampSpentDelta/wallClockSpentMs、MediaLibrary.spentMsOf/dailySpentForScope、MonthlyReadingReport；explain dailySpentSnapshot 确认其归一与单日钳制口径。以路径直读 MediaLibrary.addSpentMs/setProgress/clearProgress/removeRecentWatched/clearRecentWatched/clearRecent、ViewerTimeTracker、PlayerActivity 播放增量、ReadingCalendar、SpentDaySplit、LibraryBackupMerge、MediaLibraryOverviewCalc 与统计弹窗口径，并与第120/164/168/172/208/216/305/484/485批结论对账。
+
+排查清单（位置+问题，逐个核对八面）：
+1. setProgress 进度行累计双轨（真 bug 1）：setProgress 新建 MediaProgress 时 spentMs 恒用默认 0 而不携带条目累计，清进度/移除最近观看后形成的新进度行与条目 spentMs 不一致，漫画页速与最近列表读进度行恒 0（落盘后经第305批条目对齐自愈，但内存期与未重启窗口内双轨）。修法：新建进度行时 spentMs 取条目累计（钳非负），与 importBackupData 与第305批「条目为准」同源。
+2. removeRecentWatched 条目累计不回滚（真 bug 2）：该函数只删派生最近观看与进度，未同步回滚条目 spentMs，与 clearProgress/clearRecent 的第216批回滚口径不一致——移除后统计页与卡片仍显示累计时长，重启后专区已无此条而数值残留、与日历口径脱钩。修法：同 clearProgress 回滚条目累计为 0（日历按日累计不回滚，已发生时间不可抹）。
+3. clearRecentWatched 批量版同缺口（真 bug 3）：批量清最近观看只删派生与进度、不回滚条目累计，与单条两路径不一致。修法：批量同样逐条回滚条目累计。
+4. 每日累计与跨天面：addSpentMs 按 SpentDaySplit 回溯拆分跨天部分（第164批），总量与整批记今天一致；ReadingCalendar.normalize/accumulate 钳单日 24h、非法日期与非正值丢弃，dailySpentSnapshot/dailySpentForScope 同归一同钳。核查合格，仅单测锁死，不改。
+5. 暂停/后台/杀进程与时钟守卫面：ViewerForegroundTime 仅 STARTED 计时、ON_STOP 与 dispose 补尾差（第216批）；播放器仅 isPlaying 按位置增量除倍速记墙钟（wallClockSpentMs 回拖归零、异常倍速按 1 倍、单秒增量窗口外不入账）；addSpentMs 负增量归零、单次钳 60 秒防后台长挂虚增。核查合格，仅单测锁死，不改。
+6. 备份合并面（与第484批对账）：条目 spentMs 取较大、按日同日取较大异日并集、无条目幽灵 key 丢弃、进度行 spentMs 对齐条目，导入后条目与日历同源。核查合格，仅单测锁死，不改。
+7. 删除/移出与保险箱锁定面：单条/批量移出、purgeVaultKeys、removeEntriesCompletely 均同步删 dailySpent 与条目（统计无幽灵）；锁定态标题置占位但 spentMs 与日历数字保留、数值口径与解锁一致、不含标题明文。核查合格，仅单测锁死，不改。
+8. 统计页总数与分项面：MediaLibraryOverviewCalc 总数含未知类型条目、四类分项与总计同源计数（第120批既有口径，未知类型实际不可达）；MediaLibraryQuery.stats 累计时长与条目求和同源；月报与周汇总走同一 dailySpent 数字口径。核查合格，仅单测锁死，不改。
+
+新增单测 BmeBatch489DailySpentStatsConsistencyTest（Robolectric sdk 34，全程生产入口 init/addToLibrary/addSpentMs/spentMsOf/dailySpentSnapshot/dailySpentForScope/setProgress/getProgress/clearProgress/removeRecentWatched/clearRecentWatched/clearRecent/removeFromLibrary/importBackupData 与纯逻辑 ReadingCalendar/SpentDaySplit/MediaLibraryQuery/MediaLibraryOverviewCalc/MonthlyReadingReport/LibraryBackupMerge.merge；TestCipher 模拟 seal 与锁定回填）：
+1. 累计与每日同源：手工核算 10000 加 5000 加钳制 60000 等于 75000、负与 0 增量不虚增、未登记 key 只记日历不回写条目、落盘重启同源恢复。
+2. 跨天与守卫：墙钟倍速折算（10000 毫秒 2 倍速记 5000、回拖归零、异常倍速按 1 倍）、跨天回溯拆分（次日 00:00:05 记 10000 为今日 5000 加昨日 5000 手工核算）、非正增量与零时刻为空、非法日期丢弃单日钳 24h。
+3. 进度行携带与清进度口径（bug1 锁死）：setProgress 后进度行 spentMs 等于条目累计（10000 手工核算）、清进度条目回滚为 0 而日历保留 10000、清后新进度行从 0 同源再记账 4000。
+4. 移除最近观看回滚（bug2、bug3 锁死）：单条与批量移除后条目累计回滚为 0、日历保留（8000 与 11000 手工核算）、重启不复活、clearRecent 按类型清同口径（13000 手工核算）。
+5. 备份合并取大：同 key spentMs 取较大（9000 与 12000 双向手工核算）、按日同日取较大异日并集、幽灵 key 丢弃、生产入口导入后条目与日历同源。
+6. 删除与锁定与总览：移出后条目与日历同清归零；保险箱锁定标题占位而数值 5000 不变、解锁恢复；总览总数 3 含未知类型、四类分项和 2、总 spentMs 10000 与分项和 7000 手工核算；stats 与月报周汇总同源。
+
+仍未覆盖及原因：ViewerForegroundTime 的 Compose 生命周期计时与播放器真机倍速播放需模拟器，本批以生产入口加纯逻辑往返对账互补；真实杀进程瞬间未落账尾差由第216批补记口径与单测纯逻辑覆盖。改动范围：MediaLibrary.kt（setProgress 进度行携带条目累计、removeRecentWatched 与 clearRecentWatched 回滚条目累计）、新增单测、版本递增至 1.10.376（531）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
