@@ -75,6 +75,25 @@ object MangaHighlightPages {
     fun bookmarkPageText396(baseText: String, isCurrent: Boolean): String = if (isCurrent) "\u25cf " + baseText else baseText
 
     // B432_IS_CURRENT_BOOKMARK_PAGE
+    // 第538批：书签列表打开落点纯逻辑——列表此前无 LazyListState，打开恒从首条起滚，当前页书签埋深处不可见；
+    // 此口径与 isCurrentBookmarkPage432 同源：首个恢复页等于当前页（且原页在当前总页内）回其下标，无当前/空集/无总页回 -1。
+    fun bookmarkScrollTarget538(list: List<MangaBookmark>, currentPage: Int, currentTotalPages: Int): Int {
+        if (list.isEmpty() || currentTotalPages <= 0) return -1
+        return list.indexOfFirst { isCurrentBookmarkPage432(it, currentPage, currentTotalPages) }
+    }
+    // 第538批：书签行读屏纯逻辑——行内页行单行省略、备注摘要与时间行单行省略，Row 仅 selected 无完整读屏；
+    // 此口径读屏拼「完整页行（加当前页词）+ 备注摘要（非空时）+ 时间（非空时）」，视觉省略与圆点标记不变（与 531/537 行读屏同分工）。
+    fun bookmarkRowContentDescription538(basePageText: String?, noteSummary: String?, timeText: String?, isCurrent: Boolean): String {
+        val page538 = basePageText?.trim().orEmpty()
+        val note538 = noteSummary?.trim().orEmpty()
+        val time538 = timeText?.trim().orEmpty()
+        val head538 = if (isCurrent && page538.isNotEmpty()) page538 + "，当前页" else page538
+        val parts538 = ArrayList<String>()
+        if (head538.isNotEmpty()) parts538.add(head538)
+        if (note538.isNotEmpty()) parts538.add(note538)
+        if (time538.isNotEmpty()) parts538.add(time538)
+        return parts538.joinToString("，")
+    }
     fun isCurrentBookmarkPage432(b: MangaBookmark, currentPage: Int, currentTotalPages: Int): Boolean {
         if (currentTotalPages <= 0) return false
         val safeCurrent432 = currentPage.coerceIn(0, currentTotalPages - 1)

@@ -8564,3 +8564,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：101 字面量匹配与片段空白折叠偏移、MAX_RESULTS=200 上限截断语义、188 拼音组合不触发搜索、436 无命中关键词回显（含超 40 字截尾）、330 窄屏入口互斥、目录搜索（520/499 落点与读屏）均不变。保险箱静态联动：全文搜索仅对内存章节文本进行、片段不落盘（保险箱小说同样只在内存），本批仅改弹窗读屏与计数行同源拼串。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch537NovelFullTextSearchUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第538批（1.10.425 / 580）：漫画阅读器目录抽屉界面复查修复
+
+图谱定位：graphify query 'manga reader chapter drawer directory toc list'（1105 节点）+ explain MangaReaderRoot（173 连接，绝大多数为自身文件内部调用），回源码核对漫画顶栏入口与列表面。全图谱与源码均无独立目录抽屉：漫画无章节目录数据面（单册图片序列），顶栏「书签列表」钮（Icons.Filled.List）打开的 showMangaBookmarks 书签弹窗即本批列表面，MangaTocRowHeight 仅为行高设置档（519 已收口步进端点），本批不虚构新抽屉、只修现有书签列表面毛病。只修 2 个扎实问题，不与 396/432/461/519/528 重复。
+
+问题清单与修法：
+1. 书签弹窗无滚动落点（MangaReaderActivity 书签弹窗 LazyColumn）：列表此前无 LazyListState，打开恒从首条起滚，当前页书签埋在深处不可见、需手动长滑，与 531 PDF 大纲/书签打开落点分叉。修法：新增 MangaHighlightPages.bookmarkScrollTarget538（与 isCurrentBookmarkPage432 同源：首个恢复页等于当前页且原页在当前总页内回其下标，无当前命中/空集/无总页回 -1），弹窗加 rememberLazyListState + LaunchedEffect 打开 scrollToItem；无命中回 -1 时仍从首行起滚，视觉与行高设置（519）不变。
+2. 书签行完整读屏缺口（同弹窗行 Row）：此前仅 semantics { selected = 当前页 }，页行/备注摘要/时间行均单行省略无完整读屏，长备注只剩可见尾（删除钮 461 读屏已有）。修法：新增 bookmarkRowContentDescription538（完整页行加「，当前页」+ 备注摘要+时间拼串，各字段 trim、空白不拼、页行空时当前页词不单独成词），接同一 semantics 块 contentDescription；视觉省略、396 圆点当前标记、461 删除钮与时间行不变。
+
+核查合格未改动：396 页行圆点与当前判定、432 当前页判定（含钳制与越界）、461 删除钮读屏/时间行圆点、519 行高步进端点、528 跳转弹窗确认门均不变。保险箱联动：书签备注在保险箱条目恒空（MangaBookmarkNote 口径），本批读屏只拼已有摘要、不解密不落盘；上锁清理与缓存代次不变。书签标题「书签（N）」计数与列表同源（list.size）未动。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch538MangaBookmarkListUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.pager.HorizontalPager
@@ -1081,15 +1082,23 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
 
     if (showMangaBookmarks && book != null) {
         val list = remember(bookmarkSeq, showMangaBookmarks) { MediaLibrary.mangaBookmarksOf(key) }
+        val mangaBookmarkListState538 = rememberLazyListState()
+        LaunchedEffect(showMangaBookmarks, list) {
+            if (showMangaBookmarks) {
+                val t538 = MangaHighlightPages.bookmarkScrollTarget538(list, currentPage, pageCount)
+                if (t538 >= 0) mangaBookmarkListState538.scrollToItem(t538)
+            }
+        }
         AlertDialog(onDismissRequest = { showMangaBookmarks = false }, title = { Text("书签（${list.size}）") }, text = {
-            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
+            if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前页添加。") else LazyColumn(state = mangaBookmarkListState538, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(list, key = { it.pageIndex }) { b ->
                     val bookmarkRestoredPage396 = MangaHighlightPages.restorePage(b, pageCount)
                     val bookmarkIsCurrent396 = MangaHighlightPages.isCurrentBookmarkPage432(b, currentPage, pageCount)
                     val bookmarkBaseText396 = "第 ${bookmarkRestoredPage396 + 1} 页" + if (MangaHighlightPages.displayTotal(b, pageCount) > 0) " / 共 ${MangaHighlightPages.displayTotal(b, pageCount)} 页" else ""
+                    val bookmarkRowDesc538 = MangaHighlightPages.bookmarkRowContentDescription538(bookmarkBaseText396, MangaBookmarkNote.summary(b.note), java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(b.createdAt)), bookmarkIsCurrent396)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MangaBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable {
                         currentPage = bookmarkRestoredPage396; showMangaBookmarks = false
-                    }.semantics { selected = bookmarkIsCurrent396 }.padding(vertical = 8.dp)) {
+                    }.semantics { selected = bookmarkIsCurrent396; contentDescription = bookmarkRowDesc538 }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(MangaHighlightPages.bookmarkPageText396(bookmarkBaseText396, bookmarkIsCurrent396), style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = MangaBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // 第121批：AlertDialog 面（主题 surface）上次要文字改主题次要色，深色模式下原浅灰 BDBDBD 与浅色面融为一体（浅色模式不变浅灰、不改）；第396批：备注补单行省略防撑高行（摘要已截40字）
