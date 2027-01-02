@@ -7590,3 +7590,8 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 存储区守卫与失败清理（真 bug 回归面）：导出到 vault/、b/ 子目录与以点点段绕入的路径均被拒且失败原因明确、批量导出记 FAILED，守卫后 vault.json 与 index.bin 逐字节不变、目录与 blob 名录无新增明文；目标父为普通文件时文件夹导出明确失败不留半棵树、批量记 FAILED、会话完好且正常目标可恢复完整导出含空文件夹。
 
 仍未覆盖及原因：真实系统级不可写挂载（只读文件系统/权限弹窗撤销）与空间耗尽写中途满盘均需模拟器故障注入，Robolectric 沙箱不可靠复现，本批以普通文件顶替不可写父路径与既有空间预检逻辑（第130批）口径覆盖失败清理与上报；导出进度/取消（exportMany isCancelled 中途停止）为回调时序行为，已有批次覆盖进度逻辑，本批不重复规模化时序断言；SAFF 目录选取器与 Download 固定路径属界面环境面，生产入口层面由存储区守卫与编号不覆盖口径覆盖。改动范围：VaultManager 导出存储区守卫一处生产修复、新增上述单测、版本递增至 1.10.364（519）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+
+## CI #709 修复：第477批单测编译期泛型推断与空安全报错（未升版，仍 1.10.364 / 519）
+
+根因（测试代码编译错误，非生产 bug）：用图谱 query「BmeBatch477VaultSubtreeExportTest export listFiles emptyList」定位并通读上下文确认，CI 注解 207/294/300/349/356/389/390 行的「Not enough information to infer type variable T」全部出在空集后备的裸泛型上（期望值侧有显式 emptyList<File>/emptyList<String>，但实际值侧 safe-call 链的 Elvis 后备空集无上下文可推断，与 468 批 fail 类 Elvis 推断坑同类）；322 行「Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type File?」是 restoredOut.deleteRecursively() 收尾删除未做空断言。修法只改该测试文件：裸后备空集全部显式化为 emptyList<File>/emptyList<String>/emptySet<String>（名录快照变量另加 Set<String> 声明类型），两处 nullable File 收尾删除（folderOut/restoredOut，与 312 行同类一并修）补 !!.；其余文件夹实参已有 assertNotNull 前置口径不变。全部断言口径不变、未删任何断言，生产零改动。校验：逐行核对改动处括号/类型标注完整（裸空集残留为 0）、check_architecture.py 与 git diff --check 通过；本机无 Android SDK 未本地跑单测，待 CI 复验；graphify-out 不提交。

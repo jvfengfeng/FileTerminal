@@ -204,7 +204,7 @@ class BmeBatch477VaultSubtreeExportTest {
             }
             val emptyOut = File(rootOut, "empty477")
             assertTrue("空文件夹应保留为空目录", emptyOut.isDirectory)
-            assertEquals("空文件夹应无任何子项", emptyList<File>(), emptyOut.listFiles()?.toList() ?: emptyList())
+            assertEquals("空文件夹应无任何子项", emptyList<File>(), emptyOut.listFiles()?.toList() ?: emptyList<File>())
         } finally { outDir.deleteRecursively() }
     }
 
@@ -291,13 +291,13 @@ class BmeBatch477VaultSubtreeExportTest {
             assertTrue("keeper 入回收站应成功", VaultManager.delete(keeperId))
             VaultManager.consumeLastExportFailure()
             assertNull("回收站单文件导出应被拒", VaultManager.export(keeperId, outDir))
-            assertEquals("被拒导出不应在目标目录留下任何文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList())
+            assertEquals("被拒导出不应在目标目录留下任何文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList<String>())
             val summary = VaultManager.exportMany(listOf(keeperId), outDir)
             assertEquals("批量导出回收站节点应记失败 实际=" + summary.toString(), 0, summary.success)
             assertEquals("批量导出回收站节点 failedCount 应为 1 实际=" + summary.toString(), 1, summary.failedCount)
             assertEquals("批量导出回收站节点不应记跳过 实际=" + summary.toString(), 0, summary.skippedCount)
             assertEquals("失败明细应保留节点名", "keeper477.txt", summary.failed[0].name)
-            assertEquals("被拒批量导出不应留下任何文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList())
+            assertEquals("被拒批量导出不应留下任何文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList<String>())
             val rootChildren = VaultManager.listAllNodes().filter { it.parentId == tree.rootId }
             assertTrue("源树根应有活动子项 实际=" + rootChildren.map { it.name }.toString(), rootChildren.isNotEmpty())
             val victim = rootChildren.first { !it.isDirectory }
@@ -309,7 +309,7 @@ class BmeBatch477VaultSubtreeExportTest {
             for ((rel, bytes) in tree.baselines) {
                 if (rel != victimRel) assertFileSha("active-tree-" + rel, File(folderOut, rel), bytes)
             }
-            folderOut.deleteRecursively()
+            folderOut!!.deleteRecursively()
             assertTrue("整文件夹入回收站应成功", VaultManager.delete(tree.rootId))
             assertNull("回收站文件夹导出应被拒", VaultManager.export(tree.rootId, outDir))
             assertTrue("恢复文件夹应成功", VaultManager.restoreFromTrash(tree.rootId))
@@ -319,7 +319,7 @@ class BmeBatch477VaultSubtreeExportTest {
             for ((rel, bytes) in tree.baselines) {
                 assertFileSha("restored-tree-" + rel, File(restoredOut!!, rel), bytes)
             }
-            restoredOut.deleteRecursively()
+            restoredOut!!.deleteRecursively()
             assertTrue("keeper 恢复应成功", VaultManager.restoreFromTrash(keeperId))
             val keeperDir = newTempDir("batch477trashkeep")
             try {
@@ -346,14 +346,14 @@ class BmeBatch477VaultSubtreeExportTest {
             assertEquals("锁定态批量导出失败数应为 0 实际=" + summary.toString(), 0, summary.failedCount)
             assertEquals("锁定态批量导出应逐项记跳过 实际=" + summary.toString(), 2, summary.skippedCount)
             assertTrue("锁定态批量导出应置 lockedStopped 实际=" + summary.toString(), summary.lockedStopped)
-            assertEquals("锁定态拒绝不应产生任何明文文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList())
+            assertEquals("锁定态拒绝不应产生任何明文文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList<String>())
             assertFalse("错误暗码解锁应被拒", VaultManager.unlock(wrongPass))
             assertEquals("解锁失败原因应为 WRONG_PASSCODE", VaultUnlockError.WRONG_PASSCODE, VaultManager.lastUnlockError)
             assertNull("错误暗码后单文件导出仍应被拒", VaultManager.export(fileId, outDir))
             assertNull("错误暗码后文件夹导出仍应被拒", VaultManager.export(tree.rootId, outDir))
             val summary2 = VaultManager.exportMany(listOf(fileId), outDir)
             assertEquals("错误暗码后批量导出成功数应为 0 实际=" + summary2.toString(), 0, summary2.success)
-            assertEquals("错误暗码后拒绝不应产生任何明文文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList())
+            assertEquals("错误暗码后拒绝不应产生任何明文文件", emptyList<String>(), outDir.list()?.toList() ?: emptyList<String>())
             assertTrue("正确暗码解锁应成功", VaultManager.unlock(pass))
             val out = VaultManager.export(fileId, outDir)
             assertNotNull("解锁恢复后单文件导出应成功 failure=" + VaultManager.consumeLastExportFailure(), out)
@@ -373,8 +373,8 @@ class BmeBatch477VaultSubtreeExportTest {
         val fileId = importRootFile("vaultguard477.txt", fileBytes)
         val headerBefore = sha256Hex(File(vaultDir(), "vault.json").readBytes())
         val indexBefore = sha256Hex(File(vaultDir(), "index.bin").readBytes())
-        val vaultNamesBefore = vaultDir().list()?.toSet() ?: emptySet()
-        val blobNamesBefore = blobsDir().list()?.toSet() ?: emptySet()
+        val vaultNamesBefore: Set<String> = vaultDir().list()?.toSet() ?: emptySet<String>()
+        val blobNamesBefore: Set<String> = blobsDir().list()?.toSet() ?: emptySet<String>()
         VaultManager.consumeLastExportFailure()
         assertNull("导出目标为保险箱目录应被拒", VaultManager.export(fileId, vaultDir()))
         val reasonVault = VaultManager.consumeLastExportFailure()
@@ -386,8 +386,8 @@ class BmeBatch477VaultSubtreeExportTest {
         assertEquals("批量导出到保险箱目录应记失败 实际=" + manySummary.toString(), 1, manySummary.failedCount)
         assertEquals("守卫拒绝后 vault.json 应逐字节不变", headerBefore, sha256Hex(File(vaultDir(), "vault.json").readBytes()))
         assertEquals("守卫拒绝后 index.bin 应逐字节不变", indexBefore, sha256Hex(File(vaultDir(), "index.bin").readBytes()))
-        assertEquals("守卫拒绝后 vault 目录名录不应新增明文", vaultNamesBefore, vaultDir().list()?.toSet() ?: emptySet())
-        assertEquals("守卫拒绝后 blob 名录不应新增明文", blobNamesBefore, blobsDir().list()?.toSet() ?: emptySet())
+        assertEquals("守卫拒绝后 vault 目录名录不应新增明文", vaultNamesBefore, vaultDir().list()?.toSet() ?: emptySet<String>())
+        assertEquals("守卫拒绝后 blob 名录不应新增明文", blobNamesBefore, blobsDir().list()?.toSet() ?: emptySet<String>())
         val blocker = File.createTempFile("batch477block", ".file")
         val goodDir = newTempDir("batch477good")
         try {
