@@ -109,6 +109,15 @@ object FileListDisplayRules {
         return total464 > 0
     }
 
+    // 第533批：多选操作栏全选行显隐纯逻辑——菜单含全选行但 updateOverlayToolbar 仅在 pick 模式管其显隐，
+    // 普通多选恒显可点的全选行（已全选时再点无变化且无禁用态）；此口径已全选（选中数≥可选总数且总数>0）恒隐，
+    // 未全选/零条目显行（与行内全选钮禁用态同判），调用方以可选条目总数传入。
+    fun selectAllRowVisible533(selectedCount: Int, selectableTotal: Int): Boolean =
+        selectableTotal <= 0 || selectedCount < selectableTotal
+    // 第533批：多选操作栏已选读屏纯逻辑——标题资源串为「已选 N 项文件」视觉长串，读屏经 toolbar contentDescription 现仅回「已选 N」；
+    // 此口径读屏补项数语义（与底栏粘贴 464 待粘贴 N 项同分工，负值钳零），视觉标题资源串不变。
+    fun selectTitleContentDescription533(count: Int): String =
+        "已选 " + count.coerceAtLeast(0).toString() + " 项"
     // 第389批：删除危险项纯逻辑——单项菜单与多选栏删除项图标是否走危险色由动作等值判定，
     // 供调用方在渲染删除项图标时取主题 error 色 tint，其余动作恒普通色不变。
     fun isDangerousAction389(actionId: Int, deleteActionId: Int): Boolean = actionId == deleteActionId

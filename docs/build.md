@@ -8504,3 +8504,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：497 .lrc 候选与保险箱不扫描守卫、SubtitleTextCodec BOM/严格UTF-8/GBK/Latin-1 解码与不可读/无cue双提示、SubtitleSearch 解析（119 坏 cue 钳制、324 分数位与延迟定位、MAX_RESULTS 上限）、结果计数行、字幕开关/延迟/字号与轨道菜单（402/465/518）均不变。保险箱静态联动：保险箱视频不加载外挂字幕、无法搜索提示不变，本批仅改搜索弹窗读屏与空态文案，不触明文搜索本体。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch532AudioLyricsUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第533批（1.10.420 / 575）：文件列表多选操作栏界面复查修复
+
+图谱定位：graphify query 'file list multi select action bar selection toolbar'（889 节点）+ explain SelectionLiveData（15 连接，多为权限弹窗干扰项），定位多选操作栏 updateOverlayToolbar（pick 分支管全选行显隐、普通分支管 cut/copy/delete/archive/zip/encrypt 显隐与删除 389 error 染）、行内全选钮 selectAllEnabled464、菜单资源 file_list_select/file_list_pick（select_all 为溢出行）与底栏粘贴独立 bottomActionMode（464 已收口），再回源码核对普通分支对 action_select_all 与工具栏读屏的接线缺口。只修 2 个扎实问题，不与 389/464/357 重复。
+
+问题清单与修法：
+1. 普通多选操作栏「全选」行已全选时仍恒显可点（FileListFragment.updateOverlayToolbar 普通分支）：菜单资源含 action_select_all 溢出行，但普通分支仅管 cut/copy/delete/archive/zip/encrypt 显隐，从未管 action_select_all，已全选时再点无变化且无禁用态，与 pick 分支（按 allowMultiple 管显隐）及行内全选钮 464 禁用态分叉。修法：新增 FileListDisplayRules.selectAllRowVisible533（选中数<可选总数或总数≤0 显行、已选≥总数且总数>0 隐行），普通分支全选行接该口径（可选总数以 adapter.itemCount 为准）；点击本体 selectAllFiles 不变，pick 分支口径不变。
+2. 已选计数读屏缺「项」语义（同函数 pick/普通两分支 overlayToolbar.contentDescription）：视觉标题为资源串「已选 N 项文件」，读屏现走 389 回「已选 N」裸数，与底栏粘贴 464「待粘贴 N 项」分工分叉。修法：新增 selectTitleContentDescription533（「已选 N 项」、负钳零），两分支读屏改走新口径；视觉标题资源串与 389 旧函数保留不变。
+
+核查合格未改动：cut/copy 图标与标题三态（归档打开 extracts）、delete 389 error 染与只读显隐、archive/zip/encrypt 显隐门、底栏粘贴 bottomActionMode 独立面（357/464 已收口）、523 空态重算均不变。保险箱静态联动：普通多选菜单本体与保险箱文件选择口径不变，本批仅改全选行显隐与读屏描述。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch533FileListSelectBarUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

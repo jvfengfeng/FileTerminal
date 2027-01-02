@@ -1232,13 +1232,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val pickOptions = viewModel.pickOptions
         if (pickOptions != null) {
             overlayActionMode.title = getString(R.string.file_list_select_title_format, files.size)
-            binding.overlayToolbar.contentDescription = FileListDisplayRules.selectTitleContentDescription389(files.size)
+            binding.overlayToolbar.contentDescription = FileListDisplayRules.selectTitleContentDescription533(files.size)
             overlayActionMode.setMenuResource(R.menu.file_list_pick)
             val menu = overlayActionMode.menu
             menu.findItem(R.id.action_select_all).isVisible = pickOptions.allowMultiple
         } else {
             overlayActionMode.title = getString(R.string.file_list_select_title_format, files.size)
-            binding.overlayToolbar.contentDescription = FileListDisplayRules.selectTitleContentDescription389(files.size)
+            binding.overlayToolbar.contentDescription = FileListDisplayRules.selectTitleContentDescription533(files.size)
             overlayActionMode.setMenuResource(R.menu.file_list_select)
             val menu = overlayActionMode.menu
             val isAnyFileReadOnly = files.any { it.path.fileSystem.isReadOnly }
@@ -1267,6 +1267,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_zip).isVisible = !isCurrentPathReadOnly
             val areAllFilesLocal = files.all { it.path.isLinuxPath }
             menu.findItem(R.id.action_encrypt).isVisible = !isAnyFileReadOnly && areAllFilesLocal
+            // 第533批：已全选时隐全选行（纯逻辑同源，可选总数以适配器条目数为准）
+            menu.findItem(R.id.action_select_all).isVisible = FileListDisplayRules.selectAllRowVisible533(files.size, adapter.itemCount)
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
