@@ -240,7 +240,7 @@ class BmeBatch491GroupManagementConsistencyTest {
         Thread.sleep(2L)
         val gc = MediaLibrary.createGroup(MediaLibrary.TYPE_NOVEL, "乙组491", MediaLibrary.SCOPE_LOCAL)!!
         assertEquals(listOf(ga.id, gb.id, gc.id), MediaLibrary.groups(MediaLibrary.TYPE_NOVEL, MediaLibrary.SCOPE_LOCAL).map { it.id })
-        assertTrue(MediaLibrary.addToGroup(ga.id, listOf("f:/o491.txt")))
+        assertEquals(1, MediaLibrary.addToGroup(ga.id, listOf("f:/o491.txt")))
         flushAndWait()
         // 重启恢复：顺序、成员、作用域三者原样（手工核算）
         MediaLibrary.init(context)
