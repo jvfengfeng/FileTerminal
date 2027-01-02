@@ -12,6 +12,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -286,7 +287,7 @@ class BmeBatch483IngestCancelConsistencyTest {
             val resHolder = arrayOfNulls<IngestResult>(1)
             val errHolder = arrayOfNulls<Throwable>(1)
             val worker = Thread {
-                try { resHolder[0] = VaultManager.ingest(listOf(bigSrc)) } catch (t: Throwable) { errorHolder[0] = t }
+                try { resHolder[0] = VaultManager.ingest(listOf(bigSrc)) } catch (t: Throwable) { errHolder[0] = t }
             }
             worker.start()
             var sawProgress = false
