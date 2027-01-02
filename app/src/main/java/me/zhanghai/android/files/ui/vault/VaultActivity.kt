@@ -682,7 +682,7 @@ private fun VaultBrowserScreen(
             }
             backupBusyText = null
             when (result) {
-                is VaultManager.BackupExportResult.Success -> snackbarHostState.showSnackbar(VaultBackupRules.exportSuccessText437(result.file.name))
+                is VaultManager.BackupExportResult.Success -> snackbarHostState.showSnackbar(VaultBackupRules.exportSuccessText508(result.file.name, result.fileCount, result.totalBytes))
                 is VaultManager.BackupExportResult.Failed -> snackbarHostState.showSnackbar(VaultBackupRules.displayFailure341(result.message))
                 VaultManager.BackupExportResult.Cancelled -> snackbarHostState.showSnackbar(VaultBackupRules.backupCancelledText437("export"))
             }
@@ -2093,7 +2093,7 @@ private fun VaultBrowserScreen(
                 // 第256批：标题已报导入加密备份，正文不再重复校验通过与源名，只留覆盖与回滚说明
                 Text(
                     VaultBackupRules.importConfirmBodyText() +
-                        (manifest?.let { VaultBackupRules.importConfirmFooter437(if (it.exportedAtMs > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs)) else "", it.files.size) } ?: ""),
+                        (manifest?.let { VaultBackupRules.importConfirmFooter437(if (it.exportedAtMs > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs)) else "", it.files.size) + VaultBackupRules.importConfirmSizeLine508(it.files) } ?: ""),
                     maxLines = 5, overflow = TextOverflow.Ellipsis
                 )
             },
@@ -2127,7 +2127,7 @@ private fun VaultBrowserScreen(
                             }
                         }
                     }
-                }) { Text("确认导入", color = if (VaultBackupRules.isDangerousConfirm437("import")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+                }) { Text("确认导入", color = if (VaultBackupRules.isDangerousConfirm508("import")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             },
             dismissButton = { TextButton(onClick = { showImportConfirm = false; pendingImportManifest = null; pendingImportFile?.let { f -> runCatching { f.delete() } }; pendingImportFile = null }) { Text("取消") } }
         )

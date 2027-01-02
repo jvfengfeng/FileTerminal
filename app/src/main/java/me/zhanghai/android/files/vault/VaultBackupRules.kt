@@ -285,6 +285,55 @@ object VaultBackupRules {
     // 导出/导入确认动词钮保持默认色（导入覆盖已有自动回滚兜底，非不可恢复删除）。
     fun isDangerousConfirm437(action: String?): Boolean = action == "deleteRollback"
 
+
+    // 第508批：导出成功文案纯逻辑——旧 exportSuccessText437 只报文件名，468 曾出现空备份被报成功，
+    // 用户无法从提示区分「导出成功」与空包，且发型工具条导出不报大小条目数、备份导出反而不报。口径：成功句带
+    // 真实写出文件数（manifest 清单数，不含清单自身共+1 条 entry）与总大小（manifest.totalSizeBytes）；
+    // 名仍走 437 的 48 字中段省略；大小非正按「0 B」，条目非正按 0；与 437 仅文件名入参的重载并存不改旧口径。
+    fun exportSuccessText508(fileName: String?, fileCount: Int, totalBytes: Long): String {
+        val raw508 = fileName?.trim().orEmpty()
+        val shown508 = if (raw508.length <= 48) raw508 else raw508.substring(0, 24) + "…" + raw508.substring(raw508.length - 23)
+        val count508 = fileCount.coerceAtLeast(0)
+        val size508 = if (totalBytes <= 0L) "0 B" else if (totalBytes < 1024L) totalBytes.toString() + " B" else {
+            val units508 = listOf("KB", "MB", "GB", "TB")
+            var v508 = totalBytes.toDouble()
+            var unit508 = "B"
+            for (u508 in units508) {
+                if (v508 < 1024.0) break
+                v508 /= 1024.0
+                unit508 = u508
+            }
+            String.format(Locale.ROOT, "%.1f %s", v508, unit508)
+        }
+        return "备份已导出到 Download/" + shown508 + "（" + count508 + " 个文件，" + size508 + "），请用原暗码妥善保管"
+    }
+
+    // 第508批：导入确认危险区分纯逻辑——覆盖导入「确认导入」钮旧口径走默认 primary 色，
+    // 与普通确认钮混同；现覆盖确认（会替换当前保险箱，虽有回滚兜底）也应与取消钮在颜色上区分。
+    // 口径：import 归危险动作（确认钮 error 色），deleteRollback 保持危险，export 普通确认。供界面与单测同源。
+    fun isDangerousConfirm508(action: String?): Boolean = action == "import" || action == "deleteRollback"
+
+    // 第508批：导入确认清单行纯逻辑——旧尾行只报导出时间与条目数，用户确认前看不到该备份的
+    // 密文条目数量级与总大小，无法在覆盖前核对「这份备份对不对」。口径：时间与文件数非正沿用
+    // 437 守卫回空行；blob 条目数与总大小从 manifest 同源派生（b/ 前缀计数、清单 size 求和非负钳），
+    // 拼成第二行「密文条目 N 个，内容总大小 X。」清单为空则只显时间文件行不显此行。
+    fun importConfirmSizeLine508(files: List<EntryInfo>?): String {
+        if (files.isNullOrEmpty()) return ""
+        val blobCount508 = files.count { it.path.startsWith(BLOBS_PREFIX) }
+        val total508 = totalSize(files)
+        val size508 = if (total508 <= 0L) "0 B" else if (total508 < 1024L) total508.toString() + " B" else {
+            val units508 = listOf("KB", "MB", "GB", "TB")
+            var v508 = total508.toDouble()
+            var unit508 = "B"
+            for (u508 in units508) {
+                if (v508 < 1024.0) break
+                v508 /= 1024.0
+                unit508 = u508
+            }
+            String.format(Locale.ROOT, "%.1f %s", v508, unit508)
+        }
+        return "\n密文条目 " + blobCount508 + " 个，内容总大小 " + size508 + "。"
+    }
     // ---- 极简 JSON 取值（与 TrashRules.JsonLite 同口径，不依赖 org.json，便于纯逻辑单测）----
     private class JsonLite(private val s: String) {
         private var i = 0

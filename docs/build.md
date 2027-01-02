@@ -8199,3 +8199,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：标题与名称行去重（245：短名相等省名称行、长名保留全名防截尾丢字）；父目录/归档文件/符号链接目标中截（427/449 中截共 56 字保头尾）与长值行数分档（338）防撑高；类型行去重（245：类型名等于扩展名或 MIME 只显一份）与文件大小口径（106：>900B 人读、<=900B 精确字节）、文件夹总量与占用分析同源（145，1024 进位）、饱和累加防回绕（219）；时间字段基本页只显最后修改时间、图片/视频页拍摄日期在次级页不与基本页同行重复；权限页所有者/组/模式/SELinux 上下文分行、模式数字模式双显（%1$s (%2$04o)）可分辨，449 可点击行无障碍描述不变；深浅色走 Material 主题与 TextInputLayout 浮动标签，无自绘颜色。保险箱静态联动一致性：属性弹窗唯一入口 FileListFragment.showPropertiesDialog（本地文件列表），保险箱文件走 VaultActivity 自有预览/菜单（不经本弹窗、无 Path/FileItem 入口），故锁定态不经本弹窗泄露名/路径明文，弹窗无 FLAG_SECURE 需求（与保险箱查看器分离）；改名刷新经 FileLiveData 的 PathObserverLiveData 观察路径变化重载（标题在弹窗创建时以 args.file.name 定格，改名后重开弹窗即新名，下拉刷新走 viewModel.reload 重载）不变。复制路径：属性行 TextInputLayout 文本框默认可选中复制（449 非点击行 setTextIsSelectable）是唯一复制面，无重复复制入口。
 
 约束遵守：未改持久化键与统计遍历策略（计数本体、符号链接跟随口径不变），未改排序与权限写入口；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch507FilePropertiesUiTest 手工核算断言。
+
+## 第508批（1.10.395 / 550）：保险箱备份导出/恢复界面 UI 复查修复
+
+图谱定位：graphify query 'vault backup export restore archive zip import overwrite'（61 节点）+ explain VaultBackup（Ambiguous，2 个同名节点需消歧）+ query 'backup progress result size entries count failed empty success restore format incompatible'（309 节点），定位 VaultBackupRules 的 manifest 与文案纯逻辑、VaultManager 的 exportEncryptedBackup/validateBackupZip/applyBackupImport 与 BackupExportResult/BackupImportResult/BackupApplyResult、VaultActivity 的导出确认/处理中/导入确认/回滚副本删除弹窗，再回源码逐项核对。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 导出完成提示不带真实计数，与468 空备份教训脱节（VaultActivity 成功出口）：旧成功句只报文件名，用户无从核对写出条目数与总大小（437 仅文件名口径），也区分不了空包。修法：新增 VaultBackupRules.exportSuccessText508，文件名仍走 437 的 48 字中段省略，新增清单文件数（BackupExportResult.fileCount，与 manifest 清单同源）与总大小（totalSizeBytes）拼入成功句；非正条目/大小钳 0/0 B。导出写盘本体（tmp 流持有、fd.sync、rename、取消删半成品）与空备份防护（468 往返口径）不变，不回退旧仅名句。
+2. 导入覆盖确认缺可核对维度（导入确认正文尾行）：旧尾行只报导出时间与文件数，覆盖前看不到密文条目数与总大小，无法核对这份备份。修法：新增 importConfirmSizeLine508，从 manifest 同源派生密文条目数（b/ 前缀）与内容总大小（清单 size 求和非负钳），拼在 437 时间行之后；空清单回空串不显行，时间/文件数非正的 437 守卫保留。
+3. 覆盖导入确认钮与普通确认无色差（导入确认「确认导入」钮）：旧口径走默认 primary 色，与取消钮同色系，分辨不清危险的覆盖替换。修法：新增 isDangerousConfirm508（import 与 deleteRollback 归危险走 error 色，导出普通确认不变），确认钮接线 error 色；删除回滚副本的既有红色路径不变。
+
+核查合格未改动：进度与完成提示不双显（忙碌弹窗在结果 Snackbar 前置 null、成功/失败/取消三态互斥单显）；校验失败透出真实类别（Problem 枚举标签 + 详情经 341 的 120 字首尾省略，清单损坏/格式不支持/头部不支持/大小与校验和不一致均有短句）；导入失败必带回滚说明与副本名，导入取消报已恢复（437 三任务取消句）；锁定态不泄露备份内标题（Validated 只带 manifest 与源名，无索引内容；导入确认只显时间、文件数、密文条目数与大小，不含任何文件名标题，源名走 cache 副本名不显原路径）；导出确认正文（密钥保管提醒）与开始导出钮不变，深浅色走 Material 主题色，备份忙碌弹窗 SecureOn 语义与无障碍进度标注不变；媒体库备份合并确认（BackupImportPreview 只报计数不读标题）与保险箱备份为两条独立链路口径各自成立，本批不动媒体库合并。
+
+约束遵守：未改 manifest 格式、校验比对口径与回滚恢复语义（含第468批空备份防护），未改持久化键；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch508BackupRestoreUiTest 手工核算断言。
