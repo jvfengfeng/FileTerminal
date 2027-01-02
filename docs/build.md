@@ -8907,3 +8907,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 睡眠钮读屏只知档位不知剩余（底栏睡眠钮 contentDescription）：566 讲解名回静态「睡眠定时，定时15分钟」，底栏可见文案却报实时剩余（394：播放读墙钟截止、暂停读冻结剩余），读屏聚焦钮听不到还剩几分钟、须另行切菜单核对。修法：新增 SleepTimer.sleepButtonDescription572（以 566 静态档位名为底，分钟档以调用方 displayRemainingMs394 实算剩余为入参尾缀「，还剩 N 分钟」，向上取整同 buttonText、不足一分钟不报 0 分钟；关闭/播完本集/无剩余回 566 原讲解），底栏钮接线以同一实算剩余消费之；562 开关态、566 函数本体与菜单选中态（394）不变。
 
 核查合格未改动：55 label/buttonText 本体、127 暂停冻结/恢复重建/暂停设定不流逝 initialRemainingMs、310 跨切歌分钟档重置、394 displayRemainingMs394 剩余来源与菜单选中态、562 开关态、566 静态讲解名、到时清除（分钟到时暂停并清、播完本集停留并清）本体均不变（572 只给选档回执分计时态、给钮讲解名加剩余尾缀）。保险箱静态联动：572 均为回执文案与读屏拼装，不改变 sleepOption/截止/冻结三态与金钟口径、不触保险箱 DataSource 与锁定守卫、不新增落盘字段或明文临时文件（回执只在内存会话），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch572PlayerSleepTimerUiTest 手工核算断言（两态回执、剩余尾缀向上取整与三态原样；并回归 55/127/310/394/562/566）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第573批（1.10.460 / 615）：保险箱文件预览界面 UI 复查修复
+
+图谱定位：graphify query 'vault file preview text image preview VaultActivity preview dialog zoom scroll'（253 节点：VaultActivity/PreviewScreen/VaultReader/.selection/LoadFeedback.previewStateLabel()）+ 回源码逐行核对：预览由 VaultBrowserScreen.previewNodeId 触发（图片进图片预览、文本进本文本预览，L1109），Scaffold 顶栏回退钮+CenterAlignedTopAppBar 标题（247 dialogTitleText 截断，完整名在正文区）、失败行（error 色）与两通道加载圈+状态文案、图片采样解码（≤2048、EXIF 校正）与文本 2MB 截断提示（其后正文置于 SelectionContainer，L2576）均已收口。再核对剩余缺口：文本正文被 SelectionContainer 包裹，长按可选文并经系统工具条复制到剪贴板，保险箱明文由此离开本应用进程，与小说侧 ParagraphCopy.canCopy 对保险箱恒 false、保险箱笔记仅导位置清单不含摘录的既有纪律自相矛盾（第733行注亦记「纯文本均为只读预览」）；图片 contentDescription 恒为裸文件名，与顶栏标题同显完整名（同文双报），读屏聚焦图片只得重复文件名不知为图片预览。只修 2 个扎实问题，不动 102/223/247/287/359 既有本体。
+
+问题清单与修法：
+1. 保险箱文本可长按选文复制离开本应用（PreviewScreen 文本正文 SelectionContainer）：选文浮动工具条仅经系统剪贴板外泄明文（与本应用「保险箱明文不出进程」纪律冲突，且小说侧同口径恒禁）。修法：新增 VaultPreviewRules.textPreviewSelectable573（恒 false 守卫口径），移除正文 SelectionContainer 包裹改纯只读 Text（垂直滚动/等宽 14sp 不变），容器以「保险箱文本预览，内容不可复制」语义标明；文件较大仅预览前 2MB 截断提示行与滚动口径不变，未来若加复制入口须经该守卫。
+2. 图片预览读屏讲解名与顶栏标题同文双报（PreviewScreen Image contentDescription=node.name）：读屏聚焦图片与读顶栏得同一完整文件名，无从得知这是图片预览面本身。修法：新增 VaultPreviewRules.imagePreviewDescription573（「图片预览：」+ DialogText.previewNameText 保扩展名截断，与 247/253/337 同口径，空名回空拼），Image contentDescription 改消费之；顶栏标题与采样解码/EXIF 链路不变，完整名仍由标题承载。
+
+核查合格未改动：102 预览状态文案（失败优先/图片解码中/文本解密中）、247 标题截断、^223 离开预览回收位图/^287 清理文本明文、文本 2MB 截断提示与 decodeText^124 UTF-16/GBK 回退、图片采样与 EXIF 校正、359 段落复制门本体均不变（573 只移除文本可选容器、改图片讲解名一处）。保险箱静态联动：573 不触解密字节与 Reader 内存口径、不新增剪贴板写入（反而收口外泄面）、不新增明文临时文件（位图/文本状态清理口径不变），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch573VaultPreviewUiTest 手工核算断言（恒不可选、图片讲解名短名/空名/长名保扩展名；并回归 102/247/253/337/359）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

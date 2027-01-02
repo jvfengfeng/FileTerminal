@@ -87,7 +87,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
@@ -2560,7 +2559,7 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
                 isImage && bitmap == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(LoadFeedback.previewStateLabel(false, true), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 isImage -> Image(
                     bitmap = bitmap!!.asImageBitmap(),
-                    contentDescription = node.name,
+                    contentDescription = VaultPreviewRules.imagePreviewDescription573(node.name),
                     modifier = Modifier.fillMaxSize()
                 )
                 text == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text(LoadFeedback.previewStateLabel(false, false), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -2573,7 +2572,8 @@ private fun PreviewScreen(node: VaultNode, onBack: () -> Unit) {
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
                     }
-                    SelectionContainer(modifier = Modifier.weight(1f)) {
+                    // 第573批：保险箱文本不得长按选文复制到剪贴板（与小说侧恒禁止口径同源），此函数恒 false 守卫容器选择
+                    Box(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { if (!VaultPreviewRules.textPreviewSelectable573()) contentDescription = "保险箱文本预览，内容不可复制" }) {
                         Text(
                             text = text!!,
                             modifier = Modifier
