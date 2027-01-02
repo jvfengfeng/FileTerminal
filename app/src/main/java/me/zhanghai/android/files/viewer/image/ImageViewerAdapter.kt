@@ -65,11 +65,16 @@ class ImageViewerAdapter(
         binding.largeImage.contentDescription = imageDesc578
         binding.progress.contentDescription = ImageViewerRules.loadingContentDescription578()
         // 第509批：大图缩放经同一门控上报倍率短提示与翻页开关（倍率口径见 ImageViewerRules.largeImageScaleHint509）
-        // 第588批CI修复：subsampling 3.10.0 的 OnStateChangedListener 只有 onCenterChanged/onScaleChanged 不存在
-        // （onScaleChanged 是 PhotoView 的回调名，509 误将其套到大图监听上致 override 落空）；
-        // 平移时中心点必变，以 onCenterChanged 为触发点上报当前 scale，保留 418/509 的倍数短显与翻页开关意图
+        // 第589批CI修复：subsampling 3.10.0 真实签名为 onScaleChanged(Float, Int origin) 与
+        // onCenterChanged(PointF, Int origin) 两参（官方 javadoc 核对）；509 写的三参 (Float,Float,Float)
+        // 与 588 的一参写法均匹配不到任何父方法而报 overrides nothing。现两回调同按真实两参签名 override，
+        // 缩放时以 newScale 上报、平移时以当前 scale 上报，418/509 倍数短显与翻页开关意图不变
         binding.largeImage.setOnStateChangedListener(object : com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.DefaultOnStateChangedListener() {
-            override fun onCenterChanged(newCenter: android.graphics.PointF) {
+            override fun onScaleChanged(newScale: Float, origin: Int) {
+                onScaleChanged418?.invoke(newScale)
+            }
+
+            override fun onCenterChanged(newCenter: android.graphics.PointF, origin: Int) {
                 onScaleChanged418?.invoke(binding.largeImage.scale)
             }
         })
