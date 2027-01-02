@@ -7419,3 +7419,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 3. 损坏与空文件透类别：7 字节截断 PK 头伪 EPUB 与 0 字节空 EPUB → 各 1 占位章、正文含「无法解析」类别不静默不抛裸异常；OPF 在但 spine 文档全缺的无章 EPUB → 1 占位章显（空）；0 字节空 TXT → 单占位章正文为空串不崩。
 
 仍未覆盖及原因：保险箱 v: 路径的 VaultManager 密文解密+代次缓存属仪器化层（本地 f: 已覆盖同一 EpubBook/TxtBook 解析层，见第467/468批口径）；阅读器 UI 渲染、TTS、进度恢复由第235/278/319/325等批纯逻辑与既有测试覆盖，本批不重复 UI 复查。改动范围：仅新增上述单测、递增版本至 1.10.356 (511) 与本记录；生产零改动，不新增设置/网络权限。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## 第470批 保险箱改暗码真实往返测试覆盖（1.10.357 / 512）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager changePasscode rewrapMasterKey unlock createVault passcode throttle backup export import」命中 VaultManager.kt L58、`ChangePasscodeDialog()`（VaultActivity.kt L2678）、`VaultHeader.rewrapMasterKey`（L67）、`UnlockThrottle`、`PasscodeInputRules`、`BackupImportPreview`；explain VaultManager（Degree 11，改密入口未在其 connections 显形，以源码为准）。通读确认：changePasscode（VaultManager.kt L554，synchronized(lock) 内：节流检查→长度/同旧纯校验（不触盘不计节流）→unwrap 验旧暗码（错计节流、与解锁同一计数，回 WRONG_OLD_PASSCODE）→同主密钥新 salt 重包裹→writeAtomically 原子换头；写失败旧头完好；成功后内存 header 同步替换、会话保持解锁、清节流）、unlock L607（节流→unwrap→SUCCESS 清节流）、PasscodeChange.MIN_LENGTH=6 与 VaultManager.MIN_PASSCODE_LENGTH=6 一致；备份为密文包、包内 vault.json 主密钥由备份当时暗码包裹，改密只重包裹当前头、不回写既有备份文件，故改密前备份改密后导入仍须用备份当时旧暗码（既定设计口径）。
+
+新增单测 BmeBatch470ChangePasscodeRoundTripTest（Robolectric sdk 34，全程生产入口真实建箱 init/createVault/ingest/changePasscode/lock/unlock/export/备份导出校验导入）：
+1. 建箱存样本（标题标记 SAMPLE_SECRET_TITLE_470、5000 字节 B 标记）→changePasscode 成功且会话保持解锁；落盘头部已换、index.bin 与单 blob 密文逐字节不变；新头以新暗码能 unwrap、旧暗码 unwrap 为 null；锁定后旧暗码 unlock 被拒（WRONG_PASSCODE、无节点泄漏），新暗码解锁成功、导出样本与样本逐字节一致（SHA-256 对账）。
+2. 当前暗码填错：changePasscode 回 WRONG_OLD_PASSCODE（计 1 次节流，FREE_FAILURES=3 内无退避），头部与 index.bin 逐字节不变、会话仍解锁；原暗码锁定重解锁成功且样本不变；候选新暗码锁定后 unlock 被拒（WRONG_PASSCODE）。
+3. 改密前备份改密后导入：改密前导出备份，备份头以备份当时旧暗码可 unwrap、新暗码不可；changePasscode 成功后备份文件内头部仍由旧暗码包裹不变（不回写）；validate+apply 双重 SHA-256 通过、恢复锁定态；恢复后头部新暗码 unwrap 为 null、旧暗码可 unwrap，完整 unlock 用新暗码被拒（WRONG_PASSCODE、无泄漏），恢复后 index.bin/blob 与备份条目及改密前逐字节一致（与第468批同口径：apply 后完整 unlock 成功不在 JVM 层作门，Robolectric renameTo 影子语义假阴由仪器化覆盖；头部解包证据链完整）。
+4. 规则拒绝不触盘：新暗码 5 位与空回 NEW_TOO_SHORT、同旧回 SAME_AS_OLD，头部逐字节不变；恰 6 位新暗码放行 SUCCESS 且可解锁（下限 6 位既定口径）。
+
+结论：未发现真 bug，生产代码零改动；改密链路（重包裹同主密钥、旧头原子保留、节流同计数）与备份口径均与设计一致。仍未覆盖：applyBackupImport 后的完整 unlock 成功路径属仪器化层（见第468批口径）；改密对话框 UI 渲染由第275批纯逻辑与既有测试覆盖，本批不重复 UI 复查。改动范围：仅新增上述单测、递增版本至 1.10.357 (512) 与本记录；不新增设置/网络权限，暗码下限 6 位与节流保留。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK（wrapper 下载 SSL 失败），以静态通读 + CI testDebugUnitTest 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
