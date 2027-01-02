@@ -201,6 +201,21 @@ object MediaLibrary {
                 val orphan = f.name.endsWith(".tmp") || CoverFileNames.isOrphanCoverFileName(f.name, live)
                 if (orphan) f.delete()
             }
+            // 第487批：与孤儿文件清理对偶的记录侧自愈——封面文件缺失（备份恢复后记录指向不存在文件、
+            // 外部清缓存删图等）时 customCoverFile 只回 null 走自动封面、悬空记录却永久留在库文件里反复携带；
+            // 启动时逐条核对实存，缺失即清记录并落盘（存活封面逐值不动，锁定态只动文件名指针不涉内容）。
+            synchronized(lock) {
+                var healed487 = false
+                for (healKey487 in libraryItems.keys.toList()) {
+                    val healItem487 = libraryItems[healKey487] ?: continue
+                    val healName487 = healItem487.customCover
+                    if (healName487 != null && !File(dir, healName487.substringAfterLast('/')).isFile) {
+                        libraryItems[healKey487] = healItem487.copy(customCover = null)
+                        healed487 = true
+                    }
+                }
+                if (healed487) { scheduleSaveLocked(); bump() }
+            }
         }
     }
 
@@ -722,7 +737,10 @@ object MediaLibrary {
             EntryRemovalCleanup.migrateDailySpent(dailySpent, oldKey, newKey).let { returned -> dailySpent.clear(); for ((k, inner) in returned) dailySpent[k] = inner.toMutableMap() }
             libraryItems.remove(oldKey)?.let { item ->
                 oldCover = item.customCover
-                libraryItems[newKey] = item.copy(key = newKey, title = retitle(item.title))
+                // 第487批：迁移时保留旧名仅供锁外文件改名取源；记录同步改写为新键派生名，
+                // 否则记录仍指向已改名的旧文件名，customCoverFile 恒缺失回退自动封面，封面永久失效。
+                val migratedCover487 = if (item.customCover != null) coverFileName(newKey) else null
+                libraryItems[newKey] = item.copy(key = newKey, title = retitle(item.title), customCover = migratedCover487)
             }
             progress.remove(oldKey)?.let { prog -> progress[newKey] = prog.copy(key = newKey, title = retitle(prog.title)) }
             titles.remove(oldKey)?.let { title -> titles[newKey] = retitle(title) }
@@ -1366,6 +1384,19 @@ object MediaLibrary {
         // 仅清「本次新导入」保险箱条目的密文残留（其标题本就为空/占位，解锁后回填）；已有条目密文保留以便恢复
         val previousKeys = current.items.map { it.key }.toSet()
         for (item in merged.items) if (isVaultKey(item.key) && item.key !in previousKeys) vaultTitleCipher.remove(item.key)
+        // 第487批：备份导入自愈——导入条目（本地为主，保险箱导出恒脱敏）可携带指向本机不存在的封面文件名，
+        // 此前记录永久悬空、customCoverFile 恒回 null 走自动封面但记录与落盘指针永不清除；
+        // 合并完成后逐条核对封面文件实存，缺失即清记录回退自动封面（与 init 启动自愈同口径）。
+        val coversDir487 = coversDir()
+        if (coversDir487 != null) {
+            val missingCoverKeys487 = libraryItems.values.mapNotNull { cur487 ->
+                val coverName487 = cur487.customCover
+                if (coverName487 != null && !File(coversDir487, coverName487.substringAfterLast('/')).isFile) cur487.key else null
+            }
+            for (missingKey487 in missingCoverKeys487) {
+                libraryItems[missingKey487]?.let { cur487 -> libraryItems[missingKey487] = cur487.copy(customCover = null) }
+            }
+        }
         scheduleSaveLocked(); bump()
         merged.result
     }

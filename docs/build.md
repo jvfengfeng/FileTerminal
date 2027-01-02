@@ -7776,3 +7776,24 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 锁定与媒体库不受影响：登记 v: 视频条目并写进度 500/1500，导出后条目与进度原样；锁定单项拒、批量 SKIPPED_LOCKED 且 lockedStopped、错误暗码仍拒、解锁后导出逐字节恢复且进度仍原样；同名第二份编号 (1) 不覆盖回归。
 
 仍未覆盖及原因：真实系统级只读挂载/权限弹窗撤销与写中途满盘需模拟器故障注入，Robolectric 沙箱不可靠复现，本批以普通文件顶替不可写父路径与既有空间预检（第130批）口径覆盖失败清理与上报；exportMany isCancelled 进度时序为回调行为，既有批次已覆盖，不重复规模化时序断言。改动范围：VaultManager.kt（exportMany 入口守卫、export 子树预检、exportFileLocked 写前轻校验）、新增单测、版本递增至 1.10.373（528）与本记录。不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第487批 自定义封面与封面缓存联动一致性复查（1.10.374 / 529）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「customCover cover file cache vault locked delete replace corrupt fallback MediaLibrary coversDir」命中 customCoverFile、coversDir、CoverCacheKeys、deleteCoverFilesLocked、setCustomCover、purgeVaultKeys/purgeOrphanVaultKeys；explain customCover 歧义后以路径直读 MediaLibrary.setCustomCover/customCoverFile/deleteCoverFilesLocked、init 孤儿清理、migrateLocalKey 改名迁移、importBackupData、LibraryBackupMerge、CoverFileNames、MediaThumbnails.loadCustomCoverBytes 与 466 签名缓存，并与第131/132/202/215/281/311/312/445/466批结论对账划清分工。通读确认：保险箱封面 sealChunk 加密落盘、锁定经 loadCustomCoverBytes 与 cached 硬门禁恒不解密；损坏图 setCustomCover 写入前经 isDecodableImage 拒绝，缺失 customCoverFile 回 null、加载回退自动封面不崩；单条/批量移出、purgeVaultKeys、removeEntriesCompletely 四路径均调 deleteCoverFilesLocked；更换成功后删旧名、清除删当前名与记录旧名、改名迁移文件按新键改名。
+
+排查清单（位置+问题，逐个核对六面）：
+1. 改名迁移记录同步面（真 bug 1）：migrateLocalKey 已取出旧记录名 customCover 供锁外文件改名、且文件确按 coverFileName(newKey) 改名成功，但 libraryItems 项 copy 时未改 customCover、仍指向旧文件名——customCoverFile(newKey) 恒缺失恒回 null、显示层静默回退自动封面，重启 init 孤儿清理更将已改名的文件当孤儿删（旧名不在存活集合内）。修法：迁移时记录同步改写为新键派生名（无封面保持 null），锁外改名源仍取旧名变量，口径不变。
+2. 备份导入封面自愈面（真 bug 2）：importBackupData 合并替换 libraryItems 后直接落盘，不核对 customCover 指向文件在本机实存；本地条目导入可恢复任意合法名字的悬空指针（保险箱导入侧已由第311批恒丢弃与第484批保留现库封面双重守卫，本批不改）。修法：importBackupData 在替换后、落盘前逐条核对封面文件实存，缺失即清记录回退自动封面，与 init 自愈同口径。
+3. 启动自愈单侧面（真 bug 3）：init 第312批仅清理 coversDir 中不在存活集内的孤儿文件与 tmp，记录侧无对偶自愈——外部清缓存或备份恢复后记录指向不存在文件时悬空指针永久留在 library.json 并随备份导出反复携带。修法：init 孤儿清理后逐条核对记录指向文件实存，缺失即清 customCover 并 scheduleSaveLocked 落盘（仅动文件名指针、锁定态不涉内容、存活封面逐值不动）。
+4. 保险箱加密与锁定面：setCustomCover 保险箱分支 sealChunk 加密、主密钥不可用回 false 不落盘；锁定态 loadCustomCoverBytes/currentCustomSignature466/cached 恒回 null/空签名走自动封面占位，MediaThumbnails.clearVault 清账本与内存图。核查合格，仅单测锁死，不改。
+5. 损坏回退与删除回收面：零字节/不可解码图拒绝落盘且不改记录；加载侧 customBytes 解码失败落自动封面；四删除路径均调 deleteCoverFilesLocked（当前派生名加记录旧名双删）；换图成功删旧名、清图删当前名与旧名；移出分组/删分组仅删引用不删封面。核查合格，仅单测锁死，不改。
+
+新增单测 BmeBatch487CoverConsistencyTest（Robolectric sdk 34，全程生产入口 init/addToLibrary/setCustomCover/customCoverFile/migrateLocalKey/removeFromLibrary/importBackupData/removeFromGroup/deleteGroup；TestCipher 模拟 seal/sealChunk 与锁定，真实落盘 library.json 与 library_covers 对账）：
+1. 换图与清除与删除回收：设图、换图目录恰一份且字节为新图、坏图被拒记录不变、清封面删文件清记录、单条移出后条目与文件皆无。
+2. 保险箱加密与锁定：落盘非明文且名带 enc、锁定标题占位且封面不可见、解锁恢复、批量移出删文件与记录、锁定态设封面被拒不落盘不记录。
+3. 改名迁移记录同步（bug1 锁死）：迁移后记录名等于新键派生名、文件按新名可达且字节不变、旧名文件已走、flush 后 re-init 记录与文件仍在。
+4. 备份导入自愈（bug2 锁死）：指向不存在文件的记录导入后即清为 null 回退自动封面；实存封面导入保留原样。
+5. 启动记录自愈（bug3 锁死）：删图故障注入后 customCoverFile 回 null、init 重启清记录且落盘不再携带悬空名；完好封面重启保留。
+6. 移出分组保留：移出单个分组与删分组后条目与封面保留（与删除条目口径区分）。
+
+仍未覆盖及原因：MediaThumbnails 显示层签名复用与失败退避已由第466批覆盖，本批以生产入口 MediaLibrary 往返对账互补；真实杀进程瞬间 tmp 半成品由 init tmp 清理既有口径覆盖；备份解析侧恶意悬空名过滤已由第311批 normalizeCoverName 覆盖。改动范围：MediaLibrary.kt（migrateLocalKey 记录同步、importBackupData 导入后核对、init 记录侧自愈）、新增单测、版本递增至 1.10.374（529）与本记录。不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
