@@ -93,6 +93,27 @@ object SettingValueRules {
 
     fun shouldEllipsize433(summaryText: String?): Boolean = shouldEllipsizeSummary(summaryText)
 
+    // 第504批：设置行摘要与真实偏好同源纯逻辑（无 Android 依赖，可单测）。
+    // (1) 主题色摘要：静态摘要仅说明用途、行内色块取冻结初始值，故摘要须报当前生效色名（序数经 restoreEnumOrdinal 回退校验），
+    //     Material3 开启时与 411 既有口径一致明示默认配色；色名为空/空白回退序号避免空摘要。
+    fun themeColorSummary504(storedOrdinalText: String?, colorCount: Int, material3Enabled: Boolean, colorName: String?): String {
+        if (material3Enabled) return "Material 3 界面下使用默认配色"
+        val ordinal504 = restoreEnumOrdinal(storedOrdinalText, 0, colorCount.coerceAtLeast(1))
+        val name504 = colorName?.trim().orEmpty()
+        return if (name504.isNotEmpty()) name504 else "当前颜色序号 " + ordinal504
+    }
+
+    // (2) 摘要与当前值同义重复谓词：静态摘要逐字含当前值标签时双显，应只留当前值（去摘要）；说明摘要不含时保留。
+    fun shouldHideStaticSummary504(staticSummary: String?, currentEntryLabel: String?): Boolean =
+        summaryDuplicatesEntryValues(staticSummary, listOf(currentEntryLabel.orEmpty()))
+
+    // (3) 编码类当前值摘要：已存编码名经 charsetOrUtf8 规范化（空白/未知回退 UTF-8），行摘要报规范名与实际生效编码一致。
+    fun charsetSummary504(storedCharsetName: String?): String = charsetOrUtf8(storedCharsetName).name()
+
+    // (4) 整屏单行省略门控：设置行标题与摘要均须省略（411 起只走外观刷新与 onResume 两条触发路径，
+    //     列表项重绑后长路径可绕过；504 在视图创建后对整屏子树统一走此门控）。
+    fun shouldEllipsizeRow504(text: String?): Boolean = shouldEllipsizeSummary(text)
+
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */
     fun charsetOrUtf8(charsetName: String?): Charset {
         val trimmed = charsetName?.trim().orEmpty()

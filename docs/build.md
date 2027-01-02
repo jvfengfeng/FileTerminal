@@ -8150,3 +8150,12 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 3. 继续卡菜单与主卡分叉：RecentCard 缺收藏/标记已读完/编辑标签/评分/移出媒体库，同一条目两处菜单不一致且移出无入口。修法：新增 recentCardHasStatusActions503，继续卡在有真实 MediaItem 时补齐与主卡同序五项（状态同源 MediaEntry.readState/MediaLibrary.setFavorite 等），item 为 null 时隐藏状态项避免假状态；移出媒体库 danger 色置于菜单末尾。
 
 核查合格未改动：卡片底行去重与进度行门控（CardInfoDedup 第80/233/269/327/371/393批）、长标题两行省略（CardTitle maxLines 1..2 Ellipsis）与 28 字对话框尾截（DialogText）、菜单状态即时读真实数据（收藏/评分/备注/已读完均读当前 item 与 MediaEntry 实时计算，操作后经 MediaLibrary.version 刷新）、保险箱锁定态门控（vaultScope 且未解锁提前退出、锁定标题占位保险箱文件、搜索词清零，不泄露标题/路径）、深浅色走 Material 主题色（onSurface/onSurfaceVariant/error/primary）。新增 BmeBatch503MediaMenuUiTest 手工核算。只在 BME 改，不动落盘格式，向后兼容；不新增网络权限/字号间距设置，暗码六位与节流保留。
+## 第504批（1.10.391 / 546）：通用设置界面 UI 复查修复
+
+图谱定位：graphify query 'SettingsPreferenceFragment settings list preference summary switch group'（545 节点）+ explain SettingsPreferenceFragment（17 连接）+ query 'preference summary value refresh reset default danger clear data'（404 节点），定位 SettingsPreferenceFragment/Settings/SettingValueRules/settings.xml 与各控件（PathPreference 等），再回源码逐项核对。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 主题色摘要与当前值不一致（SettingsPreferenceFragment.refreshAppearanceSummaries411）：M3 关闭时摘要恒为静态「应用中最常见的颜色」，不报当前生效色，行内色块又取冻结初始值，两处均不与真实偏好同源。修法：新增 SettingValueRules.themeColorSummary504（序数经 restoreEnumOrdinal 回退校验、色名空白回退序号、M3 明示默认配色与 411 同口径），摘要改报当前生效色名并随 THEME_COLOR 观察者即时刷新。
+2. 编码行无当前值摘要（settings.xml 的 CharsetPreference 仅 useSimpleSummaryProvider 且无静态摘要）：行内看不到当前编码，须开对话框才见；写坏值时摘要亦不回退提示。修法：新增 charsetSummary504（经 charsetOrUtf8 规范化、空白/未知回退 UTF-8），Fragment 建屏与观察 ARCHIVE_FILE_NAME_ENCODING 变化时刷摘要，恢复默认后同步回默认口径。
+
+核查合格未改动：keys 无重复（13 个 key 各一）；标题与摘要同义双显已由 262 summaryDuplicatesEntryValues 口径在各控件层处理，本批以 shouldHideStaticSummary504 逐行谓词锁死并回归未改文案；自动上锁摘要随值刷新（433 SummaryProvider）与恢复默认口径一致；外观摘要刷新链（411：M3/夜间/黑色夜间联动）与整屏省略触发（onViewCreated/onResume）成立，本批仅将省略门控统一收口至 shouldEllipsizeRow504；存储/标准/书签三行摘要随各自 LiveData 即时刷新且单行省略（各自 onBindViewHolder）；开关整行点击与 SwitchPreferenceCompat 默认行为一致、黑色夜间禁用态与摘要同口径（239/411）；深浅色走框架主题色无硬编码低对比色；设置内无清除数据/重置类危险项（无此类入口，仅标准目录「恢复默认地址」属子页编辑，与本屏无关）。

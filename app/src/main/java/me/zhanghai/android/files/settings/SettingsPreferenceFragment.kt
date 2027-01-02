@@ -25,6 +25,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private lateinit var themeColorPreference: Preference
     // B433_AUTO_LOCK_PREF: vault auto lock row reference for summary refresh on tier change
     private var autoLockPreference433: Preference? = null
+    // 第504批：编码行引用（当前值摘要随偏好刷新，见 refreshCharsetSummary504）
+    private var charsetPreference504: Preference? = null
 
     override fun onCreatePreferencesFix(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.settings)
@@ -45,6 +47,9 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             }
             refreshAutoLockSummary433()
         }
+        // 第504批：编码行补当前值摘要（规范化名与 ARCHIVE_FILE_NAME_ENCODING 同源，恢复默认后同步回默认口径）
+        charsetPreference504 = preferenceScreen.findPreference<Preference>(getString(R.string.pref_key_archive_file_name_encoding))
+        refreshCharsetSummary504()
         refreshAppearanceSummaries411()
         localePreference = preferenceScreen.findPreference(getString(R.string.pref_key_locale))!!
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -73,6 +78,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         Settings.NIGHT_MODE.observe(viewLifecycleOwner, this::onNightModeChanged)
         Settings.BLACK_NIGHT_MODE.observe(viewLifecycleOwner, this::onBlackNightModeChanged)
         Settings.VAULT_AUTO_LOCK_DELAY_SEC.observe(viewLifecycleOwner, this::onVaultAutoLockChanged433)
+        // 第504批：编码偏好变化即刷编码行摘要，与真实偏好一致
+        Settings.ARCHIVE_FILE_NAME_ENCODING.observe(viewLifecycleOwner, this::onCharsetChanged504)
     }
 
     private fun onThemeColorChanged(themeColor: ThemeColor) {
@@ -103,6 +110,14 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(storedSec)
     }
 
+    private fun onCharsetChanged504(storedCharset: String) {
+        charsetPreference504?.summary = SettingValueRules.charsetSummary504(storedCharset)
+    }
+
+    private fun refreshCharsetSummary504() {
+        charsetPreference504?.summary = SettingValueRules.charsetSummary504(Settings.ARCHIVE_FILE_NAME_ENCODING.valueCompat)
+    }
+
     private fun refreshAutoLockSummary433() {
         autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
     }
@@ -113,7 +128,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private fun refreshAppearanceSummaries411() {
         if (!::themeColorPreference.isInitialized) return
         val m3On411 = Settings.MATERIAL_DESIGN_3.valueCompat
-        themeColorPreference.summary = getString(if (m3On411) R.string.settings_theme_color_summary_m3 else R.string.settings_theme_color_summary)
+        // 第504批：主题色摘要报当前生效色名（与 411 口径同源：序数回退校验、M3 明示默认配色）；色块冻结初始值不再单独误导
+        themeColorPreference.summary = SettingValueRules.themeColorSummary504(Settings.THEME_COLOR.valueCompat.ordinal.toString(), ThemeColor.entries.size, m3On411, ThemeColor.entries.getOrNull(Settings.THEME_COLOR.valueCompat.ordinal)?.name)
         val blackEffective411 = SettingValueRules.blackNightEffective411(Settings.NIGHT_MODE.valueCompat.name)
         blackNightPreference.summary = getString(if (blackEffective411) R.string.settings_black_night_mode_summary else R.string.settings_black_night_mode_summary_inactive)
         ellipsizeAppearanceRows411()
@@ -130,7 +146,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private fun ellipsizeIn411(v: android.view.View) {
         if (v is TextView) {
             val idName411 = try { resources.getResourceEntryName(v.id) } catch (e: Exception) { "" }
-            if ((idName411 == "title" || idName411 == "summary") && SettingValueRules.shouldEllipsize411(v.text?.toString())) {
+            if ((idName411 == "title" || idName411 == "summary") && SettingValueRules.shouldEllipsizeRow504(v.text?.toString())) {
                 v.ellipsize = TextUtils.TruncateAt.END
                 v.isSingleLine = true
             }
@@ -142,6 +158,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        // 第504批：建屏后先刷编码行摘要再走整屏省略（列表项重绑后长路径行亦被覆盖）
+        refreshCharsetSummary504()
         ellipsizeAppearanceRows411()
     }
 
