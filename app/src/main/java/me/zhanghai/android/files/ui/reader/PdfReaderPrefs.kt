@@ -101,7 +101,18 @@ object PdfPageJump {
     // Batch448 PDF text selection unsupported hint pure logic; vault copy stays blocked by PdfTextCopy.
     fun textSelectHint448(isVault: Boolean): String = if (isVault) "保险箱 PDF 禁止提取文本，页面文字不可选不可复制。" else "所用 PDF 库无页面文本提取接口，页面文字不可选不可复制；双指缩放与双击缩放可用。"
     fun jumpHelperText388(): String = "超出范围会自动钳到第一页或最后一页。"
+    // 第521批：PDF 设置面板枚举钮选中态读屏纯逻辑——滚动方向/休息提醒/亮度三组 TextButton 此前只靠圆点前缀与 primary 字色标选中、无 selected 语义，
+    // 与页面适应组（415 已接 selected）分叉，读屏不知当前选中哪档；此口径选中回已选中、未选回未选中，与 NovelTopInfo 395/460 同词。
+    fun pdfOptionStateDesc521(selected: Boolean): String = if (selected) "已选中" else "未选中"
+
+    // 第521批：PDF 页间距步进端点纯逻辑——页间距以 normalize 钳 0..32 的连续值步进（±2）而非档位下标，
+    // 到 0/32 仍恒可用狂点无反馈；此口径当前值已在端点回真（钳后比较，越界就近钳端），界面据此禁用减/加钮，未到端点回假。
+    fun pdfSpacingIsMin521(spacing: Int): Boolean = spacing.coerceIn(PdfReaderPrefsLogic.MIN_SPACING, PdfReaderPrefsLogic.MAX_SPACING) <= PdfReaderPrefsLogic.MIN_SPACING
+
+    fun pdfSpacingIsMax521(spacing: Int): Boolean = spacing.coerceIn(PdfReaderPrefsLogic.MIN_SPACING, PdfReaderPrefsLogic.MAX_SPACING) >= PdfReaderPrefsLogic.MAX_SPACING
+
 }
+
 
 // 第415批：夜间反色与页面适配提示纯逻辑（无 Android 依赖，可单测）——顶栏夜间读数、适配钮文案、切适配后页码对账三处同源判定。
 object PdfFitNight415 {

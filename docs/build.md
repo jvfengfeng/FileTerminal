@@ -8360,3 +8360,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：高亮底色门（364）、一基序号与字数副行次要色（384）、空标题回退章名（429）、筛选归一与全量基集（499）、标记与后缀去重（235）、顶部全书估算行与清空搜索钮口径不变。保险箱静态一致性：目录为本地与保险箱小说共用阅读器入口，保险箱小说章名/进度走既有脱敏与锁定占位，本批仅改滚动落点与行读屏文案，不触明文落盘口径。
 
 约束遵守：未新增字号/间距类微调设置项，未改标题解析、筛选基集与跳转存盘逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch520NovelTocDrawerUiTest 手工核算断言。
+
+## 第521批（1.10.408 / 563）：PDF 阅读器设置面板 UI 复查修复
+
+图谱定位：graphify query 'pdf reader settings panel page mode fit width night scroll'（1148 节点）+ explain PdfReaderRoot（123 连接）+ query 'pdf settings dialog fit width night mode scroll direction option selected'（719 节点），定位 PdfReaderActivity 设置 AlertDialog（页面适应/滚动方向/休息/亮度枚举组与 9 行步进钮）、PdfReaderPrefs 纯逻辑（415 适配与夜间、448 开关读屏、332 横滑门），再回源码核对枚举组选中语义与步进端点覆盖。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（FLAG_SECURE、保险箱 PDF 内存解密 fromBytes、文本不可选提示 448）未触其安全逻辑。
+
+问题清单与修法：
+1. 步进钮到端不禁用且读屏缺失（PdfReaderActivity 设置面板 9 行步进－/＋钮）：页间距连续值步进（±2，normalize 钳 0..32）与页边距/顶栏字号/大纲字号/书签字号/书签行高/页码字号/行高/每页时长 8 行档位步进恒可用，到首/末端狂点无反馈，且单字钮读屏只听符号，与漫画面板 519 已收口口径分叉。修法：新增 PdfPageJump.pdfSpacingIsMin/Max521（钳后端点比较）供页间距行，8 行档位步进复用 ReaderPageLine.mangaStepIsMin/Max519（入参各对象真实集合大小 4/3/3/3/3/3/3/4）；全部步进钮接 enabled 取反与 mangaStepButtonLabel519 读屏（行标签+减小/增大+当前值+端点后缀），步进与 persist 本体不变。
+2. 枚举组钮缺选中语义（同面板滚动方向/休息提醒/亮度三组）：三组 TextButton 只靠圆点前缀与 primary 字色标选中、无 selected/stateDescription 语义，读屏不知当前选中哪档，与页面适应组（415 已接 selected）同面板分叉。修法：新增 PdfPageJump.pdfOptionStateDesc521（已选中/未选中，与小说 395/460 同词），三组钮接 selected 同判与该读屏态，圆点文案、字色与赋值逻辑不变。
+
+核查合格未改动：夜间反色与页面适应（415）、开关行读屏（448：每页单独适应/分页吸附/页码栏）、跳页闸与标签（379/388）、横滑门（332）、文本不可选提示分作用域（448）口径不变；开关钮 toggle 本体与枚举赋值均未动。保险箱静态一致性：设置面板为本地与保险箱 PDF 共用阅读器入口，保险箱 PDF 走内存解密，本批仅改步进钮可用性与枚举读屏，不触明文落盘口径。
+
+约束遵守：未新增字号/间距类微调设置项，未改档位集合、钳制界与持久化键；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch521PdfSettingsPanelUiTest 手工核算断言。
