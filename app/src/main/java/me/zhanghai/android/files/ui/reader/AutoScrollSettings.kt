@@ -23,6 +23,11 @@ object AutoScrollSettings {
         return SPEEDS_PX_PER_SEC.minByOrNull { kotlin.math.abs(it - c) } ?: DEFAULT_SPEED_PX_PER_SEC
     }
 
+    // 第559批：自动滚动速度端点判定纯逻辑——慢/快钮至端点后旧逻辑回绕（最慢点慢跳最快、最快点快跳最慢）与步进预期相反；
+    // 此口径先 restore 到合法档位再判端点，界面据此禁用对应钮，与第460批步进端点禁用同口径。
+    fun speedAtMin559(v: Int): Boolean = restoreSpeed(v) <= SPEEDS_PX_PER_SEC.first()
+    fun speedAtMax559(v: Int): Boolean = restoreSpeed(v) >= SPEEDS_PX_PER_SEC.last()
+
     fun isValidSpeed(v: Int): Boolean = SPEEDS_PX_PER_SEC.contains(v)
 
     /** 每帧步进（px）：按 16ms 帧率四舍五入（60px/s→1px、120px/s→2px），下限 1px 保证最低速也能动。 */

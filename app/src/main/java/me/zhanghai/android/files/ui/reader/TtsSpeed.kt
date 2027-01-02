@@ -33,6 +33,13 @@ object TtsSettings {
         return PITCHES.minByOrNull { kotlin.math.abs(it - c) } ?: DEFAULT_PITCH
     }
 
+    // 第559批：语速/音调步进端点判定纯逻辑——两钮此前恒可点至端仍可点，restore 钳到端点后值不变，用户见按钮可点却无变化误以为失效；
+    // 与第460批指数步进端点禁用同口径：先 restore 到最近合法档位再判是否已到端（非有限经 clamp 回落默认）。
+    fun speechRateAtMin559(v: Float): Boolean = restoreSpeechRate(v) <= MIN_SPEECH_RATE
+    fun speechRateAtMax559(v: Float): Boolean = restoreSpeechRate(v) >= MAX_SPEECH_RATE
+    fun pitchAtMin559(v: Float): Boolean = restorePitch(v) <= MIN_PITCH
+    fun pitchAtMax559(v: Float): Boolean = restorePitch(v) >= MAX_PITCH
+
     fun isValidSpeechRate(v: Float): Boolean = SPEECH_RATES.any { it == v }
     fun isValidPitch(v: Float): Boolean = PITCHES.any { it == v }
 }

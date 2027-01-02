@@ -1096,18 +1096,19 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("自动滚动", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("自动滚动").dp))
-                                TextButton(onClick = {
+                                // 第559批：慢钮至最慢档禁用（旧逻辑至端回绕跳最快与步进预期相反），端点判定见 AutoScrollSettings.speedAtMin559
+                                TextButton(enabled = !AutoScrollSettings.speedAtMin559(autoScrollSpeed), onClick = {
                                     autoScrollSpeed = AutoScrollSettings.restoreSpeed(
                                         AutoScrollSettings.SPEEDS_PX_PER_SEC.lastOrNull { it < autoScrollSpeed }
-                                            ?: AutoScrollSettings.SPEEDS_PX_PER_SEC.last()
+                                            ?: AutoScrollSettings.SPEEDS_PX_PER_SEC.first()
                                     )
                                     persistSettings()
                                 }) { Text("慢", color = palette.text) }
                                 Text(String.format(Locale.ROOT, "%dpx/s", autoScrollSpeed), color = palette.text)
-                                TextButton(onClick = {
+                                TextButton(enabled = !AutoScrollSettings.speedAtMax559(autoScrollSpeed), onClick = {
                                     autoScrollSpeed = AutoScrollSettings.restoreSpeed(
                                         AutoScrollSettings.SPEEDS_PX_PER_SEC.firstOrNull { it > autoScrollSpeed }
-                                            ?: AutoScrollSettings.SPEEDS_PX_PER_SEC.first()
+                                            ?: AutoScrollSettings.SPEEDS_PX_PER_SEC.last()
                                     )
                                     persistSettings()
                                 }) { Text("快", color = palette.text) }
@@ -1127,23 +1128,24 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = novelSettingRowHeightDp.dp).horizontalScroll(rememberScrollState())) {
                                 Text("语速", color = palette.text, modifier = Modifier.width(NovelTopInfo.labelWidthDp395("语速").dp))
-                                TextButton(onClick = {
+                                // 第559批：语速慢/快钮至端禁用（端点判定见 TtsSettings.speechRateAtMin559/Max559，与第460批指数步进口径一致）
+                                TextButton(enabled = !TtsSettings.speechRateAtMin559(ttsSpeechRate), onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate - 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("慢", color = palette.text) }
                                 Text(TtsPlaybackGuard.speechRateLabel370(ttsSpeechRate), color = palette.text)
-                                TextButton(onClick = {
+                                TextButton(enabled = !TtsSettings.speechRateAtMax559(ttsSpeechRate), onClick = {
                                     ttsSpeechRate = TtsSettings.restoreSpeechRate(ttsSpeechRate + 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("快", color = palette.text) }
                                 Spacer(Modifier.width(12.dp))
                                 Text("音调", color = palette.text)
-                                TextButton(onClick = {
+                                TextButton(enabled = !TtsSettings.pitchAtMin559(ttsPitch), onClick = {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch - 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("低", color = palette.text) }
                                 Text(TtsPlaybackGuard.pitchLabel370(ttsPitch), color = palette.text)
-                                TextButton(onClick = {
+                                TextButton(enabled = !TtsSettings.pitchAtMax559(ttsPitch), onClick = {
                                     ttsPitch = TtsSettings.restorePitch(ttsPitch + 0.25f)
                                     persistSettings(); applyTtsSettings()
                                 }) { Text("高", color = palette.text) }
