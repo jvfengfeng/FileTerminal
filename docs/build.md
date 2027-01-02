@@ -8226,3 +8226,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：标题与文件名不重复（标题即文件名经 263/335 24 字保扩展名截断，副标题只显页码计数；长名截断不折行），单张不显页码副标题（435 与 shouldShowSubtitle 同源）；工具栏仅分享与删除两项溢出菜单（374 分享在前、删除殿后危险后置，与 435 菜单序同源），无重复入口；删除流程（确认弹框移入回收站、失败 Toast 带截断名、删后列表与下标同步、删空关闭）不变；分享选择器标题（443 保扩展名截断、空回 null）不变；深浅色走 ?colorAppBarSurface 与 ?actionBarTheme 主题色，倍率提示黑半透底白字（418）不变。保险箱静态联动一致性：ImageViewerActivity 唯一启动方为 FileListFragment（本地文件列表，putExtras 传本地路径），保险箱图片走 VaultActivity 自有预览（采样解码、不经本查看器路径入口）、锁定经 UnlockScreen 门控卸载，无明文临时文件落盘与标题残留问题，本批未触其安全逻辑。
 
 约束遵守：未改解码上限与大图判定（223/286 口径）、EXIF 旋转与 GIF 限尺寸逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch509ImageViewerUiTest 手工核算断言。
+
+## 第510批（1.10.397 / 552）：文本查看器/编辑器界面 UI 复查修复
+
+图谱定位：graphify query 'text editor viewer activity dirty save unsaved read only encoding line count'（442 节点）+ explain TextEditor（Ambiguous，4 个同名节点需按路径消歧）+ query 'text editor unsaved changes confirm discard save failed title file name'（285 节点），定位 TextEditorActivity、TextEditorFragment（标题/副标题/保存/重载/行数指示）、TextEditorViewModel（脏状态与写盘状态）与 TextEncodingRules 纯逻辑，再回源码逐项核对确认关闭/重载弹框、行号槽与保存菜单。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 未保存标记与真实内容不一致（TextEditorFragment 编辑监听）：doAfterTextChanged 此前无条件置脏，编辑后改回与已保存文本逐字一致（删掉刚输入的字、撤销到原文）仍报未保存，标题星号、副标题「· 未保存」与退出确认三处与真实内容脱节。修法：新增 TextEncodingRules.isDirtyVsSaved510 与已保存解码文本逐字比较（空/null 同源、首尾空白不归一），监听置脏改走该口径；保存成功后星号与副标题即时清（既有 Success 回写 isTextChanged=false）不变，退出未保存确认（ConfirmCloseDialogFragment）与重载确认共用同一真实脏状态。
+2. 保存成功提示无定位（保存成功 Toast）：旧成功句恒为纯「已保存」，与长名失败 Toast 带截断名不一致，用户看不到是哪次保存生效。修法：新增 saveSuccessToast510 成功句带截断文件名（与失败口径同走 displayTitle 的 28 字保扩展名截断），空名回纯已保存句；与 390 副标题状态行分时不双报（成功回纯编码名）不变，失败仍由 ErrorMessageRules 透出真实类别且保持脏标记（287）。
+3. 加载/错误态可编辑与行数指示混淆（编辑区与左下角行数指示）：加载中与错误态编辑区淡出但仍可点击编辑，且行数指示按「有无文本」显旧计数。修法：新增 isEditable510（仅 success 就绪可编辑）与 lineIndicatorVisible510（就绪且有文本才显行数），界面据此设定编辑区可用性与行数指示显隐；左槽行号绘制（436 当前行圆点加重）与行数标签（421）口径不变。
+
+核查合格未改动：标题与文件名不重复（标题即文件名经 241 的 28 字保扩展名截断加脏星号单维度，副标题只报编码与保存状态经 436 上限保状态尾段）；已修改标记单源（星号只在标题、未保存词只在副标题，390 分工不变）；编码信息单处（副标题编码名与子菜单勾选同源 canonical 名，切换即时同步 241）；重载确认与退出确认均由真实脏状态门控（脏才弹、净直达）；保存拦截透出真实原因（287 不可映射字符与超限文案、241 错误短文案 80 字省略收口）；深浅色走 ?textAppearanceListItem 与 ?colorAppBarSurface 主题色，选区不透明高亮（390）不变。保险箱静态联动一致性：TextEditorActivity 唯一启动方为 FileListFragment（本地文件列表传本地路径），保险箱文本走 VaultActivity 自有预览（2 MiB 截断只读、无编辑写盘），不经本编辑器、无明文临时文件落盘，锁定经 UnlockScreen 门控卸载，本批未触其安全逻辑。
+
+约束遵守：未改编码识别/解码（151）、保存上限与不可映射拦截（287）、写盘 FileJob 回调语义；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch510TextEditorUiTest 手工核算断言。

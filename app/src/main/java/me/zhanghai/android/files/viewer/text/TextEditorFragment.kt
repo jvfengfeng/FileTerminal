@@ -123,7 +123,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             if (viewModel.textState.value !is DataState.Success) {
                 return@doAfterTextChanged
             }
-            viewModel.isTextChanged.value = true
+            // 第510批：改回与已保存文本逐字一致时回干净（未保存标记与真实内容同源）
+            val savedText510 = (viewModel.textState.value as? DataState.Success<String>)?.data ?: ""
+            viewModel.isTextChanged.value = TextEncodingRules.isDirtyVsSaved510(binding.textEdit.text?.toString(), savedText510)
             updateLineIndicator421()
         }
 
@@ -236,8 +238,18 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         if (!this::binding.isInitialized) return
         val lineCount421 = (binding.textEdit.lineCount.coerceAtLeast(1)).toString()
         val hasText421 = binding.textEdit.text?.isNotEmpty() == true
-        binding.lineIndicatorText.text = if (TextEncodingRules.lineIndicatorVisible421(hasText421)) TextEncodingRules.lineCountLabel421(lineCount421.toInt()) else ""
-        binding.lineIndicatorText.isVisible = hasText421
+        // 第510批：行数指示仅就绪可编辑且有文本时显，加载/错误态不显旧计数；编辑区可编辑性同源
+        val visible510 = TextEncodingRules.lineIndicatorVisible510(textStateKey510(), hasText421)
+        binding.textEdit.isEnabled = TextEncodingRules.isEditable510(textStateKey510())
+        binding.lineIndicatorText.text = if (visible510) TextEncodingRules.lineCountLabel421(lineCount421.toInt()) else ""
+        binding.lineIndicatorText.isVisible = visible510
+    }
+
+    // 第510批：文本状态键映射（供可编辑与行数指示纯逻辑消费，与 writeStateKey390 同风格）
+    private fun textStateKey510(): String = when (viewModel.textState.value) {
+        is DataState.Success<*> -> "success"
+        is DataState.Error<*> -> "error"
+        else -> "loading"
     }
 
     private fun onIsTextChangedChanged(changed: Boolean) {
@@ -276,7 +288,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         when (state) {
             is ActionState.Ready, is ActionState.Running -> updateSaveMenuItem()
             is ActionState.Success -> {
-                showToast(TextEncodingRules.saveSuccessToast421())
+                showToast(TextEncodingRules.saveSuccessToast510(viewModel.file.value.fileName?.toString()))
                 viewModel.finishWritingFile()
                 viewModel.isTextChanged.value = false
             }

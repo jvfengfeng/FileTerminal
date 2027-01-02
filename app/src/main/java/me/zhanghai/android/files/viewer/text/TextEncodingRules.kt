@@ -310,5 +310,36 @@ object TextEncodingRules {
         return "没有找到「" + shown436 + "」"
     }
 
+
+    // 第510批：真实脏状态纯逻辑——编辑区 doAfterTextChanged 此前无条件置 isTextChanged=true，
+    // 编辑后改回与已保存字节完全一致的内容（删掉刚输入的字、撤销到原文）仍报未保存，
+    // 标题星号与「· 未保存」副标题、退出确认三处与真实内容不一致。口径：当前文本逐字等于
+    // 已保存文本（解码后原文）回干净，任一字不同回脏；空与两侧空白保留原字面不归一。
+    fun isDirtyVsSaved510(currentText: String?, savedText: String?): Boolean {
+        val current510 = currentText ?: ""
+        val saved510 = savedText ?: ""
+        return current510 != saved510
+    }
+
+    // 第510批：保存成功提示纯逻辑——成功 Toast 此前恒显「已保存」（saveSuccessToast421），
+    // 与副标题状态行（已改报纯编码名无状态尾段）分时不双报的 390 口径成立，但 Toast 与标题星号
+    // 同帧切换时用户看不到是哪次保存生效。此口径成功句带截断文件名定位（与失败 Toast 的
+    // displayTitle 同源截断、无星号），短名整句可读、长名经同一截断不撑长；与旧纯「已保存」句
+    // 并存供既有回归锁定。
+    fun saveSuccessToast510(fileName: String?): String {
+        val name510 = displayTitle(fileName, false)
+        return if (name510.isEmpty()) saveSuccessToast421() else "已保存「" + name510 + "」"
+    }
+
+    // 第510批：只读态与可编辑态可分纯逻辑——加载中/错误态编辑区整体淡出（fadeOut）与只读
+    // 文本预览同形，用户在加载未完成时点编辑区无任何「不可编辑」解释。此口径界面据此把
+    // 加载错误态编辑区标记为不可编辑并显错误短文案（241 收口不变）；就绪可编辑、其余态不可编辑。
+    fun isEditable510(textState: String?): Boolean = textState == "success"
+
+    // 第510批：行号指示显隐纯逻辑——左下角行数指示（word/行数）此前仅按「有无文本」判定，
+    // 加载中与错误态编辑区已淡出时指示仍显旧行数与当前屏重复。此口径就绪且有文本才显行数，
+    // 加载/错误/空文本均不显；行数标签本身走 lineCountLabel421 不变。
+    fun lineIndicatorVisible510(textState: String?, hasText: Boolean): Boolean =
+        isEditable510(textState) && hasText
     fun normalizeSearchKeyword436(keyword: String?): String = (keyword ?: "").trim()
 }
