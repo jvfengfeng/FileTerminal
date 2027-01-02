@@ -8576,3 +8576,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：396 页行圆点与当前判定、432 当前页判定（含钳制与越界）、461 删除钮读屏/时间行圆点、519 行高步进端点、528 跳转弹窗确认门均不变。保险箱联动：书签备注在保险箱条目恒空（MangaBookmarkNote 口径），本批读屏只拼已有摘要、不解密不落盘；上锁清理与缓存代次不变。书签标题「书签（N）」计数与列表同源（list.size）未动。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch538MangaBookmarkListUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第539批（1.10.426 / 581）：保险箱回收站界面复查修复
+
+图谱定位：graphify query 'vault recycle bin trash restore deleted'（242 节点）+ explain VaultTrash（15 连接），定位回收站面 VaultActivity showTrash 弹窗（标题条数、清空/一键清空过期两出口、提醒行、行名与副行、恢复/彻底删除双钮）、VaultTrash 纯逻辑（62 过期/剩余、457 副行与 error 色、505 待清理段/日期缩短/空态）与确认弹窗（彻底删除/清空/一键清空过期），再回源码核对列表落点与行读屏。只修 2 个扎实问题，不与 244/392/457/505 重复。
+
+问题清单与修法：
+1. 回收站打开无滚动落点（showTrash 弹窗 LazyColumn）：列表此前无 LazyListState，打开恒从首条起滚，505 已标记的待清理段（真过期/未知时间）条目在 trashedAt 降序尾部难寻，与 505 提醒行指认的最优先条目脱节。修法：新增 VaultTrash.trashScrollTarget539（与 needsCleanupHighlight505 同源：首个待清理条目下标，无待清理/空集回 -1），弹窗加 rememberLazyListState + LaunchedEffect 打开 scrollToItem；无待清理回 -1 时仍从首行起滚，降序排序与提醒行口径不变。
+2. 回收站行完整读屏缺口（同弹窗行 Row）：行名经 DialogText 单行截断（28 字尾截）、副行单行 Ellipsis 省略，Row 无 semantics，长名读屏只剩截断形、副行状态只剩可见尾。修法：新增 trashRowContentDescription539（完整原名 + 完整副行逗号拼接，单侧空只回另一侧），Row 接 semantics { contentDescription }（不 merge，恢复/彻底删除双钮仍独立可达）；视觉截断、457 error 色、双钮口径不变。
+
+核查合格未改动：244 标题条数去重复、392 空态单显、457 副行状态段前置与 error 色（未知时间不染）、505 待清理谓词/日期缩短/空态谓词、彻底删除与清空确认弹窗（337 确认名、129 部分失败如实提示、480 出口清理）、恢复标题跟随（282）均不变。保险箱静态联动：回收站读屏只拼内存索引已有元数据（名/大小/时间），不解密 blob、不落明文；上锁清理与会话计数不变，弹窗本身不新增界面计数（沿用既有 VaultActivity 打开态）。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch539VaultTrashUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

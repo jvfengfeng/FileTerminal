@@ -1448,6 +1448,13 @@ private fun VaultBrowserScreen(
         // 第129批：占用按子树口径（文件夹整棵计入），与实际占用一致
         val trashSubtreeById457 = remember(version, trashSeq, showTrash) { VaultManager.trashSubtreeById() }
         val trashReminder = VaultTrashReminder.summarizeWithSubtrees(trashEntries, trashSubtreeById457, nowForTrash)
+        val trashListState539 = rememberLazyListState()
+        LaunchedEffect(showTrash, items) {
+            if (showTrash) {
+                val t539 = VaultTrash.trashScrollTarget539(items, nowForTrash)
+                if (t539 >= 0) trashListState539.scrollToItem(t539)
+            }
+        }
         AlertDialog(
             onDismissRequest = { showTrash = false },
             title = { Text("回收站（" + items.size + "）") },
@@ -1458,7 +1465,7 @@ private fun VaultBrowserScreen(
                     // 第392批：空回收站提醒行回空串只留空态文一处承载（防同义双显），非空提醒行口径不变
                     Text(VaultTrashReminder.reminderLineWithoutCountOnce392(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
                     if (VaultTrashReminder.shouldShowPurgeExpired457(trashReminder)) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
-                    if (VaultTrash.isEmptyTrash505(items.size)) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
+                    if (VaultTrash.isEmptyTrash505(items.size)) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(state = trashListState539, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(items, key = { it.id }) { node ->
                         val delText505raw = if (node.trashedAt > 0L) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt)) else ""
                         val delText = VaultTrash.sublineDateText505(delText505raw)
@@ -1468,7 +1475,8 @@ private fun VaultBrowserScreen(
                         } else null
                         val subline457 = VaultTrash.rowSubline457(if (node.isDirectory) "文件夹" else formatSize(node.size), folderInfo457, delText, node.trashedAt, nowForTrash)
                         val statusError457 = VaultTrash.statusUsesError457(node.trashedAt, nowForTrash)
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        val trashRowDesc539 = VaultTrash.trashRowContentDescription539(node.name, subline457)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().semantics { contentDescription = trashRowDesc539 }.padding(vertical = 8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(DialogText.ellipsizeOneLine(node.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(subline457, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (statusError457) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)

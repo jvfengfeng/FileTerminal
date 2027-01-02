@@ -79,6 +79,24 @@ object VaultTrash {
     }
 
     /** 回收站条目是否属于直接顶层项（parentId 为回收站根）。 */
+    // 第539批：回收站条目行读屏纯逻辑——行名经 DialogText 单行截断（28 字尾截）、副行单行省略，Row 无 semantics 时长名读屏只剩截断形、副行只剩可见尾；
+    // 此口径读屏拼「完整原名 + 完整副行」逗号连接（双侧空白 trim，单侧空只回另一侧、双空回空串），视觉截断不变（与 534/537/538 行读屏同分工）。
+    fun trashRowContentDescription539(name: String?, subline: String?): String {
+        val n539 = name?.trim().orEmpty()
+        val s539 = subline?.trim().orEmpty()
+        return when {
+            n539.isEmpty() && s539.isEmpty() -> ""
+            n539.isEmpty() -> s539
+            s539.isEmpty() -> n539
+            else -> n539 + "，" + s539
+        }
+    }
+    // 第539批：回收站打开落点纯逻辑——弹窗此前无 LazyListState，打开恒从首条起滚，505 待清理段（真过期/未知时间）
+    // 条目埋在降序列表尾部难寻；此口径与 needsCleanupHighlight505 同源：首个待清理条目下标，无待清理/空集回 -1。
+    fun trashScrollTarget539(list: List<VaultNode>, nowMs: Long): Int {
+        if (list.isEmpty()) return -1
+        return list.indexOfFirst { needsCleanupHighlight505(it.trashedAt, nowMs) }
+    }
     fun isTrashTopLevel(node: VaultNode): Boolean = node.parentId == TRASH_ROOT_ID
 
     // 第457批：回收站行状态是否用 error 色——复用本地 TrashRules 第392批口径：真过期且时间已知才染 error，
