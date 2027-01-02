@@ -56,8 +56,10 @@ class FilePropertiesVideoTabFragment : FilePropertiesTabFragment() {
         addressJob?.cancel()
         addressJob = null
         bindView(stateful) { videoInfo ->
-            if (videoInfo.title != null) {
-                addItemView(R.string.file_properties_media_title, videoInfo.title)
+            // 第507批：媒体标题与文件名同名（含去扩展名形）时整行省略，避免与弹窗标题三处同名重复
+            val title507_videoInfo = videoInfo.title
+            if (title507_videoInfo != null && FilePropertiesText.shouldShowMediaTitle507(title507_videoInfo, args.path.name)) {
+                addItemView(R.string.file_properties_media_title, title507_videoInfo)
             }
             // 第145批：分辨率任一维为 0 视为未知整行省略（缺失键常返回 "0"，直显「0 × 1080」误导为已知值）
             if (videoInfo.dimensions != null && !FilePropertiesText.isZeroDimension(

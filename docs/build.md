@@ -8186,3 +8186,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：导入弹窗单一取消入口（取消导入一处，弹窗不可背压取消不重复）；批量导出忙碌弹窗取消钮单处（437 确认槽承载、删除忙碌不显取消与 Snackbar 完成提示不叠加：batchBusyText 清 null 后才发完成 Snackbar）；备份处理中弹窗一处取消钮与进度条语义标注（A11yLabels 不变）；预检列表与汇总（444/272）口径成立；深浅色走 Material 主题色，进度弹窗 SecureOn 防截屏不泄露文件名到截图，Snackbar 文件名均经截断不含路径明文；锁定时导出确认门控不可导出，导入门控回保险箱已上锁失败名单不报假成功。
 
 约束遵守：未改 IngestTracker 节流、取消语义与计数来源，未改持久化格式；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch506ImportProgressUiTest 手工核算断言。
+
+## 第507批（1.10.394 / 549）：文件属性/详情弹窗 UI 复查修复
+
+图谱定位：graphify query 'file properties details dialog size path type permissions'（13 节点）+ explain FileProperties（Ambiguous，15 个同名节点需消歧）+ query 'properties dialog copy path folder size child count modified time'（12 节点），定位 FilePropertiesDialogFragment（标题与页签）、FilePropertiesBasicTabFragment（名称/父目录/类型/内容/时间）、FilePropertiesText（去重纯逻辑）与 FilePropertiesFileViewModel/FileLiveData，再回源码逐项核对权限页与图片、音频、视频、APK 次级页。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 文件夹内容「统计中」与「空夹」混淆（FilePropertiesBasicTabFragment 基本页_contents 行）：初值以 getDirectoryContentsText(0,0,0) 在遍历开始前就显「空」，用户会误以为夹子已统计为空；周期通知回来前无样本时同样冒充空夹。修法：新增 FilePropertiesText.contentsKind507 统计态纯逻辑（未完成且无计数/失败样本 -> 加载文案；已完成零计数无失败 -> 空；其余 -> 结果文本），遍历监听增完成标志（最终通知为已完成），初值与周期结果共用该口径；空夹短路文案与 145 口径、失败条目不计入与失败注记不变。
+2. 音频/视频页标题行与文件名三处同名重复（FilePropertiesAudioTabFragment / FilePropertiesVideoTabFragment）：媒体元数据标题常被播放器回填为文件名（含去扩展名形），标题行与弹窗标题及基本页名称行同名三显。修法：新增 FilePropertiesText.shouldShowMediaTitle507（空标题、标题等于文件名或等于文件名去扩展名形、忽略大小写时整行省略；真标题保留；文件名为空、点开隐藏名不误剥扩展名），单测锁定。弹窗标题名称行去重（245）、类型行去重（245）口径不变。
+3. APK 页应用名空值直显为空行（FilePropertiesApkTabFragment.addItemView(label)）：label 为空时行值为空串与未加载不可区分。修法：与权限页 mode/owner 未知口径对齐，空应用名走既有未知资源文案（签名摘要空态、包名/版本行不变）。
+
+核查合格未改动：标题与名称行去重（245：短名相等省名称行、长名保留全名防截尾丢字）；父目录/归档文件/符号链接目标中截（427/449 中截共 56 字保头尾）与长值行数分档（338）防撑高；类型行去重（245：类型名等于扩展名或 MIME 只显一份）与文件大小口径（106：>900B 人读、<=900B 精确字节）、文件夹总量与占用分析同源（145，1024 进位）、饱和累加防回绕（219）；时间字段基本页只显最后修改时间、图片/视频页拍摄日期在次级页不与基本页同行重复；权限页所有者/组/模式/SELinux 上下文分行、模式数字模式双显（%1$s (%2$04o)）可分辨，449 可点击行无障碍描述不变；深浅色走 Material 主题与 TextInputLayout 浮动标签，无自绘颜色。保险箱静态联动一致性：属性弹窗唯一入口 FileListFragment.showPropertiesDialog（本地文件列表），保险箱文件走 VaultActivity 自有预览/菜单（不经本弹窗、无 Path/FileItem 入口），故锁定态不经本弹窗泄露名/路径明文，弹窗无 FLAG_SECURE 需求（与保险箱查看器分离）；改名刷新经 FileLiveData 的 PathObserverLiveData 观察路径变化重载（标题在弹窗创建时以 args.file.name 定格，改名后重开弹窗即新名，下拉刷新走 viewModel.reload 重载）不变。复制路径：属性行 TextInputLayout 文本框默认可选中复制（449 非点击行 setTextIsSelectable）是唯一复制面，无重复复制入口。
+
+约束遵守：未改持久化键与统计遍历策略（计数本体、符号链接跟随口径不变），未改排序与权限写入口；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch507FilePropertiesUiTest 手工核算断言。

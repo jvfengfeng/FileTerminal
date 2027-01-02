@@ -145,6 +145,35 @@ object FilePropertiesText {
         if (!clickable || label449.isEmpty()) return ""
         return label449 + "，可点击修改"
     }
+
+    // 第507批：文件夹内容统计态纯逻辑——基本页初值此前以 getDirectoryContentsText(0,0,0)
+    // 在遍历开始前就显「空」，与真正空夹不可区分（统计中/已完成态混淆，用户会以为夹子空）。
+    // 此口径：未完成且尚无计数样本 -> COUNTING_EMPTY（界面显加载文案）；已完成且计数为 0
+    // 且无失败 -> EMPTY；其余（有计数/有失败/统计中已有样本）-> RESULT 显计数文本。
+    // 失败条目不计入内容但使结果非空（既有口径不变）。
+    enum class ContentsKind507 { COUNTING_EMPTY, EMPTY, RESULT }
+
+    fun contentsKind507(count: Int, size: Long, failedCount: Int, completed: Boolean): ContentsKind507 {
+        val hasSample507 = count > 0 || failedCount > 0
+        if (!completed && !hasSample507) return ContentsKind507.COUNTING_EMPTY
+        if (completed && isEmptyContents(count) && failedCount <= 0) return ContentsKind507.EMPTY
+        return ContentsKind507.RESULT
+    }
+
+    // 第507批：媒体标题行去重纯逻辑——音频/视频页的元数据标题常与文件名相同（含不带扩展名形，
+    // 播放器软件通常把标题回填为文件名），此时标题行与弹窗标题及基本页名称行三处同名重复。
+    // 此口径：媒体标题为空、等于文件名或等于文件名去扩展名（不区分大小写、容忍首尾空白）时
+    // 整行省略；真标题（与文件名不同）保留。点开文件、隐藏文件（首字符为点）不误剥扩展名。
+    fun shouldShowMediaTitle507(mediaTitle: String?, fileName: String?): Boolean {
+        val title507 = mediaTitle?.trim().orEmpty()
+        if (title507.isEmpty()) return false
+        val name507 = fileName?.trim().orEmpty()
+        if (name507.isEmpty()) return true
+        if (title507.equals(name507, ignoreCase = true)) return false
+        val dot507 = name507.lastIndexOf('.')
+        val base507 = if (dot507 > 0) name507.substring(0, dot507) else name507
+        return !title507.equals(base507, ignoreCase = true)
+    }
     fun labelDistinct427(label: String?, value: String?): Boolean {
         val labelText427 = label?.trim().orEmpty()
         val valueText427 = value?.trim().orEmpty()

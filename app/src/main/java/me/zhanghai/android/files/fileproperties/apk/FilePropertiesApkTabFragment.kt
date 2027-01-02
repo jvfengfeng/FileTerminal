@@ -42,7 +42,7 @@ class FilePropertiesApkTabFragment : FilePropertiesTabFragment() {
 
     private fun onApkInfoChanged(stateful: Stateful<ApkInfo>) {
         bindView(stateful) { apkInfo ->
-            addItemView(R.string.file_properties_apk_label, apkInfo.label)
+            addItemView(R.string.file_properties_apk_label, apkInfo.label.ifEmpty { getString(R.string.unknown) })
             val packageInfo = apkInfo.packageInfo
             addItemView(R.string.file_properties_apk_package_name, packageInfo.packageName)
             addItemView(

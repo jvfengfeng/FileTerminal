@@ -14,6 +14,7 @@ import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.format
 import me.zhanghai.android.files.file.isAudio
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
+import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.fileproperties.FilePropertiesText
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
@@ -39,8 +40,10 @@ class FilePropertiesAudioTabFragment : FilePropertiesTabFragment() {
 
     private fun onAudioInfoChanged(stateful: Stateful<AudioInfo>) {
         bindView(stateful) { audioInfo ->
-            if (audioInfo.title != null) {
-                addItemView(R.string.file_properties_media_title, audioInfo.title)
+            // 第507批：媒体标题与文件名同名（含去扩展名形）时整行省略，避免与弹窗标题三处同名重复
+            val title507_audioInfo = audioInfo.title
+            if (title507_audioInfo != null && FilePropertiesText.shouldShowMediaTitle507(title507_audioInfo, args.path.name)) {
+                addItemView(R.string.file_properties_media_title, title507_audioInfo)
             }
             if (audioInfo.artist != null) {
                 addItemView(R.string.file_properties_audio_artist, audioInfo.artist)

@@ -38,6 +38,8 @@ import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.viewModels
 import java.io.IOException
 
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
 class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     private val viewModel by viewModels<FilePropertiesFileViewModel>({ requireParentFragment() })
 
@@ -88,13 +90,13 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             }
             if (file.attributes.isDirectory) {
                 val textView = addItemView(
-                    R.string.file_properties_basic_contents, getDirectoryContentsText(0, 0, 0)
+                    R.string.file_properties_basic_contents, getDirectoryContentsText(0, 0, 0, false)
                 )
                 contentJob = viewLifecycleOwner.lifecycleScope.launch {
                     getDirectoryContents(
                         path,
                         GET_DIRECTORY_CONTENTS_INTERVAL_MILLIS
-                    ) { (count, size, failed) -> textView.text = getDirectoryContentsText(count, size, failed) }
+                    ) { (count, size, failed, done) -> textView.text = getDirectoryContentsText(count, size, failed, done) }
                 }
             } else {
                 addItemView(R.string.file_properties_basic_size, getSizeText(file))
@@ -120,13 +122,13 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     private suspend fun getDirectoryContents(
         directory: Path,
         intervalMillis: Long,
-        listener: (Triple<Int, Long, Int>) -> Unit
+        listener: (Quadruple<Int, Long, Int, Boolean>) -> Unit
     ) {
         withContext(Dispatchers.IO) {
             var count = 0
             var size = 0L
             var failedCount = 0
-            fun notifyListener() {
+            fun notifyListener(done: Boolean = false) {
                 // kotlinc: Suspension functions can be called only within coroutine body
                 //withContext(Dispatchers.Main.immediate) {
                 // We need to keep our job alive to know if it has been canceled before notifying
@@ -134,7 +136,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                 //mainExecutor.execute {
                 runBlocking(Dispatchers.Main.immediate) {
                     if (this@withContext.isActive) {
-                        listener(Triple(count, size, failedCount))
+                        listener(Quadruple(count, size, failedCount, done))
                     }
                 }
             }
@@ -191,12 +193,14 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                     return FileVisitResult.CONTINUE
                 }
             })
-            notifyListener()
+            notifyListener(true)
         }
     }
 
-    private fun getDirectoryContentsText(count: Int, size: Long, failedCount: Int = 0): String =
-        if (FilePropertiesText.isEmptyContents(count) && failedCount <= 0) {
+    private fun getDirectoryContentsText(count: Int, size: Long, failedCount: Int = 0, completed: Boolean = true): String =
+        if (FilePropertiesText.contentsKind507(count, size, failedCount, completed) == FilePropertiesText.ContentsKind507.COUNTING_EMPTY) {
+            getString(R.string.loading)
+        } else if (FilePropertiesText.contentsKind507(count, size, failedCount, completed) == FilePropertiesText.ContentsKind507.EMPTY) {
             getString(R.string.empty)
         } else {
             // 第145批：文件夹总量大小走与占用分析同源的 FilePropertiesText 口径（原走 FileSize.formatHumanReadable
