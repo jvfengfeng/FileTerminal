@@ -8956,3 +8956,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 字幕延迟钮读屏不可达可调性（底栏延迟钮）：钮无 contentDescription，未加载外挂禁用时读屏只听延迟值不知不可调原因、已加载也听不出可调整。修法：新增 SubtitleDelay.delayButtonContentDescription577（已加载回「字幕延迟，<值>，可调整」、未加载回「字幕延迟，<值>，未加载外挂字幕时不可调整」，以 isAdjustable 同源判），延迟钮 Modifier.semantics.contentDescription 消费之；可见钮文案、非零高亮色与点击打开菜单不变。
 
 核查合格未改动：63 label/step/snap 本体、280 可调门与来源模式与选轨口径、366 菜单展开/收起、465 开关态与字幕开/关钮、519 步进端点精神、532 字幕搜索行、字幕字号四档行本体均不变（577 只给延迟端点行加禁用门、给延迟钮加读屏说明）。保险箱静态联动：577 不改变外挂延迟记忆键与 shifted 副本口径、不触保险箱视频无外挂轨的既有门（未加载外挂含保险箱视频同回不可调整说明，与不扫描明文口径同源）、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch577PlayerSubtitleSettingsUiTest 手工核算断言（两端禁用/中间可用/越界钳后判、读屏两档；并回归 63/280/465/519）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第578批（1.10.465 / 620）：图片查看器图片本体与加载圈读屏 UI 复查修复
+
+图谱定位：graphify query 'image viewer zoom rotate ImageViewerActivity text editor TextEditorActivity undo save'（240 节点：ImageViewerFragment/TextEditorFragment/ImageViewerRules/ImageViewerAdapter）+ 回源码逐行核对：图片查看器面为顶栏标题（263/335 截24字保扩展、536 标题读屏回完整原名）+副标题页码（435/509 单张抑制）+居中倍率短提示（418）+图区普通图 PhotoView 与大图 Subsampling 两路（509 缩放上报）+加载圈与错误行（240 短文案、536 错误行读屏全文），均已收口。再核对剩余缺口：PhotoView/大图视图本体与布局均无 contentDescription，读屏浏览成功态图片区只停在空白图片控件、听不到当前图片（标题只报文件名、错误行只在失败时报）；加载 ProgressBar 同样无讲解名，聚焦只听无名进度圈。不修文本编辑器（390 保存钮读屏、421/510 行数指示已收口）、不动 536/263/240/435/509/374 既有本体，不与第536批（标题/错误行读屏）重复。只修 1 个扎实问题（图片本体与加载圈同属图区读屏面，同批一并收口）。
+
+问题清单与修法：
+1. 图片本体读屏空白（图区 PhotoView/大图两路）：成功态读屏聚焦图片控件无讲解名，只有滚到顶栏才听文件名，图区本体与标题脱节。修法：新增 ImageViewerRules.imageContentDescription578（当前页文件名 trim 后回「图片：<完整原名>」、空名回裸「图片」挡位），Adapter.onBindViewHolder 以当前页 path 同源取文件名给 image 与 largeImage 同设 contentDescription。
+2. 加载圈读屏无名（同图区进度圈）：ProgressBar 无 contentDescription，读屏聚焦只听无名圈不知在加载。修法：新增 ImageViewerRules.loadingContentDescription578（恒回「图片加载中」，与错误行「图片加载失败」同前缀分档），同处给 progress 挂同一讲解名。可见图片、标题/副标题、倍率提示、加载/错误显隐与缩放翻页链路不变。
+
+核查合格未改动：536 标题与错误行读屏、263/335 视觉截断保扩展、240 错误短文案、435/509 副标题页码、418 倍率提示与翻页门、374 菜单序本体均不变（578 只给图片本体与加载圈补讲解名）。保险箱静态联动：578 不改变图片解码口径与大图判定、不触保险箱预览（本地查看器讲解名只由文件名构成、不落盘不外泄）、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch578ImageViewerBodyUiTest 手工核算断言（图片本体三档/长名全名、加载圈定值；并回归 536/263/335/240/435/509/374）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

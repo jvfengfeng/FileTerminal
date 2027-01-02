@@ -207,6 +207,17 @@ object ImageViewerRules {
     // 第536批：错误行读屏纯逻辑——错误文案经 errorShortText 截为80字入 maxLines=2 椭圆 TextView，
     // 读屏只剩可见尾；此口径读屏回该行全文（trim），视觉两行省略不变。
     fun errorContentDescription536(shortText: String?): String = shortText?.trim().orEmpty()
+    // 第578批：图片本体读屏纯逻辑——PhotoView/大图视图此前均无 contentDescription（布局亦未声明），
+    // 读屏浏览图片区只停在空白图片控件上、听不到当前图片；标题（536）只报文件名、错误行（536）只在失败时报，
+    // 成功态下图片本体与标题/副标题页码脱节。此口径以当前页文件名同源回「图片：<完整原名>」（标题副行另行播报页码），
+    // 空名回「图片」供加载中/未就绪挡位不误报为空；调用方在普通图与大图两路绑定时同设，布局 XML 不设（文件名运行期才知）。
+    fun imageContentDescription578(fileName: String?): String {
+        val name578 = fileName?.trim().orEmpty()
+        return if (name578.isEmpty()) "图片" else "图片：" + name578
+    }
+    // 第578批：加载进度圈读屏纯逻辑——ProgressBar 此前无 contentDescription，读屏聚焦只听无名进度圈不知在加载；
+    // 此口径恒回「图片加载中」（与错误行「图片加载失败」同前缀分档），加载圈显隐本体不变，调用方绑定图片时挂同一讲解名。
+    fun loadingContentDescription578(): String = "图片加载中"
     // B435_DANGER_MENU_ORDER: overflow menu ids in display order. Sharing stays first and the
     // dangerous delete stays last, matching the menu XML orderInCategory intent, so menu code
     // can gate on this single source instead of relying on declaration order alone.
