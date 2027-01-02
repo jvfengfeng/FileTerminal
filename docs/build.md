@@ -7521,3 +7521,18 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 校验：check_architecture.py 与 git diff --check 通过；机械自检双引号成对、无残留非法转义；本机无 Android SDK，待 CI 复验；graphify update 后 graphify-out 不提交。
 
 仍未覆盖及原因：Pdfium 真实页数/渲染/大纲/缩略图位图与 PDFView 滚动缩放手势属原生渲染层，Robolectric 不可测，留模拟器/仪器化；加密 PDF 需密码路径（pdfOpenErrorLine 的 password 类别）与 128MiB 超限分支由第126批纯逻辑与既有测试覆盖，本批不重复大样本；PDF 进度恢复/书签/阅读统计的界面文案口径已由既有批次覆盖。改动范围：仅新增上述单测文件、版本递增至 1.10.360（515）与本记录；生产零改动，不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+
+## 第474批 保险箱文件夹子树删除、恢复、彻底删除与清空回收站真实往返（1.10.361 / 516）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager delete trashItems restoreFromTrash purgeTrashItem emptyTrash folder subtree subtreeIds createDirectory ingest parent」、explain purgeTrashItem/emptyTrashOutcome 命中 VaultManager.kt 第1131至1268行与第1668行及 VaultTrash/VaultIndex/MediaScanner/PurgeOutcome 节点；再通读 VaultManager.delete/trashItems/restoreFromTrash/purgeTrashItem/emptyTrash/emptyTrashOutcome/purgeSubtreeLocked/subtreeIds/createDirectory/move/ingest、VaultIndex.inTrash/activeNodes/children/remove/uniqueName、VaultTrash.restoreParentId/uniqueRestoreName 与 VaultActivity 彻底删除及清空回收站的 purgeVaultKeys 调用口径。排查结论：发现一处真 bug 并已修复生产代码——subtreeIds 原走 VaultIndex.children()（其定义排除回收站节点），对已进回收站的文件夹只返回文件夹自身，子项被漏掉；VaultActivity 在 purgeTrashItem 成功后正是按 subtreeIds 名单调 MediaLibrary.purgeVaultKeys 清媒体库条目，故文件夹彻底删除后其子文件（尤其小说/漫画等已登记条目）会残留在媒体库形成失效条目。修法：subtreeIds 改按原始父子关系（allNodes）遍历收集整棵子树，与 emptyTrashOutcome/purgeExpiredTrashOutcome 既有正确口径统一；活动文件夹场景行为不变（children 前后同返回整棵活动子树）。其余语义经源码确认无 bug：delete 只改被删顶层节点到回收站根并记原父，子孙 parentId 与 blob 不动；trashItems/trashCount 只列顶层项；findNode/listAllNodes/MediaScanner 按祖先链排除整棵子树；restoreFromTrash 只接受顶层项、原父缺失或在回收站时落根、同名避让活动同级不覆盖；purgeTrashItem 只接受顶层项并删整棵子树索引与各文件 blob；锁定态 index 为空时五入口均拒。
+
+新增单测 BmeBatch474VaultFolderTrashRoundTripTest（Robolectric sdk 34，全程生产入口 init/createVault/createDirectory/ingest/move/delete/restoreFromTrash/purgeTrashItem/emptyTrash/emptyTrashOutcome/lock/unlock/export 与 MediaScanner/MediaLibrary 扫描及清理口径；组合根三项注入按 AppInitializers 同口径前置；真实目录树 F474 含子文件夹、深层子文件夹与多文件本地落盘后整棵 ingest，字节导入前留存内存对账；全文件零字面转义换行字符，换行一律 lines.join）：
+1. 文件夹删除进回收站：trashItems/trashCount 只列文件夹顶层、每层子节点 isInTrash 为真且 findNode 为 null、活动列表与媒体扫描均不含子树文件、保留文件仍在扫描、子树 blob 保留、修复后 subtreeIds 返回整棵；子文件直恢复与重复删文件夹被拒；恢复文件夹后子结构（名、父子链、直属子项集合）完整回来且三层文件导出逐字节一致、扫描重新命中。
+2. 恢复落点：原父在回收站（先删子文件再删父，恢复子文件）时落根且内容一致、其后恢复父不带走已落根子文件；原父已彻底删除时恢复同样落根。
+3. 同名自动编号：删文件夹后根新建同名空文件夹，恢复旧文件夹得编号新名、不覆盖新空文件夹、旧子文件完整随回且导出一致；删文件后导入同名异内容文件，恢复旧文件自动编号、新旧导出各自与基线逐字节一致。
+4. 彻底删除文件夹子树：活动文件夹与回收站内子文件单独 purge 均被拒；按界面同口径 subtreeIds 名单 purgeTrashItem 后整棵文件 blob 全删、保留 blob 与导出不受影响、回收站与活动列表干净、purgeVaultKeys 清单恰清 3 个子条目只剩保留条目；重解锁子树仍不存在。
+5. emptyTrash 清空：文件夹子树与单文件两顶层项先删，emptyTrashOutcome 总数/成功/失败为 2/2/0、成功名单含整棵子树与单文件、按名单 purgeVaultKeys 清 4 个媒体条目；清空后 blob 全删、媒体库只剩保留项、保留导出一致；空回收站再 emptyTrash 成功且 outcome 为 0/空名单。
+6. 锁定与错误状态：重复删、删回收站内子文件、恢复活动文件、恢复子树子文件、彻底删除活动文件与子树子文件、不存在 id 三入口全被拒且现状不变；锁定态 delete/restore/purge/emptyTrash/emptyTrashOutcome 全拒（名单空、列表空）、子树 blob 原样保留；错误暗码回 WRONG_PASSCODE 后仍拒；正确解锁后恢复文件夹且三层与保留文件导出逐字节一致。
+
+仍未覆盖及原因：回收站过期自动清理（purgeExpiredTrashOutcome）与 emptyTrash 的成功名单口径同源（原始父子遍历），本批聚焦手动清空/彻底删除，过期触发（需改 trashedAt 或等 30 天、界面解锁自动清理时机）留既有提醒批次与仪器化覆盖；deleteMany/exportMany 批量子树口径由第471/472批等既有测试覆盖、与本批单项链路不重叠；界面回收站列表渲染/恢复按钮文案与 Snackbar 提示属 Compose 层，Robolectric 不断言控件文案（已以生产状态面断言等价语义）。改动范围：修复 subtreeIds 一处生产逻辑、新增上述单测、版本递增至 1.10.361（516）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

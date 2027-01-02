@@ -1664,16 +1664,21 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         VaultFileReader(blob, dek, node.size, header?.chunkSize ?: VaultCrypto.DEFAULT_CHUNK_SIZE)
     }
 
-    /** 节点子树全部 id（含自身），供批量删除先算出要清理的媒体库 key；节点不存在返回空集。 */
+    /** 节点子树全部 id（含自身），供批量删除先算出要清理的媒体库 key；节点不存在返回空集。
+     *  按原始父子关系（allNodes）遍历而非 children()：children() 排除回收站节点，
+     *  对已进回收站的文件夹会只返回顶层自身，界面彻底删除后按此名单清媒体库会漏掉
+     *  子文件条目（与 emptyTrashOutcome 的原始父子遍历同口径）。 */
     fun subtreeIds(nodeId: String): Set<String> = synchronized(lock) {
         val idx = index ?: return emptySet()
         if (idx.get(nodeId) == null) return emptySet()
+        val all = idx.allNodes()
         val out = LinkedHashSet<String>()
-        fun collect(id: String) {
-            if (!out.add(id)) return
-            idx.children(id).forEach { collect(it.id) }
+        val stack = arrayListOf(nodeId)
+        while (stack.isNotEmpty()) {
+            val cur = stack.removeAt(stack.size - 1)
+            if (!out.add(cur)) continue
+            for (child in all) if (child.parentId == cur) stack.add(child.id)
         }
-        collect(nodeId)
         out
     }
 
