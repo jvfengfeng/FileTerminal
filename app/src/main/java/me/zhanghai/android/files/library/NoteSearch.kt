@@ -19,8 +19,14 @@ object NoteSearch {
     /** 同 matches 但关键词分词由调用方预先算好（批量搜索时每条目都走 matches 会重复分词/转小写）。 */
     fun matchesTokens(key: String, title: String, note: String, tokens: List<String>): Boolean {
         if (tokens.isEmpty()) return true
-        val titleLower = title.lowercase(Locale.ROOT)
+        // 第488批：保险箱锁定占位标题（与 MediaLibrary.VAULT_LOCKED_TITLE 同值）不参与标题匹配——
+        // 锁定态内存标题恒为此占位值，凭占位搜「保险箱」会把全部锁定条目列出且计数泄漏条目存在性，
+        // 与 LibraryGlobalSearch 第143批占位口径同源；解锁回填真实标题后恢复命中。
+        val titleUsable488 = !(isVaultKey(key) && title == VAULT_LOCKED_PLACEHOLDER)
+        val titleLower = if (titleUsable488) title.lowercase(Locale.ROOT) else ""
         val noteLower = if (isVaultKey(key)) "" else note.lowercase(Locale.ROOT)
         return tokens.all { it in titleLower || it in noteLower }
     }
+
+    const val VAULT_LOCKED_PLACEHOLDER: String = "保险箱文件"
 }

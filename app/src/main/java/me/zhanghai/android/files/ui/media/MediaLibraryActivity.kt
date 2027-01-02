@@ -1320,7 +1320,10 @@ private fun GroupsOverview(
     val ungroupedKeys = remember(ungrouped) { ungrouped.map { it.key }.toSet() }
     val filteredUngrouped = remember(ungroupedKeys, allEntries, queryText, stateFilter, sortOrder, selectedTags, onlyHighRating, favoriteFirst, groupFilterIdEffective, version) {
         // 复用已缓存的全量条目按 key 取子集，避免每次按键都重新组装条目并重新拉取进度列表
-        var base = MediaLibraryQuery.subsetByKeys(allEntries, ungroupedKeys)
+        // 第488批：分组筛选生效时基集改为该分组条目（与 ungroupedKeys 取交恒为空、按分组筛选永远搜不到的旧口径矛盾）；
+        // 未选分组筛选时仍按未分组基集（分组条目不在此区显示，口径不变）。
+        val baseKeys488 = groupFilterIdEffective?.let { gid488 -> MediaLibrary.groupItems(gid488).map { it.key }.toSet() } ?: ungroupedKeys
+        var base = MediaLibraryQuery.subsetByKeys(allEntries, baseKeys488)
         base = MediaLibraryQuery.search(base, queryText)
         base = MediaLibraryQuery.filterByState(base, stateFilter)
         base = MediaLibraryQuery.filterByMinRating(base, if (onlyHighRating) 4 else 0)

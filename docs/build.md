@@ -7797,3 +7797,25 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 移出分组保留：移出单个分组与删分组后条目与封面保留（与删除条目口径区分）。
 
 仍未覆盖及原因：MediaThumbnails 显示层签名复用与失败退避已由第466批覆盖，本批以生产入口 MediaLibrary 往返对账互补；真实杀进程瞬间 tmp 半成品由 init tmp 清理既有口径覆盖；备份解析侧恶意悬空名过滤已由第311批 normalizeCoverName 覆盖。改动范围：MediaLibrary.kt（migrateLocalKey 记录同步、importBackupData 导入后核对、init 记录侧自愈）、新增单测、版本递增至 1.10.374（529）与本记录。不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第488批 媒体库搜索筛选排序数据一致性复查（1.10.375 / 530）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「MediaLibrary search filter tags favorite sort title opened progress rating locked vault placeholder」（862 节点）命中 SearchFilter/MediaLibraryQuery.sort/LibraryGlobalSearch/TagStats/RatingStats；explain search 歧义后以路径直读 MediaLibraryQuery.kt、LibraryGlobalSearch.kt、NoteSearch.kt、TagFilter.kt、TagStats.kt、详情页 filteredUngrouped 与分组筛选、全局搜索 visible 门禁、MediaLibrary.onVaultLocked 占位回填，并与第101/123/131/143/195/273批结论对账。通读确认：保险箱锁定态有界面退出、全局 visible 恒不可见、搜索词清零三重门禁，数据层 onVaultLocked 把标题置占位、清空标签与备注明文，解锁回填；详情搜索走 NoteSearch.tokensOf 分词加 matchesTokens，标签走 TagFilter 规范化 AND，排序六序均带确定性决胜链。
+
+排查清单（位置+问题，逐个核对六面）：
+1. 保险箱锁定占位参与详情搜索（真 bug 1）：NoteSearch.matchesTokens 仅按 key 判定保险箱备注不参与，标题恒参与——锁定态内存标题恒为占位「保险箱文件」，凭此搜「保险箱」会把全部锁定条目列出并泄露存在性与筛选计数，与 LibraryGlobalSearch 第143批已堵的全局搜索口径双标。修法：NoteSearch 新增 VAULT_LOCKED_PLACEHOLDER 常量，v: 条目标题等于占位时标题置空不参与匹配（备注恒不参与不变，解锁回填真实标题后自然恢复命中）；纯逻辑层与全局搜索同口径对齐，防调用方误传锁定条目。
+2. 详情页分组筛选基集恒交为空（真 bug 2）：filteredUngrouped 先取 subsetByKeys(allEntries, ungroupedKeys) 再与分组 keys 取交，而分组条目按定义不在未分组集，按分组筛选永远搜不到且计数恒 0，该功能此前实际不可达。修法：分组筛选生效时基集改为该分组条目 MediaLibrary.groupItems(gid)、未选分组筛选时仍取未分组集（口径不变），搜索/标签/状态筛选在其上同口径作用，计数「筛选结果（N）」与实际列表同源。
+3. 解锁后命中与锁定不可见面：解锁真实标题可命中、锁定态真实标题片段与备注词不可命中、锁定标签与备注内存已清空。核查合格，仅单测锁死，不改。
+4. 大小写/空白/多词与标签组合面：tokensOf 做 trim、小写 Locale.ROOT、空白切分多词 AND，空查询返回原列表；TagFilter 做 trim、小写加全角空格兼容、AND，搜索与标签组合为交集、先搜后筛与筛后搜同结果；allTags 与 TagStats.scopedCounts 同规范化同排序口径、计数同源。核查合格，仅单测锁死，不改。
+5. 状态/收藏/评分与排序面：filterByState 含手动标记优先，filterByMinRating 先钳 0..5 再比较，stats 计数与筛选结果同源；排序六序均有三级决胜链（标题小写、addedAt 倒序、key 升序等），同值与输入顺序无关不乱序；收藏置顶先收藏组组内保序。锁定态标题恒占位故 TITLE_ASC 只剩 addedAt 与 key、不读真实标题，无顺序泄露面。核查合格，仅单测锁死，不改。
+6. 改名/改标签/删除/移出与分组子集面：renameDisplayName、setTags、removeFromLibrary 后搜索与计数即时一致无幽灵；分组内搜索筛选与全量同口径；移出分组后分组子集为空、未分组集恢复。分组详情页本身无搜索筛选控件（既有口径，本批不新增界面功能）。核查合格，仅单测锁死，不改。
+
+新增单测 BmeBatch488SearchFilterSortConsistencyTest（Robolectric sdk 34，全程生产入口 init/addToLibrary/setNote/setTags/setFavorite/setRatingForKeys/renameDisplayName/removeFromLibrary/createGroup/setGroupItems/removeFromGroup 与纯逻辑 MediaLibraryQuery.search/filterByState/filterByTags/filterByMinRating/sort/sortFavoriteFirst/entries/subsetByKeys/stats/allTags、LibraryGlobalSearch.search/totalHits/groupNamesByKey、TagStats.scopedCounts；TestCipher 模拟 seal 与锁定回填）：
+1. 锁定搜索（bug1 锁死）：解锁真实标题命中、备注词不参与、占位词不命中；锁定两条标题占位、标签备注清空，凭占位与真实片段搜皆 0 命中，全局搜索同口径 0 命中；解锁恢复命中与标签原样。
+2. 大小写空白多词与标签组合：LOCAL gamma 与本地备注分词命中、不存在词空命中、空查询原样返回；标签 SCIFI/Fav488 与全角空格规范化命中、AND 口径、先搜后筛与筛后搜一致；allTags 与 TagStats 计数同源（scifi 2、fav488 1 手工核算）。
+3. 状态收藏评分与计数：n1 进度 50 判 READING、n2 100 判 FINISHED、收藏仅 n1（手工核算）；评分 n1 五星、n2 三星，4 星门槛只 n1、1 星两条、0 门槛原样；stats 总数 2、已读完 1、进行中 1、收藏 1 且与筛选同源。
+4. 排序稳定与锁定不泄露：同标题同值序为 addedAt 倒序再 key 升序、反序输入同结果（手工核算 v:a、v:m、v:z）；锁定排序键全等以 key 决胜与真实标题序无关；收藏置顶 n1 在前。
+5. 改名改标签删除无幽灵：改名后旧词空命中新词命中、改标签后旧标签筛不到新标签命中且计数通清、删除后搜索与总数即时一致、本地同口径回归。
+6. 分组筛选基集与组内同口径（bug2 锁死）：分组条目不在未分组集（旧交恒空）、经分组基集搜索命中 n1；组内标签与收藏筛选同口径；移出分组后组为空且未分组集恢复含该条目。
+
+仍未覆盖及原因：Compose 界面 remember 键与 LazyGrid 渲染、真实旋转/进程重建恢复态需模拟器，本批以生产入口加纯逻辑往返对账互补；详情页分组基集修复以数据层同源子集对账锁死（界面基集取分组条目、未选仍取未分组的分支口径不变）。改动范围：NoteSearch.kt（占位标题不参与标题匹配）、MediaLibraryActivity.kt（分组筛选基集改取分组条目）、新增单测、版本递增至 1.10.375（530）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
