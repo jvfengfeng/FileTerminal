@@ -1299,6 +1299,10 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         cleanupCacheAsync {
             removed.forEach { n -> VaultCacheHooks.onVaultNodeDeleted(appContext, n.id) }
         }
+        // 第480批：落盘成功后统一通知组合根清媒体库登记/进度/封面（单条/子树/清空/过期四路径同口径；
+        // 上面 saveIndexLocked 失败已回滚 return false 不到此处，故失败/回滚绝不通知；
+        // runCatching 包裹，组合根异常不反噬已成功的删除）。被删子树 id 取 idx.remove 返回的整棵 removed。
+        if (_unlocked.value) runCatching { VaultCacheHooks.onVaultNodesPurged(appContext, removed.map { it.id }) }
         bump()
         return true
     }

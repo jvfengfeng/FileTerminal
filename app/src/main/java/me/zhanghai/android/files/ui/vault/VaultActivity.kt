@@ -895,7 +895,7 @@ private fun VaultBrowserScreen(
                             DropdownMenu(expanded = backupMenuOpen, onDismissRequest = { backupMenuOpen = false }) {
                                 DropdownMenuItem(text = { Text("修改暗码") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { backupMenuOpen = false; showChangePasscode = true })
                                 DropdownMenuItem(text = { Text("完整性校验") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null) }, onClick = { backupMenuOpen = false; showVerify = true })
-                                DropdownMenuItem(text = { Text("回收站") }, leadingIcon = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) }, onClick = { backupMenuOpen = false; scope.launch { val expiredOutcome = withContext(Dispatchers.IO) { VaultManager.purgeExpiredTrashOutcome() }; if (expiredOutcome.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(expiredOutcome.second); trashSeq++; showTrash = true } })
+                                DropdownMenuItem(text = { Text("回收站") }, leadingIcon = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) }, onClick = { backupMenuOpen = false; scope.launch { withContext(Dispatchers.IO) { VaultManager.purgeExpiredTrashOutcome() }; trashSeq++; showTrash = true } })
                                 DropdownMenuItem(text = { Text("解锁记录") }, leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }, onClick = { backupMenuOpen = false; unlockLogSeq++; showUnlockLog = true })
                                 DropdownMenuItem(text = { Text("空间分析") }, leadingIcon = { Icon(Icons.Filled.Storage, contentDescription = null) }, onClick = { backupMenuOpen = false; spaceSeq++; showSpaceAnalysis = true })
                                 DropdownMenuItem(text = { Text("常用目录收藏") }, leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null) }, onClick = { backupMenuOpen = false; showVaultFavorites = true })
@@ -1494,9 +1494,8 @@ private fun VaultBrowserScreen(
             confirmButton = {
                 TextButton(onClick = {
                     purgeTrashNode = null
-                    val sub = VaultManager.subtreeIds(node.id)
+                    // 第480批：媒体库登记由生产入口 purgeSubtreeLocked 落盘成功后经组合根回调统一清理，界面不再手动配对
                     if (VaultManager.purgeTrashItem(node.id)) {
-                        MediaLibrary.purgeVaultKeys(sub)
                         trashSeq++
                         scope.launch { snackbarHostState.showSnackbar("已彻底删除") }
                     } else scope.launch { snackbarHostState.showSnackbar("删除失败，请检查存储空间") }
@@ -1517,7 +1516,7 @@ private fun VaultBrowserScreen(
                     scope.launch {
                         // 第129批：逐项成功名单（部分失败只清成功项记录并如实提示）
                         val result = withContext(Dispatchers.IO) { VaultManager.emptyTrashOutcome() }
-                        if (result.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(result.second)
+                        // 第480批：成功项登记已由生产入口经组合根回调清理，界面只提示结果
                         trashSeq++
                         scope.launch { snackbarHostState.showSnackbar(result.first.line("回收站")) }
                     }
@@ -1554,7 +1553,7 @@ private fun VaultBrowserScreen(
                             }
                             Triple(VaultTrashReminder.purgeOutcome(topIds.size, purged), okSubs.toList(), purged)
                         }
-                        if (outcome.second.isNotEmpty()) MediaLibrary.purgeVaultKeys(outcome.second)
+                        // 第480批：成功项登记已由生产入口经组合根回调清理，界面只提示结果
                         trashSeq++
                         scope.launch { snackbarHostState.showSnackbar(outcome.first.line()) }
                     }

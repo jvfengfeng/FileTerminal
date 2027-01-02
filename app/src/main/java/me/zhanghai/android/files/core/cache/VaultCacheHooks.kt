@@ -24,6 +24,14 @@ interface VaultCacheHandler {
     fun onExpiredTrashPurged(context: Context) {}
 
     /**
+     * 回收站节点彻底删除并落盘成功后通知组合根清理媒体库登记（第480批）：
+     * 单条/子树/清空/过期四条路径统一经此口径（VaultManager 只在 purgeSubtreeLocked
+     * 落盘成功后以被删子树 id 通知），vault 层不反向依赖 library；失败/回滚绝不通知，
+     * 通知异常由调用方 runCatching 包裹不反噬已成功的删除。默认空操作。
+     */
+    fun onVaultNodesPurged(context: Context, nodeIds: Collection<String>) {}
+
+    /**
      * 节点成功重命名后通知组合根同步媒体库显示标题（第479批）：
      * vault 层不直接依赖 library，组合根在库内标题仍等于 [oldName]（文件名派生标题）
      * 时才跟随改名，用户自定义显示名与未登记条目不触碰。默认空操作。
@@ -53,6 +61,11 @@ object VaultCacheHooks {
     // 第168批：解锁自动过期清理后通知组合根清媒体库（vault 层不反向依赖 library，架构检查禁止）
     fun onExpiredTrashPurged(context: Context) {
         handler?.onExpiredTrashPurged(context)
+    }
+
+    // 第480批：彻底删除落盘成功后通知组合根清媒体库登记（成功项子树 id；失败不通知）
+    fun onVaultNodesPurged(context: Context, nodeIds: Collection<String>) {
+        handler?.onVaultNodesPurged(context, nodeIds)
     }
 
     // 第479批：节点重命名落盘成功后通知组合根同步媒体库标题（vault 层不反向依赖 library）

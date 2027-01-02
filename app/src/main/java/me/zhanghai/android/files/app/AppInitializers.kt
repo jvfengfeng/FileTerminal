@@ -72,9 +72,10 @@ private fun initializeVault() {
             }
         }
 
-        override fun onExpiredTrashPurged(context: Context) {
-            val purgedIds = VaultManager.lastExpiredTrashPurgedIds
-            if (purgedIds.isNotEmpty()) MediaLibrary.purgeVaultKeys(purgedIds)
+        override fun onVaultNodesPurged(context: Context, nodeIds: Collection<String>) {
+            // 第480批：彻底删除落盘成功即清登记/进度/封面（vault 层不直连 library，组合根统一收口；
+            // 含清封面文件，purgeVaultKeys 内部 deleteCoverFilesLocked 同口径）
+            if (nodeIds.isNotEmpty()) MediaLibrary.purgeVaultKeys(nodeIds)
         }
     })
     VaultManager.init(application)
