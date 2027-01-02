@@ -341,5 +341,20 @@ object TextEncodingRules {
     // 加载/错误/空文本均不显；行数标签本身走 lineCountLabel421 不变。
     fun lineIndicatorVisible510(textState: String?, hasText: Boolean): Boolean =
         isEditable510(textState) && hasText
+    // 第579批：全文搜索字段清空钮显隐纯逻辑——小说全文搜索字段此前无尾部清空钮（同文件目录搜索字段已有），
+    // 长词须逐字删、纯空白词回提示行却看不出字段非空；口径与目录字段同源：原文非空（含纯空白）即显钮。
+    fun searchClearVisible579(fieldText: String?): Boolean = !fieldText.isNullOrEmpty()
+
+    // 第579批：文本编辑区读屏讲解名纯逻辑——正文 EditText 此前无讲解名，读屏只停空白编辑框不知在编哪份文件；
+    // 此口径回带截断文件名的「文本编辑区：name」，与显示标题 displayTitle 同源截断，空名回裸「文本编辑区」。
+    fun editorBodyContentDescription579(fileName: String?): String {
+        val name579 = displayTitle(fileName, false)
+        return if (name579.isEmpty()) "文本编辑区" else "文本编辑区：" + name579
+    }
+
+    // 第579批：文本加载圈读屏讲解名纯逻辑——加载 ProgressBar 此前无讲解名，聚焦只听无名进度圈；
+    // 此口径恒回「文本加载中」，与错误行短文案分工（失败时正文行报错，不再报加载文案）。
+    fun loadingContentDescription579(): String = "文本加载中"
+
     fun normalizeSearchKeyword436(keyword: String?): String = (keyword ?: "").trim()
 }

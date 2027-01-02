@@ -1,5 +1,9 @@
 name: Emulator Smoke
 
+concurrency:
+  group: Emulator Smoke-${{ github.ref }}
+  cancel-in-progress: true
+
 # 真模拟器冒烟测试：GitHub runner 有虚拟化，装 APK 实际启动检验（云电脑无 KVM 跑不了）。
 # BME 推送触发，但只在当天第 30 版（上海时间当天 versionCode 第 30 次递增）真正跑模拟器，
 # 其余推送直接跳过（用户 2026-12-29 要求：每天第30版去测试，测完直接修 bug 和优化）。

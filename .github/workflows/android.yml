@@ -1,5 +1,9 @@
 name: Android CI
 
+concurrency:
+  group: Android CI-${{ github.ref }}
+  cancel-in-progress: true
+
 on: [push, pull_request]
 
 jobs:

@@ -1358,7 +1358,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         },
                         label = { Text("搜索正文关键词") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        // 第579批：全文搜索字段补尾部清空钮（与目录搜索字段同源，原文非空即显），清空双轨状态回提示行
+                        trailingIcon = {
+                            if (TextEncodingRules.searchClearVisible579(searchFieldValue.text)) {
+                                IconButton(onClick = { searchQuery = ""; searchFieldValue = TextFieldValue("") }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+                                }
+                            }
+                        }
                     )
                     Spacer(Modifier.height(8.dp))
                     if (result == null) {

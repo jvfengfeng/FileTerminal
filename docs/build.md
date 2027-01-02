@@ -8966,3 +8966,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 加载圈读屏无名（同图区进度圈）：ProgressBar 无 contentDescription，读屏聚焦只听无名圈不知在加载。修法：新增 ImageViewerRules.loadingContentDescription578（恒回「图片加载中」，与错误行「图片加载失败」同前缀分档），同处给 progress 挂同一讲解名。可见图片、标题/副标题、倍率提示、加载/错误显隐与缩放翻页链路不变。
 
 核查合格未改动：536 标题与错误行读屏、263/335 视觉截断保扩展、240 错误短文案、435/509 副标题页码、418 倍率提示与翻页门、374 菜单序本体均不变（578 只给图片本体与加载圈补讲解名）。保险箱静态联动：578 不改变图片解码口径与大图判定、不触保险箱预览（本地查看器讲解名只由文件名构成、不落盘不外泄）、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch578ImageViewerBodyUiTest 手工核算断言（图片本体三档/长名全名、加载圈定值；并回归 536/263/335/240/435/509/374）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第579批（1.10.466 / 621）：文本编辑器查找与替换界面UI复查修复
+
+图谱定位：graphify query 'text editor find replace search highlight TextEditorActivity'（329 节点：TextEditorActivity/TextEditorFragment/TextEncodingRules.highlightUsesOpaque390）+ query 'find replace next previous match count case sensitive whole word'（247 节点，无编辑器查找符号命中）+ explain TextEditorFragment（35 连接：onCreateView/onTextStateChanged/updateLineIndicator421/writeStateKey390 等）+ explain FullTextSearch（16 连接：search/snippetOf/hitRowContentDescription537/hitCountLine537/noHitContentDescription547）。回源码逐行核对 TextEditorFragment.kt、TextEncodingRules.kt、text_editor_fragment.xml、menu/text_editor.xml、FullTextSearch.kt 与 NovelReaderActivity.kt 全文搜索对话框（L1338 起）。先看 git log 与 docs/build.md 第390/436批避重复：390 已结论文本编辑器无查找替换栏并修保存状态行与保存钮读屏，436 已修正文主外观、行号当前行标记、副标题上限与全文搜索无命中长词截断。
+
+问题清单（位置+问题，逐项核对查找栏、替换栏、上一处/下一处、匹配计数、大小写/整词开关、全部替换确认、未找到提示、长查找词截断、读屏讲解名、禁用态与空输入反馈、键盘遮挡与控件重叠重复显示）：
+1. 【真实，已修-全文搜索字段无清空反馈】NovelReaderActivity 全文搜索字段此前无 trailingIcon，同文件目录搜索字段已有清空钮：长词须逐字删才能重搜，输入纯空白时回提示行却无一键清空入口。修法：新增 TextEncodingRules.searchClearVisible579（原文非空含纯空白即真、null 与空回假），字段补 trailingIcon 以同一纯逻辑消费，点击双清两轨状态回空提示行；Icons.Filled.Close 与 IconButton 为文件既有导入，未新增图标。
+2. 【真实，已修-正文编辑区读屏空白】TextEditorFragment 的 textEdit 全文件无 contentDescription（仅保存钮在390批有），读屏聚焦正文只停空白编辑框。修法：新增 editorBodyContentDescription579（经 displayTitle 同源截断回带文件名句，空名回裸名），updateTitle 以同一文件名先声明后挂载。
+3. 【真实，已修-加载圈读屏无名】加载态 ProgressBar 无 contentDescription，聚焦只听无名进度圈。修法：新增 loadingContentDescription579（恒回文本加载中），Loading 分支先声明后挂载；错误行仍独走短文案。
+
+核查合格未改动：文本编辑器无独立查找栏/替换栏/上一处下一处/匹配计数/大小写整词开关/全部替换确认（菜单仅保存加重载与编码溢出，390/436结论一致，暂停新大功能不硬造）；未找到提示与长词截断在小说全文搜索面已由436与547收口；键盘遮挡已由 adjustResize 与可滚动容器收口（390），无自绘底栏；行数指示、副标题、保存 Toast 分工不变。保险箱静态联动：579均为界面文案与读屏拼装及字段清空，不触搜索内存口径与编辑器保存编码链、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限6位与解锁节流保留。只在 BME 改，未动 master，未 commit/push，不加字号间距类设置。新增 BmeBatch579TextEditorFindUiTest 手工核算断言（清空显隐五档、正文讲解名空名与短名与长名34字保扩展、加载圈；并回归436/390/421）。本地单测因 Gradle 分发下载 SSL 失败未能跑通待CI复验；架构检查与 git diff --check 通过。
+
+附带 CI 队列治理（不算 UI 问题）：三个 workflow（android.yml、nightly-apk.yml、emulator-smoke.yml）各新增顶层 concurrency 组（组名含 workflow 名与 github.ref，cancel-in-progress: true），使新推送取消被取代的旧运行；未改其它 CI 逻辑、触发与模拟器 gate，三文件 YAML 解析通过。

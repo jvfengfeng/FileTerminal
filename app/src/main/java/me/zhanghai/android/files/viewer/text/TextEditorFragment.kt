@@ -203,6 +203,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         updateTitle()
         when (state) {
             is DataState.Loading -> {
+                // 第579批：加载圈讲解名先声明后挂（纯逻辑定值，与错误行分工）
+                val loadingDesc579 = TextEncodingRules.loadingContentDescription579()
+                binding.progress.contentDescription = loadingDesc579
                 binding.progress.fadeInUnsafe()
                 binding.errorText.fadeOutUnsafe()
                 binding.textEdit.fadeOutUnsafe()
@@ -262,6 +265,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // 第241批：标题经 displayTitle 手动截断（MaterialToolbar 无省略属性），长名保留扩展名单行，
         // 未改星号仍由 displayTitle 内单独维度拼接；编码副标题与子菜单勾选同源，单处显示当前编码
         requireActivity().title = TextEncodingRules.displayTitle(fileName, changed)
+        // 第579批：正文编辑区讲解名与标题同源（截断文件名），读屏聚焦正文可知所编文件
+        val bodyDesc579 = TextEncodingRules.editorBodyContentDescription579(fileName)
+        binding.textEdit.contentDescription = bodyDesc579
         // 第390批：副标题统一走状态行（编码加保存状态），标题星号仍只由 displayTitle 承载不双显
         binding.toolbar.subtitle = TextEncodingRules.subtitleWithCap436(viewModel.encoding.value.name(), writeStateKey390(), viewModel.isTextChanged.value)
     }
