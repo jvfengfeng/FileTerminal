@@ -8066,3 +8066,29 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 7. 改名迁移与锁定标题：手工核算进度/偏好/标题派生同步新键、旧键清零、锁定态标题占位回读。
 
 仍未覆盖及原因：Compose Pager/条漫列表真机滚动、自动翻页与捏合缩放需模拟器，本批以生产入口加纯逻辑加真实文件往返对账互补；本批只在 MangaPaging 增加模式归位纯逻辑、ReaderBounds 增加漫画恢复入口、打开恢复与模式按钮改走新入口、MediaLibrary.setMangaPrefs 补锁定守卫，不改页序排序与 ZIP 打开路径、落盘格式向后兼容。改动范围：MangaPaging.kt（pageAfterModeSwitch498）、ReaderBounds.kt（mangaRestorePageIndex）、MangaReaderActivity.kt（打开恢复与三处模式按钮改走新入口）、MediaLibrary.kt（setMangaPrefs 锁定守卫）、新增单测、版本递增至 1.10.385（540）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第499批 小说目录与章节跳转联动一致性复查（1.10.386 / 541）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「novel chapter TOC Books BookLoader TXT EPUB spine NovelReader」（713 节点）命中 BookLoader/Chapter/TxtBook/EpubBook/EpubTitleRules/spineKey/NovelReaderRoot；explain BookLoader（15 连接，含 readAll/loadKey/isNovelFile，调用方 NovelReaderActivity/VaultActivity/FileListFragment/PdfReaderActivity）。通读 Books.kt（TxtBook 正则分章与标题行后正文起始、EpubBook container→OPF→spine linear 过滤→NCX→空 spine 占位→首行去重→全缺回退）、EpubTitleRules.kt（resolveRef/percentDecode/titleFor 唯一 basename 兜底/parseNcxTitles）、ChapterSplitGuard.kt、ChapterProgress.kt（stateOf/marker/suffixText/isHighlightedRow/tocIndexText384/tocTitleDisplay429/percent/overallPercent）、ReaderBounds.kt（novelRestoreChapterIndex）、MediaLibraryQuery.novelProgressValueForSave、ChapterFilter.kt、FullTextSearch.kt、NovelBookmarks.kt（restoreTarget/anchoredFraction/add）、ChapterToast.kt（保险箱章名脱敏）、ChapterCatalogExport.kt、NovelReaderActivity 的 saveProgress（章节值加 fraction.toString 存 extra)、恢复与目录/书签/搜索三跳转的 pendingFraction/jumpSeq、上一章下一章 enabled 与钳制、MediaLibrary.setProgress（锁定占位标题、494批入口钳制）与 migrateLocalKey，并与第125/134/203/302/303/305/364/384/416/429/469/485/489/492/494批结论对账；不触 ZIP 打开路径既有结论。
+
+排查清单（位置+问题，逐项核对九面）：
+1. EPUB 缺失 spine 文档目录对位（真 bug 1）：Books.kt 第二遍加载时文档缺失直接跳过（空文档却保留占位、不跳序，第125批），其后章节序号与 NCX 标题整体错位一章、目录点头却跳错章且静默丢章。修法：缺失文档与空文档同口径留占位章（chapterNo 推进、NCX 标题对位、正文标「本章内容缺失」类别），全缺时不再回退拼接空串。
+2. 小说书签 fraction 非有限值（真 bug 2）：NovelBookmarks.restoreTarget/anchoredFraction/add 以 coerceIn 钳 fraction，NaN/Infinity 比较全假原样透出，污染 pendingFraction 与段落锚点均值（与 ChapterProgress.overallPercent 第301批已收口的 NaN/无穷回落双标）。修法：新增 sanitizeFraction499 纯逻辑（非有限回 0、有限钳 0..1），恢复目标、段落锚点与新增规范化三入口同口径；MediaLibrary 读盘既有 coerceIn 分数不变（有限旧值行为不变）。
+3. 目录关键词全角不归一（真 bug 3）：ChapterFilter.normalizeKeyword 仅 trim，搜全角「第１章」对标题恒无命中，与正文搜索及全仓 SearchKeywordGuard.normalizeQuery（全角折叠、255 截断）双标。修法：层内自带同源折叠（trim、全角空格 U+3000 转半角、U+FF01..FF5E 减 0xFEE0、折后 trim），纯全角空格归空回全量。reader 层禁止反向依赖 vault，故不 import SearchKeywordGuard（架构检查守卫）。
+4. TXT 分章标题与正文不重复面：标题行 bodyStart 跳过标题行（读标题单独渲染）、首个标题前「开始」章、括号行与正文句行经 ChapterSplitGuard 过滤（第125/203批）、无标题 4000 字分块（TxtChunkRules.chunkEnd 上下文窗口选换行、最长 2 倍硬顶）、空文本单占位章「正文」。核查合格，仅单测锁死，未改。
+5. EPUB 目录与 spine 顺序对账面：spine 顺序加 linear=no 排除（封面不入）、NCX 完整路径键对位＋同名异目录不串题（第203批）、标题与正文首行重复时去首行防重复、空 spine 文档占位不跳序（第125批）。核查合格（缺失占位见真 bug 1），仅单测锁死。
+6. 目录跳章后进度章节与章内比例落盘面：目录点章先 saveProgress 再改 chapterIndex（章内比例清零、从章首开始）、书签与搜索跳转先存进度再经 pendingFraction/jumpSeq 定位（第134/203批双钳与段落锚点口径）；saveProgress 以 novelProgressValueForSave 存章节值（末章存总量与漫画第302/PDF 第303同口径）、章内比例存 extra 字符串。核查合格，仅单测锁死，未改。
+7. 上一章/下一章边界守卫面：按钮 enabled 以 chapterIndex>0 与 <count-1 门控，点击内 coerceAtLeast/coerceAtMost 钳制、自动滚动到章末仅非末章进下一章（isStalled416 守卫）。核查合格，仅单测锁死，未改。
+8. 无目录回退与章节数变化后进度钳制面：空 TXT 单占位章、EPUB 解析失败单占位章（含无法解析类别文案、不静默空白）；恢复经 novelRestoreChapterIndex 先钳 Int 合法域再按章数钳（第485批）、章节值 Long 入口钳 [0,total]（第494批 setProgress）。核查合格，仅单测锁死，未改。
+9. 保险箱标题锁定不泄露与改名迁移面：锁定态 setProgress 写占位标题「保险箱文件」、getProgress 回读占位不透真实标题；ChapterToast 对保险箱只报章号不拼章名、ChapterCatalogExport 对 v: 只写第 N 章位置；改名迁移经 migrateLocalKey 同步进度章节值与 extra、书签、标题派生与偏好到新键（第487/494/496批）。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch499NovelTocChapterConsistencyTest（Robolectric sdk 34，生产入口 BookLoader.loadKey 本地真实 TXT/EPUB 与 MediaLibrary init/addToLibrary/setProgress/getProgress/migrateLocalKey/addBookmark/bookmarksOf 及纯逻辑 ChapterFilter/ChapterProgress/NovelBookmarks/ReaderBounds/MediaLibraryQuery/FullTextSearch/EpubTitleRules/ChapterToast 往返对账；NovelReaderActivity 滚动与跳转副作用依赖 Compose 运行时，以同源纯逻辑判定入口对账）：
+1. EPUB 缺失占位（bug1）：手工核算 spine 三章缺第二章仍三章、NCX 标题对位、占位正文标缺失且不含第三章标记、第三章仍下标 2 含其标记、目录状态对位。
+2. TXT 标题不重复与回退：手工核算序言/第一章/第二章三章标题、标题行不进正文、空文本单占位、无标题整本单章正文不丢。
+3. fraction 净化（bug2）：手工核算 NaN/正负无穷回 0、有限钳制、恢复目标双钳、段落锚点均值 0.375、新增净化落盘前合法值。
+4. 目录全角（bug3）：手工核算全角数字折叠命中下标、全角空格归空回全量、半角与空关键词口径、序号保持全书序。
+5. 进度跳转与边界：手工核算末章存总量与中间逐值、恢复钳制不回绕、生产往返章节值与 extra 同存同读、目录状态与序号文本。
+6. 搜索与标题对位：手工核算命中偏移 1/6 与总长 11、NCX 同名异目录不串题与多义不兜底。
+7. 保险箱与改名迁移：手工核算锁定占位标题回读、章名脱敏（保险箱只章号、本地报章名、空章名只章号）、改名迁移进度与书签跟随新键旧键清零。
+另同步第469批期望：单 spine 全缺由「回退空串」改为缺失占位（正文透缺失类别），计数仍单章。
+
+仍未覆盖及原因：Compose 阅读器真机滚动、自动滚动停滞帧与 TTS 切章停靠需模拟器，本批以生产入口加纯逻辑加真实文件往返对账互补；本批只在 Books.kt 补缺失占位、NovelBookmarks 增加 fraction 净化入口并三处改走、ChapterFilter 增加层内全角折叠，不改分章正则、spine 顺序、进度落盘格式与书签 JSON 字段，向后兼容。改动范围：Books.kt（缺失 spine 占位）、NovelBookmarks.kt（sanitizeFraction499 与三入口净化）、ChapterFilter.kt（normalizeKeyword 全角折叠）、第469批单测期望同步、新增单测、版本递增至 1.10.386（541）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

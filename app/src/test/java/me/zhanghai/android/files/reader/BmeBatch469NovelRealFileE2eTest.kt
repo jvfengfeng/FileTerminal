@@ -120,7 +120,7 @@ class BmeBatch469NovelRealFileE2eTest {
             val bk2 = load(empty)
             assertEquals("实际=emptyCount:" + bk2.chapterCount, 1, bk2.chapterCount)
             assertTrue("空EPUB应透无法解析类别:" + bk2.chapterText(0), bk2.chapterText(0).contains("无法解析"))
-            // 无可用章节的 EPUB：OPF 在但 spine 文档全缺 → 回退全量 html 拼接为空时显（空）
+            // 无可用章节的 EPUB：OPF 在但 spine 文档全缺 → 第499批缺失占位单章（正文标缺失）
             val out = java.io.ByteArrayOutputStream()
             ZipOutputStream(out).use { z ->
                 fun put(name: String, body: String) { z.putNextEntry(ZipEntry(name)); z.write(body.toByteArray(Charsets.UTF_8)); z.closeEntry() }
@@ -130,7 +130,8 @@ class BmeBatch469NovelRealFileE2eTest {
             val noCh = writeFile(dir, "无章小说469.epub", out.toByteArray())
             val bk3 = load(noCh)
             assertEquals("实际=noChCount:" + bk3.chapterCount, 1, bk3.chapterCount)
-            assertTrue("无章EPUB应透空类别:" + bk3.chapterText(0), bk3.chapterText(0).contains("空"))
+            // 第499批：单 spine 全缺时留缺失占位章（序号对位），正文透缺失类别而非回退拼接空串
+            assertTrue("无章EPUB应透缺失类别:" + bk3.chapterText(0), bk3.chapterText(0).contains("缺失"))
             // 空 TXT：TxtBook 单占位章正文，不崩溃
             val emptyTxt = writeFile(dir, "空文本469.txt", ByteArray(0))
             val bk4 = load(emptyTxt)

@@ -36,12 +36,17 @@ object NovelBookmarks {
     fun restoreTarget(bookmark: NovelBookmark, chapterCount: Int): Pair<Int, Float> {
         val last = (chapterCount - 1).coerceAtLeast(0)
         val ch = bookmark.chapterIndex.coerceIn(0, last)
-        return ch to bookmark.scrollFraction.coerceIn(0f, 1f)
+        return ch to sanitizeFraction499(bookmark.scrollFraction)
     }
+
+    // 第499批：滚动比例净化纯逻辑——NaN 与无穷值 coerceIn 不收口（NaN 比较全假、原样透出会污染 pendingFraction
+    // 与段落锚点均值），恢复与新增持同口径：非有限值回 0，有限值钳 0..1；与 ChapterProgress.overallPercent 同判据。
+    fun sanitizeFraction499(raw: Float): Float =
+        if (raw.isNaN() || raw.isInfinite()) 0f else raw.coerceIn(0f, 1f)
     /** 第203批：段落锚点恢复分数：优先按段落 index/count 估分数（与字号无关），无段落信息回落原 fraction。
      *  段落序估算 frac=(para+0.5)/count 与原 fraction 取均值钳制，改字号后不整章漂移；count<=0 或 para<0 回落。 */
     fun anchoredFraction(bookmark: NovelBookmark, paragraphCount: Int): Float {
-        val base = bookmark.scrollFraction.coerceIn(0f, 1f)
+        val base = sanitizeFraction499(bookmark.scrollFraction)
         if (paragraphCount <= 0 || bookmark.paragraphIndex < 0) return base
         val para = bookmark.paragraphIndex.coerceIn(0, paragraphCount - 1)
         val paraFrac = (para.toFloat() + 0.5f) / paragraphCount.toFloat()
@@ -53,7 +58,7 @@ object NovelBookmarks {
     fun add(list: List<NovelBookmark>, b: NovelBookmark): List<NovelBookmark> {
         // 第492批：先规范化再判重——负章节钳零后 positionKey 与已存「0:段」一致；此前先以原始负章节判重恒漏判，
         // 重复调用同位置产生双条目（已存规范化条目），与漫画页负值钳零判重口径不一致。
-        val nb = b.copy(scrollFraction = b.scrollFraction.coerceIn(0f, 1f), excerpt = excerptOf(b.excerpt), chapterIndex = b.chapterIndex.coerceAtLeast(0))
+        val nb = b.copy(scrollFraction = sanitizeFraction499(b.scrollFraction), excerpt = excerptOf(b.excerpt), chapterIndex = b.chapterIndex.coerceAtLeast(0))
         if (contains(list, nb)) return list
         return (list + nb).sortedWith(compareBy({ it.chapterIndex }, { it.paragraphIndex }, { it.createdAt })).takeLast(MAX_BOOKMARKS)
     }

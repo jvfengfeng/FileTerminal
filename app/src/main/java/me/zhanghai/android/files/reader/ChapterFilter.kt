@@ -4,7 +4,22 @@ import java.util.Locale
 
 /** 小说目录按章节标题关键词过滤的纯逻辑。 */
 object ChapterFilter {
-    fun normalizeKeyword(raw: String?): String = (raw ?: "").trim()
+    // 第499批：目录关键词与全仓搜索同口径归一（trim + 全角转半角），否则搜全角「第１章」恒无命中而正文搜索可命中。
+    // reader 层禁止反向依赖 vault 的 SearchKeywordGuard，故层内自带同源折叠（U+FF01..FF5E 减 0xFEE0、全角空格转半角空格）。
+    fun normalizeKeyword(raw: String?): String {
+        val trimmedText = (raw ?: "").trim()
+        val folded = StringBuilder(trimmedText.length)
+        for (ch in trimmedText) {
+            val code = ch.code
+            val out = when {
+                code == 0x3000 -> ' '
+                code in 0xFF01..0xFF5E -> (code - 0xFEE0).toChar()
+                else -> ch
+            }
+            folded.append(out)
+        }
+        return folded.toString().trim()
+    }
 
     /** 标题是否命中关键词：不区分大小写、包含匹配；空关键词视为“不过滤”（全部章节）。 */
     fun matches(title: String, keyword: String): Boolean {

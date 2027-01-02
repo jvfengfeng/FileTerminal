@@ -448,7 +448,15 @@ class EpubBook(override val title: String, private val bytes: ByteArray) : Book 
                         it.key.endsWith("/$href", ignoreCase = true) ||
                         it.key.endsWith("/$exactName", ignoreCase = true)
                 }?.value
-                ?: continue
+            if (content == null) {
+                // 第499批：缺失 spine 文档与空文档同口径留空章占位（第125批），直接跳过会让其后章节序号与 NCX 标题
+                // 整体错位一章、目录点头却跳错章且静默丢章。占位保留序号对位并明确标示缺失类别，不静默。
+                chapterNo++
+                val missingHeading = EpubTitleRules.titleFor(ncxTitles, EpubTitleRules.spineKey(opfDir, href), href)
+                titles.add(missingHeading ?: "第 $chapterNo 章")
+                texts.add("（本章内容缺失，EPUB 内未找到对应文档）")
+                continue
+            }
             val html = TxtChunkRules.decodeEpubContent(content)
             var text = htmlToText(html)
             // 第125批：EPUB 空 spine 文档不再整条跳过——跳过会让后续章节序号/NCX 标题对位错一章（目录点第 N 章跳到错章）。
