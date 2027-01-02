@@ -59,6 +59,25 @@ object QueueDrawerUi376 {
     // 第522批：队列/选集列表打开时滚动落点纯逻辑——两列表此前无 LazyListState，打开恒从首行起滚，
     // 长队列当前曲在数十集之后须手动狂滑才见；此口径当前下标钳制后即落点（越界就近钳端），空队列回 -1 跳过滚动，
     // 与目录 520 tocVisibleScrollTarget 同钳制口径（无筛选基集时位置即章号）。
+    // 第601批：队列行上移/下移/移除钮讲解名纯逻辑——三钮此前直拼长曲名，读屏只听行名不知动作与禁用原因，
+    // 且三钮同长名难分辨哪颗是本钮；此口径拼动作加序号加全名（与 459 行读屏名同源入参全名，调用方传内存展示名），
+    // 禁用（首尾行/末集）尾缀原因，启用只报动作加定位；与当前行状态（402）分工，图标与文案语义不变。
+    fun queueActionContentDescription601(action: String?, index: Int, fullName: String?, enabled: Boolean, disabledReason: String?): String {
+        val act601 = action?.trim().orEmpty()
+        val name601 = queueRowAccessibilityLabel459(index, fullName?.trim().orEmpty())
+        val base601 = if (act601.isEmpty()) name601 else act601 + "，" + name601
+        val reason601 = disabledReason?.trim().orEmpty()
+        return if (!enabled && reason601.isNotEmpty()) base601 + "（" + reason601 + "）" else base601
+    }
+    // 第601批：选集/队列弹窗当前行计数整句读屏纯逻辑——543 标题只报总数，当前第几集在列表滚到当前行后才见，
+    // 读屏聚焦标题听不到当前定位、须逐行找正在播放标记；此口径在总数后拼「，当前第 X 集」同源整句（
+    // 当前越界钳制与 522 落点同口径，空队列计数钳零且只回总数句），供标题 contentDescription 承接，视觉标题不变。
+    fun queueTitleWithCurrent601(kindLabel: String?, count: Int, currentIndex: Int): String {
+        val total601 = queueTitle543(kindLabel, count)
+        if (count <= 0) return total601
+        val cur601 = queueScrollTarget522(currentIndex, count) + 1
+        return total601 + "，当前第 " + cur601 + " 集"
+    }
     fun queueScrollTarget522(currentIndex: Int, size: Int): Int =
         if (size <= 0) -1 else currentIndex.coerceIn(0, size - 1)
     fun emptyLine376(size: Int): String = when {

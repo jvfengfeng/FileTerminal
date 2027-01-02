@@ -1805,7 +1805,7 @@ private fun PlayerRoot(
     }
 
     if (showEpisodes) {
-        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text(QueueDrawerUi376.queueTitle543("选集", queueIds.size), modifier = Modifier.semantics { contentDescription = QueueDrawerUi376.queueTitle543("选集", queueIds.size) }) }, text = {
+        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text(QueueDrawerUi376.queueTitle543("选集", queueIds.size), modifier = Modifier.semantics { contentDescription = QueueDrawerUi376.queueTitleWithCurrent601("选集", queueIds.size, currentIndex) }) }, text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("选集字号", modifier = Modifier.weight(1f))
@@ -1837,7 +1837,7 @@ private fun PlayerRoot(
     }
 
     if (showQueue) {
-        AlertDialog(onDismissRequest = { showQueue = false }, title = { Text(QueueDrawerUi376.queueTitle543("连播队列", queueIds.size), modifier = Modifier.semantics { contentDescription = QueueDrawerUi376.queueTitle543("连播队列", queueIds.size) }) }, text = {
+        AlertDialog(onDismissRequest = { showQueue = false }, title = { Text(QueueDrawerUi376.queueTitle543("连播队列", queueIds.size), modifier = Modifier.semantics { contentDescription = QueueDrawerUi376.queueTitleWithCurrent601("连播队列", queueIds.size, currentIndex) }) }, text = {
             Column {
                 if (!VideoQueue.canManage(queueIds.size)) {
                     Text(VideoQueue.emptyText(queueIds.size))
@@ -1854,9 +1854,9 @@ private fun PlayerRoot(
                                 if (epDurQ543.isNotEmpty()) Text(epDurQ543, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val qMarker402 = QueueDrawerUi376.queueCurrentMarker402(isQueueCurrent376, isPlaying)
                                 if (qMarker402.isNotEmpty()) Text(qMarker402, color = MaterialTheme.colorScheme.primary)
-                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
-                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx < queueIds.size - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
-                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = "移除第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (queueIds.size > 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = QueueDrawerUi376.queueActionContentDescription601("上移", idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), idx > 0, if (idx > 0) "" else "已是第一集"), tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { onQueueMove(idx, 1); touch() }, enabled = idx < queueIds.size - 1) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = QueueDrawerUi376.queueActionContentDescription601("下移", idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), idx < queueIds.size - 1, if (idx < queueIds.size - 1) "" else "已是最后一集"), tint = if (idx < queueIds.size - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { onQueueRemove(idx); touch() }, enabled = queueIds.size > 1) { Icon(Icons.Filled.Delete, contentDescription = QueueDrawerUi376.queueActionContentDescription601("移除", idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), queueIds.size > 1, if (queueIds.size > 1) "" else "队列只有一集，不能移除"), tint = if (queueIds.size > 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                         }
                     }
