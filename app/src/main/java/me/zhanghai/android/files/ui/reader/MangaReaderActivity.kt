@@ -15,6 +15,7 @@ import me.zhanghai.android.files.reader.MangaPreload
 import me.zhanghai.android.files.reader.MangaAutoCrop
 import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.ui.player.ContrastFix153
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
