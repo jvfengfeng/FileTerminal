@@ -7643,3 +7643,22 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 5. 锁定态守卫：locked 时 purgeTrashItem/emptyTrash/false、emptyTrashOutcome/过期 outcome 名单空且计数 0、登记/进度/封面/blob 保留；正确暗码解锁后恢复与导出一致。断言与既有生产锁定语义逐项核对一致。
 
 仍未覆盖及原因：界面回收站 Compose 渲染与 Snackbar 文案属界面层，Robolectric 不驱动 Compose UI——本批以生产入口+组合根回调等价镜像覆盖四条联动路径；saveIndexLocked 写失败回滚时绝不通知需磁盘故障注入（Robolectric 沙箱 rename 语义不可靠复现），以通知位置位于回滚 return 之后的结构性断言与锁定/拒删路径间接锁死；自动封面缩略图内存缓存失效走 onVaultNodeDeleted 既有路径本批不重复断言。改动范围：VaultCacheHooks 新增回调、VaultManager.purgeSubtreeLocked 一处通知收口、AppInitializers 回调实现切换、VaultActivity 四处手动配对移除、上述单测、版本递增至 1.10.367（522）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容（节点结构与 library.json 格式不变）。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第481批 保险箱媒体库孤儿登记自愈复查（1.10.368 / 523）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「MediaLibrary onVaultUnlocked purgeVaultKeys orphan vault key node exists title backfill」、explain onVaultUnlocked 命中 MediaLibrary.onVaultUnlocked（L1331）/purgeVaultKeys/deleteCoverFilesLocked、VaultManager listAllNodes/findNode/VaultIndex.allNodes/activeNodes、VaultMetadataCiphers 桥与 AppInitializers 解锁接线（onUnlocked={onVaultUnlocked}）；再通读 onVaultUnlocked 全文（标题密文解密回填、v1 明文补密封、漫画/视频/PDF 书签恢复、备注/标签解密、scheduleSaveLocked）、onVaultLocked 占位口径、VaultManager.unlock 中 notifyUnlocked 时序（index/masterKey/_unlocked 已就位后触发）、VaultIndex.get/allNodes/activeNodes（findNode 排除回收站、listAllNodes 只活动节点）、purgeVaultKeys 全量清理口径与组合根 VaultMetadataCiphers 注入。
+
+排查清单（现状与证据）：
+1. 解锁回填对不存在节点的条目：onVaultUnlocked 只按 vaultTitleCipher 解密回填 titles/条目/进度/recentWatched 并落盘迁移，从不核节点存在性——历史孤儿登记（v: 指向已彻底删除 nodeId）解锁后仍被解密回填、永久占位，点开必报错（节点不存在），且无任何路径再清。真问题根因。
+2. 锁定态占位与孤儿占位可否区分：锁定态标题内存为占位「保险箱文件」、密文保留（onVaultLocked）；节点列表锁定态不可见（index 为空、listAllNodes/findNode 均空）——锁定态若按「查不到即孤儿」清理必误删全部真实登记，清零容忍。故自愈必须双重守卫：仅 VaultMetadataCiphers.isUnlocked() 为真时触发，且以加密索引确证（existsInIndex：idx.get(id)!=null，含回收站节点）。
+3. 回收站节点：findNode/listAllNodes 排除回收站，但 VaultIndex.get/allNodes 含回收站节点；existsInIndex 走 idx.get 故回收站登记不算孤儿，未彻底删除保留、恢复完好（与第480批防误删登记口径一致）。
+4. 残留面：分组 itemKeys、progress、titles、vaultTitleCipher/vaultNoteCipher/vaultTagCipher、五类书签、recentWatched、dailySpent、自定义封面记录与封面文件——purgeVaultKeys 已全量同口径清理（第480批验证），自愈只做确证筛选后转发，不另造清理口径。
+修法（仅解锁且确证不存在时清理，误伤零容忍）：VaultManager 新增 existsInIndex（持锁查 idx.get，含回收站；无索引返回 false 仅作存在性查询，清理守卫在媒体库侧先验解锁）；MediaLibrary 新增 purgeOrphanVaultKeys(existsInIndex)：未解锁直接返回 0；候选集取 libraryItems/progress/titles/vaultTitleCipher/各分组 itemKeys 中的全部 v: key，逐个以存在性回调确证，确证不存在才转发 purgeVaultKeys 同口径清理（幂等、无命中不落盘；落盘走既有 v2 scheduleSaveLocked 密文写口径，不落真实标题明文）；AppInitializers 组合根 onUnlocked 在 onVaultUnlocked 回填之后触发 purgeOrphanVaultKeys{existsInIndex}（runCatching 包裹，自愈失败不反噬解锁与回填；createVault 同走 notifyUnlocked，空库无候选自然返回 0）。
+
+新增单测 BmeBatch481OrphanVaultMediaTest（Robolectric sdk 34，全程生产入口；组合根三项注入按 AppInitializers 同口径含 onUnlocked 自愈接线与 onVaultNodesPurged；定位新节点只用 id 差集；裸空集显式类型；字节导入前留存内存、导出 SHA 对账；孤儿构造选最真实历史残留方式：登记落盘后临时摘掉节点 purge 通知处理器模拟修复前旧版进程直接 purgeTrashItem 删节点，再恢复处理器 lock+unlock 触发解锁自愈）：
+1. 孤儿自愈：解锁后孤儿登记/进度/自定义封面记录与封面文件/分组引用全清，真实条目标题回填、进度与导出完好；锁定态先行自愈返回 0 且真登记保留；落盘 library.json 不含孤儿与真实标题明文。
+2. 锁定态不清理：lock 后标题占位、自愈返回 0、登记与进度保留不误删；unlock 回填真名且进度完好。
+3. 回收站不算孤儿：existsInIndex 为真、解锁态自愈清 0 条、登记/进度/封面保留；lock+unlock 后仍保留，恢复后导出逐字节一致。
+4. 幂等：首次 unlock 自愈真条目完好；显式重复自愈返回 0；二次 lock+unlock 后真条目与进度完好、孤儿仍清、导出一致。
+
+仍未覆盖及原因：密码学层面的历史 v1 明文库迁移由 onVaultUnlocked 既有路径负责，本批以 v2 落盘无明文断言锁死现行格式；自动封面缩略图内存缓存失效走 onVaultNodeDeleted 既有路径，Robolectric 不断言渲染面；备份导入恢复旧登记指向已删节点属导入合并面（LibraryBackup 已有孤儿进度丢弃口径），本批以解锁自愈统一覆盖残留面，未重复构造备份包场景。改动范围：VaultManager.existsInIndex、MediaLibrary.purgeOrphanVaultKeys、AppInitializers 解锁回调接线、上述单测、版本递增至 1.10.368（523）与本记录；不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容（library.json 格式与节点结构不变）。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

@@ -980,6 +980,33 @@ object MediaLibrary {
         purged
     }
 
+    /**
+     * 孤儿登记自愈（第481批）：清掉指向已不存在保险箱节点的 v: 登记/进度/封面/分组引用。
+     * 仅当保险箱已解锁（节点存在性可确证）且 [existsInIndex] 确认节点不在索引内时才清；
+     *  回收站节点视为存在（existsInIndex 含回收站）不清理；未解锁/无桥时直接返回 0
+     *  （锁定态节点列表不可见，绝不按不存在误删真实登记）。清理范围与 purgeVaultKeys 同口径
+     *  （同走 purgeVaultKeys，本函数只做确证筛选与守卫）。返回实际清理条数；幂等可重复触发。
+     *  落盘只写密文（purgeVaultKeys 走 scheduleSaveLocked 既有 v2 写口径，不落真实标题明文）。
+     */
+    fun purgeOrphanVaultKeys(existsInIndex: (String) -> Boolean): Int {
+        if (!VaultMetadataCiphers.isUnlocked()) return 0
+        val candidates = synchronized(lock) {
+            val keys = LinkedHashSet<String>()
+            for (k in libraryItems.keys) if (isVaultKey(k)) keys.add(k)
+            for (k in progress.keys) if (isVaultKey(k)) keys.add(k)
+            for (k in titles.keys) if (isVaultKey(k)) keys.add(k)
+            for (k in vaultTitleCipher.keys) if (isVaultKey(k)) keys.add(k)
+            for (record in groups.values) for (k in record.itemKeys) if (isVaultKey(k)) keys.add(k)
+            keys.toList()
+        }
+        val orphans = candidates.filter { key ->
+            val nodeId = key.removePrefix("v:")
+            nodeId.isNotEmpty() && !existsInIndex(nodeId)
+        }
+        if (orphans.isEmpty()) return 0
+        return purgeVaultKeys(orphans)
+    }
+
     /** 批量移出媒体库（同时从所有分组移除），返回实际移除数。 */
     fun removeFromLibrary(keys: Collection<String>): Int = synchronized(lock) {
         var removed = 0

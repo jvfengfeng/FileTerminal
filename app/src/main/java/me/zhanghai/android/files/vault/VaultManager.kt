@@ -729,6 +729,16 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         result
     }
 
+    /**
+     * 节点是否仍在加密索引内（含回收站节点）：供组合根孤儿登记自愈确证存在性
+     * （第481批）。回收站节点返回 true 故登记不算孤儿；锁定态 index 为空返回 false，
+     * 调用方必须先确认已解锁再据此清理（锁定态绝不按不存在清理，零误伤）。
+     */
+    fun existsInIndex(id: String): Boolean = synchronized(lock) {
+        val idx = index ?: return false
+        idx.get(id) != null
+    }
+
     override fun findNode(id: String): VaultNode? = synchronized(lock) {
         val idx = index ?: return null
         val n = idx.get(id) ?: return null

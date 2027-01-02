@@ -82,7 +82,11 @@ private fun initializeVault() {
     ContentStores.vault = VaultManager
     // 保险箱元数据加密桥：先注入实现与回调，媒体库 init 时才能解密/加密保险箱条目。
     VaultMetadataCiphers.cipher = VaultManager
-    VaultMetadataCiphers.onUnlocked = { MediaLibrary.onVaultUnlocked() }
+    VaultMetadataCiphers.onUnlocked = {
+        MediaLibrary.onVaultUnlocked()
+        // 第481批：解锁后自愈孤儿登记（节点确证不存在才清；回收站节点不算孤儿；锁定态不触发）
+        runCatching { MediaLibrary.purgeOrphanVaultKeys { id -> VaultManager.existsInIndex(id) } }
+    }
     VaultMetadataCiphers.onLocked = { MediaLibrary.onVaultLocked() }
     MediaLibrary.init(application)
     // 启动时在后台清理过期的漫画解包/归档缓存（TTL + 容量上限）
