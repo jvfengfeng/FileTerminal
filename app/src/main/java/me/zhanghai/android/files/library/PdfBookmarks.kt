@@ -76,8 +76,9 @@ object PdfBookmarks {
 
     // 第462批：顶栏添加书签钮已收藏态纯逻辑——与 containsPage 同口径（当前总页钳制加原始页小于当前总页守卫），
     // 供钮图标实心空心与文案切换消费；总页未知时按既有 containsPage 口径不亮，防旧总页误亮当前页。
+    // CI #675：当前页越界（负值或不小于总页，界面正常不会出现）时直接回假——否则 containsPage 把当前页钳到末页会与末页已有书签碰撞误亮（例：当前页9乘总页5钳到4命中页4书签）。
     fun isCurrentPageBookmarked462(list: List<PdfBookmark>, currentPage: Int, currentTotalPages: Int): Boolean =
-        currentTotalPages > 0 && containsPage(list, currentPage, currentTotalPages)
+        currentTotalPages > 0 && currentPage in 0 until currentTotalPages && containsPage(list, currentPage, currentTotalPages)
 
     // 第462批：书签行删除钮读屏辨识纯逻辑——列表多行删除钮同文，读屏逐行只听删除无法定位所删页；
     // 入参为点击将跳转的恢复页（调用方以 restorePage 传入），负页钳零防旧数据，与漫画第461批同口径。
