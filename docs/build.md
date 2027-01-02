@@ -9095,3 +9095,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 1. 【真实，已修-分组详情态顶栏标题恒显库名与详情头重复】CenterAlignedTopAppBar 标题两态恒为媒体库或保险箱媒体库，进入普通分组或智能分组详情后详情头已报分组名加计数（426/540 与 574），顶栏再报库名不增信息且层级不符，返回钮讲解名恒为返回听不出退回总览还是退出库。修法：新增 GroupStats.detailTopBarTitle595（详情态顶栏回分组名短标题：长名走 348 二十四字中段截断保首尾、空名回分组），MediaLibraryRoot 在 Scaffold 前同源取当前组名与智能组标题消费之，总览态回原库名两档不变；详情头计数行、540 读屏整句、五动作钮显隐与返回链逐字不变。
 
 核查合格未改动：TabRow 四标签为硬编码短文案（小说/漫画/视频/PDF）无长标签截断面、框架选中态播报与指示条分工不变（不虚构角标计数）；顶栏五钮讲解名齐全（添加到媒体库/全局搜索/新建分组/统计总览/更多操作）与动作相符、溢出十项 leadingIcon 讲解名 null 由行文本承载不变；标题与所选 Tab 标签不重复（库名对类型名分工）；深浅色走 TopAppBarColors surface 主题色无写死灰；574/581/525/594 既有口径均不变。保险箱静态联动：详情态顶栏分组名只在已解锁态可达（锁定即整屏退出守卫在前，569 口径），与详情头同源同作用域过滤、不新增落盘字段或明文临时文件，不触保险箱计数来源，数据向后兼容，暗码下限与解锁节流保留。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch595MediaTopBarUiTest 手工核算断言（短名/空名/长名30转24/恰界、540/574/525 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。
+
+## 第596批（1.10.483 / 638）：修 CI #830 红——静态审计 593–595 批与最小修复
+
+图谱定位：graphify query 'FileNameDialogFragment helperText baseHelper592 MediaLibrary detailTopBarTitle595 searchFilterOverflow594'（736 节点：FileNameDialogFragment/detailTopBarTitle595/helperText592Reasons），再回源码与三批提交逐行核对（1571add3 第593批、5c6d3919 第594批、da876d1b 第595批）。
+
+审计结论：593 字段类型修复正确（baseHelper592 为 CharSequence 承载 nameLayout.helperText 回填，无其他 String 误存隐患）；594 MenuItemCompat import 与 setContentDescription 用法正确（API21 安全、目标菜单项存在已核对）；594/595 单测期望经复刻函数手工核算全部与真实输出一致（595 长名 30 字转 24 字串逐字匹配、540 计数文案「分组（共 0 项）」、594 拼接与回退、568/516 回归断言均已按实签名修正后与实现一致）；架构脚本 check_architecture.py 通过（新文件在允许目录、新跨包引用 library 引用 filelist 纯规则不违分层）。不臆测其他面，唯一真实根因为下条。
+
+根因与修法【已修-条件 remember 槽位错乱】：MediaLibraryActivity 第 598–599 行原为 if 判空后条件调用 remember（selectedGroupId 或 selectedSmartKind 为空时不调用），进入或退出详情切分支时 Compose 槽位表计数变化，属 Compose 规则禁止的条件 remember，编译或运行期必红，与 CI #830 失败吻合。改无条件 remember：两处 remember 恒调用、以空值键分支在闭包内回 null；下游 detailTopBarTitleText595 对 gid 与 sk 皆空恒回基底库名、对组名为空回基底库名，行为与 595 口径逐字不变（总览回库名两档、详情回组名短标题、空名回基底）。
+
+仅改 MediaLibraryActivity 两处 remember 形态，升版至 1.10.483（638）；不新增功能面、不删入口、暗码下限与节流保留、不新增网络权限、保险箱不落明文、数据向后兼容。只在 BME 改，未动 master，未 commit 与 push。本地 Gradle daemon 无法启动未能跑单测，待 CI #831 复验本次修复；架构检查与 git diff --check 通过（见交付汇报）。
