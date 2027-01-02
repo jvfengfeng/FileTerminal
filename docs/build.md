@@ -7562,3 +7562,8 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 锁定态：建目录 false、导入 imported 为 0 且 failed 明确上报、被拒源保留且字节不变、原件 blob 保留；错误暗码回 WRONG_PASSCODE 后仍拒；正确解锁后原文件与建目录可用、导出逐字节一致。
 
 仍未覆盖及原因：无节点级复制入口（475/476 两批已确认），UI「复制」类入口不存在，故 ①②③④ 中复制语义以导出再导入的等价路径覆盖并在测试类注释中声明；createDirectory 保存失败回滚（磁盘写失败）与 ingest 提交保存失败、空间不足整批拒绝路径需故障注入或大样本，Robolectric 沙箱不可靠复现，留模拟器；导入进度/取消（cancelIngest 中途回滚）既有批次有进度逻辑测试，本批不重复规模化时序断言。改动范围：createDirectory 父守卫一处生产修复、新增上述单测、版本递增至 1.10.363（518）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+
+## CI #704 修复：第475批同名移动断言因测试夹具取错节点 id（未升版，仍 1.10.363 / 518）
+
+根因（测试夹具取错 id，非生产 bug）：用图谱 query「VaultManager move same name conflict uniqueName moveMany VaultMoveDialog」定位并通读源码确认，生产既定语义是同名移动自动编号且界面有反馈——VaultManager.move 第1031行在目标重名时以 uniqueName 编号后移动、moveMany 第1085行逐个编号，VaultMoveDialog 以 moveMany 结果区分 failed/skipped/成功文案，故“不覆盖丢数据、无反馈吞操作”均不成立。本机无 Android SDK 以源码与夹具静态推理确证失败链：第475批 importRootFile 用 single 按名取新导入节点 id，两次同名导入（同名第二份实际已自动编号）使其语义不符而取到/锁定错误节点——其中 movingId 实际指向已在目标目录的第一份文件，再次 move 到同一目标命中“已在当前父目录”守卫返回 false，于是断言「同名移动应成功（自动编号）」在移动入口处失败。修法仅改该测试文件：importRootFile 的返回值改为按同名根节点 lastModified 取最新（第二次同名导入节点），并在同名测试里补 movingId != existingId 的独立性断言与字节对账交换后的导入顺序说明；生产 VaultManager 零改动，全部原断言（自动编号、两份不覆盖、导出逐字节、目标目录并存）保留。校验：check_architecture.py 与 git diff --check 通过；机械自检零字面转义换行、双引号成对；本机无 Android SDK 未本地跑单测，待 CI 复验；graphify-out 不提交。

@@ -107,7 +107,7 @@ class BmeBatch475VaultRenameMoveTest {
             assertTrue("导入应成功: 实际failed=" + res.failed.toString() + " imported=" + res.imported, res.failed.isEmpty() && res.imported == 1)
             assertFalse("导入后源应已被移动删除", src.exists())
         } finally { src.delete() }
-        return VaultManager.listAllNodes().single { it.name == name && it.parentId == null }.id
+        return VaultManager.listAllNodes().filter { it.name == name && it.parentId == null }.maxByOrNull { it.lastModified }!!.id
     }
 
     private fun createFolder(parentId: String?, name: String): String {
@@ -182,8 +182,8 @@ class BmeBatch475VaultRenameMoveTest {
             val targetId = createFolder(null, "dest475")
             val srcBytes = sampleBytes("SRC475", 3000)
             val existBytes = sampleBytes("EXIST475", 3000)
-            val movingId = importRootFile("same475.txt", srcBytes)
             val existingId = importRootFile("same475.txt", existBytes)
+            val movingId = importRootFile("same475.txt", srcBytes)
             assertEquals("先把已有文件移入目标目录", targetId, run { assertTrue(VaultManager.move(existingId, targetId)); findActive(existingId).parentId })
 
             // move 到已有同名目录：自动编号，两份内容各自完整不覆盖
@@ -193,6 +193,7 @@ class BmeBatch475VaultRenameMoveTest {
             assertEquals("目标目录内原文件保留原名", "same475.txt", findActive(existingId).name)
             assertExportEquals("move-src", movingId, srcBytes, outDir)
             assertExportEquals("move-exist", existingId, existBytes, outDir)
+            assertFalse("同名两节点 id 应彼此独立", movingId == existingId)
             assertEquals("目标目录直属子项应为两份文件", setOf("same475.txt", "same475 (1).txt"), VaultManager.listChildren(targetId).map { it.name }.toSet())
 
             // rename 到同级已有名：同样编号且 RENAMED，两份并存
