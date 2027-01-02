@@ -39,6 +39,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import me.zhanghai.android.files.library.DialogText
 import androidx.compose.ui.unit.dp
@@ -167,7 +169,8 @@ private fun TrashRoot(onExit: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("彻底删除") },
-            text = { Text("确定删除“" + DialogText.confirmNameText337(entry.name) + "”吗？删除后无法恢复。媒体库中的过期记录将在下次检测时清除。") },
+            // 第585批：确认正文视觉走 337 截断保扩展（392 句式不变），读屏另以完整原名整句接管（与保险箱 550 同分工）
+            text = { Text("确定删除“" + DialogText.confirmNameText337(entry.name) + "”吗？删除后无法恢复。媒体库中的过期记录将在下次检测时清除。", modifier = Modifier.semantics { contentDescription = TrashRules.purgeConfirmContentDescription585(entry.name) }) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
@@ -204,7 +207,11 @@ private fun TrashRoot(onExit: () -> Unit) {
 
 @Composable
 private fun TrashEntryRow(entry: TrashRules.Entry, deletedAtText: String, onRestore: () -> Unit, onDelete: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    // 第585批：行状态串先算后拼（行读屏与视觉状态行同源），原父目录完整值供行读屏（视觉仍走 339 中段省略）
+    val statusText585 = TrashRules.deletedStatusText(deletedAtText, entry.isDirectory, entry.deletedAt, System.currentTimeMillis())
+    val parentText585 = TrashRules.displayParentPath339(entry.originalPath)
+    val rowDesc585 = TrashRules.rowContentDescription585(entry.name, entry.originalPath, statusText585)
+    Column(modifier = Modifier.fillMaxWidth().semantics { contentDescription = rowDesc585 }.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 entry.name,
@@ -216,16 +223,17 @@ private fun TrashEntryRow(entry: TrashRules.Entry, deletedAtText: String, onRest
             Text(CacheUsage.format(entry.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
         // 第244批：第二行只显原父目录（尾段文件名已在上一行标题，避免同名双显与长路径截尾丢名）
-        Text(TrashRules.displayParentPath339(entry.originalPath), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(parentText585, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             // 第244批：删除时间后并排剩余天数/过期标记（过期条目与未过期同形不可分的问题文字化）
             // 第392批：过期条目状态走主题 error 色提醒先清（纯判定同源），未过期与未知时间保 onSurface 不变；恢复钮与彻底删除钮分工不变
-            Text(TrashRules.deletedStatusText(deletedAtText, entry.isDirectory, entry.deletedAt, System.currentTimeMillis()), style = MaterialTheme.typography.bodySmall, color = if (TrashRules.statusUsesError392(entry.deletedAt, System.currentTimeMillis())) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(statusText585, style = MaterialTheme.typography.bodySmall, color = if (TrashRules.statusUsesError392(entry.deletedAt, System.currentTimeMillis())) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Row {
-                TextButton(onClick = onRestore) {
+                // 第585批：两钮读屏补完整原名辨识对象（与保险箱 550 同口径，行 Column semantics 不 merge、双钮仍独立焦点）
+                TextButton(onClick = onRestore, modifier = Modifier.semantics { contentDescription = TrashRules.restoreButtonContentDescription585(entry.name) }) {
                     Text("恢复")
                 }
-                TextButton(onClick = onDelete) {
+                TextButton(onClick = onDelete, modifier = Modifier.semantics { contentDescription = TrashRules.purgeButtonContentDescription585(entry.name) }) {
                     Text("彻底删除", color = MaterialTheme.colorScheme.error)
                 }
             }

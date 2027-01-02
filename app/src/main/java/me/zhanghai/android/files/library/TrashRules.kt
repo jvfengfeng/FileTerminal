@@ -166,6 +166,35 @@ object TrashRules {
     // 此口径复用既有过期判定（未知时间待清理、时钟回拨不算过期）：真过期走主题 error 色提醒先清，其余保 onSurface 不变；未知时间（deletedAt 非正）按待清理单列、非真过期不染 error 防时间缺失误报紧急。
     fun statusUsesError392(deletedAt: Long, nowMs: Long): Boolean = deletedAt > 0L && isExpired(deletedAt, nowMs)
 
+    // 第585批：本地回收站行读屏纯逻辑——与保险箱 trashRowContentDescription539 同口径同句式：行名单行省略、父目录中段省略与状态行并排时行容器无 semantics，
+    // 长名与长原路径读屏只剩可见尾；此口径拼完整原名加完整父目录加完整状态串逗号连接（各段 trim，空段过滤、全空回空串）。
+    fun rowContentDescription585(name: String?, parentPath: String?, statusText: String?): String {
+        val parts585 = ArrayList<String>()
+        val n585 = name?.trim().orEmpty()
+        val p585 = parentPath?.trim().orEmpty()
+        val s585 = statusText?.trim().orEmpty()
+        if (n585.isNotEmpty()) parts585.add(n585)
+        if (p585.isNotEmpty()) parts585.add(p585)
+        if (s585.isNotEmpty()) parts585.add(s585)
+        return parts585.joinToString("，")
+    }
+
+    // 第585批：本地回收站行内两钮读屏辨识纯逻辑——与保险箱 550 同口径：两钮文恒恢复与彻底删除，读屏逐行只听动作、不知属哪一条；
+    // 名仅 trim 不截断（与 585 行整名同源），空名回未命名条目供钮 contentDescription 消费，视觉短钮文与点击行为不变。
+    fun restoreButtonContentDescription585(name: String?): String =
+        "恢复" + lineName585(name) + "，将移回原目录"
+
+    fun purgeButtonContentDescription585(name: String?): String =
+        "彻底删除" + lineName585(name) + "，不可恢复"
+
+    private fun lineName585(name: String?): String =
+        "\"" + name?.trim()?.ifEmpty { "未命名条目" }.orEmpty().ifEmpty { "未命名条目" } + "\""
+
+    // 第585批：本地单条彻底删除确认正文读屏纯逻辑——视觉正文 392 收口为确定删除加三十天截断名（保扩展），同 550 保险箱分工长名只剩尾段；
+    // 此口径回完整原名整句（名仅 trim 不截断、空名回未命名条目）接确认正文 Text semantics，视觉截断与 392 去重句式不变。
+    fun purgeConfirmContentDescription585(name: String?): String =
+        "确定删除“" + name?.trim()?.ifEmpty { "未命名条目" }.orEmpty().ifEmpty { "未命名条目" } + "”吗？删除后无法恢复。媒体库中的过期记录将在下次检测时清除。"
+
     /** 回收站条目是否“完整可用”（第 93 批）：有 payload 且大小已登记完整时才可恢复/计入总数。
      *  纯判定：purge/list 若 payload 缺失应删条目而非留孤儿元数据。
      *  注意 payloadExists 由调用方查文件系统传入，本函数不做 IO。 */
