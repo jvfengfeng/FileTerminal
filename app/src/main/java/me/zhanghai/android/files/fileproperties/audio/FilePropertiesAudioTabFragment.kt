@@ -43,7 +43,8 @@ class FilePropertiesAudioTabFragment : FilePropertiesTabFragment() {
             // 第507批：媒体标题与文件名同名（含去扩展名形）时整行省略，避免与弹窗标题三处同名重复
             val title507_audioInfo = audioInfo.title
             if (title507_audioInfo != null && FilePropertiesText.shouldShowMediaTitle507(title507_audioInfo, args.path.name)) {
-                addItemView(R.string.file_properties_media_title, title507_audioInfo)
+                // 第582批：长媒体标题中截保头尾（507 去重闸不变），读屏以 535 整值接管回完整原标题
+                addItemView(R.string.file_properties_media_title, FilePropertiesText.mediaTitleDisplay582(title507_audioInfo), fullValue535 = title507_audioInfo)
             }
             if (audioInfo.artist != null) {
                 addItemView(R.string.file_properties_audio_artist, audioInfo.artist)

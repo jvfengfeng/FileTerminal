@@ -104,8 +104,11 @@ class FilePropertiesImageTabFragment : FilePropertiesTabFragment() {
                                 null
                             }
                             if (isActive) {
-                                textView.text = address?.userFriendlyString
+                                val addressText582 = address?.userFriendlyString
                                     ?: getString(R.string.unknown)
+                                textView.text = addressText582
+                                // 第582批：异步地址回填同步读屏完整值（框内文本仍为回填值）
+                                textView.contentDescription = me.zhanghai.android.files.fileproperties.FilePropertiesText.addressRowContentDescription582(getString(R.string.file_properties_media_address), addressText582, getString(R.string.unknown)).ifEmpty { null }
                             }
                         }
                     }

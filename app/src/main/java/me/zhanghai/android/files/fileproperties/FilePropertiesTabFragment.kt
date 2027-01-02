@@ -91,7 +91,8 @@ abstract class FilePropertiesTabFragment : Fragment() {
             itemBinding.text.contentDescription = when {
                 fullValue535 != null -> FilePropertiesText.valueRowContentDescription535(hint, FilePropertiesText.fullValueForCopy535(fullValue535)).ifEmpty { null }
                 onClickListener != null -> FilePropertiesText.clickableRowDesc449(hint, true).ifEmpty { null }
-                else -> null
+                // 第582批：普通长行（超 56 字一档）读屏回完整值（短值回空串保持框内文本朗读，与可点行优先不冲突）
+                else -> FilePropertiesText.longValueRowContentDescription582(hint, text).ifEmpty { null }
             }
             // 第338批：详情行展示行数按值长分档收口，长路径与长摘要不再多行撑高遮挡后续行（原值仍可选中复制）
         itemBinding.text.maxLines = FilePropertiesText.displayLineCount338(text)

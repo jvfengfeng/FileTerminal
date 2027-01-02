@@ -59,7 +59,8 @@ class FilePropertiesVideoTabFragment : FilePropertiesTabFragment() {
             // 第507批：媒体标题与文件名同名（含去扩展名形）时整行省略，避免与弹窗标题三处同名重复
             val title507_videoInfo = videoInfo.title
             if (title507_videoInfo != null && FilePropertiesText.shouldShowMediaTitle507(title507_videoInfo, args.path.name)) {
-                addItemView(R.string.file_properties_media_title, title507_videoInfo)
+                // 第582批：长媒体标题中截保头尾（507 去重闸不变），读屏以 535 整值接管回完整原标题
+                addItemView(R.string.file_properties_media_title, FilePropertiesText.mediaTitleDisplay582(title507_videoInfo), fullValue535 = title507_videoInfo)
             }
             // 第145批：分辨率任一维为 0 视为未知整行省略（缺失键常返回 "0"，直显「0 × 1080」误导为已知值）
             if (videoInfo.dimensions != null && !FilePropertiesText.isZeroDimension(
@@ -108,8 +109,11 @@ class FilePropertiesVideoTabFragment : FilePropertiesTabFragment() {
                             null
                         }
                         if (isActive) {
-                            textView.text = address?.userFriendlyString
+                            val addressText582 = address?.userFriendlyString
                                 ?: getString(R.string.unknown)
+                            textView.text = addressText582
+                            // 第582批：异步地址回填同步读屏完整值（框内文本仍为回填值）
+                            textView.contentDescription = FilePropertiesText.addressRowContentDescription582(getString(R.string.file_properties_media_address), addressText582, getString(R.string.unknown)).ifEmpty { null }
                         }
                     }
                 }

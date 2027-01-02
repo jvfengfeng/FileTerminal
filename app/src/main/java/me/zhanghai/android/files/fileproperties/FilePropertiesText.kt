@@ -189,6 +189,31 @@ object FilePropertiesText {
     // 第535批：全选复制口径纯逻辑（供长按/菜单全选复制时把截断值换回整值）——短值（≤56）与 427/449 同界原样，
     // 超界回完整原值；空回空串。界面层若调用须以整值替换编辑框文本后全选，视觉行值不变。
     fun fullValueForCopy535(fullValue: String?): String = fullValue?.trim().orEmpty()
+
+    // 第582批：普通长行读屏纯逻辑——535 只给四个中截行回了完整值；图片/媒体/权限只读长行仍走
+    // 基架现行的无描述口径，读屏只剩框内椭圆尾（338 至 3 行封顶后截尾处不可达），与 449 可点击行
+    // 分叉。此口径视长分档：短值（56 字内一档）回空串保持现行由编辑框文本朗读，长值回「标签：完整值」
+    // （与 535 同句式同 trim）；仅普通行（无点击语义）调用，点击与普通共存时点击文案优先见基架判定。
+    fun longValueRowContentDescription582(hint: String?, fullValue: String?): String {
+        val raw582 = fullValue?.trim().orEmpty()
+        if (raw582.length <= DETAIL_LINE_ONE_MAX_CHARS) return ""
+        return valueRowContentDescription535(hint, raw582)
+    }
+
+    // 第582批：地址异步回填读屏纯逻辑——图/视频页地址行先以 loading 入框，异步结果只设 text；
+    // 此口径回「地址：真实地址或未知」（与值行 535 同句式、空回未知串由调用方既有未知资源传入）；
+    // 地址字段为空或全空白时回未知串，不冒充空行。
+    fun addressRowContentDescription582(hint: String?, address: String?, unknownText: String?): String {
+        val raw582 = address?.trim().orEmpty()
+        val unknown582 = unknownText?.trim().orEmpty()
+        return if (raw582.isEmpty()) valueRowContentDescription535(hint, unknown582)
+            else valueRowContentDescription535(hint, raw582)
+    }
+
+    // 第582批：媒体标题长行回退纯逻辑——507 去重只在与文件名同名时省略整行；真标题超长时整值入框
+    // 经 338 三行椭圆封顶丢尾且无读屏完整值。此口径：标题trim后超 56 字回中截保头尾（与 449 同算法
+    // 同上限），短标题原样、空回空串；是否显行仍由 507 闸判定、本函数只收显示值。
+    fun mediaTitleDisplay582(title: String?): String = middleTruncate449(title, DETAIL_LINE_ONE_MAX_CHARS)
     fun labelDistinct427(label: String?, value: String?): Boolean {
         val labelText427 = label?.trim().orEmpty()
         val valueText427 = value?.trim().orEmpty()
