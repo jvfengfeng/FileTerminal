@@ -18,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import de.psdev.licensesdialog.model.Notices
 import me.zhanghai.android.files.compat.scrollIndicatorsCompat
+import me.zhanghai.android.files.library.AboutInfoDedup
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.getColorByAttr
 import me.zhanghai.android.files.util.getDimensionPixelSize
@@ -40,20 +41,26 @@ private fun createHtml(notices: Notices, context: Context): String =
         append(createStyle(context))
         append("</style></head><body><ul>")
         for (notice in notices.notices) {
+            // 第455批：头行三段口径集中在 AboutInfoDedup，渲染点只消费不自行拼串；长URL段单独成行可断行不再横截
+            val headName455 = AboutInfoDedup.licenseHeadName455(notice.name)
+            val headUrl455 = AboutInfoDedup.licenseHeadUrl455(notice.name, notice.url)
+            val headCopyright455 = AboutInfoDedup.licenseHeadCopyright455(notice.copyright)
             append("<li><div>")
-            append(notice.name)
-            val url = notice.url
-            if (!url.isNullOrEmpty()) {
-                append(" (<a href=\"")
-                append(url)
-                append("\" target=\"_blank\">")
-                append(url)
-                append("</a>)")
+            append(headName455)
+            if (headUrl455.isNotEmpty()) {
+                append("<br><a href=\"")
+                append(headUrl455)
+                append("\" target=\"_blank\" rel=\"noopener noreferrer\">")
+                append(headUrl455)
+                append("</a>")
+            }
+            if (headCopyright455.isNotEmpty()) {
+                append("<br>")
+                append(headCopyright455)
             }
             append("</div><pre>")
-            val copyright = notice.copyright
-            if (!copyright.isNullOrEmpty()) {
-                append(copyright)
+            if (headCopyright455.isNotEmpty()) {
+                append(headCopyright455)
                 append("<br><br>")
             }
             val license = notice.license
@@ -93,6 +100,10 @@ private fun createStyle(context: Context): String {
         }
         div {
             padding: 0 12px;
+            overflow-wrap: anywhere;
+        }
+        a {
+            overflow-wrap: anywhere;
         }
         pre {
             background: $preformattedTextBackgroundColor;

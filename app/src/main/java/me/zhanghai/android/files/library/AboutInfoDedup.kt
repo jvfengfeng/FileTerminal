@@ -6,4 +6,16 @@ package me.zhanghai.android.files.library
 object AboutInfoDedup {
     fun shouldShowVersionTitle(versionValue: String): Boolean = versionValue.isBlank()
     fun shouldShowAuthorRepoRow(appRepoVisible: Boolean): Boolean = !appRepoVisible
+    // 第455批：许可条目头行纯逻辑——原头行把名称与完整URL同行平铺、div仅有body的overflow-wrap兜不住长URL中段，
+    // 长名条目(如33字全名加61字URL)被横向截断且与下行许可文本无空行分隔难分段；此口径头行分三段：
+    // 名称段、URL段(空回空串、与名称同值时不重复拼)、版权段(空回空串)，渲染点只消费此口径拼HTML不自行拼串。
+    fun licenseHeadName455(name: String?): String = name?.trim().orEmpty()
+
+    fun licenseHeadUrl455(name: String?, url: String?): String {
+        val urlText455 = url?.trim().orEmpty()
+        if (urlText455.isEmpty()) return ""
+        return if (urlText455 == name?.trim().orEmpty()) "" else urlText455
+    }
+
+    fun licenseHeadCopyright455(copyright: String?): String = copyright?.trim().orEmpty()
 }
