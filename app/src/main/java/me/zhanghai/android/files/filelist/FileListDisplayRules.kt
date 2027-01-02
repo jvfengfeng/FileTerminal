@@ -55,8 +55,23 @@ object FileListDisplayRules {
         return raw.substring(0, 11) + "…" + raw.substring(raw.length - 12)
     }
 
+    // 第516批：面包屑滚动目标段钳制纯逻辑——selectedIndex 越界（空链或恢复态不一致）时
+    // getChildAt 回 null 直接解引用崩溃、滚动落点也不确定；此口径空链回 -1 由调用方跳过滚动，
+    // 负值钳 0、超尾钳末段，与 navigateUp 裁剪后 trail 同源不改正常段定位。
+    fun breadcrumbScrollTarget516(selectedIndex: Int, itemCount: Int): Int {
+        if (itemCount <= 0) return -1
+        return selectedIndex.coerceIn(0, itemCount - 1)
+    }
     // 第373批：面包屑是否可横滑纯逻辑——HorizontalScrollView 恒可滑，深层路径整链宽超可见宽时当前项滚到右侧不可见先滑；
     // 此口径按总宽减可见宽判定：总宽不大于可见宽为假（不滑），大于则为真（可滑到当前项）；负量钳零，零可见宽回退可滑口径不变。
+    // 第516批：面包屑段读屏文案纯逻辑——段文本此前仅显 373 截断名且根项无 contentDescription，
+    // 长目录名读屏只剩中段省略串听不出完整段名，当前段与普通段同读无法分辨所在层级；
+    // 此口径读屏回完整原名（未截断），当前段后拼（当前位置），非当前段原名，空名回空串。
+    fun breadcrumbContentDescription516(fullName: String?, isSelected: Boolean): String {
+        val raw = fullName?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return if (isSelected) raw + "（当前位置）" else raw
+    }
     fun breadcrumbNeedsScroll373(totalWidthDp: Int, visibleWidthDp: Int): Boolean {
         val total = totalWidthDp.coerceAtLeast(0)
         val visible = visibleWidthDp.coerceAtLeast(0)

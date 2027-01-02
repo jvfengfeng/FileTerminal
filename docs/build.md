@@ -8299,3 +8299,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：抽屉卷根选中态（439 段边界）、容量副行钳制与总量未知隐藏（342）、同卷入口去重（248）、存储描述去重与中段省略（255/439）、书签与标准目录标题口径（248/336/342/343/440）均已同源收口，本批不重复；深浅色走 Material 语义色与 @color/storage_name 选择器，抽屉图标 tint 走 NavigationView 主题色，存储列表图标走 colorControlNormal。保险箱静态一致性：存储列表与抽屉为本地导航偏好，保险箱浏览走 VaultActivity 自有列表且 FLAG_SECURE + 会话计数，锁定后本批文案均不可见；不新增网络权限，不触授权持久化与卷列表口径。
 
 约束遵守：未改 STORAGES 持久化、卷去重身份、授权释放（227）与显隐开关语义；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch515StorageRootUiTest 手工核算断言。
+
+## 第516批（1.10.403 / 558）：文件列表面包屑路径栏 UI 复查修复
+
+图谱定位：graphify query 'breadcrumb trail path bar current directory segment scroll long name'（508 节点）+ explain BreadcrumbLayout（18 连接，含 bindItemViews/scrollToSelectedItem/FileListDisplayRules 换算）+ query 'breadcrumb selected segment ellipsis checked activated title path name truncate'（472 节点），定位 BreadcrumbLayout/BreadcrumbData/BreadcrumbLiveData（根名折叠）与 FileListDisplayRules 既有口径（260 根名去重与返回上级互斥、373 长名中段截断与横滑门、348 选目录标题），再回源码核对 breadcrumb_item.xml 单行尾截、itemColor 激活态着色与 TrailData.navigateUp 裁剪。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（面包屑为本地文件列表，保险箱浏览走 VaultActivity 自有路径）未触其安全逻辑。
+
+问题清单与修法：
+1. 面包屑段读屏只剩截断名且当前段无标记（BreadcrumbLayout.bindItemViews）：段文本仅显 373 截断名且根项无 contentDescription，长目录名读屏只剩中段省略串听不出完整段名，当前段（激活色）与普通段读屏同读，分辨不出当前位置。修法：新增 FileListDisplayRules.breadcrumbContentDescription516（读屏回完整原名、当前段后拼（当前位置）、空名回空串），bindItemViews 对整段根项设该 contentDescription；视觉截断（373）、激活色与点击导航口径不变。
+2. 面包屑滚动目标段越界崩溃风险（BreadcrumbLayout.scrollToSelectedItem）：selectedIndex 越界（空链或恢复态不一致）时 getChildAt 回 null 直接解引用左/右坐标崩溃，滚动落点也不确定。修法：新增 FileListDisplayRules.breadcrumbScrollTarget516（空链回 -1 由调用方跳过滚动、负值钳 0、超尾钳末段、正常段原样），scrollToSelectedItem 先钳制再取子视图；整链宽度判定（373 横滑门）与平滑滚动口径不变。
+
+核查合格未改动：长目录名中段截断（373，首 11 加省略号加尾 12 共 24 字）与按宽横滑门、根名与首段同名去重（260）、菜单返回上级与面包屑互斥单入口（260）、TrailData.navigateUp 裁剪前向层级不变；选中段靠 itemColor 激活态主色与未选段次色分层（深浅色走 textColorPrimary/Secondary 语义色），箭头随激活态同色且末段隐藏不变；工具栏标题与副标题（文件数/搜索计数）不与末段目录名重复（标题为应用名或搜索态文案，末段即当前目录层级，属路径栏本职）。保险箱静态一致性：面包屑状态为本地 TrailLiveData，保险箱路径走加密索引节点名且界面 FLAG_SECURE，本批不新增网络权限、不落明文，不触 VaultManager 会话与路径口径。
+
+约束遵守：未改路径导航、复制路径与新窗口打开逻辑及 BreadcrumbData 形状；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch516BreadcrumbBarUiTest 手工核算断言。

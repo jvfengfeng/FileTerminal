@@ -153,7 +153,10 @@ class BreadcrumbLayout : HorizontalScrollView {
             isFirstScroll = false
             return
         }
-        val selectedItemView = itemsLayout.getChildAt(data.selectedIndex)
+        // 第516批：滚动目标段经纯逻辑钳制（空链跳过滚动，越界钳末段）
+        val targetIndex516 = FileListDisplayRules.breadcrumbScrollTarget516(data.selectedIndex, itemsLayout.childCount)
+        if (targetIndex516 < 0) return
+        val selectedItemView = itemsLayout.getChildAt(targetIndex516)
         val scrollX = if (layoutDirection == View.LAYOUT_DIRECTION_LTR) {
             selectedItemView.left - itemsLayout.paddingStart
         } else {
@@ -193,8 +196,11 @@ class BreadcrumbLayout : HorizontalScrollView {
             @Suppress("UNCHECKED_CAST")
             val tag = itemsLayout.getChildAt(index).tag as Pair<BreadcrumbItemBinding, PopupMenu>
             val (binding, menu) = tag
+            val fullName516 = data.nameProducers[index](binding.text.context)
             // 第373批：长目录名经纯逻辑中间截断（同级长名仅尾部不同时靠尾段分辨），实际导航路径不变
-            binding.text.text = FileListDisplayRules.breadcrumbName373(data.nameProducers[index](binding.text.context))
+            binding.text.text = FileListDisplayRules.breadcrumbName373(fullName516)
+            // 第516批：段读屏回完整原名且当前段直报（纯逻辑见 breadcrumbContentDescription516），视觉截断不变
+            binding.root.contentDescription = FileListDisplayRules.breadcrumbContentDescription516(fullName516, index == data.selectedIndex)
             binding.arrowImage.isVisible = index != data.paths.size - 1
             binding.root.isActivated = index == data.selectedIndex
             val path = data.paths[index]
