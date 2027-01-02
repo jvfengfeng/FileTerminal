@@ -1432,6 +1432,7 @@ private fun GroupsOverview(
                     onRemove = { showBatchRemoveConfirm = true },
                     // 第387批：全选范围为当前可见未分组卡（筛选后 filteredUngrouped），与保险箱「当前可见集」同源；已全选时互斥清空可见选择（筛选外历史项保留口径走 selectAll 并集同源、清空仅清可见集）
                     showSelectAll = TransientSelection.shouldShowSelectAll387(multiSelectMode, filteredUngrouped.size),
+                    visibleCount581 = filteredUngrouped.size,
                     allSelected = TransientSelection.isAllSelected(selectedKeys, filteredUngrouped.map { it.key }),
                     onSelectAllToggle = {
                         val visibleKeys387 = filteredUngrouped.map { it.key }
@@ -2251,7 +2252,9 @@ private fun UngroupedItemCard(
             } else {
                 Spacer(Modifier.weight(1f))
             }
+            // 第581批：多选态隐藏单卡常驻更多钮（长按与点击均走切换选中，单条菜单与批量语境冲突；非多选原样显）
             Box {
+                if (me.zhanghai.android.files.library.TransientSelection.cardMoreMenuVisible581(multiSelectMode)) {
                 IconButton(
                     onClick = { menuOpen = true },
                     modifier = Modifier.size(48.dp)
@@ -2353,6 +2356,7 @@ private fun UngroupedItemCard(
                             onRemove()
                         }
                     )
+                }
                 }
             }
         }
@@ -2942,7 +2946,9 @@ private fun BatchActionBar(
     // 第387批：全选互斥钮（多选激活且可见非空时显）与可见计数，口径与保险箱目录同源
     showSelectAll: Boolean = false,
     allSelected: Boolean = false,
-    onSelectAllToggle: () -> Unit = {}
+    onSelectAllToggle: () -> Unit = {},
+    // 第581批：当前可见项数（读屏报全选范围，默认 0 不破既有调用）
+    visibleCount581: Int = 0
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -2952,12 +2958,14 @@ private fun BatchActionBar(
             // 第387批：已选计数走纯逻辑文案加单行省略（横滑条内长计数不挤出首钮，与操作钮同口径）
             Text(TransientSelection.batchBarCountText387(count), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (showSelectAll) {
-                TextButton(onClick = onSelectAllToggle) { Text(TransientSelection.selectAllLabel(allSelected), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                // 第581批：全选钮读屏带可见范围（钮面文案不变）
+                TextButton(onClick = onSelectAllToggle, modifier = Modifier.semantics { stateDescription = TransientSelection.selectAllStateDescription581(allSelected, visibleCount581) }) { Text(TransientSelection.selectAllLabel(allSelected), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             TextButton(onClick = onFavorite) { Text("收藏", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             TextButton(onClick = onUnfavorite) { Text("取消收藏", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Box {
-                TextButton(onClick = { menuOpen = true }) {
+                // 第581批：已读下拉钮读屏报下拉入口与展开态（钮面已读加箭头不变）
+                TextButton(onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = TransientSelection.readMenuButtonLabel581(menuOpen) }) {
                     Text("已读", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
