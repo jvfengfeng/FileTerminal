@@ -1220,7 +1220,8 @@ private fun PlayerRoot(
                 val coverTitle465 = queueNames.getOrNull(currentIndex)?.trim().orEmpty()
                 if (coverTitle465.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    Text(coverTitle465, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp))
+                    // 第562批：曲名可见行补未截断读屏（465容器描述只播一次，长名尾截后聚焦行内只剩尾），与容器描述同源不双报正文
+                    Text(coverTitle465, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp).semantics { contentDescription = AudioPlaybackGuard.audioCoverTitleVisibleText562(queueNames.getOrNull(currentIndex)) })
                 }
             }
         }
@@ -1598,7 +1599,8 @@ private fun PlayerRoot(
                             }
                         }
                         Box {
-                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }) {
+                            // 第562批：睡眠钮补开关态读屏（文案报剩余/关闭不变），与倍速钮526状态描述同分工
+                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }, modifier = Modifier.semantics { stateDescription = AudioPlaybackGuard.sleepButtonStateDescription562(sleepOption) }) {
                                 // 第394批：暂停中按钮剩余读冻结值（与恢复重建截止同源），播放中读墙钟截止剩余
                                 Text(SleepTimer.buttonText(sleepOption, SleepTimer.displayRemainingMs394(sleepDeadlineMs, sleepFrozenRemainingMs, player.isPlaying, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
                             }

@@ -117,4 +117,15 @@ object AudioPlaybackGuard {
         val trimmed465 = title?.trim().orEmpty()
         return if (trimmed465.isEmpty()) "音频播放中" else "音频播放中：" + trimmed465
     }
+    // 第562批：纯音频封面曲名可见行读屏纯逻辑——可见曲名行此前的 Text 无 contentDescription，mergeDescendants=true 的
+    // 占位容器描述（465）只播一次「音频播放中：曲名」，长曲名可见行尾截后聚焦该行时读屏只剩截断尾；此口径与465容器描述同源取未截断整名，
+    // 控制字符折单行空格、trim，空回空不渲染（调用方空名不画行不变）。保险箱曲名只读内存展示名、不落盘。
+    fun audioCoverTitleVisibleText562(title: String?): String =
+        (title ?: "").replace(Regex("[\\r\\n\\t\\u0000-\\u001F\\u007F]+"), " ").trim()
+
+    // 第562批：睡眠定时钮状态读屏纯逻辑——钮文案 buttonText 已报剩余/关闭，钮本身此前无 stateDescription，读屏聚焦只听文案不知定时是否已开启；
+    // 此口径开启回已选中、关闭回未选中（与倍速钮526、轨道行385同分工：文案报值、stateDescription报开关态）；未知值按钮文案回关闭句故同回未选中。
+    fun sleepButtonStateDescription562(sleepOption: Int): String =
+        if (SleepTimer.isTimedMinutes(sleepOption) || SleepTimer.isEndOfEpisode(sleepOption)) "已选中" else "未选中"
+
 }
