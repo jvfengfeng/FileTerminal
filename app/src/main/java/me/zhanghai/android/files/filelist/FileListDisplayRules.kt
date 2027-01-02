@@ -113,6 +113,24 @@ object FileListDisplayRules {
     // 供调用方在渲染删除项图标时取主题 error 色 tint，其余动作恒普通色不变。
     fun isDangerousAction389(actionId: Int, deleteActionId: Int): Boolean = actionId == deleteActionId
 
+    // 第523批：筛选/隐藏开关变化后空状态与副标题刷新口径纯逻辑——此前 onFileListChanged 才重算空视图显隐与文案，
+    // 而 onSearchFilterChanged/onShowHiddenFilesChanged 只刷新适配器列表：筛掉全部命中或关隐藏后列表清空却无空提示
+    // （306 全隐藏专属句经切换开关永远到不了）、反之清空筛选后空提示残留，副标题残留旧计数同源陈旧。
+    // 此口径仅成功态需重算（加载/失败态空视图恒不显与 156 门控不变），重算落点与选路同 onFileListChanged 单源。
+    fun emptyStateNeedsRefresh523(isSuccess: Boolean): Boolean = isSuccess
+
+    /** 第523批：空状态文案选路纯逻辑——全隐藏（306）优先于归档空（428）优先于搜索/筛选/真空三分（117），与
+     *  onFileListChanged 既有选路逐字同序；archiveEmptyText 由调用方传 ArchiveLimits.entryCountLine428(0) 现值。 */
+    fun emptyHint523(isArchiveEmpty: Boolean, archiveEmptyText: String, allHiddenOnly: Boolean, isSearching: Boolean, hasActiveFilter: Boolean, query: String?): String = when {
+        allHiddenOnly -> SearchFilter.hiddenOnlyEmptyHint()
+        isArchiveEmpty -> archiveEmptyText
+        else -> SearchFilter.emptyHint(isSearching, hasActiveFilter, query)
+    }
+
+    /** 第523批：空/错长文案读屏纯逻辑——emptyView/errorText 布局 320dp 限宽 4 行尾截，视觉截断后半句时
+     *  读屏须回完整原句；此口径 trim 后原样回传，空回空串，实际控件文案不变。 */
+    fun emptyStateContentDescription523(text: String?): String = text?.trim().orEmpty()
+
     /** 特殊文件打开守门：其余类型（管道、字符与块设备、套接字）直接打开会阻塞或无意义，禁止进入打开链。 */
     fun shouldBlockOpen(isOther: Boolean): Boolean = isOther
 

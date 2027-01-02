@@ -8384,3 +8384,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：行高亮（376）、当前标记按播放/暂停分档与行读屏态（402）、时长副行未知不冒充零与模式菜单（447）、行读屏全名（459）、随机下一首（497）、顶栏队列计数去重（242）、移序/移除/清空队列口径不变。保险箱静态一致性：播放列表为本地与保险箱音频/视频共用播放器入口，曲名仅内存态，本批仅改打开落点与字号步进钮可用性与读屏，不触明文落盘口径。
 
 约束遵守：未新增字号/间距类微调设置项（选集字号为既有档位，仅补端点态），未改队列顺序与切集逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch522AudioPlaylistUiTest 手工核算断言。
+
+## 第523批（1.10.410 / 565）：文件列表空文件夹与无权限界面 UI 复查修复
+
+图谱定位：graphify query 'file list empty folder no permission denied empty view'（449 节点）+ explain FileListFragment（162 连接）+ query 'empty folder text no files permission denied grant access button ErrorMessageRules'（477 节点），定位 FileListFragment.onFileListChanged 空/错两态接线、FileListDisplayRules 空显隐门控、SearchFilter 空提示选路（117/306/349/412/428/502）与 ErrorMessageRules/StorageAccessRules 受限目录提示（157），再回源码核对 onSearchFilterChanged/onShowHiddenFilesChanged 两回调与空视图显隐的联动。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（FLAG_SECURE、暗码搜索框提交解锁、保险箱条目不落明文）未触其安全逻辑。
+
+问题清单与修法：
+1. 筛选/隐藏开关变化后空状态不刷新（FileListFragment.onSearchFilterChanged/onShowHiddenFilesChanged）：空视图显隐与文案此前只在 onFileListChanged 重算，两回调只刷新适配器列表——筛掉全部命中或关闭隐藏开关后列表清空却毫无空提示（306 全隐藏专属句经切换开关永远到不了），反之清空筛选后旧空提示残留盖在新列表上，副标题计数亦残留旧值。修法：新增 FileListDisplayRules.emptyStateNeedsRefresh523（仅成功态重算）与 emptyHint523（全隐藏→归档空→搜索/筛选/真空三分选路，与既有选路逐字同序），两回调接 refreshEmptyState523 按同一可见/显示数口径重算显隐、文案与副标题（328 空态清副标题、502 展开藏副标题同判），onFileListChanged 内联选路同步改走 emptyHint523 单源，适配器刷新与筛选判定不变。
+2. 空/错长文本读屏丢后半句（file_list_fragment_content_include.xml 的 emptyView/errorText）：两 TextView 均 320dp 限宽、最多 4 行、尾截省略，超长错误明细（如权限类 describeFailure 附 60 字技术细节、受限目录 47 字专属句）视觉后半句不可见，而控件未设 contentDescription，读屏只念可见截断段听不出被截的恢复指引。修法：新增 FileListDisplayRules.emptyStateContentDescription523（trim 后原样回完整原句），两处文案写入时同步接 contentDescription（空/错两态及刷新路径），视觉文案与布局上限不变。
+
+核查合格未改动：空提示三分（117）、全隐藏专属（306）、空态清副标题（328）、长搜索词中段省略（349）、错误重试入口与失败副标题恒隐（412）、归档空计行（428）、搜索三态呈现（502）、受限目录提示优先（157）、失败分类与 60 字细节截断（94）口径不变。保险箱静态一致性：文件列表空/错两态为本地列表入口，暗码仍经搜索框提交解锁（节流与错码当普通搜索不变），本批仅改本地空视图刷新与读屏，不触保险箱明文口径。
+
+约束遵守：未新增字号/间距类微调设置项，未改筛选判定、隐藏过滤与错误分类；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch523EmptyPermissionUiTest 手工核算断言。

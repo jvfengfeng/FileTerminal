@@ -749,6 +749,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 showToast(error)
             } else {
                 binding.errorText.text = error
+                binding.errorText.contentDescription = FileListDisplayRules.emptyStateContentDescription523(error)
             }
         }
         // 第 117 批：空状态文案跟随搜索/筛选口径（纯逻辑 SearchFilter.emptyHint），真空/搜不到/筛不到分开说；加载与错误态仍由 progress/errorText 单独显示不混淆
@@ -757,10 +758,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             // 第306批：加载结果全为隐藏文件且开关关闭时专属提示隐藏口径，不误报真空（搜索命中全隐藏同口径）
             val allHiddenOnly = !showHiddenNow && hasFiles && visibleCountNow <= 0
             val isArchiveEmpty428 = !isSearching && viewModel.currentPath.isArchivePath && files.isNullOrEmpty()
-            val emptyHintText = if (allHiddenOnly) SearchFilter.hiddenOnlyEmptyHint()
-            else if (isArchiveEmpty428) ArchiveLimits.entryCountLine428(0)
-            else SearchFilter.emptyHint(viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
+            val emptyHintText = FileListDisplayRules.emptyHint523(isArchiveEmpty428, ArchiveLimits.entryCountLine428(0), allHiddenOnly, viewModel.searchState.isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
             (binding.emptyView as? TextView)?.text = emptyHintText
+            binding.emptyView.contentDescription = FileListDisplayRules.emptyStateContentDescription523(emptyHintText)
         }
         binding.emptyView.fadeToVisibilityUnsafe(showEmptyNow)
         if (files != null) {
@@ -772,6 +772,34 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (stateful is Success) {
             viewModel.pendingState?.let { layoutManager.onRestoreInstanceState(it) }
         }
+    }
+
+    // 第523批：筛选/隐藏开关变化后重算空状态显隐/文案与副标题——此前两回调只刷新适配器，筛空/关隐藏后列表清空却无空提示
+    // （306 全隐藏句经开关切换永远到不了）、清空筛选后空提示残留、副标题残留旧计数；仅成功态重算，选路与 328/156 门控件同 onFileListChanged 单源。
+    private fun refreshEmptyState523() {
+        val stateful = viewModel.fileListStateful
+        if (!FileListDisplayRules.emptyStateNeedsRefresh523(stateful is Success)) return
+        val files = stateful.value ?: return
+        val isSearching = viewModel.searchState.isSearching
+        val showHiddenNow = Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
+        val visibleCountNow = FileListDisplayRules.visibleCount(files.size, files.count { it.isHidden }, showHiddenNow)
+        val shownCountNow = if (viewModel.searchState.isSearching) {
+            if (viewModel.searchFilter.isEmpty) visibleCountNow
+            else applySearchFilterToAdapter(visibleFilesAfterHiddenFilter(files)).size
+        } else visibleCountNow
+        val displayedCountNow = FileListDisplayRules.displayedCount(visibleCountNow, shownCountNow)
+        val showEmptyNow = FileListDisplayRules.showEmpty(true, displayedCountNow)
+        if (showEmptyNow && !isSearching) binding.toolbar.subtitle = null
+        else if (isSearching) binding.toolbar.subtitle = if (!SearchFilter.shouldShowSearchSubtitle502(viewModel.isSearchViewExpanded, true)) null else if (SearchFilter.searchedEmptyShouldClearSubtitle(true, shownCountForSubtitle(files), true)) null else getSubtitleAndSearchCount(files)
+        else binding.toolbar.subtitle = getSubtitleAndSearchCount(files)
+        if (showEmptyNow) {
+            val allHiddenOnly = !showHiddenNow && files.isNotEmpty() && visibleCountNow <= 0
+            val isArchiveEmpty428 = !isSearching && viewModel.currentPath.isArchivePath && files.isNullOrEmpty()
+            val emptyHintText = FileListDisplayRules.emptyHint523(isArchiveEmpty428, ArchiveLimits.entryCountLine428(0), allHiddenOnly, isSearching, !viewModel.searchFilter.isEmpty, viewModel.searchState.query)
+            (binding.emptyView as? TextView)?.text = emptyHintText
+            binding.emptyView.contentDescription = FileListDisplayRules.emptyStateContentDescription523(emptyHintText)
+        }
+        binding.emptyView.fadeToVisibilityUnsafe(showEmptyNow)
     }
 
     private fun getSubtitle(files: List<FileItem>): String {
@@ -811,6 +839,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             // 第502批：展开态副标题隐藏口径同 onFileListChanged——搜索框在场时计数行不双显
             binding.toolbar.subtitle = if (!SearchFilter.shouldShowSearchSubtitle502(viewModel.isSearchViewExpanded, true)) null else if (SearchFilter.searchedEmptyShouldClearSubtitle(true, shownCountForSubtitle(files), true)) null else getSubtitleAndSearchCount(files)
         }
+        refreshEmptyState523()
     }
 
     private fun visibleFilesAfterHiddenFilter(files: List<FileItem>): List<FileItem> {
@@ -1051,6 +1080,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onShowHiddenFilesChanged(showHiddenFiles: Boolean) {
         updateAdapterFileList()
+        refreshEmptyState523()
         updateShowHiddenFilesMenuItem()
     }
 
