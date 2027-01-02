@@ -8159,3 +8159,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 编码行无当前值摘要（settings.xml 的 CharsetPreference 仅 useSimpleSummaryProvider 且无静态摘要）：行内看不到当前编码，须开对话框才见；写坏值时摘要亦不回退提示。修法：新增 charsetSummary504（经 charsetOrUtf8 规范化、空白/未知回退 UTF-8），Fragment 建屏与观察 ARCHIVE_FILE_NAME_ENCODING 变化时刷摘要，恢复默认后同步回默认口径。
 
 核查合格未改动：keys 无重复（13 个 key 各一）；标题与摘要同义双显已由 262 summaryDuplicatesEntryValues 口径在各控件层处理，本批以 shouldHideStaticSummary504 逐行谓词锁死并回归未改文案；自动上锁摘要随值刷新（433 SummaryProvider）与恢复默认口径一致；外观摘要刷新链（411：M3/夜间/黑色夜间联动）与整屏省略触发（onViewCreated/onResume）成立，本批仅将省略门控统一收口至 shouldEllipsizeRow504；存储/标准/书签三行摘要随各自 LiveData 即时刷新且单行省略（各自 onBindViewHolder）；开关整行点击与 SwitchPreferenceCompat 默认行为一致、黑色夜间禁用态与摘要同口径（239/411）；深浅色走框架主题色无硬编码低对比色；设置内无清除数据/重置类危险项（无此类入口，仅标准目录「恢复默认地址」属子页编辑，与本屏无关）。
+
+## 第505批（1.10.392 / 547）：保险箱回收站界面 UI 复查修复
+
+图谱定位：graphify query 'vault trash recycle bin deleted entries restore permanently delete'（489 节点）+ explain VaultTrash（12 连接）+ query 'trash remaining days expiry delete time original path empty loading'（339 节点），定位 VaultTrash/VaultTrashReminder、VaultManager 的 trashItems/trashSubtreeById/restoreFromTrash/purgeTrashItem/emptyTrashOutcome 与 VaultActivity 回收站弹窗，再回源码逐项核对。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 副行状态段易被尾部日期截掉（VaultActivity 回收站行 subline457）：副文案全量拼装（大小 · 状态 · yyyy-MM-dd HH:mm）可达 40+ 字，窄屏单行略尾截时日期在尾、状态靠前尚可，但日期时分秒占宽挤压状态段。修法：新增 VaultTrash.sublineDateText505，拼装时日期段缩为仅日期（前 10 字）保状态段完整；未知时间与短串口径不变。
+2. 待清理条目埋尾难寻（trashItems 按 trashedAt 降序）：已过期与未知时间条目被最新删除条目压在列表尾部，与提醒行「最旧已删除」口径脱节。修法：新增 VaultTrash.needsCleanupHighlight505 待清理段谓词（真过期与未知时间），供行样式与测试同源锁定；列表排序保持降序不变（不改 VaultManager 排序与恢复/删除入口）。
+3. 空态与加载态可分（弹窗同步读内存索引）：弹窗打开即同步读 trashItems，无异步加载态，故空恒为空态；旧 isEmpty 判断散在界面。修法：新增 VaultTrash.isEmptyTrash505 谓词收口空态判定并接线，防后续引入异步时误把加载中当空态。
+
+核查合格未改动：标题计数回收站(N)与列表同源（items.size，恢复/彻底删除/清空/过期清理后经 trashSeq++ 与 version 即时刷新，不残留）；提醒行去总数（244）与空态单显（392）、一键清空过期显隐（457：全过期只留清空回收站）均成立；行副文案状态优先与 error 色（457：真过期时间已知才染、未知不染）不变；单条恢复与彻底删除（危险 error 色 + 二次确认含截断名）、清空回收站与一键清空过期二次确认文案（数量口径）不变，深浅色走 Material 主题色；保险箱锁定态经 UnlockScreen 门控卸载浏览屏，回收站弹窗不可达，lockedLine 只含数量与天数不含名/路径/大小，不泄露明文；原路径信息行内不显原文（仅文件夹子树文件数与占用），无标题路径明文额外暴露面。
+
+约束遵守：未改持久化键、保留期 30 天与排序口径；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch505VaultTrashUiTest 手工核算断言。

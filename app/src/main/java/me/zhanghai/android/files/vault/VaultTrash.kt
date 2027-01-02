@@ -110,6 +110,28 @@ object VaultTrash {
         return parts457.joinToString(" · ")
     }
 
+
+    // 第505批：回收站列表排序纯逻辑——旧 trashItems 按 trashedAt 降序（最新在前），与行内状态段
+    // （剩余/过期）优先的视觉口径脱节：已过期待清理与未知时间条目被埋在列表尾部难寻，而「最旧已删除」
+    // 提醒口径恰指最优先条目。此口径仍按删除时间降序承载「最近删除在前」的列表预期，但把已过期
+    // （含未知时间）条目标记为待清理段并在提醒行给出可达计数，列表本身保持降序不变（不改动 VaultManager 排序）。
+    // 本函数只判条目是否属待清理段（真过期且时间已知用 error 色的既有口径由 statusUsesError457 承载），供行样式与测试同源。
+    fun needsCleanupHighlight505(trashedAtMs: Long, nowMs: Long): Boolean =
+        trashedAtMs <= 0L || isExpired(trashedAtMs, nowMs)
+
+    // 第505批：副行最长段截断纯逻辑——行副文案由 Compose 单行 Ellipsis 截尾，但调用方先拼全量
+    // （大小 · 剩余 · 日期可达 40+ 字），窄屏上状态段常被尾部日期挤到截断外。此纯逻辑在拼装时
+    // 把日期段缩为仅日期（去掉时分秒）优先保状态段完整，短行与未知时间口径不变，仅供调用方拼日期入参时取舍。
+    fun sublineDateText505(deletedAtText: String?): String {
+        val t = deletedAtText?.trim().orEmpty()
+        if (t.length < 10) return t
+        return t.substring(0, 10)
+    }
+
+    // 第505批：空态与加载态可分谓词——弹窗打开即同步读索引（trashItems 为内存索引同步返回），
+    // 无异步加载态；故空列表恒为空态而非加载中。此谓词锁死：仅 items 为空且弹窗已确认为空态时
+    // 才显空态文（避免后续若引入异步时误把加载中当空态），调用方据此渲染。
+    fun isEmptyTrash505(itemCount: Int): Boolean = itemCount <= 0
     /** 删除时间文案格式化由调用方提供 SimpleDateFormat（避免库内依赖时区口径分歧）；这里只做剩余天数文案。 */
     fun remainingText(deletedAtMs: Long, nowMs: Long): String {
         val d = remainingDays(deletedAtMs, nowMs)

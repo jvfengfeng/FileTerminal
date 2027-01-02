@@ -1459,9 +1459,10 @@ private fun VaultBrowserScreen(
                     // 第392批：空回收站提醒行回空串只留空态文一处承载（防同义双显），非空提醒行口径不变
                     Text(VaultTrashReminder.reminderLineWithoutCountOnce392(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
                     if (VaultTrashReminder.shouldShowPurgeExpired457(trashReminder)) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
-                    if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
+                    if (VaultTrash.isEmptyTrash505(items.size)) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(items, key = { it.id }) { node ->
-                        val delText = if (node.trashedAt > 0L) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt)) else ""
+                        val delText505raw = if (node.trashedAt > 0L) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt)) else ""
+                        val delText = VaultTrash.sublineDateText505(delText505raw)
                         val subtree457 = trashSubtreeById457[node.id]
                         val folderInfo457: String? = if (node.isDirectory && subtree457 != null) {
                             subtree457.first.toString() + " 个文件 · " + formatSize(subtree457.second)
