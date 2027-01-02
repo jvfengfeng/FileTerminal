@@ -79,6 +79,16 @@ object ChapterProgress {
     fun tocRowContentDescription520(lineText: String, state: State): String =
         lineText.trim() + "，" + label(state)
 
+    // 第575批：目录行副行读屏纯逻辑——行内容描述此前仅回主行整句（520），字数副行 Text 无语义且行容器未合并子项描述，
+    // 读屏聚焦目录行只听主行、字数副行或不可达或单独停靠一格短串（（X.X 千字）听不出归属哪一行）；
+    // 此口径读屏回「<主行整句>，<字数副行本体>」（副行空回主行原整句、主行空回空串），
+    // 调用方须对行容器 clearAndSetSemantics 只留一条描述，520 主行口径本体不变。
+    fun tocRowContentDescription575(lineText: String, state: State, wordSuffix: String?): String {
+        val base575 = tocRowContentDescription520(lineText, state)
+        val suffix575 = wordSuffix?.trim().orEmpty()
+        return if (suffix575.isEmpty()) base575 else base575 + "，" + suffix575
+    }
+
     /** 阅读进度百分比（已读章数/总章数）：current 为当前章序号（0 基已读含当前之前章节），钳制后计算；空书为 0。 */
     fun percent(currentIndex: Int, chapterCount: Int): Int {
         if (chapterCount <= 0) return 0

@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -1465,12 +1466,15 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 val tocLine384 = ChapterProgress.marker(chapterState) + ChapterProgress.tocIndexText384(index, current.chapterCount) + (if (ChapterProgress.tocIndexText384(index, current.chapterCount).isNotEmpty()) " " else "") + tocTitle429 + ChapterProgress.suffixText(chapterState)
                                 // 第364批：当前章行底色（与邻行同色时高亮只剩字色易混，此口径当前行才开底色，目录行其余不变）
                                 val tocHighlightedRow364 = ChapterProgress.isHighlightedRow(index, chapterIndex, current.chapterCount)
+                                // 第575批：字数副行先算后拼整行读屏（与可见副行同源），容器只留一条合并描述，子文本不再各自停靠
+                                val tocWordSuffix575 = ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong())
+                                val tocRowDesc575 = ChapterProgress.tocRowContentDescription575(tocLine384, chapterState, tocWordSuffix575)
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(min = TocRowHeight.dpOf(tocRowHeightIndex).dp).background(if (tocHighlightedRow364) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)).clickable {
                                             stopSpeaking()
                                             saveProgress()
                                             chapterIndex = index
                                             showCatalog = false
-                                        }.semantics { selected = ChapterProgress.isHighlightedRow(index, chapterIndex, current.chapterCount); contentDescription = ChapterProgress.tocRowContentDescription520(tocLine384, chapterState) }.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                                        }.clearAndSetSemantics { selected = ChapterProgress.isHighlightedRow(index, chapterIndex, current.chapterCount); contentDescription = tocRowDesc575 }.padding(vertical = 12.dp, horizontal = 4.dp)) {
                                 Text(
                                     // 第384批：行首序号只报一基章号（总章数已由抽屉标题单报、筛选期序号仍为全书序不变），已读当前标记与后缀口径不变
                                     text = tocLine384,
@@ -1481,10 +1485,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     fontSize = TocFontSize.spOf(tocFontSizeIndex).sp,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                val wordSuffix = ChapterWordCount.suffix(index, current.chapterCount, current.chapterText(index).length.toLong())
                                 // 第364批：字数副行加单行省略（字数上限本身不长，但与标题同宽时超宽不撑行）
                                 // 第384批：字数副行次要色随已读态变暗两档走主题次要色（未读与当前保全字色、已读弱化），长串仍单行省略
-                                if (wordSuffix.isNotEmpty()) Text(text = wordSuffix, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = if (ChapterProgress.wordSuffixUsesVariant384(chapterState)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                                // 第575批：副行可见文案消费先算的 tocWordSuffix575（与行读屏整句同源），行容器已合并描述故本行不再单独设语义
+                                if (tocWordSuffix575.isNotEmpty()) Text(text = tocWordSuffix575, fontSize = TocFontSize.secondarySp(tocFontSizeIndex).sp, color = if (ChapterProgress.wordSuffixUsesVariant384(chapterState)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }

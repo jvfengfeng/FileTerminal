@@ -8927,3 +8927,12 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 智能分组卡片副行长条件尾截读屏不可达（SmartGroupCard 副行）：「N 项 · 条件说明」单行 maxLines=1，小宽卡下长条件（已读完/最近添加）尾部即截，读屏只剩截断段不知归类条件全句。修法：新增 SmartGroups.cardSubtitleContentDescription574（「<标题>，<N> 项，<条件说明>」整句），副行 Text 补 contentDescription 消费之（标题行仍由 CardTitle 的 540 回标题本体，分工不重叠）；可见副行文案、计数与六档条件本体不变。
 
 核查合格未改动：56 分组聚合（空组过滤/顺序/双作用域）、142 双作用域计数、540 卡片标题读屏、186 详情网格大屏收窄、只读详情无重命名/删除与可打开条目、总览SectionTitle 与筛选/多选隐藏口径均不变（574 只给详情头读屏合并一条、给卡片副行读屏补整句）。保险箱静态联动：574 均为读屏文案拼装，不改变 scope 过滤与分组归类、不触保险箱标题/计数来源、不新增落盘字段或明文临时文件（计数仍由内存 entries 实时算），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch574SmartGroupUiTest 手工核算断言（详情头合并整句、副行整句两档；并回归 56/540/142）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第575批（1.10.462 / 617）：小说阅读器章节列表界面 UI 复查修复
+
+图谱定位：graphify query 'novel reader chapter list toc directory NovelReaderActivity chapter row current'（1140 节点：NovelReaderActivity/ChapterProgress.TocFontSize/ReaderBounds）+ 回源码逐行核对：目录为 AlertDialog（标题目录（N 章）+全书统计头行 547 整句读屏+按章节标题搜索字段+LazyColumn 章节行），行由标记（✓/●）+一基序号（384）+标题（429 空回退第 N 章）+状态后缀（235）拼主行单行省略、字数副行（ChapterWordCount.suffix）次行、364 当前行底色+520 selected 与行读屏、520 筛选落点、188/547 搜索字段与无命中行均已收口。再核对剩余缺口：行容器 semantics 仅设 selected+主行 contentDescription（520），未合并子项（mergeDescendants 默认 false），可见字数副行 Text 无语义——读屏聚焦目录行只听主行整句就跳走，字数副行或不可达或单独停靠成无归属短串（（X.X 千字）听不出归属哪一行），与主行读屏并入状态词的 520 口径分叉。只修 1 个扎实问题，不动 235/364/384/429/520/547 既有本体，不虚构第二问题；目录搜索字段双轨（catalogFieldValue 保留 IME 组合态、catalogQuery 经 ImeConfirmPolicy.shouldCommitSearchText 提交）经核查为既有标准口径（组合期不提交、清空钮双清两处态），与全文搜索同设计，本批不改只回归锁定。
+
+问题清单与修法：
+1. 目录行双文本读屏分叉、字数副行无归属（目录 LazyColumn 章节行 Column + 字数副行 Text）：行容器 semantics 未合并子项、contentDescription 仅回 520 主行整句，副行 Text 独立无语义，读屏听不到本章字数或只听无归属短串。修法：新增 ChapterProgress.tocRowContentDescription575（520 主行整句 +「，」+ 字数副行本体，副行空回主行原整句、主行 trim 同 520），行容器的 wordSuffix 先算后拼整行描述，容器改 clearAndSetSemantics{selected; contentDescription=整行} 只留一条合并描述（子主行/副行 Text 不再各自停靠），可见主行/副行文案、350 行高、364 底色与 384 次要色、点击跳章与 520 落点均不变。
+
+核查合格未改动：520 主行整句与落点、364 高亮门、384 一基序号与副行次要色、429 空标题回退、235 标记与后缀去重、547 头行读屏与无命中行、ChapterWordCount 字数口径、目录搜索字段 ImeConfirmPolicy 双轨提交门均不变（575 只给目录行读屏并入字数副行一条）。保险箱静态联动：575 均为读屏文案拼装，不改变章节标题/字数来源与 vault 作用域（标题仍只内存读、字数仍由 chapterText 长度算）、不新增落盘字段或明文临时文件（描述只在内存语义节点），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch575NovelTocListUiTest 手工核算断言（两态并入、空副行回原整句；并回归 520/364/384/429/235/ChapterWordCount/ImeConfirmPolicy）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
