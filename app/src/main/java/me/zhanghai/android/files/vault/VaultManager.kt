@@ -1797,11 +1797,24 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         return VaultBatchOps.summarize(results, total, lockedStopped, cancelledStopped)
     }
 
+    /** 判断导出目标 canonical 路径是否落在保险箱存储区 vault/ 内（含其下 b/ 子目录）。
+     *  第477批：明文导出若写入 vault/ 会把明文放进保险箱密文存储区，且节点名与
+     *  vault.json/index.bin 同名时可能直接覆盖保险箱头部/索引，属可达数据损坏面，导出须拒绝。 */
+    private fun isInVaultStorageArea(destDir: File): Boolean {
+        val area = runCatching { vaultDir.canonicalFile }.getOrElse { vaultDir.absoluteFile }
+        val dest = runCatching { destDir.canonicalFile }.getOrElse { destDir.absoluteFile }
+        return dest.path == area.path || dest.path.startsWith(area.path + File.separator)
+    }
+
     /** 把节点（文件或文件夹）解密导出到 destDir，返回实际写出的文件/目录。 */
     fun export(nodeId: String, destDir: File): File? = synchronized(lock) {
         val idx = index ?: return null
         val node = idx.get(nodeId) ?: return null
         if (idx.inTrash(node)) return null
+        if (isInVaultStorageArea(destDir)) {
+            lastExportFailure = "不能导出到保险箱存储目录"
+            return null
+        }
         destDir.mkdirs()
         // 第182批：单项与目录导出前空间预检（子树/by node 大小），不足直接失败不建半成品；可用空间未知（<=0 且非空盘口径无法区分）时放行由写盘失败兜底。
         val neededBytes = if (node.isDirectory) VaultTrash.subtreeStats(idx.allNodes(), node.id).bytes else node.size.coerceAtLeast(0L)
