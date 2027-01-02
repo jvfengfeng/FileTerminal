@@ -461,6 +461,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 return true
             }
         })
+        // 第588批CI修复：searchSrcText586 此前在监听器之后声明（局部量未赋值前即被闭包引用），
+        // 提前到监听器注册之前声明并赋值，onQueryTextChange 与注册后初装共用同一输入框引用
+        val searchSrcText586 = searchView.findViewById<android.widget.EditText>(androidx.appcompat.R.id.search_src_text)
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String): Boolean {
                 debouncedSearchRunnable.cancel()
@@ -519,7 +522,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
         })
         // 第586批：搜索框输入区接中文标签读屏（展开态有效，收起态由系统提示承载）
-        val searchSrcText586 = searchView.findViewById<android.widget.EditText>(androidx.appcompat.R.id.search_src_text)
         searchSrcText586?.contentDescription = SearchFilter.searchFieldContentDescription586(SortViewMenu378.filterActive424(viewModel.searchFilter))
         if (viewModel.isSearchViewExpanded) {
             menuBinding.searchItem.expandActionView()
