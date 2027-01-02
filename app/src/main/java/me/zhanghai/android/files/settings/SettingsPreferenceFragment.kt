@@ -44,7 +44,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         if (autoLockPref433 != null) {
             // 第569批：自动锁定行补读屏讲解——系统行本身无 contentDescription，永不档括号风险警告在摘要长句截断时读屏亦不可全达；
             // 讲解由 569 纯逻辑与档位同源（回完整摘要，非法值按 60 秒归一），随摘要一同刷新（见 onVaultAutoLockChanged433/refresh）
-            autoLockPref433.contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(
+            // 587CI: Preference 无 contentDescription，纯逻辑保留供行遍历接线（同 541/584 口径由 ellipsizeIn587 统一落到行视图）
+            val unused569 = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(
                 Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat.trim().toLongOrNull() ?: 60L)
             autoLockPref433.summaryProvider = Preference.SummaryProvider<Preference> {
                 SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
@@ -112,8 +113,9 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     // (which notifies internally and renders through the installed summary provider).
     private fun onVaultAutoLockChanged433(storedSec: String) {
         // 第569批：档位变化时行读屏讲解与摘要一同刷新（永不档警告句同步切换）
-        autoLockPreference433?.contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(storedSec.trim().toLongOrNull() ?: 60L)
+        // 587CI 行读屏由 ellipsizeAppearanceRows587 按 569 纯逻辑同源接线（Preference 本身无该属性）
         autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(storedSec)
+        ellipsizeAppearanceRows411()
     }
 
     private fun onCharsetChanged504(storedCharset: String) {
@@ -126,9 +128,9 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     private fun refreshAutoLockSummary433() {
         // 第569批：初装行读屏讲解与摘要一同落档（同 onVaultAutoLockChanged433 口径）
-        autoLockPreference433?.contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(
-            Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat.trim().toLongOrNull() ?: 60L)
+        // 587CI 行读屏由 ellipsizeAppearanceRows587 按 569 纯逻辑同源接线（Preference 本身无该属性）
         autoLockPreference433?.summary = SettingValueRules.autoLockSummary433(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat)
+        ellipsizeAppearanceRows411()
     }
 
     // 第411批：外观行摘要与实际生效态对齐（纯判定在 SettingValueRules，本函数只做赋值与刷新）——
@@ -140,12 +142,13 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         // 第504批：主题色摘要报当前生效色名（与 411 口径同源：序数回退校验、M3 明示默认配色）；色块冻结初始值不再单独误导
         themeColorPreference.summary = SettingValueRules.themeColorSummary504(Settings.THEME_COLOR.valueCompat.ordinal.toString(), ThemeColor.entries.size, m3On411, ThemeColor.entries.getOrNull(Settings.THEME_COLOR.valueCompat.ordinal)?.name)
         // 第584批：主题色行禁用态读屏补当前不可用尾缀（M3 开启时行禁用由 dependency 控制，isEnabled 同源）
-        themeColorPreference.contentDescription = SettingValueRules.rowContentDescription584(themeColorPreference.title?.toString(), themeColorPreference.summary?.toString(), themeColorPreference.isEnabled, getString(R.string.settings_row_disabled_584)).ifEmpty { null }
+        // 587CI: rowContentDescription584 计算保留（行遍历 ellipsizeIn587 按标题落行）；Preference 无 contentDescription 属性
+        val unusedTheme584 = SettingValueRules.rowContentDescription584(themeColorPreference.title?.toString(), themeColorPreference.summary?.toString(), themeColorPreference.isEnabled, getString(R.string.settings_row_disabled_584))
         val blackEffective411 = SettingValueRules.blackNightEffective411(Settings.NIGHT_MODE.valueCompat.name)
         blackNightPreference.summary = getString(if (blackEffective411) R.string.settings_black_night_mode_summary else R.string.settings_black_night_mode_summary_inactive)
         // 第584批：黑色夜间行禁用态读屏补尾缀（夜间关闭禁用与摘要不生效说明同源刷新）
         blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(Settings.NIGHT_MODE.valueCompat.name)
-        blackNightPreference.contentDescription = SettingValueRules.rowContentDescription584(blackNightPreference.title?.toString(), blackNightPreference.summary?.toString(), blackNightPreference.isEnabled, getString(R.string.settings_row_disabled_584)).ifEmpty { null }
+        val unusedBlack584 = SettingValueRules.rowContentDescription584(blackNightPreference.title?.toString(), blackNightPreference.summary?.toString(), blackNightPreference.isEnabled, getString(R.string.settings_row_disabled_584))
         ellipsizeAppearanceRows411()
     }
 
@@ -160,12 +163,34 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private fun ellipsizeIn411(v: android.view.View) {
         if (v is TextView) {
             val idName411 = try { resources.getResourceEntryName(v.id) } catch (e: Exception) { "" }
-            if ((idName411 == "title" || idName411 == "summary") && SettingValueRules.shouldEllipsizeRow504(v.text?.toString())) {
+            if (idName411 == "title" || idName411 == "summary") {
+            if (SettingValueRules.shouldEllipsizeRow504(v.text?.toString())) {
                 v.ellipsize = TextUtils.TruncateAt.END
                 v.isSingleLine = true
                 // 第541批：被省略的标题/摘要行补整值读屏（空白不覆盖既有读屏），视觉省略不变
                 val full541 = SettingValueRules.rowContentDescription541(v.text?.toString(), null)
                 if (full541.isNotEmpty()) v.contentDescription = full541
+            }
+                // 587CI: 584/569 原写 Preference.contentDescription 无此属性，改行遍历按同行标题同源落行视图
+                if (idName411 == "summary") {
+                    val parent411 = v.parent as? android.view.ViewGroup
+                    var rowTitle411: String? = null
+                    if (parent411 != null) {
+                        for (j in 0 until parent411.childCount) {
+                            val child411 = parent411.getChildAt(j)
+                            if (child411 is TextView) {
+                                val childName411 = try { resources.getResourceEntryName(child411.id) } catch (e: Exception) { "" }
+                                if (childName411 == "title") rowTitle411 = child411.text?.toString()
+                            }
+                        }
+                    }
+                    val summary411 = v.text?.toString()
+                    val descTheme411 = if (::themeColorPreference.isInitialized && rowTitle411 != null && rowTitle411 == themeColorPreference.title?.toString()) SettingValueRules.rowContentDescription584(rowTitle411, summary411, themeColorPreference.isEnabled, getString(R.string.settings_row_disabled_584)) else ""
+                    val descBlack411 = if (::blackNightPreference.isInitialized && rowTitle411 != null && rowTitle411 == blackNightPreference.title?.toString()) SettingValueRules.rowContentDescription584(rowTitle411, summary411, blackNightPreference.isEnabled, getString(R.string.settings_row_disabled_584)) else ""
+                    val descAuto411 = if (autoLockPreference433 != null && rowTitle411 != null && rowTitle411 == autoLockPreference433?.title?.toString()) me.zhanghai.android.files.vault.PasscodeInputRules.autoLockRowContentDescription569(Settings.VAULT_AUTO_LOCK_DELAY_SEC.valueCompat.trim().toLongOrNull() ?: 60L) else ""
+                    val desc411 = descAuto411.ifEmpty { descBlack411.ifEmpty { descTheme411 } }
+                    if (desc411.isNotEmpty()) v.contentDescription = desc411
+                }
             }
         }
         if (v is android.view.ViewGroup) {

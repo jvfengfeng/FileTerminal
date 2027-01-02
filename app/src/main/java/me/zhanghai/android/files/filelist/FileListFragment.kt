@@ -794,8 +794,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         } else visibleCountNow
         val displayedCountNow = FileListDisplayRules.displayedCount(visibleCountNow, shownCountNow)
         val showEmptyNow = FileListDisplayRules.showEmpty(true, displayedCountNow)
-        if (showEmptyNow && !isSearching) binding.toolbar.subtitle = null; clearSearchSubtitleContentDescription542()
-        else if (isSearching) binding.toolbar.subtitle = (if (!SearchFilter.shouldShowSearchSubtitle502(viewModel.isSearchViewExpanded, true)) null else if (SearchFilter.searchedEmptyShouldClearSubtitle(true, shownCountForSubtitle(files), true)) null else getSubtitleAndSearchCount(files)).also { if (it == null) clearSearchSubtitleContentDescription542() }
+        if (showEmptyNow && !isSearching) {
+            binding.toolbar.subtitle = null
+            clearSearchSubtitleContentDescription542()
+        } else if (isSearching) binding.toolbar.subtitle = (if (!SearchFilter.shouldShowSearchSubtitle502(viewModel.isSearchViewExpanded, true)) null else if (SearchFilter.searchedEmptyShouldClearSubtitle(true, shownCountForSubtitle(files), true)) null else getSubtitleAndSearchCount(files)).also { if (it == null) clearSearchSubtitleContentDescription542() }
         else binding.toolbar.subtitle = getSubtitleAndSearchCount(files)
         if (showEmptyNow) {
             val allHiddenOnly = !showHiddenNow && files.isNotEmpty() && visibleCountNow <= 0
@@ -902,12 +904,20 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         return SearchFilter.subtitleLine(base, shown, visible.size, filter)
     }
     // 第542批：Toolbar 副标题无公开 contentDescription  setter，接线经 subtitleTextView 整句读屏；副标题被清（null/空）时同步清读屏防残留上一句
+    // 第587批CI修复：AppCompat 的 subtitleTextView 为包内合成扩展对外不可见，改同 CrossfadeSubtitleToolbar 反射取 mSubtitleTextView 私有字段
+    private fun androidx.appcompat.widget.Toolbar.subtitleTextView587(): TextView? = try {
+        Toolbar::class.java.getDeclaredField("mSubtitleTextView")
+            .apply { isAccessible = true }
+            .get(this) as TextView?
+    } catch (e: Exception) {
+        null
+    }
     private fun androidx.appcompat.widget.Toolbar.subtitleContentDescription542(text: String?) {
         val target542 = text?.trim().orEmpty()
-        subtitleTextView?.contentDescription = if (target542.isEmpty()) null else target542
+        subtitleTextView587()?.contentDescription = if (target542.isEmpty()) null else target542
     }
     private fun clearSearchSubtitleContentDescription542() {
-        binding.toolbar.subtitleTextView?.contentDescription = null
+        binding.toolbar.subtitleTextView587()?.contentDescription = null
     }
 
     private fun showSearchFilterDialog() {
@@ -1475,13 +1485,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val attempt555 = try {
             shareFiles(paths, mimeTypes)
         } catch (e: android.content.ActivityNotFoundException) {
-            showToast(rules555.shareResultLine(rules555.ShareOutcome.FAILED, rules555.attemptedShareCount(paths.size)))
+            showToast(rules555.shareResultLine(me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.FAILED, rules555.attemptedShareCount(paths.size)))
             Pair(false, "")
         }
         if (attempt555.first) {
             viewModel.selectFiles(files, false)
             val outcome = rules555.outcomeOf(true, mimeTypes.intentType)
-            val resultLine555 = if (outcome == rules555.ShareOutcome.WILDCARD_SUCCESS) {
+            val resultLine555 = if (outcome == me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.WILDCARD_SUCCESS) {
                 rules555.shareResultLine(outcome, rules555.attemptedShareCount(paths.size))
             } else {
                 ""
@@ -2044,7 +2054,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             Pair(true, truncatedLine555)
         } catch (e: android.content.ActivityNotFoundException) {
             // 第555批：失败计数取实际尝试数（截断后件数），截断行与失败行合并一行（见 shareFeedbackLine555）
-            val failedLine555 = rules.shareResultLine(rules.ShareOutcome.FAILED, rules.attemptedShareCount(paths.size))
+            val failedLine555 = rules.shareResultLine(me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.FAILED, rules.attemptedShareCount(paths.size))
             showToast(rules.shareFeedbackLine555(truncatedLine555, failedLine555))
             Pair(false, truncatedLine555)
         }

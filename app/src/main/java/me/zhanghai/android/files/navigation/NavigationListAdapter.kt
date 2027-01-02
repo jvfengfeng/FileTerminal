@@ -231,7 +231,7 @@ class NavigationListAdapter(
                 binding.itemLayout.isChecked = checkedNow552
                 if (payloads.isNotEmpty()) {
                     // 第552批：仅 checked 变更刷新时同步刷新行读屏选中词，避免读屏选中标记与背景高亮脱节
-                    ViewCompat.setContentDescription(binding.itemLayout, NavigationItem.rowContentDescription552(binding.titleText.text?.toString(), binding.subtitleText.text?.toString(), checkedNow552))
+                    binding.itemLayout.contentDescription = item.rowContentDescription552(binding.titleText.text?.toString(), binding.subtitleText.text?.toString(), checkedNow552)
                     return
                 }
                 binding.itemLayout.setOnClickListener { item.onClick(listener) }
@@ -240,7 +240,7 @@ class NavigationListAdapter(
                 val title552 = item.getTitle(binding.titleText.context)
                 val subtitle552 = item.getSubtitle(binding.subtitleText.context)
                 val checked552 = binding.itemLayout.isChecked
-                ViewCompat.setContentDescription(binding.itemLayout, item.rowContentDescription552(title552, subtitle552, checked552))
+                binding.itemLayout.contentDescription = item.rowContentDescription552(title552, subtitle552, checked552)
                 binding.titleText.text = title552
                 binding.subtitleText.text = subtitle552
             }

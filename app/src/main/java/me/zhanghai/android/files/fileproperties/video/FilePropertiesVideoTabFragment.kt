@@ -86,14 +86,13 @@ class FilePropertiesVideoTabFragment : FilePropertiesTabFragment() {
                     R.string.file_properties_media_coordinates, getString(
                         R.string.file_properties_media_coordinates_format, videoInfo.location.first,
                         videoInfo.location.second
-                    )
-                ) {
+                    ), {
                     startActivitySafe(
                         Intent::class.createViewLocation(
                             videoInfo.location.first, videoInfo.location.second, args.path.name
                         )
                     )
-                }
+                })
                 if (isGeocoderPresent) {
                     val textView = addItemView(
                         R.string.file_properties_media_address, getString(R.string.loading)

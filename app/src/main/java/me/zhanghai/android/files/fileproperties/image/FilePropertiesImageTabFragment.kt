@@ -81,15 +81,14 @@ class FilePropertiesImageTabFragment : FilePropertiesTabFragment() {
                         R.string.file_properties_media_coordinates, getString(
                             R.string.file_properties_media_coordinates_format,
                             exifInfo.gpsCoordinates.first, exifInfo.gpsCoordinates.second
-                        )
-                    ) {
+                        ), {
                         startActivitySafe(
                             Intent::class.createViewLocation(
                                 exifInfo.gpsCoordinates.first.toFloat(),
                                 exifInfo.gpsCoordinates.second.toFloat(), args.path.name
                             )
                         )
-                    }
+                    })
                     if (isGeocoderPresent) {
                         val textView = addItemView(
                             R.string.file_properties_media_address, getString(R.string.loading)

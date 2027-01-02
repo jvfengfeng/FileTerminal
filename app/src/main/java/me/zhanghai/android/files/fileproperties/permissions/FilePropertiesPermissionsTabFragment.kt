@@ -68,12 +68,11 @@ class FilePropertiesPermissionsTabFragment : FilePropertiesTabFragment() {
                         seLinuxContext.toString()
                     } else {
                         getString(R.string.empty_placeholder)
-                    }
-                ) {
+                    }, {
                     SetSeLinuxContextDialogFragment.show(
                         file, this@FilePropertiesPermissionsTabFragment
                     )
-                }
+                })
             }
         }
     }
