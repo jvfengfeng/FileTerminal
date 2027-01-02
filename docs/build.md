@@ -7752,3 +7752,27 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 倒退不被旧值覆盖：18 章进度落盘后 setProgress 回退 0，重启读回 0 与 fraction 0.0。
 
 仍未覆盖及原因：视频 PlayerProgress prefs 与 MediaLibrary 双写在重播 0-1000ms 窗口的口径为既有第177/224批门槛（pos>1000 才双写），PiP 退出仅写 prefs 属既有口径，本批以纯生产入口的 MediaLibrary 层锁死跨进程一致性，不改播放器门槛；杀进程瞬间未存窗口属屋顶口径（ON_STOP/onDispose 尽量收口）不再扩面。改动范围：MediaLibrary.kt（parse/导入重建与清进度同删派生表）、ReaderBounds.kt（新增 novelRestoreChapterIndex）、NovelReaderActivity.kt（恢复改经纯逻辑）、上述单测、版本递增至 1.10.372（527）与本记录。不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第486批 保险箱导出到本地一致性复查（1.10.373 / 528）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager export decrypt write local folder batch vault export guard」命中 VaultExportCheck（预检 issueOf/checkAll/exportIds/dirExportSucceeded）、VaultManager.export/exportMany/exportNodeLocked/exportFileLocked/uniqueFile 与 IsInVaultStorageArea；explain export 歧义（19 节点含 483/482/477 等测试）后以路径直读 VaultManager 导出区、VaultExportCheck 与 VaultBatchOps，并与第477批（单项存储区守卫）、第130批（空间预检与长度校验）、第182批（取消与编号）结论对账划清分工。通读确认：export 单项有存储区守卫、空间预检、uniqueFile 编号、文件夹递归与整棵失败清理、exportFileLocked 删半成品并长度校验、exportMany 逐项 FAILED/SKIPPED_LOCKED、sanitizeExportName 防穿越、锁定态 index 为 null 恒拒。
+
+排查清单（位置+问题，逐个核对六面）：
+1. 同名冲突面：uniqueFile 永不覆盖、编号口径 (1) 与 sanitizeExportName 同源；界面预检确认文案明示编号。未发现覆盖 bug，不改。
+2. 中途失败半成品面（真 bug 2）：文件夹子树导出此前无写前完整性预检——子文件 blob 缺失/截断时半棵树已先写出再靠 deleteRecursively 兜底删除（崩溃/杀进程窗口内半成品明文驻留目标目录、且与顶层 neededBytes 预检口径不一致）。修法：export 对文件夹在建任何目录前做子树完整性预检（任一子树文件 blob 缺失或为空且记录大小大于 0 -> 整棵拒绝、记「节点不可读」、目标零落点；顶层单文件与空文件夹路径不变）。
+3. 保险箱存储区守卫面（真 bug 1）：第477批守卫仅在单项 export 入口；exportMany 逐项调用 export 虽被单项守卫挡住不落明文，但整批未在入口统一拦截、失败原因经 lastExportFailure 逐项覆写、调用方无法区分存储区整批拒绝与逐项偶发失败的口径。修法：exportMany 在入口（已解锁时）统一判定存储区、整批逐项 FAILED 且原因一致「不能导出到保险箱存储目录」、零写盘；已上锁时不查守卫、走既有逐项 SKIPPED_LOCKED（与锁定口径一致）。
+4. 空文件与大文件面：exportFileLocked 以 copyTo（64KiB 缓冲）流式解密写出后校验长度，空文件与跨默认 1MiB 分块大文件均可逐字节一致；VaultExportCheck 预检对空普通文件标记 EMPTY_FILE 跳过属界面批量口径，不影响生产入口 export、且本批不收窄该口径。仅以单测往返锁死，不改。
+5. 媒体库登记与进度面：VaultManager.export/exportMany 全程不触 MediaLibrary（vault 层不反向依赖 library，组合根口径）；导出后 v: 条目与进度原样。未发现污染面，仅以生产入口单测对账锁死，不改。
+6. 锁定态面：锁定 index 为 null 单项恒 null、批量逐项 SKIPPED_LOCKED 且 lockedStopped、不产生任何明文；错误暗码 unwrap 失败计节流（下限 6 位与节流保留）。口径正确，不改。
+
+修法（最小改动，向后兼容）：
+- VaultManager.exportMany：入口存储区统一守卫（解锁态才查、上锁走既有逐项跳过），整批 FAILED 原因一致并设 lastExportFailure。
+- VaultManager.export：文件夹子树写前完整性预检（沿 parentId 链收集子树文件、排除回收站、blob 缺失/空判不可读，零建目录拒绝）；单文件 exportFileLocked 写前 blob 存在性轻校验同口径。
+
+新增单测 BmeBatch486VaultExportLocalConsistencyTest（Robolectric sdk 34，全程生产入口 init/createVault/createDirectory/ingest/export/exportMany/lock/unlock 与 MediaLibrary 登记/进度；组合根三项注入按 477 批同口径；字节导入前留存内存、导出逐文件 SHA-256 对账）：
+1. 空与大文件往返：空文件 0 字节与 1200000 字节大文件（跨 2 块）单项与批量导出逐字节一致（手工核算长度）。
+2. 批量存储区守卫：vault/、b/、点点绕入三目标整批逐项 FAILED 且原因一致、零成功，守卫后 vault.json 与 index.bin 逐字节不变、存储区名录无新增；单文件夹同口径被拒、正常外部目标可恢复完整导出。
+3. 子树缺 blob：完好子树先成功导出对照；删子文件 blob 故障注入后整棵单项与批量均零建目录拒绝、原因「节点不可读」；锁定态同样零落点、正确暗码解锁。
+4. 锁定与媒体库不受影响：登记 v: 视频条目并写进度 500/1500，导出后条目与进度原样；锁定单项拒、批量 SKIPPED_LOCKED 且 lockedStopped、错误暗码仍拒、解锁后导出逐字节恢复且进度仍原样；同名第二份编号 (1) 不覆盖回归。
+
+仍未覆盖及原因：真实系统级只读挂载/权限弹窗撤销与写中途满盘需模拟器故障注入，Robolectric 沙箱不可靠复现，本批以普通文件顶替不可写父路径与既有空间预检（第130批）口径覆盖失败清理与上报；exportMany isCancelled 进度时序为回调行为，既有批次已覆盖，不重复规模化时序断言。改动范围：VaultManager.kt（exportMany 入口守卫、export 子树预检、exportFileLocked 写前轻校验）、新增单测、版本递增至 1.10.373（528）与本记录。不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

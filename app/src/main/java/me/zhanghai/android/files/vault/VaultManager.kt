@@ -1785,6 +1785,17 @@ object VaultManager : ContentStore, VaultMetadataCipher {
         var lockedStopped = false
         var cancelledStopped = false
         val total = nodeIds.size
+        // 第486批：批量入口与单项 export 同口径存储区守卫——目标落在 vault/ 时整批逐项记 FAILED（原因一致）、零写盘，
+        // 不得借批量入口绕过第477批单项守卫把明文写进密文存储区。已上锁时不查守卫，走既有逐项 SKIPPED_LOCKED 口径。
+        if (synchronized(lock) { _unlocked.value } && isInVaultStorageArea(destDir)) {
+            nodeIds.forEachIndexed { i, id ->
+                val nm486 = synchronized(lock) { index?.get(id)?.name } ?: id
+                results += VaultBatchOps.ItemResult(nm486, VaultBatchOps.Outcome.FAILED, "不能导出到保险箱存储目录")
+                onProgress(i + 1, total, nm486)
+            }
+            lastExportFailure = "不能导出到保险箱存储目录"
+            return VaultBatchOps.summarize(results, total, lockedStopped, cancelledStopped)
+        }
         nodeIds.forEachIndexed { i, id ->
             val node = synchronized(lock) { if (_unlocked.value) index?.get(id) else null }
             if (!lockedStopped && !synchronized(lock) { _unlocked.value }) lockedStopped = true
@@ -1849,6 +1860,29 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             lastExportFailure = "磁盘空间不足"
             return null
         }
+        // 第486批：文件夹子树写前完整性预检——任一子文件 blob 缺失/为空（记录大小大于 0）时整棵拒绝且零建目录，
+        // 不半棵写出后靠 deleteRecursively 兜底（与顶层 neededBytes 空间预检同口径；空文件夹恒通过）。
+        if (node.isDirectory) {
+            val integrityFailed486 = idx.allNodes().filter { it.parentId != null || it.id == node.id }.let { all486 ->
+                // 沿子树收集：以 node 为根、按 parentId 链可达的全部文件节点（与 children 递归同树口径）
+                val ids486 = LinkedHashSet<String>()
+                val stack486 = arrayListOf(node.id)
+                while (stack486.isNotEmpty()) {
+                    val cur486 = stack486.removeAt(stack486.size - 1)
+                    if (!ids486.add(cur486)) continue
+                    for (c486 in all486) if (c486.parentId == cur486 && !c486.isDirectory) stack486.add(c486.id)
+                    for (c486 in all486) if (c486.parentId == cur486 && c486.isDirectory) stack486.add(c486.id)
+                }
+                all486.filter { it.id in ids486 && !it.isDirectory && !idx.inTrash(it) && it.id != node.id }.any { child486 ->
+                    val blob486 = File(blobsDir, "${child486.id}.bin")
+                    !blob486.exists() || (blob486.length() == 0L && child486.size.coerceAtLeast(0L) > 0L)
+                }
+            }
+            if (integrityFailed486) {
+                lastExportFailure = "节点不可读"
+                return null
+            }
+        }
         val target = uniqueFile(destDir, node.name)
         if (node.isDirectory) {
             target.mkdirs()
@@ -1886,6 +1920,14 @@ object VaultManager : ContentStore, VaultMetadataCipher {
     }
 
     private fun exportFileLocked(node: VaultNode, target: File): File? {
+        // 第486批：文件夹子树子文件同样做写前长度预检——某子文件 blob 截断/缺失时在建任何目录前失败，
+        // 不半棵树写出后靠 deleteRecursively 兜底（与顶层 export neededBytes 预检同口径，含空文件 size==0）。
+        // 仅比对 blob 存在性与文件长度（无解密、无内容读取），顶层单文件在此前已由 neededBytes 预检覆盖路径不变。
+        val blobPrecheck486 = File(blobsDir, "${node.id}.bin")
+        if (!blobPrecheck486.exists() || blobPrecheck486.length() == 0L && node.size.coerceAtLeast(0L) > 0L) {
+            lastExportFailure = "节点不可读"
+            return null
+        }
         val reader = openReader(node.id) ?: run { lastExportFailure = "节点不可读"; return null }
         return try {
             reader.use { r ->
