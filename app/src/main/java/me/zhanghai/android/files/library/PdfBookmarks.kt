@@ -95,6 +95,17 @@ object PdfBookmarks {
         return if (isCurrent) "● " + trimmed462 else trimmed462
     }
 
+    // 第531批：书签弹窗打开滚动落点纯逻辑——与 isCurrent372 同源（恢复页钳制后比对当前页，文件替换末页钳制同口径），
+    // 与 527 书签落点同钳制口径；与大纲 531 首条命中同分工（书签页码不重复，此函数天然首条），无当前/空集回 -1 跳过。
+    fun bookmarkScrollTarget531(list: List<PdfBookmark>, currentPage: Int, currentTotalPages: Int): Int {
+        if (currentTotalPages <= 0 || list.isEmpty()) return -1
+        val cur531 = currentPage.coerceIn(0, currentTotalPages - 1)
+        return list.indexOfFirst { isCurrent372(it, cur531, currentTotalPages) }
+    }
+    // 第531批：书签行读屏纯逻辑——主行拼串（当前前缀+页码+共总页）单行尾截且备注摘要读屏只剩截断尾，
+    // 与 527/520 同分工：读屏回完整主行，不拼备注摘要（备注钮另有读屏462定位），当前行另由 selected 语义标记。
+    fun bookmarkRowContentDescription531(lineText: String, isCurrent: Boolean): String =
+        lineText.trim() + if (isCurrent) "，当前页" else ""
     fun removePage(list: List<PdfBookmark>, pageIndex: Int, totalPages: Int): List<PdfBookmark> {
         val target = clampPage(pageIndex, totalPages)
         // 第136批：与 containsPage 对称——已超出当前总页的旧书签不因钳制相等被误删他页书签。

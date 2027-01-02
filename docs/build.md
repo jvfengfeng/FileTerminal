@@ -8480,3 +8480,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：validateInputs 三闸顺序（长度→新旧相同→确认一致）与错误文案、MIN_LENGTH=6 位下限、PasscodeInputRules 粘贴拦截（增量>1 拒整次变更）、焦点推进旧→新→确认→Done、节流文案 275 与 VaultManager.changePasscode 节流结算、成功后关窗与 Snackbar 六档结果文案均不变；创建保险箱页（268 长度行/501 节流闸/386 说明行）本批未触碰。保险箱静态联动：本批仅改改密弹窗确认门与长度提示，暗码本身不落盘口径、VaultManager.changePasscode 头部事务与旧暗码仍有效口径不变，锁定时改密入口不可达（菜单在解锁浏览内），暗码下限 6 位与解锁节流保留。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch530VaultChangePasscodeUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第531批（1.10.418 / 573）：PDF 阅读器大纲与书签列表界面复查修复
+
+图谱定位：graphify query 'pdf reader outline bookmark toc list jump page'（601 节点）+ explain OutlineNode（9 连接），定位大纲弹窗（PdfReaderActivity showPdfOutline、PdfOutline.flatten/clampPage/entryKey500 扁平化与行键、372 底色高亮与 397 圆点首条命中与 selected 语义、430 页行尾标）与书签弹窗（showPdfBookmarks、PdfBookmarks.isCurrent372/restorePage/displayTotal、462 钮读屏与时间圆点行）、设置面板字号步进（519 端点禁用）与顶栏书签钮（462 已收藏态），再回源码核对两弹窗 LazyColumn 状态与行读屏接线。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不与 372/397/430/462/500/519 重复。
+
+问题清单与修法：
+1. 大纲/书签弹窗打开无滚动落点（PdfReaderActivity 两 AlertDialog 的 LazyColumn）：两列表此前均无 LazyListState，打开恒从首条起滚，当前章节/当前页书签埋深处不可见须手动长滚，与小说目录 520、书签 527 打开落点到当前条分叉。修法：新增 PdfOutline.outlineScrollTarget531（与 397 首条同页命中同源：仅第一条同页条目落点，无当前/空集/无总页回 -1，越界当前钳制与 372 同判）与 PdfBookmarks.bookmarkScrollTarget531（与 isCurrent372 恢复页钳制同源，文件替换末页钳制同口径），两弹窗各接 rememberLazyListState 与打开时 scrollToItem（-1 跳过）；点击跳转（clampPage/restorePage + jumpTo）、关闭与书签备注/删除本体不变。
+2. 大纲/书签行完整原名与当前态读屏缺口（两弹窗主行 Text）：大纲标题单行尾截、当前三重标（圆点/底色/「（当前）」尾标）仅视觉，Row semantics 仅 selected、无完整标题读屏；书签主行同为单行尾截拼串，Row semantics 仅 selected，与小说目录行 520、书签行 527（完整主行加状态词读屏）分叉。修法：新增 PdfOutline.outlineRowContentDescription531 与 PdfBookmarks.bookmarkRowContentDescription531（完整主行 trim 后回全文加当前/当前页状态词），两主行接 semantics.contentDescription；Row selected 同判与视觉圆点/底色/尾标不变，仅读屏补完整原名与当前态。
+
+核查合格未改动：大纲扁平化深度优先与标题兜底「未命名」、页码钳制、372 底色加粗与缩进封顶 56dp、430 页行与标题兜底、500 行键（含序号防同页同名重复）、书签恢复页/总页展示（136）、462 已收藏态与钮读屏定位、备注摘要截断与时间圆点行、导出仅页码口径均不变。保险箱静态联动：书签仅页码/总页/时间数字不变（无标题摘录），保险箱 PDF 备注禁用口径与 fromBytes 内存解密入口不变，本批仅改滚动落点与读屏描述。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项（大纲/书签字号与行高既有档位不变）。新增 BmeBatch531PdfOutlineBookmarkUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
