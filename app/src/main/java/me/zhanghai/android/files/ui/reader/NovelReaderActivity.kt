@@ -1380,7 +1380,11 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         var catalogFieldValue by remember(current.title) { mutableStateOf(TextFieldValue("")) }
         val listState = rememberLazyListState()
         LaunchedEffect(showCatalog) {
-            if (showCatalog) listState.scrollToItem(chapterIndex.coerceAtLeast(0))
+            if (showCatalog) {
+                // 第520批：滚动落点走筛选后可见位置（旧 chapterIndex 直滚在筛选态滚错行），当前章不在可见集则跳过
+                val tocTarget520 = ChapterProgress.tocVisibleScrollTarget520(ChapterFilter.filteredIndices((0 until book!!.chapterCount).map { book!!.chapterTitle(it) }, catalogQuery), chapterIndex, book!!.chapterCount)
+                if (tocTarget520 >= 0) listState.scrollToItem(tocTarget520)
+            }
         }
         val titles = remember(current) { (0 until current.chapterCount).map { current.chapterTitle(it) } }
         val visibleIndices = remember(titles, catalogQuery) { ChapterFilter.filteredIndices(titles, catalogQuery) }
@@ -1442,7 +1446,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                             saveProgress()
                                             chapterIndex = index
                                             showCatalog = false
-                                        }.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                                        }.semantics { selected = ChapterProgress.isHighlightedRow(index, chapterIndex, current.chapterCount); contentDescription = ChapterProgress.tocRowContentDescription520(tocLine384, chapterState) }.padding(vertical = 12.dp, horizontal = 4.dp)) {
                                 Text(
                                     // 第384批：行首序号只报一基章号（总章数已由抽屉标题单报、筛选期序号仍为全书序不变），已读当前标记与后缀口径不变
                                     text = tocLine384,

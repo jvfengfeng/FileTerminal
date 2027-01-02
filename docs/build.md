@@ -8348,3 +8348,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：页码开关直赋（383）、设置行横滑门（331）、模式标签（236）、面板开抑制顶栏标签（266）口径不变；各类 OptionButton 选中态读屏已接，本批不重复造轮。保险箱静态一致性：设置面板为本地与保险箱漫画共用阅读器入口，保险箱漫画走应用私有缓存与代次清理，本批仅改步进钮可用性与读屏文案，不触明文落盘口径。
 
 约束遵守：未新增字号/间距类微调设置项，未改档位集合与持久化键；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch519MangaSettingsPanelUiTest 手工核算断言。
+
+## 第520批（1.10.407 / 562）：小说阅读器目录抽屉 UI 复查修复
+
+图谱定位：graphify query 'novel reader table of contents drawer chapter list'（806 节点）+ explain NovelReaderRoot（193 连接）+ query 'novel toc chapter row current chapter highlight scroll to current'（197 节点），定位 NovelReaderActivity 目录 AlertDialog（搜索框、LazyColumn 章节行、打开滚动）、ChapterProgress（364 高亮/384 一基序号/429 空标题回退）与 ChapterFilter 筛选基集，再回源码核对筛选后列表下标与全书章号的口径差。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（保险箱小说 FLAG_SECURE、locked 标题占位、章名脱敏口径 499）未触其安全逻辑。
+
+问题清单与修法：
+1. 目录筛选后打开滚动落到错误行（NovelReaderActivity 目录 LaunchedEffect）：LazyColumn 的项是筛选后 visibleIndices，列表下标即可见位置而非全书章号，旧口径直接 scrollToItem(chapterIndex) 在筛选生效（或当前章被滤掉）时滚错行甚至越界，打开目录后当前章不在视口。修法：新增 ChapterProgress.tocVisibleScrollTarget520（在可见集中找钳后当前章位置，不在集回 -1 跳过、非法章数回 -1、无筛选时与 chapterIndex 逐值一致），打开抽屉时按筛选后基集计算落点再 scrollToItem。
+2. 目录长标题行读屏截断且当前态无语义（同目录章节行）：主行拼串（标记+序号+标题+后缀）单行尾截省略、无 contentDescription，长标题读屏只剩截断文本；当前章只靠底色与 primary 字色区分，读屏与 selected 语义缺失。修法：新增 tocRowContentDescription520（完整主行 trim 后加，当前/已读/未读 状态词，与 label 235 同源），章节行接 contentDescription 并以既有高亮门同判接 selected 语义；视觉单行省略、底色与字色口径不变，点按跳转逻辑未动。
+
+核查合格未改动：高亮底色门（364）、一基序号与字数副行次要色（384）、空标题回退章名（429）、筛选归一与全量基集（499）、标记与后缀去重（235）、顶部全书估算行与清空搜索钮口径不变。保险箱静态一致性：目录为本地与保险箱小说共用阅读器入口，保险箱小说章名/进度走既有脱敏与锁定占位，本批仅改滚动落点与行读屏文案，不触明文落盘口径。
+
+约束遵守：未新增字号/间距类微调设置项，未改标题解析、筛选基集与跳转存盘逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch520NovelTocDrawerUiTest 手工核算断言。

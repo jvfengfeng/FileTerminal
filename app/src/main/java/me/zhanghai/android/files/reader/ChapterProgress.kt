@@ -61,6 +61,20 @@ object ChapterProgress {
         return if (chapterCount <= 0) "" else "第 " + (index.coerceIn(0, chapterCount - 1) + 1) + " 章"
     }
 
+    // 第520批：目录打开时滚动落点纯逻辑——LazyColumn 列表项是筛选后 visibleIndices，下标即列表内位置而非全书章号，
+    // 旧调用直接 scrollToItem(chapterIndex) 在筛选生效时滚错行（当前章被滤掉或排位靠前）；此口径在可见集合中找当前章位置，
+    // 不在可见集回 -1 由调用方跳过滚动，章数非法回 -1，全书无筛选时与 chapterIndex 逐值一致。
+    fun tocVisibleScrollTarget520(visibleIndices: List<Int>, currentIndex: Int, chapterCount: Int): Int {
+        if (chapterCount <= 0 || visibleIndices.isEmpty()) return -1
+        val cur520 = currentIndex.coerceIn(0, chapterCount - 1)
+        return visibleIndices.indexOf(cur520)
+    }
+
+    // 第520批：目录行读屏文案纯逻辑——主行拼串（标记+序号+标题+后缀）单行尾截且无语义，长标题读屏只剩截断文本、当前态只靠底色与字色；
+    // 此口径读屏回完整主行加状态词（当前/已读/未读），当前行另由 selected 语义标记，视觉仍单行省略不变。
+    fun tocRowContentDescription520(lineText: String, state: State): String =
+        lineText.trim() + "，" + label(state)
+
     /** 阅读进度百分比（已读章数/总章数）：current 为当前章序号（0 基已读含当前之前章节），钳制后计算；空书为 0。 */
     fun percent(currentIndex: Int, chapterCount: Int): Int {
         if (chapterCount <= 0) return 0
