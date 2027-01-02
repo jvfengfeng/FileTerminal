@@ -33,6 +33,13 @@ import java.security.MessageDigest
  *  - changePasscode 顺序：节流检查 -> 新暗码长度（下限 6 位）与新旧相同纯校验
  *    （不触盘不计节流）-> unwrap 校验旧暗码（错计一次节流失败，与解锁同一计数
  *    与同一 throttle.json；成功清节流，防改密绕过节流且不误留锁）-> 新 salt
+ *  - 节流阈值口径（CI #711 校正，查 UnlockThrottle.FREE_FAILURES=3 与
+ *    delayAfterFailure）：第 1 到 3 次连续失败免费（delay 0），第 4 次起退避
+ *    生效；节流剩余大于 0 时 changePasscode 在 unwrap 前直接回 TOO_MANY_ATTEMPTS，
+ *    故节流期内的错旧改密期望 TOO_MANY_ATTEMPTS 而非 WRONG_OLD_PASSCODE；
+ *    unlock 已解锁态 unwrap 成功即提前 return true 不走清零路径，计数不被清；
+ *    从锁定态成功解锁才走 clearThrottleLocked 清零（CI #711 再校正：片段中部
+ *    "成功清节流"仅指改密成功与锁定态解锁成功，与已解锁态提前返回无关）。
  *    重包裹同一主密钥 -> writeAtomically 原子替换 vault.json；写失败旧头部
  *    完好、内存 header/masterKey 不变，旧暗码仍可用、数据不损坏；
  *  - 改密只换头部包裹，主密钥不变，故 index.bin 与全部 blob 逐字节不动，
@@ -248,8 +255,9 @@ class BmeBatch478ChangePasscodeGuardTest {
         assertTrue("错旧拒改后会话应仍在解锁态", VaultManager.unlocked.value)
         assertEquals("连续失败计数应为 1 实际=" + VaultManager.unlockConsecutiveFailures().toString(), 1, VaultManager.unlockConsecutiveFailures())
 
+        assertEquals("解锁成功前计数应为 1 实际=" + VaultManager.unlockConsecutiveFailures().toString(), 1, VaultManager.unlockConsecutiveFailures())
         assertTrue("原暗码仍应可解锁 err=" + VaultManager.lastUnlockError.toString(), VaultManager.unlock(oldPass))
-        assertEquals("成功后连续失败应清零", 0, VaultManager.unlockConsecutiveFailures())
+        assertEquals("已解锁态正确解锁不走清零路径计数应保持 1 实际=" + VaultManager.unlockConsecutiveFailures().toString(), 1, VaultManager.unlockConsecutiveFailures())
         VaultManager.lock()
         assertFalse("候选新暗码不应成为有效暗码", VaultManager.unlock(newPass))
         assertEquals("候选新暗码失败原因应为 WRONG_PASSCODE", VaultUnlockError.WRONG_PASSCODE, VaultManager.lastUnlockError)
@@ -300,7 +308,7 @@ class BmeBatch478ChangePasscodeGuardTest {
         VaultManager.changePasscode(wrongPass, newPass)
         assertEquals("第4次错旧应计入节流 实际=" + VaultManager.unlockConsecutiveFailures().toString(), 4, VaultManager.unlockConsecutiveFailures())
         assertTrue("第4次失败后节流剩余应大于0 实际=" + VaultManager.unlockRemainingSeconds().toString(), VaultManager.unlockRemainingSeconds() > 0L)
-        assertEquals("错旧改密不应改头部", VaultChangePasscodeResult.WRONG_OLD_PASSCODE, VaultManager.changePasscode(wrongPass, newPass))
+        assertEquals("节流期错旧改密应先被节流拒绝且不改头部", VaultChangePasscodeResult.TOO_MANY_ATTEMPTS, VaultManager.changePasscode(wrongPass, newPass))
         assertArrayEquals("整轮错旧后头部仍逐字节不变", headerBefore, File(vaultDir(), "vault.json").readBytes())
 
         assertEquals("节流期改暗码应回 TOO_MANY_ATTEMPTS 不绕节流", VaultChangePasscodeResult.TOO_MANY_ATTEMPTS, VaultManager.changePasscode(oldPass, newPass))
