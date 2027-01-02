@@ -183,4 +183,21 @@ object PasscodeInputRules {
     // 第501批：错误行占位高度档纯逻辑——无错误时占位单行「暗码已在输入框清空」行高，避免错误出现/消失时
     // 输入框与按钮上下跳动（布局跳动）；错误行本身仍两行省略不变。
     fun errorSlotReservedLines501(): Int = 1
+
+    // 第580批：创建钮读屏状态纯逻辑——创建钮禁用三因（忙碌、不足下限、两次不一致）仅靠变灰，读屏听不到为何不可点，
+    // 与解锁钮 501、改密钮 530 同分工；顺序同创建闸（忙碌优先、长度次之、一致性再次），余报可点击。
+    fun createButtonStateDescription580(lengthValid: Boolean, confirmMatches: Boolean, busy: Boolean): String = when {
+        busy -> "正在创建"
+        !lengthValid -> "暗码至少 6 位"
+        !confirmMatches -> "两次输入的暗码不一致"
+        else -> "可点击"
+    }
+
+    // 第580批：内嵌忙碌圈读屏纯逻辑——创建与解锁钮内忙碌圈此前无讲解名，聚焦只听无名进度圈；
+    // 此口径按动作分档恒回整句（与钮可见文案正在创建与正在解锁同词），非忙碌不渲染该圈故不调用。
+    fun busyIndicatorContentDescription580(isCreating: Boolean): String = if (isCreating) "正在创建" else "正在解锁"
+
+    // 第580批：解锁字段显隐纯逻辑——解锁屏此前恒密码遮罩无显示切换，输错后须逐字核对无从看清；
+    // 与创建屏同口径：visible 为真时字段明文、为假时密码遮罩（粘贴拒绝与下限口径不变）。
+    fun unlockFieldPlain580(visible: Boolean): Boolean = visible
 }

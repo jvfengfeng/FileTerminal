@@ -415,7 +415,8 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         }
         if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
             // 第333批：长错误提示两行省略加宽上限，长串不撑出屏外挤压下方按钮（错误文案与节流口径不变）
-            Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+            // 第580批：创建屏错误行补整行读屏（未截断，与解锁屏556同口径），可见截断不变
+            Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp).semantics { contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.errorContentDescription556(error) })
         }
         Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -432,11 +433,13 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
         Button(
             onClick = { onCreate(passcode) },
             enabled = valid && !busy,
-            modifier = Modifier.fillMaxWidth()
+            // 第580批：创建钮禁用原因读屏（ busy、不足下限、两次不一致三闸同源报具体原因，与501及530同分工）
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = me.zhanghai.android.files.vault.PasscodeInputRules.createButtonStateDescription580(VaultManager.isValidPasscode(passcode), passcode == confirm, busy) }
         ) {
             if (busy) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
+                    // 第580批：内嵌忙碌圈讲解名（正在创建），与钮文案同词不另报进度
+                    modifier = Modifier.size(18.dp).semantics { contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.busyIndicatorContentDescription580(true) },
                     strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
@@ -452,6 +455,8 @@ private fun SetupPasscodeScreen(busy: Boolean, error: String?, onCreate: (String
 @Composable
 private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: Boolean = false, onUnlock: (String) -> Unit) {
     var passcode by remember { mutableStateOf("") }
+    // 第580批：解锁字段显隐切换态（与创建屏同口径，默认遮罩，显隐不改变粘贴拒绝与下限）
+    var unlockVisible580 by remember { mutableStateOf(false) }
     // 第363批：本轮提交在途标记（键盘 Done 与解锁按钮共用同一闸，双入口连按只提交一次；busy 落回 false 时由下方 LaunchedEffect 清标记）
     var unlockInFlight363 by remember { mutableStateOf(false) }
     // 第501批：节流剩余状态声明在可用性之前——本地每秒刷新与 VaultManager 真实剩余同步，节流期按钮禁用不矛盾
@@ -502,9 +507,16 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
             enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { dispatchUnlock363() }),
-            visualTransformation = PasswordVisualTransformation(),
+            // 第580批：解锁字段按显隐切换遮罩（与创建屏视觉变换同口径）
+            visualTransformation = if (me.zhanghai.android.files.vault.PasscodeInputRules.unlockFieldPlain580(unlockVisible580)) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
+        // 第580批：解锁屏补显示暗码开关（与创建屏同一行形态与读屏口径，忙碌时禁用）
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = unlockVisible580, onCheckedChange = { unlockVisible580 = it }, enabled = !busy, modifier = Modifier.semantics { stateDescription = A11yLabels.switchStateLabel("显示暗码", unlockVisible580) })
+            Spacer(Modifier.width(12.dp))
+            Text("显示暗码")
+        }
         val unlockErrorName556 = VaultManager.lastUnlockError.name
         val errKind423 = me.zhanghai.android.files.vault.PasscodeInputRules.errorLineKind423(unlockErrorName556)
         // 第556批：节流错误行以每秒刷新的实时剩余重算（结算时冻结的旧秒数与按钮状态描述打架）；非节流错误原样
@@ -528,7 +540,8 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
         ) {
             if (busy) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
+                    // 第580批：内嵌忙碌圈讲解名（正在解锁），与钮文案同词
+                    modifier = Modifier.size(18.dp).semantics { contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.busyIndicatorContentDescription580(false) },
                     strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
