@@ -7384,3 +7384,8 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 仍未覆盖及原因：真实设备冷启动后 unlock 节流墙钟与进程重启恢复、界面确认弹窗与回滚副本删除交互、超大备份（数百 MB）的进度与取消中断恢复，属仪器化与 UI 自动化层，JVM 测不到；本批覆盖的是换机重装最关键的密文包生成、校验、导入替换、暗码门禁与内容一致性，UI 文案纯逻辑已由第114/256/341批覆盖。
 
 改动范围：仅新增上述单测文件、递增版本至 1.10.355 (510) 与本记录；生产代码零改动，暗码下限 6 位与解锁节流保留、不新增网络权限、保险箱不落明文、备份包内标题仅存于加密 index.bin、无新持久化字段。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未本地跑单测，待 CI 的 testDebugUnitTest 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## CI #684 修复（未升版，仍 1.10.355 / 510）
+
+根因：第468批新增 BmeBatch468VaultBackupRoundTripTest 全文件 6 处用 JUnit Assert.fail() 的 Unit 返回值做 Elvis 右支（?: fail(...)），Kotlin 把左值类型推为 Any——第62行 inferred type is Any but ZipEntry was expected（getInputStream 入参）、第89行 Unresolved reference: file（Success 被推成 Any 无成员），另 4 处（Failed 解构在 134/137/152 行、流式用例 Success 在 164 行）同类错误被截断未报。先用 graphify query 定位该测试与 BackupExportResult.Success（file: File, fileCount, totalBytesLong）等签名，以源码为准逐一核对 Manifest/EntryInfo/Validated/export/init 参数均与测试一致，生产代码未动。
+修法：6 处统一改 ?: throw AssertionError(...)（类型 Nothing，左值类型不变），fail import 随之删除；断言与覆盖一字未删（往返逐字节、标题不泄漏、错误暗码、截断损坏、条目集恰 4 条）。教训：JUnit fail 在 Kotlin 里不是 Nothing，断言式提前退出必须 throw AssertionError 或先赋值断言非空再 !!。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，待 CI 复验。

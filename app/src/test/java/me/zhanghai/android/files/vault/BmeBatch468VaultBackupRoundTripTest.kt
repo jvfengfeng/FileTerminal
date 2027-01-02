@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -58,7 +57,7 @@ class BmeBatch468VaultBackupRoundTripTest {
 
     private fun readZipEntryBytes(zipFile: File, entryName: String): ByteArray {
         ZipFile(zipFile).use { zip ->
-            val entry = zip.getEntry(entryName) ?: fail("missing zip entry " + entryName)
+            val entry = zip.getEntry(entryName) ?: throw AssertionError("missing zip entry " + entryName)
             return zip.getInputStream(entry).use { it.readBytes() }
         }
     }
@@ -85,7 +84,7 @@ class BmeBatch468VaultBackupRoundTripTest {
         try {
             val exported = VaultManager.exportEncryptedBackup(outDir, "batch468-backup.zip")
             val success = exported as? VaultManager.BackupExportResult.Success
-                ?: fail("导出备份应成功: " + exported.toString())
+                ?: throw AssertionError("导出备份应成功: " + exported.toString())
             val backupFile = success.file
             assertTrue(backupFile.isFile && backupFile.length() > 0L)
             // 备份密文不含样本标题明文（标题只在加密 index.bin 内）
@@ -131,10 +130,10 @@ class BmeBatch468VaultBackupRoundTripTest {
         bad.writeBytes(byteArrayOf(80, 75, 3, 4, 1, 2, 3))
         try {
             val res = VaultManager.validateBackupZip(bad)
-            val failed = res as? VaultManager.BackupImportResult.Failed ?: fail("坏备份应被拒: " + res.toString())
+            val failed = res as? VaultManager.BackupImportResult.Failed ?: throw AssertionError("坏备份应被拒: " + res.toString())
             assertTrue("错误文案应透出类别: " + failed.message, failed.message.contains("无法读取") || failed.message.contains("清单") || failed.message.contains("损坏") || failed.message.contains("zip"))
             val applied = VaultManager.applyBackupImport(bad)
-            val applyFailed = applied as? VaultManager.BackupApplyResult.Failed ?: fail("坏备份导入应失败: " + applied.toString())
+            val applyFailed = applied as? VaultManager.BackupApplyResult.Failed ?: throw AssertionError("坏备份导入应失败: " + applied.toString())
             assertTrue(applyFailed.message.isNotBlank())
             assertTrue("坏备份不得留下半成品登记", !vaultDir().exists() || File(vaultDir(), "vault.new.marker").exists() || (vaultDir().listFiles()?.toList() ?: emptyList()).all { it.name in setOf("throttle.json", "unlock_log.json") || !it.name.endsWith(".new") })
         } finally { bad.delete() }
@@ -149,7 +148,7 @@ class BmeBatch468VaultBackupRoundTripTest {
             val bytes = good.readBytes()
             truncated.writeBytes(bytes.copyOf((bytes.size * 2) / 3))
             val res2 = VaultManager.validateBackupZip(truncated)
-            val failed2 = res2 as? VaultManager.BackupImportResult.Failed ?: fail("截断备份应被拒: " + res2.toString())
+            val failed2 = res2 as? VaultManager.BackupImportResult.Failed ?: throw AssertionError("截断备份应被拒: " + res2.toString())
             assertTrue("截断错误应透出类别: " + failed2.message, failed2.message.isNotBlank())
         } finally { good.delete(); truncated.delete() }
     }
@@ -161,7 +160,7 @@ class BmeBatch468VaultBackupRoundTripTest {
         val outDir = File.createTempFile("batch468out2", "dir").let { if (it.isDirectory) it else { it.delete(); it.mkdirs(); it } }
         try {
             val exported = VaultManager.exportEncryptedBackup(outDir, "batch468-backup2.zip")
-            val success = exported as? VaultManager.BackupExportResult.Success ?: fail("导出应成功")
+            val success = exported as? VaultManager.BackupExportResult.Success ?: throw AssertionError("导出应成功")
             val names = ArrayList<String>()
             ZipInputStream(success.file.inputStream()).use { zis ->
                 var e = zis.nextEntry
