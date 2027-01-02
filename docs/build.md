@@ -7227,3 +7227,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch459PlayerEpisodeUiTest：续播正文六例手工算清（半程三十分钟余量、不足一分钟秒数、六万一千毫秒向上取两分钟、总长未知单行、恰满百分百无剩余尾缀、负位置钳零并去位置串首尾空格）、暂停标记三态与读屏状态同词回归、读屏名四例（长名全拼、空名只序号、纯空格只序号、首尾空格去除）。
 版本 1.10.346 (501)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱集名仅解锁态内存展示不落明文，无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第460批 小说阅读器字体与排版设置界面 UI 复查（1.10.347 / 502）
+
+问题清单（先用 graphify query/explain 定位 NovelReaderActivity 设置面板与 NovelTopInfo，再读源码核）：
+1. 步进钮至端不禁用无反馈（NovelReaderActivity.kt 设置面板字号行与全部档位步进钮，约958至1100行）：字号 A-/A+、行距减加与字间距、段间距、左右边距、阅读速度、粗细及顶栏字号、搜索结果字号与行高等十二行步进钮均无 enabled 参数，step 与 coerceIn 已钳制到端点，但钮色与可点态不变，用户狂点无变化误以为失效。
+2. 布尔开关选中态读屏缺失（同面板自动滚动、翻章提示、首行缩进三行）：自动滚动与翻章提示选中靠标题色区分、首行缩进仅文字开与关，读屏无已选中或未选中状态描述，与枚举行亮度、字体、朗读定时、休息提醒（第395批 optionStateDescription395）及背景圆点（第154批 selected 语义）口径不一致。
+3. 面板行高行标签名实不符（同面板 settingRowHeightIndex 行，约1037行）：该行调 NovelSettingRowHeight 档位语义是设置面板行最小高度，标签却只显行高二字，与正文行距、目录行高、搜索结果行高、书签行高同名并列，用户无法分辨此行调的是面板行高还是正文行高。
+4. 其余核查无真实问题不硬改：面板无预览文本入口（正文即时随档位变化，预览无独立必要）、无重置入口（各档位步进可逐行调回，重置整表会误清多键不加）、长标签列宽第395批每字16dp钳52至104保单行完整在各行均已按 labelWidthDp395 应用、长枚举选项行横向可滚（horizontalScroll）、枚举选中第395与453批勾选加粗加标题色双通道、亮度四档枚举与背景圆点选中态完备、深浅色走 palette 与主题色无自绘低对比、面板半透明底加圆角不遮顶栏、步进行高随系统字体缩放下限钳制（第187批）、首行缩进与字间距等纯逻辑档位标签均短词无截断风险，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- NovelTopInfo 新增 stepIndexIsMin460 与 stepIndexIsMax460 纯逻辑：已恢复合法下标达端点回真、总数非正回假防误禁用、越界下标钳端点。设置面板字号与行距两处连续值步进钮按端值直接 enabled 判定（fontSize 与 lineSpacing 比较边界值），十二处档位步进钮对消费 stepIndexIsMin460 或 Max460 取反作 enabled，至端钮自动禁用显灰、读屏不可达，本批不新增档位与设置项。
+- NovelTopInfo 新增 toggleStateDescription460 纯逻辑：开启回已选中、关闭回未选中，与枚举行第395批同词。自动滚动钮（以开启且未暂停为选中态，与其标题色消费同一布尔位）、翻章提示钮、首行缩进钮三处补 Modifier.semantics stateDescription，文件已有 semantics 与 stateDescription import 无需新增；视觉文字与颜色不变。
+- 面板行高行标签由行高改为面板行高，列宽随 labelWidthDp395 按字数由52自动到64保单行完整，与目录行高等同名行明确区分；settingRowHeightIndex 键与 NovelSettingRowHeight 档位值不变向后兼容。
+- 语速慢快与自动滚动慢快、朗读定时与休息提醒枚举等连续或枚举行步进与选中逻辑全部保留；无预览与重置入口为核查结论非缺失，本批不新增。
+
+单测新增 BmeBatch460NovelSettingsUiTest：步进端点两端口径（最小档、最大档、中间档、单档双端、总数非正、越界钳端点）、十二行真实档位总数 wiring 复核、开关态两态与第395批枚举读屏同词回归、面板行高改名后列宽64与旧行高52及长标签96回归。
+版本 1.10.347 (502)；未新增任何字号间距设置项，暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱正文与设置均不落明文新字段（面板行高改名仅界面标签、键名不变向后兼容）。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

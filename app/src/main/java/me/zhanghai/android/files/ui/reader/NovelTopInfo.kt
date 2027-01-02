@@ -80,6 +80,17 @@ object NovelTopInfo {
 
     // 第416批：底栏章节计数与全书百分比口径——旧底栏只报章序号不带百分比，与目录估算行含章内比例的 overallPercent 分属两处易漂。
     // 此口径计数后加百分比且只报一次（章节名不在底栏出现，无同值双报），总章数非法回空串与底栏旧让位口径互补。
+    // 第460批：步进端点判定纯逻辑——原步进钮至端不禁用且色不变，用户狂点无反馈误以为失效；
+    // 此口径当前下标已在端点回真，界面据此禁用对应减或加钮并补读屏说明，未到端点回假。
+    // 入参为已恢复合法下标与档位总数（总数非正回假防误禁用）。
+    fun stepIndexIsMin460(currentIndex: Int, indexCount: Int): Boolean = indexCount > 0 && currentIndex <= 0
+
+    fun stepIndexIsMax460(currentIndex: Int, indexCount: Int): Boolean = indexCount > 0 && currentIndex >= indexCount - 1
+
+    // 第460批：布尔开关选中态纯逻辑——原自动滚动与翻章提示与首行缩进三处只靠标题色或纯文字区分开关态；
+    // 此口径开启回已选中、关闭回未选中，与枚举行第395批读屏状态同口径，视觉勾选加粗由界面另行消费不变。
+    fun toggleStateDescription460(enabled: Boolean): String = if (enabled) "已选中" else "未选中"
+
     fun bottomCountText416(chapterIndex: Int, chapterCount: Int, withinChapterFraction: Float): String {
         if (chapterCount <= 0) return ""
         val cur = chapterIndex.coerceIn(0, chapterCount - 1)
