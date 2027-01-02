@@ -15,6 +15,7 @@ import me.zhanghai.android.files.reader.MangaPreload
 import me.zhanghai.android.files.reader.MangaAutoCrop
 import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.ui.player.ContrastFix153
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -928,8 +929,13 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     AlertDialog(onDismissRequest = { showPageJump = false }, title = { Text("跳转到页码") }, text = {
                         Column(modifier = Modifier.heightIn(min = MangaTocRowHeight.dpOf(tocRowHeightIndex).dp)) {
                             OutlinedTextField(value = jumpText, onValueChange = { v -> jumpText = v.filter { it.isDigit() }.take(9) }, label = { Text(ReaderPageLine.jumpFieldLabel432(pageCount)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submitJump110() }), modifier = Modifier.fillMaxWidth())
-                            Text(ReaderPageLine.jumpCurrentLine528(currentPage, pageCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(ReaderPageLine.jumpHelperText432(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // 第576批：双页输入第二页时可见预告将落跨页区间（与底栏跨页区间同源），单页/仅一页回落单页预告；不可解析回空串不显（跳转钮禁用门 528 不变）
+                            val jumpTargetLine576 = ReaderPageLine.jumpTargetLine576(jumpText, pageCount, ReaderPageLine.perSpreadOfMode417(mode), coverAlone)
+                            if (jumpTargetLine576.isNotEmpty()) Text(jumpTargetLine576, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // 第576批：当前行与钳制说明两行读屏合并一条整句，预告行并入其尾同一描述（空则回当前整句），可见三行文案本体不变
+                            val jumpDialogDesc576 = ReaderPageLine.jumpDialogContentDescription576(currentPage, pageCount) + if (jumpTargetLine576.isNotEmpty()) "。" + jumpTargetLine576 else ""
+                            Text(ReaderPageLine.jumpCurrentLine528(currentPage, pageCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = jumpDialogDesc576 })
+                            Text(ReaderPageLine.jumpHelperText432(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })
                         }
                     }, confirmButton = {
                         TextButton(enabled = ReaderPageLine.jumpCanSubmit528(jumpText, pageCount), onClick = { submitJump110() }) { Text("跳转") }

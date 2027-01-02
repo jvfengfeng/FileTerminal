@@ -8936,3 +8936,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 1. 目录行双文本读屏分叉、字数副行无归属（目录 LazyColumn 章节行 Column + 字数副行 Text）：行容器 semantics 未合并子项、contentDescription 仅回 520 主行整句，副行 Text 独立无语义，读屏听不到本章字数或只听无归属短串。修法：新增 ChapterProgress.tocRowContentDescription575（520 主行整句 +「，」+ 字数副行本体，副行空回主行原整句、主行 trim 同 520），行容器的 wordSuffix 先算后拼整行描述，容器改 clearAndSetSemantics{selected; contentDescription=整行} 只留一条合并描述（子主行/副行 Text 不再各自停靠），可见主行/副行文案、350 行高、364 底色与 384 次要色、点击跳章与 520 落点均不变。
 
 核查合格未改动：520 主行整句与落点、364 高亮门、384 一基序号与副行次要色、429 空标题回退、235 标记与后缀去重、547 头行读屏与无命中行、ChapterWordCount 字数口径、目录搜索字段 ImeConfirmPolicy 双轨提交门均不变（575 只给目录行读屏并入字数副行一条）。保险箱静态联动：575 均为读屏文案拼装，不改变章节标题/字数来源与 vault 作用域（标题仍只内存读、字数仍由 chapterText 长度算）、不新增落盘字段或明文临时文件（描述只在内存语义节点），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch575NovelTocListUiTest 手工核算断言（两态并入、空副行回原整句；并回归 520/364/384/429/235/ChapterWordCount/ImeConfirmPolicy）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第576批（1.10.463 / 618）：漫画阅读器页码跳转界面 UI 复查修复
+
+图谱定位：graphify query 'manga reader page jump goto page MangaReaderActivity jump dialog page input'（832 节点：MangaReaderActivity/ReaderPageLine/.jumpFieldLabel432()/.jumpCanSubmit528()/MangaPaging）+ 回源码逐行核对：跳转弹窗为 AlertDialog（标题跳转到页码+OutlinedTextField 回填 displayPage 当前页、数字过滤 take(9)、432 标签页码（1..N）、528 当前行「当前第 X / N 页」与 432 钳制说明两行、跳转钮 528 可提交门、IME Done 提交 submitJump110 以 MangaPaging.pageFromInput 钳制落点），432/528/367/414/417/519 均已收口。再核对剩余缺口：双页模式下指定第二页提交时实际落点由 spreadOfPage 吸附回跨页首页，但弹窗内回填与说明均按单页页码报，用户看不到将落哪一跨页区间，与底栏静止行/气泡的跨页区间（367/417）分叉；当前行与钳制说明为两独立 Text 无语义，读屏依次聚焦只听两截碎文。只修 2 个扎实问题，不动 432/528/367/414/417/519 既有本体，不与第528批（可提交门）重复。
+
+问题清单与修法：
+1. 双页跳转落点无预告（跳转弹窗输入行）：双页输第二页号时可见区只显输入值、提交后吸附跨页首页，用户以为精确落该页。修法：新增 ReaderPageLine.jumpTargetLine576（以 pageFromInput 同源解析目标页、spreadOfPage/pagesOfSpread 算跨页区间：双页回「将跳转到第 A-B 页」、单页/仅一页回「将跳转到第 N 页」、不可解析/无总页回空串），弹窗在输入框下新增预告行（空不显）以 perSpreadOfMode417+coverAlone 同源消费；回填、钳制、528 禁用门与提交链路不变。
+2. 跳转说明两行读屏碎文（当前行 528 + 钳制说明 432 两 Text）：两行无语义，读屏分两格碎报。修法：新增 ReaderPageLine.jumpDialogContentDescription576（当前整句「。」+钳制说明合并一条、当前行空回仅钳制句），当前行 Text 补 contentDescription 消费之并尾拼预告行（空则回当前整句）、钳制行 Text 改 clearAndSetSemantics{} 不再单独播报；可见说明行与预告行文案本体不变。
+
+核查合格未改动：528 可提交门与当前行本体、432 标签与钳制说明、367/414 双页区间行、417 气泡与 perSpread 映射、519 步进端点、MangaPaging 解析/回填/吸附本体均不变（576 只给双页跳转补落点预告行、给说明行读屏合并一条）。保险箱静态联动：576 不改变跳页落点与进度保存、不触保险箱页缓存与 VAULT 作用域（预告仅由已加载页数内存算）、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch576MangaPageJumpUiTest 手工核算断言（双页区间/封面单独/单页回落/不可解析空串、读屏合并两档；并回归 528/432/367/414/417/519）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

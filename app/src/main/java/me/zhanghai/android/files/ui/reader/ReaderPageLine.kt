@@ -151,6 +151,30 @@ object ReaderPageLine {
         val cur528 = currentPage.coerceIn(0, totalPages - 1) + 1
         return "当前第 " + cur528 + " / " + totalPages + " 页"
     }
+    // 第576批：双页跳转落点预告纯逻辑——跳转弹窗输入框回填当前展示页与钳制说明此前均按单页页码报，
+    // 双页模式提交指定页号时实际落点由 MangaPaging.spreadOfPage 按跨页吸附（指定第二页时回落跨页首页），
+    // 弹窗内看不到将落哪一跨页区间，与底栏静止行/气泡的跨页区间口径（367/417）分叉；
+    // 此口径以目标页索引同源算跨页区间文案（pagesOfSpread 同源），单页/条漫与仅一页跨页回落单页区间文案，
+    // 总页非法回空串供调用方门控不显；输入不可解析回空串禁止预告误导页。
+    fun jumpTargetLine576(input: String?, totalPages: Int, perSpread: Int, coverAlone: Boolean): String {
+        val target576 = MangaPaging.pageFromInput(input, totalPages) ?: return ""
+        val per576 = perSpread.coerceAtLeast(1)
+        val spread576 = MangaPaging.spreadOfPage(target576, per576, coverAlone)
+        val pages576 = MangaPaging.pagesOfSpread(spread576, per576, totalPages, coverAlone)
+        if (pages576.size < 2) return "将跳转到第 " + (target576 + 1).toString() + " 页"
+        return "将跳转到第 " + (pages576.first() + 1).toString() + "-" + (pages576.last() + 1).toString() + " 页"
+    }
+
+    // 第576批：跳转弹窗说明行读屏整句纯逻辑——当前行（528）与钳制说明行（432）为两独立 Text 无语义，
+    // 小宽对话框下两行 labelSmall 单行无 maxLines 即自然折行，但读屏依次聚焦只听两截碎文、当前页与总页与钳制口径分置两格；
+    // 此口径读屏合并一条「当前第 X / N 页。超出范围会自动钳到第一页或最后一页。」（当前行空回仅钳制句），
+    // 双页预告行 576 由调用方并入其尾（另立行调用时以句号拼入同条，空回当前整句），可见三行文案本体不变。
+    fun jumpDialogContentDescription576(currentPage: Int, totalPages: Int): String {
+        val cur576 = jumpCurrentLine528(currentPage, totalPages)
+        val hint576 = jumpHelperText432()
+        return if (cur576.isEmpty()) hint576 else cur576 + "。" + hint576
+    }
+
     // B432_JUMP_FIELD_LABEL
     fun jumpFieldLabel432(totalPages: Int): String =
         if (totalPages > 0) "页码（1.." + totalPages + "）" else "页码"
