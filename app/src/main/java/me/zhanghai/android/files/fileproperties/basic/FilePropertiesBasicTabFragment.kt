@@ -67,18 +67,19 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             val path = file.path
             if (path.isArchivePath) {
                 val archiveFile = path.archiveFile
+                val archiveFileFull535 = archiveFile.toUserFriendlyString()
                 addItemView(
-                    R.string.file_properties_basic_archive_file, FilePropertiesText.middleTruncate449(archiveFile.toUserFriendlyString(), FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS)
+                    R.string.file_properties_basic_archive_file, FilePropertiesText.middleTruncate449(archiveFileFull535, FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS), fullValue535 = archiveFileFull535
                 )
                 val attributes = file.attributes as ArchiveFileAttributes
-                addItemView(R.string.file_properties_basic_archive_entry, FilePropertiesText.middleTruncate449(attributes.entryName(), FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS))
+                addItemView(R.string.file_properties_basic_archive_entry, FilePropertiesText.middleTruncate449(attributes.entryName(), FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS), fullValue535 = attributes.entryName())
             } else {
                 val parentPath = path.parent
                 if (parentPath != null) {
                     val parentDisplay427 = FilePropertiesText.parentDisplay427(parentPath.toString())
                     if (parentDisplay427.isNotEmpty()) {
                         addItemView(
-                            R.string.file_properties_basic_parent_directory, parentDisplay427
+                            R.string.file_properties_basic_parent_directory, parentDisplay427, fullValue535 = parentPath.toString()
                         )
                     }
                 }
@@ -86,7 +87,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
             addItemView(R.string.file_properties_basic_type, getTypeText(file))
             val symbolicLinkTarget = file.symbolicLinkTarget
             if (symbolicLinkTarget != null) {
-                addItemView(R.string.file_properties_basic_symbolic_link_target, FilePropertiesText.middleTruncate449(symbolicLinkTarget, FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS))
+                addItemView(R.string.file_properties_basic_symbolic_link_target, FilePropertiesText.middleTruncate449(symbolicLinkTarget, FilePropertiesText.DETAIL_LINE_ONE_MAX_CHARS), fullValue535 = symbolicLinkTarget)
             }
             if (file.attributes.isDirectory) {
                 val textView = addItemView(

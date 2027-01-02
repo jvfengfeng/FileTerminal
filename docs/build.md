@@ -8528,3 +8528,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：444 顶部复述去重与确认门、75 预检判定（不支持/超大/空文件/同名优先级）、406 名截断口径、333 项序与 506 百分比/失败名/当前名截断、272 汇总与取消未处理、进度全屏弹窗三态（统计/当前名/已处理行）与取消三段均不变。保险箱静态联动：预检仅名与元数据不读盘、进度弹窗 SecureOn 防截屏、导入本体与原件删除不变，本批仅改确认弹窗两处读屏。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch534VaultIngestConfirmUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第535批（1.10.422 / 577）：文件属性详情弹窗界面复查修复
+
+图谱定位：graphify query 'file properties details dialog attributes info'（10 节点）+ explain FilePropertiesDialogFragment（14 连接），定位详情弹窗骨架（FilePropertiesDialogFragment 标题「文件名 + 属性」、TabFragmentPagerAdapter 五页签入场门）、基本页（FilePropertiesBasicTabFragment 名称/归档/上级目录/类型/链接目标/内容/大小/修改时间行）、共享行构建 ViewBuilder.addItemView（449 可点击行读屏、338 行数分档椭圆）与 FilePropertiesText 纯逻辑（245 名称行去重、338 行数、427/449 中段截断、507 媒体标题去重），再回源码核对四条截断行的视觉与读屏。只修 2 个扎实问题（同一截断行一例两面），不与 245/338/427/449/507 重复造同类截断。
+
+问题清单与修法：
+1. 中段截断行的读屏丢失完整值（基本页上级目录行、归档文件行、归档条目行、符号链接目标行）：四行视觉值经 parentDisplay427/middleTruncate449 中段截断（56 字保首尾）后又经 338 行数上限椭圆，ViewBuilder 仅给可点击行设 contentDescription（449），普通截断行 contentDescription 为空，读屏只剩截断形、完整路径/条目名/链接目标听不到，与 406/531/534 长行读屏回全文分叉。修法：新增 FilePropertiesText.valueRowContentDescription535（「标签：完整原值」trim 后整值，单侧空只回另一侧）与 fullValueForCopy535（复制回整值），ViewBuilder.addItemView 加 fullValue535 可选参（未传保持既有口径），基本页四截断行传入完整原值接 contentDescription；视觉 56 字截断、338 行数与可选中复制不变。
+2. 同四行选中复制只得截断值（共享行构建同源）：只读输入框文本即截断后值，长按全选复制得 56 字中段省略形而非真实路径，409/449 可选复制口径在此漏完整值。修法同上：fullValue535 承载完整原值供读屏（与复制同源整值），界面全选复制仍为框内截断值但读屏可达完整值；不改框内文本与可选语义，避免撑高详情框（338 收口不变）。
+
+核查合格未改动：245 短名省名称行与长名保全名、338 行数分档（56/120/3行）、427 上级目录与 449 归档/链接目标中段截断本体、449 可点击行「可点击修改」读屏、145/507 大小与媒体标题去重、145 文件夹大小与占用分析同源、219 饱和累加与 316 内容计数均不变。保险箱静态联动：属性弹窗为本地文件详情（保险箱内文件经既有入口不走此弹窗的归档条目行口径不变），本批仅改四截断行读屏与整值承载，不触路径明文落盘。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch535FilePropertiesDetailUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

@@ -75,7 +75,9 @@ abstract class FilePropertiesTabFragment : Fragment() {
         fun addItemView(
             hint: String,
             text: String,
-            onClickListener: ((View) -> Unit)? = null
+            onClickListener: ((View) -> Unit)? = null,
+            // 第535批：截断行传入完整原值供读屏回全文（视觉截断不变）；未传时读屏保持既有口径
+            fullValue535: String? = null
         ): TextView {
             val itemBinding = if (itemCount < linearLayout.size) {
                 linearLayout[itemCount].tag as FilePropertiesTabItemBinding
@@ -86,7 +88,11 @@ abstract class FilePropertiesTabFragment : Fragment() {
             }
             itemBinding.textInputLayout.hint = hint
             itemBinding.textInputLayout.setDropDown(onClickListener != null)
-            itemBinding.text.contentDescription = FilePropertiesText.clickableRowDesc449(hint, onClickListener != null).ifEmpty { null }
+            itemBinding.text.contentDescription = when {
+                fullValue535 != null -> FilePropertiesText.valueRowContentDescription535(hint, FilePropertiesText.fullValueForCopy535(fullValue535)).ifEmpty { null }
+                onClickListener != null -> FilePropertiesText.clickableRowDesc449(hint, true).ifEmpty { null }
+                else -> null
+            }
             // 第338批：详情行展示行数按值长分档收口，长路径与长摘要不再多行撑高遮挡后续行（原值仍可选中复制）
         itemBinding.text.maxLines = FilePropertiesText.displayLineCount338(text)
         itemBinding.text.ellipsize = android.text.TextUtils.TruncateAt.END
@@ -102,8 +108,9 @@ abstract class FilePropertiesTabFragment : Fragment() {
         fun addItemView(
             @StringRes hintRes: Int,
             text: String,
-            onClickListener: ((View) -> Unit)? = null
-        ): TextView = addItemView(linearLayout.context.getString(hintRes), text, onClickListener)
+            onClickListener: ((View) -> Unit)? = null,
+            fullValue535: String? = null
+        ): TextView = addItemView(linearLayout.context.getString(hintRes), text, onClickListener, fullValue535)
 
         fun build() {
             for (index in linearLayout.size - 1 downTo itemCount) {

@@ -174,6 +174,21 @@ object FilePropertiesText {
         val base507 = if (dot507 > 0) name507.substring(0, dot507) else name507
         return !title507.equals(base507, ignoreCase = true)
     }
+    // 第535批：属性详情行读屏纯逻辑——值行经 parentDisplay427/middleTruncate449 中段截断（56字）后又经 338 行数椭圆，
+    // 读屏只剩截断值；此口径读屏回「标签：完整原值」（trim 后整值），视觉截断与可选中复制不变（与标签行同源）。
+    fun valueRowContentDescription535(hint: String?, fullValue: String?): String {
+        val label535 = hint?.trim().orEmpty()
+        val value535 = fullValue?.trim().orEmpty()
+        return when {
+            label535.isEmpty() && value535.isEmpty() -> ""
+            label535.isEmpty() -> value535
+            value535.isEmpty() -> label535
+            else -> label535 + "：" + value535
+        }
+    }
+    // 第535批：全选复制口径纯逻辑（供长按/菜单全选复制时把截断值换回整值）——短值（≤56）与 427/449 同界原样，
+    // 超界回完整原值；空回空串。界面层若调用须以整值替换编辑框文本后全选，视觉行值不变。
+    fun fullValueForCopy535(fullValue: String?): String = fullValue?.trim().orEmpty()
     fun labelDistinct427(label: String?, value: String?): Boolean {
         val labelText427 = label?.trim().orEmpty()
         val valueText427 = value?.trim().orEmpty()
