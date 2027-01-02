@@ -196,6 +196,35 @@ object DialogText {
         else -> "还没有未分组的文件。"
     }
 
+    // 第517批：全局搜索无结果回显关键词纯逻辑——DialogText.globalSearchEmptyLine(273) 内恒拼空串「」，
+    // 用户已输入的词搜不到时空文看不出在搜什么、易与空白态混淆；此口径在既有三态上仅无结果分支
+    // 注入 trim 后关键词（空关键词回退旧「没有匹配的条目」整句，不拼空引号），其余两态逐字不变。
+    fun globalSearchNoResultLine517(query: String?, totalItems: Int): String {
+        if (totalItems <= 0) return globalSearchEmptyLine(false, true, 0)
+        val q517 = query?.trim().orEmpty()
+        return if (q517.isEmpty()) "没有匹配的条目，可换个关键词或清除筛选试试。"
+        else "没有匹配「" + q517 + "」的条目，可换个关键词或清除筛选试试。"
+    }
+
+    // 第517批：未分组区无结果文案选路纯逻辑——hasFilter 且 ungrouped 空（条目全在分组内、分组筛选/搜索下
+    // 子集恒空）此前走 ungroupedEmptyLine(true,true) 报「没有符合条件」误导用户去清空不存在的搜索词；
+    // 此口径该支改报条目在分组内（Vault 本地同文），其余三支与 ungroupedEmptyLine 三态逐字一致。
+    fun ungroupedEmptyLine517(hasFilter: Boolean, scopeEmpty: Boolean, inGroupsOnly: Boolean): String = when {
+        hasFilter && scopeEmpty && inGroupsOnly -> "没有符合条件，条目都在分组里。清空筛选查看全部分组，或打开分组查看。"
+        hasFilter -> ungroupedEmptyLine(true, scopeEmpty)
+        scopeEmpty -> ungroupedEmptyLine(false, true)
+        else -> ungroupedEmptyLine(false, false)
+    }
+
+    // 第517批：最近区空状态文案纯逻辑——recentShown 经 257 去重（在读条目已进上方继续专区）可空而
+    // recent 原始非空，此前 EmptyHint 恒报「还没有记录。阅读后自动出现」与同屏继续专区条目自相矛盾；
+    // 此口径 rawRecent 非空（已被继续去重）改报记录已在继续专区，原始空才报还没有记录，vault 句式不变。
+    fun recentEmptyLine517(vaultScope: Boolean, rawRecentCount: Int): String = when {
+        rawRecentCount > 0 && vaultScope -> "记录都在上方「继续观看/阅读」里。读完或清除进度后会回到这里。"
+        rawRecentCount > 0 -> "记录都在上方「继续观看/阅读」里。读完或清除进度后会回到这里。"
+        vaultScope -> "还没有记录。在保险箱内阅读小说、漫画或观看视频后会自动出现在这里。"
+        else -> "还没有记录。阅读小说、观看视频后会自动出现在这里。"
+    }
     // B434_GLOBAL_SEARCH_TITLE: global search dialog title count wording. The total is the sum
     // of visible section hits from the same source as the list; blank query shows the bare
     // title without a zero count so the empty prompt below is the only count-adjacent line.

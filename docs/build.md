@@ -8311,3 +8311,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：长目录名中段截断（373，首 11 加省略号加尾 12 共 24 字）与按宽横滑门、根名与首段同名去重（260）、菜单返回上级与面包屑互斥单入口（260）、TrailData.navigateUp 裁剪前向层级不变；选中段靠 itemColor 激活态主色与未选段次色分层（深浅色走 textColorPrimary/Secondary 语义色），箭头随激活态同色且末段隐藏不变；工具栏标题与副标题（文件数/搜索计数）不与末段目录名重复（标题为应用名或搜索态文案，末段即当前目录层级，属路径栏本职）。保险箱静态一致性：面包屑状态为本地 TrailLiveData，保险箱路径走加密索引节点名且界面 FLAG_SECURE，本批不新增网络权限、不落明文，不触 VaultManager 会话与路径口径。
 
 约束遵守：未改路径导航、复制路径与新窗口打开逻辑及 BreadcrumbData 形状；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch516BreadcrumbBarUiTest 手工核算断言。
+
+## 第517批（1.10.404 / 559）：媒体库空状态与无结果界面 UI 复查修复
+
+图谱定位：graphify query 'media library empty state no results empty view add button scan'（1944 节点）+ explain MediaLibraryActivity（18 连接）+ query 'media library search no result filtered empty recents ungrouped groups empty text'（1818 节点），定位 MediaLibraryActivity 的继续/最近添加/智能分组/最近/未分组/分组区与顶栏添加入口、DialogText.globalSearchEmptyLine/ungroupedEmptyLine 与 GroupPicker 两扫描弹窗（410 取消行/458 计数行），再回源码核对 hasActiveFilter 隐藏专区（257 近期去重、371 继续计数）、filteredUngrouped 基集与全量 allEntries、recent/recentShown 同源。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题（全局搜索关键词回显与最近/未分组空文案选路合并报），保险箱静态联动一致性（作用域隔离、锁定后标题不显、FLAG_SECURE）未触其安全逻辑。
+
+问题清单与修法：
+1. 全局搜索无结果恒显示空关键词「」（DialogText.globalSearchEmptyLine 第273批拼接恒为 + "" +）：已输入词搜不到时只见「没有匹配「」的条目」看不出在搜什么，与空白提示混淆。修法：新增 globalSearchNoResultLine517（零条目仍走无内容态；空关键词回退「没有匹配的条目」整句不拼空引号；非空回显 trim 后关键词），全局搜索空态行走该口径；旧 globalSearchEmptyLine 与 273/434 既有断言逐字不变。
+2. 最近区经 257 去重后空态误报「还没有记录」（MediaLibraryActivity EmptyHint）：recentShown 已剔除继续专区条目，全部在读记录被去重时下方只剩「还没有记录。阅读后自动出现」，与同屏上方继续专区卡片自相矛盾。修法：新增 recentEmptyLine517（原始 recent 非空报「记录都在上方继续里」；原始空才报还没有记录，本地/保险箱原句保留），最近空态行走该口径（入参 recent.size 同源）。
+2b. 未分组筛选空文案在条目全在分组内时误导清空不存在的搜索（filteredUngrouped 空且 ungrouped 空但 allEntries 非空）：旧话仍走 ungroupedEmptyLine(true,true)「没有符合条件。清空搜索…」而实际无可清空的词、条目都在分组里。修法：新增 ungroupedEmptyLine517（hasFilter+scopeEmpty+inGroupsOnly 三真报去分组查看；余支逐字回 273 三态），筛选空态行走该口径；分组区真实空 hint、组详情空 hint 不动。
+
+核查合格未改动：继续/最近添加专区在筛选态整体隐藏（257）、智能分组空入口不显、空分组详情「添加内容」入口与 EmptyHint 指引、两扫描弹窗空候选与取消/重新扫描（410/458）口径不变；深浅色走 onSurfaceVariant 语义色，EmptyHint 长句允许多行不截断。保险箱静态一致性：本批文案均以 scope/原始计数为入参，锁定时根已退出且 v: 标题不进文案；不新增网络权限，不触作用域隔离与落盘口径。旧断言 273/434 的空引号串在旧函数保留不变，本批不改旧预期。
+
+约束遵守：未改筛选基集、去重口径与弹窗保存逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch517MediaEmptyStateUiTest 手工核算断言。

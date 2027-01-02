@@ -803,7 +803,7 @@ private fun MediaLibraryRoot(
                     if (globalSearchQuery.isBlank()) {
                         Text(DialogText.globalSearchEmptyLine(true, false, 0), modifier = Modifier.padding(vertical = 8.dp))
                     } else if (sections.isEmpty()) {
-                        Text(DialogText.globalSearchEmptyLine(false, true, LIB_TYPES.sumOf { tp -> MediaLibrary.libraryItems(tp.first, dataScope).count { visible(it.key) } }), modifier = Modifier.padding(vertical = 8.dp))
+                        Text(DialogText.globalSearchNoResultLine517(globalSearchQuery, LIB_TYPES.sumOf { tp -> MediaLibrary.libraryItems(tp.first, dataScope).count { visible(it.key) } }), modifier = Modifier.padding(vertical = 8.dp))
                     } else {
                         LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             for (sec in sections) {
@@ -1547,10 +1547,7 @@ private fun GroupsOverview(
         if (!recentCollapsed) {
             if (recentShown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyHint(
-                        if (vaultScope) "还没有记录。在保险箱内阅读小说、漫画或观看视频后会自动出现在这里。"
-                        else "还没有记录。阅读小说、观看视频后会自动出现在这里。"
-                    )
+                    EmptyHint(DialogText.recentEmptyLine517(vaultScope, recent.size))
                 }
             }
             items(recentShown, key = { "r:" + it.key }) { progress ->
@@ -1571,7 +1568,7 @@ private fun GroupsOverview(
         if (filteredUngrouped.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 if (hasActiveFilter) {
-                    EmptyHint(if (ungrouped.isEmpty()) DialogText.ungroupedEmptyLine(true, true) else DialogText.ungroupedEmptyLine(true, false))
+                    EmptyHint(DialogText.ungroupedEmptyLine517(true, ungrouped.isEmpty(), ungrouped.isEmpty() && allEntries.isNotEmpty()))
                 } else if (allEntries.isEmpty()) {
                     EmptyHint(DialogText.ungroupedEmptyLine(false, true))
                 } else if (vaultScope) {
