@@ -2737,6 +2737,8 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { confirmPassRequester.requestFocus() }),
                     visualTransformation = PasswordVisualTransformation(),
+                    // 第530批：新暗码不足下限时字段下错误色长度行（纯逻辑见 PasscodeChange.newPasscodeTooShortLine530，与创建页268同口径）
+                    supportingText = { val l530 = PasscodeChange.newPasscodeTooShortLine530(newPass); if (l530.isNotEmpty()) Text(l530, color = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.fillMaxWidth().focusRequester(newPassRequester)
                 )
                 OutlinedTextField(
@@ -2763,8 +2765,11 @@ private fun ChangePasscodeDialog(onDismiss: () -> Unit, onResult: (VaultChangePa
         },
         confirmButton = {
             TextButton(
-                enabled = !busy,
-                onClick = { submitChangePasscode() }
+                // 第530批：确认门与 validateInputs 三闸同源（纯逻辑见 PasscodeChange.canSubmitChange530）
+                enabled = !busy && PasscodeChange.canSubmitChange530(oldPass, newPass, confirmPass),
+                onClick = { submitChangePasscode() },
+                // 第530批：禁用原因读屏（与501解锁钮同分工，纯逻辑见 changeButtonStateDescription530）
+                modifier = Modifier.semantics { stateDescription = PasscodeChange.changeButtonStateDescription530(oldPass, newPass, confirmPass, busy) }
             ) { Text(if (busy) "修改中…" else "确认修改") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } }

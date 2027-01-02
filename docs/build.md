@@ -8468,3 +8468,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：159 粘贴归一与字节截断、405 分词错误行（空/控制字符/无效/过长/已存在五档）、314 排除自身旧名（含仅大小写变化放行）、441 重命名后缀位与新建文件助手行、405/409/514 归档与固定 ZIP 后缀位监听均不变；错误行文案三语资源与 hideTextInputLayoutErrorOnTextChange 清错行为不变。保险箱静态联动：本批仅改本地共用底座弹窗确认门与说明行，保险箱改名/新建链（VaultActivity/VaultBatchRename）未触碰，暗码下限 6 位与解锁节流保留，明文不落盘口径不变。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项（说明行 12sp 为既有错误行同档呈现非设置项）。新增 BmeBatch529RenameCreateDialogUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第530批（1.10.417 / 572）：保险箱改密与恢复码界面复查修复
+
+图谱定位：graphify query 'vault change password recovery code reset password'（82 节点）+ explain PasscodeChange（6 连接），定位改密对话框（VaultActivity.ChangePasscodeDialog、PasscodeChange.validateInputs 三闸、PasscodeInputRules 粘贴拦截与新暗码标签去重、275 改密节流文案）与创建/解锁页（268 长度提示单口径、501 节流闸与按钮状态描述、386 解锁说明行），再回源码核对改密三字段校验反馈、确认钮可用性与读屏状态接线。全图谱与源码均无独立恢复码生成/展示/输入面（创建页明示没有找回功能，VaultManager 无重置暗码入口），本批不虚构恢复码功能。只修 2 个扎实问题，不与 50/167/268/275/363/386/501 重复。
+
+问题清单与修法：
+1. 改密确认钮恒可点、空输入点击后才报错（VaultActivity.ChangePasscodeDialog）：三字段空/新暗码不足 6 位/两次不一致/与旧暗码相同此前正按钮恒显可用（仅 !busy 门），须点击后才在正文下方显 formError，与 529 同类（零动作假报）分叉。修法：新增 PasscodeChange.canSubmitChange530（与 validateInputs 同源三闸判定：新暗码长度、新旧不同、两次一致，任一不成立恒假），确认钮接 enabled=!busy && canSubmitChange530(...)；键盘 Done 提交仍走 submitChangePasscode 内 validateInputs 复核，节流闸与忙碌态不变。
+2. 改密新暗码长度无实时提示、读屏无状态（同弹窗新暗码字段）：新暗码标签经 268 去重后不再内嵌长度提示，仅点击提交后才由正文下方错误行报至少 6 位，输 3 位时无即时反馈须先点了才知晓；确认钮禁用仅靠变灰，读屏听不到为何不可点，与创建页 268 字段下错误色长度行、解锁钮 501 状态描述分叉。修法：新增 PasscodeChange.newPasscodeTooShortLine530（非空且不足 6 位时回「新暗码至少 6 位」错误色行，与创建页 268 同口径，不足时经字段 supportingText 呈现、提交后 formError 同词保留）与 PasscodeChange.changeButtonStateDescription530（忙碌报正在修改、不可提交按首个失败闸报具体原因、余报可点击，与 validateInputs 顺序同源），字段下方错误色长度行与确认钮 semantics.stateDescription 同步接线；视觉禁用态与 formError 判定口径不变。
+
+核查合格未改动：validateInputs 三闸顺序（长度→新旧相同→确认一致）与错误文案、MIN_LENGTH=6 位下限、PasscodeInputRules 粘贴拦截（增量>1 拒整次变更）、焦点推进旧→新→确认→Done、节流文案 275 与 VaultManager.changePasscode 节流结算、成功后关窗与 Snackbar 六档结果文案均不变；创建保险箱页（268 长度行/501 节流闸/386 说明行）本批未触碰。保险箱静态联动：本批仅改改密弹窗确认门与长度提示，暗码本身不落盘口径、VaultManager.changePasscode 头部事务与旧暗码仍有效口径不变，锁定时改密入口不可达（菜单在解锁浏览内），暗码下限 6 位与解锁节流保留。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch530VaultChangePasscodeUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
