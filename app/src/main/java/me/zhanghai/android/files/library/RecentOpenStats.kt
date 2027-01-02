@@ -31,4 +31,8 @@ object RecentOpenStats {
     fun lineOf(c: Count): String = "今日打开 " + c.today + " 项 · 近 7 天打开 " + c.last7Days + " 项"
 
     fun summaryLine(c: Count): String = lineOf(c)
+
+    // 第598批：统计总览今日打开行整句读屏纯逻辑——与同屏收藏/书签行同分工，今日打开行此前无整句读屏。
+    // 此口径与 summaryLine 同源整句（负计数钳零），供总览今日打开行 contentDescription 承接，视觉行不变。
+    fun summaryContentDescription598(c: Count): String = summaryLine(Count(c.today.coerceAtLeast(0), c.last7Days.coerceAtLeast(0)))
 }

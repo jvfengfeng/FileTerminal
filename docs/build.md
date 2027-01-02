@@ -9116,3 +9116,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 3. 【真实，已修-删除回滚副本正文直拼机器目录名】VaultActivity 删除回滚副本确认正文直拼 dir.name 得到「（vault.rollback.加时间戳）」，长串挤占窄屏且读屏只听机器名。修法：新增 VaultBackupRules.rollbackDeleteBodyText597 只报业务语义与不可恢复性，内部目录名不进正文；删除校验 VaultManager.deleteRollbackCopy 的 vault.rollback. 前缀守卫不变。
 
 核查合格未改动：busy 对话框（544 整句读屏与 382 进度清零）、导入确认正文（544 整句、437 时间行守卫、508 大小行与危险色）、完成/取消/失败透出（508 完成句、437 三任务取消句、341 的 120 字钳制）、完整性校验对话框（247 单取消钮、290 问题行截断）均不变；导出完成提示的 Download 前缀与事前段分工（事前不报文件名，是与完成句的明确分工不是重复）。保险箱静态联动：本批只补文案拼装与菜单图标，不改校验/导入/导出逻辑、不改密文落盘；导出事前统计走 stats 同源（仅计数与密文字节），锁定态 VaultBrowserScreen 不渲染故不触发取数，暗码下限与节流保留，不新增网络权限，数据向后兼容；备份内容仍全密文不显明文标题。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch597VaultBackupUiTest 手工核算断言（五档计数大小、去重断言、回滚正文、508/437/341/544 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。
+
+## 第598批（1.10.485 / 640）：媒体库阅读历史与书签/收藏界面 UI 复查修复
+
+图谱定位：graphify query 'media library reading history bookmarks favorites recent continue reading MediaLibrary history star'（1734 节点：MediaLibrary/recent/bookmarkCountsByKey/RecentWatched）+ explain MediaLibrary（157 连接），再回源码逐行核对统计总览弹窗（评分/收藏/未分组/书签/今日打开五统计行）、视频最近观看弹窗（标题440截断/副行197时间守卫/续播440/移除/清空339）、书架最近区与继续专区。先查 git log 与 docs/build.md 避重复：第574批智能分组、581 多选批量栏、594/595 顶栏、597 保险箱备份、570 封面选择、564 批量标签均已收口；阅读历史面 546 收藏行读屏、557 最近卡底行已收口，本批只补统计总览两统计行与最近观看行标题/副行读屏缺口。
+
+问题清单（位置+问题，逐项核对）：
+1. 【真实，已修-统计总览书签行与今日打开行无整句读屏】MediaLibraryActivity 统计弹窗中书签行（BookmarkStats.summaryLine 四类计数拼长行）与今日打开行（RecentOpenStats.summaryLine）均为视觉长行无整句读屏，折外时只听截断段；同屏收藏行（546）、首行（398）、分类行（456）均已接 contentDescription 同源整句。修法：新增 BookmarkStats.summaryContentDescription598 与 RecentOpenStats.summaryContentDescription598（与各自 summaryLine 同源整句、负计数钳零），两行接 contentDescription；作用域隔离由 countsFromMaps/scopedCounts 守卫不变，视觉行逐字不变。
+2. 【真实，已修-视频最近观看行标题与副行无整句读屏】最近观看弹窗标题经 440 的 28 字截尾单行省略、副行经 197 时间守卫拼「进度/已看完 · 时间」单行省略，长视频名与时间尾段常被截到折外，Text 无整句读屏时只听截断段。修法：新增 RecentWatched.recentTitleContentDescription598（原标题 trim 全文、空回空串）与 watchedRowContentDescription598（lineOf 主体加已拼时间尾段同源整句、尾段空只回主体），标题行与副行接 contentDescription；视觉 440/197/440续播/339清空口径与实际打开原标题不变。
+
+核查合格未改动：546 收藏行读屏、557 最近卡底行与空行门控、257 继续与最近去重、503 卡菜单状态项、440 续播钮、339 清空确认、398 首行去重均不变；统计总览其余行（评分分布、阅读日历551、周目标、月报、里程碑、热力图）的可达性经核对与既有口径一致不在本批扩面。保险箱静态联动：统计行经 dataScope 隔离取数（锁定时 overview 为 null 不展示保险箱统计），最近观看经 recentWatchedOf(dataScope) 同源过滤；本批只补读屏整句，不改计数/进度落盘与 setFavorite 口径，暗码下限与节流保留，不新增网络权限，数据向后兼容。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch598ReadingHistoryUiTest 手工核算断言（书签四档、今日打开三档、观看行标题与副行整值、546/440/339 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。

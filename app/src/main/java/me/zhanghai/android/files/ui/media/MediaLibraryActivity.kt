@@ -877,8 +877,8 @@ private fun MediaLibraryRoot(
                         Text(RatingStats.summaryLine(scopedStats.rating), style = MaterialTheme.typography.bodyMedium)
                         Text(FavoriteStats.summaryLine(scopedStats.favorite), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = FavoriteStats.summaryContentDescription546(scopedStats.favorite) })
                         Text(UngroupedStats.dialogLine456(scopedStats.ungrouped), style = MaterialTheme.typography.bodyMedium)
-                        Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
-                        Text(RecentOpenStats.summaryLine(scopedStats.recent), style = MaterialTheme.typography.bodyMedium)
+                        Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = BookmarkStats.summaryContentDescription598(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)) })
+                        Text(RecentOpenStats.summaryLine(scopedStats.recent), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = RecentOpenStats.summaryContentDescription598(scopedStats.recent) })
                         val calendarSummary = remember(version, dataScope, unlocked) { ReadingCalendar.summary(MediaLibrary.dailySpentForScope(dataScope), ReadingCalendar.dateOf(System.currentTimeMillis())) }
                         val todayText551 = MediaLibraryQuery.formatSpent(calendarSummary.todayMs)
                         val weekText551 = MediaLibraryQuery.formatSpent(calendarSummary.weekMs)
@@ -952,14 +952,15 @@ private fun MediaLibraryRoot(
                     Column(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState())) {
                         list.forEach { w ->
                             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                Text(RecentWatched.recentTitle440(w.title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(RecentWatched.recentTitle440(w.title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = RecentWatched.recentTitleContentDescription598(w.title) })
+                                // 第598批：最近观看副行整句读屏——视觉拼接不变（197 时间守卫），读屏同源整句承接「进度/已看完 · 时间」
                                 Text(
-                                    // 第197批：updatedAt 未知时只显示观看行文案，不拼 1970 时间段
                                     if (DateBoundRules.shouldShowTime(w.updatedAt)) RecentWatched.lineOf(w) + " · " + formatTime(w.updatedAt) else RecentWatched.lineOf(w),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { contentDescription = RecentWatched.watchedRowContentDescription598(w, if (DateBoundRules.shouldShowTime(w.updatedAt)) formatTime(w.updatedAt) else "") }
                                 )
                                 Row {
                                     TextButton(onClick = {

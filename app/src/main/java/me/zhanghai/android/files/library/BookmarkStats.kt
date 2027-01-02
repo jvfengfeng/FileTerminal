@@ -28,4 +28,9 @@ object BookmarkStats {
         else "书签：共 " + c.total + " 个 · 小说 " + c.novel + " · 漫画 " + c.manga + " · PDF " + c.pdf + " · 视频 " + c.video
 
     fun summaryLine(c: Count): String = lineOf(c)
+
+    // 第598批：统计总览书签行整句读屏纯逻辑——summaryLine 四类计数拼长行，统计弹窗同屏评分/收藏/未分组三行已接整句读屏，
+    // 书签行 Text 无整句读屏时只听可见截断段。此口径与 summaryLine 同源整句（负计数钳零经 counts 收口），
+    // 供总览书签行 contentDescription 承接，视觉长行不变；作用域隔离由 countsFromMaps 守卫不变。
+    fun summaryContentDescription598(c: Count): String = summaryLine(counts(c.novel, c.manga, c.pdf, c.video))
 }

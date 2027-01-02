@@ -64,4 +64,18 @@ object RecentWatched {
     }
 
     fun lineOf(entry: RecentWatchedEntry): String = if (entry.watched) "已看完" else "进度 " + entry.percent + "%"
+
+    // 第598批：最近观看行副行整句读屏纯逻辑——副行经 197 时间守卫拼「进度/已看完 · 时间」单行省略，
+    // 长时间尾段常被截到折外、Text 无整句读屏时只听进度段。此口径与视觉拼接同源整句（时间守卫由调用方传入已拼尾段，
+    // 尾段空回主体、非空拼中点分隔），供副行 contentDescription 承接，视觉行与 1970 守卫不变。
+    // 第598批：最近观看行标题整值读屏纯逻辑——视觉行经 440 的 28 字截尾单行省略，长视频名尾段常被截到折外、
+    // Text 无整句读屏时只听截断名。此口径回原标题 trim 全文（空回空串），供标题行 contentDescription 承接，
+    // 视觉 440 截断与实际打开原标题不变。
+    fun recentTitleContentDescription598(title: String?): String =
+        title?.trim().orEmpty()
+
+    fun watchedRowContentDescription598(entry: RecentWatchedEntry, timeTail: String?): String {
+        val tail598 = timeTail?.trim().orEmpty()
+        return if (tail598.isEmpty()) lineOf(entry) else lineOf(entry) + " · " + tail598
+    }
 }
