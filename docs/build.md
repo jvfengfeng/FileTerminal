@@ -8172,3 +8172,17 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：标题计数回收站(N)与列表同源（items.size，恢复/彻底删除/清空/过期清理后经 trashSeq++ 与 version 即时刷新，不残留）；提醒行去总数（244）与空态单显（392）、一键清空过期显隐（457：全过期只留清空回收站）均成立；行副文案状态优先与 error 色（457：真过期时间已知才染、未知不染）不变；单条恢复与彻底删除（危险 error 色 + 二次确认含截断名）、清空回收站与一键清空过期二次确认文案（数量口径）不变，深浅色走 Material 主题色；保险箱锁定态经 UnlockScreen 门控卸载浏览屏，回收站弹窗不可达，lockedLine 只含数量与天数不含名/路径/大小，不泄露明文；原路径信息行内不显原文（仅文件夹子树文件数与占用），无标题路径明文额外暴露面。
 
 约束遵守：未改持久化键、保留期 30 天与排序口径；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch505VaultTrashUiTest 手工核算断言。
+
+## 第506批（1.10.393 / 548）：批量导入/导出进度与结果提示 UI 复查修复
+
+图谱定位：graphify query 'vault ingest import export progress dialog cancel result counts'（47 节点）+ explain VaultManager + query 'ingest progress preparing percent bytes speed remaining cancel success failed skipped'（728 节点），定位 VaultManager 的 IngestProgress/IngestResult/IngestTracker、VaultImportCheck、VaultBatchOps、VaultExportCheck 与 VaultActivity 的导入全屏进度弹窗/批量处理中弹窗/完成 Snackbar，再回源码逐项核对。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 进度条与文字进度不一致（VaultActivity 导入进度弹窗）：进度条用 toFloat 比除算比例（大字节精度丢失），且无百分比文字，与下方「已处理 X / Y」文字各算各的。修法：新增 VaultRowInfo.ingestPercent506（Long 整除钳 0..100，总量非正回 null），进度行文字拼百分比与进度条同源。
+2. 进度当前名长截断无省略（ingestCurrentLine333 原串直拼）：60+ 字长名靠 Compose 两行 Ellipsis 硬裁，与项序同行时挤掉「（i/total）」。修法：新增 ingestCurrentName506 拼装前截至 28 字尾截，项序后缀始终完整；333 拼装口径不变。
+3. 完成提示失败名原串直拼（结果 Snackbar take(3) 原名拼接 + 独立 …）：长失败名（名+失败原因）可达百字撑爆通知区，余项只报省略号无计数。修法：新增 ingestFailedNamesText506，前 3 项列示、余项报「…另有 N 项未列出」，空失败回空串不拼冒号明细；汇总行（已移入/跳过/失败/取消未处理）与真实 imported/failed/cancelled 计数同源不变，取消不报假成功。
+4. 批量处理中弹窗忙碌文案无省略上限（batchBusyText 的 Text(busy)）：忙碌文案含当前长名时可撑高对话框。修法：接线两行 Ellipsis（与备份忙碌弹窗 Text(busy, maxLines=2) 同口径），进度比例由 LoadFeedback.fraction 承载不变。
+
+核查合格未改动：导入弹窗单一取消入口（取消导入一处，弹窗不可背压取消不重复）；批量导出忙碌弹窗取消钮单处（437 确认槽承载、删除忙碌不显取消与 Snackbar 完成提示不叠加：batchBusyText 清 null 后才发完成 Snackbar）；备份处理中弹窗一处取消钮与进度条语义标注（A11yLabels 不变）；预检列表与汇总（444/272）口径成立；深浅色走 Material 主题色，进度弹窗 SecureOn 防截屏不泄露文件名到截图，Snackbar 文件名均经截断不含路径明文；锁定时导出确认门控不可导出，导入门控回保险箱已上锁失败名单不报假成功。
+
+约束遵守：未改 IngestTracker 节流、取消语义与计数来源，未改持久化格式；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch506ImportProgressUiTest 手工核算断言。

@@ -1202,7 +1202,7 @@ private fun VaultBrowserScreen(
                                     )
                                 } else {
                                     Text(
-                                        VaultRowInfo.ingestCurrentLine333(progress.currentName, progress.index, progress.total),
+                                        VaultRowInfo.ingestCurrentLine333(VaultRowInfo.ingestCurrentName506(progress.currentName), progress.index, progress.total),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -1223,7 +1223,7 @@ private fun VaultBrowserScreen(
                                             ""
                                         }
                                     Text(
-                                        "已处理 ${formatSize(processed)} / ${formatSize(progress.totalBytes)}$speedText$etaText",
+                                        "已处理 ${formatSize(processed)} / ${formatSize(progress.totalBytes)}（${VaultRowInfo.ingestPercent506(processed, progress.totalBytes) ?: 0}%）$speedText$etaText",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1320,8 +1320,7 @@ private fun VaultBrowserScreen(
                                 if (result.cancelled && pendingAfterCancel == 0) append("（已取消，剩余条目未处理）")
                                 if (result.failed.isNotEmpty()) {
                                     append("：")
-                                    append(result.failed.take(3).joinToString("、"))
-                                    if (result.failed.size > 3) append("…")
+                                    append(VaultRowInfo.ingestFailedNamesText506(result.failed))
                                 }
                             }
                             snackbarHostState.showSnackbar(message)
@@ -2162,7 +2161,7 @@ private fun VaultBrowserScreen(
             title = { Text("处理中") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(busy)
+                    Text(busy, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val frac = LoadFeedback.fraction(batchBusyDone.toLong(), batchBusyTotal.toLong())
                     if (frac != null) {
                         LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(frac, "不确定进度") })

@@ -110,6 +110,36 @@ object VaultRowInfo {
         return if (name.isEmpty()) order else name + "（" + order + "）"
     }
 
+
+    // 第506批：导入进度百分比纯逻辑——旧界面只显 LinearProgressIndicator 比例条无百分比文字，
+    // 且 fraction 用 toFloat 比除（processed/total）在超大字节数下精度丢失与下方已处理/总字节文字不一致；
+    // 此口径用 Long 整数除法算百分比（钳 0..100），进度条与文字同源，总字节为 0/负时回 null 走不确定型，处理量超总钳 100。
+    fun ingestPercent506(processedBytes: Long, totalBytes: Long): Int? {
+        if (totalBytes <= 0L) return null
+        val p506 = processedBytes.coerceIn(0L, totalBytes)
+        return ((p506 * 100L) / totalBytes).toInt().coerceIn(0, 100)
+    }
+
+    // 第506批：完成 Snackbar 失败名列示纯逻辑——旧界面结果文案用 take(3) 原名直拼（长名撑爆通知区）且无截尾标记语义自洽，
+    // 此口径复用 341 失败钳制（120 字首尾省略经 VaultBackupRules 同源不可达时回退名截断 28 字），只列前 3 项余项报另有 N 项未列出；
+    // 全成功与空失败回空串（界面只显汇总行不拼冒号明细）。纯逻辑供单测手工核算。
+    fun ingestFailedNamesText506(failedNames: List<String>): String {
+        if (failedNames.isEmpty()) return ""
+        val shown506 = failedNames.take(3).map { it.trim() }.filter { it.isNotEmpty() }
+        if (shown506.isEmpty()) return ""
+        val rest506 = failedNames.size - shown506.size
+        val base506 = shown506.joinToString("、")
+        return if (rest506 > 0) base506 + "…另有 " + rest506 + " 项未列出" else base506
+    }
+
+    // 第506批：进口文件名长截断纯逻辑——进度行当前名此前原串拼入 ingestCurrentLine333，60+ 字长名依赖 Compose 两行 Ellipsis 硬裁且与项序同行时挤掉项序；
+    // 此口径拼装前把名截至 28 字尾截（与 DialogText/BackupProgressName 同值），项序「（i/total）」始终后缀完整，短名与空名口径不变。
+    fun ingestCurrentName506(currentName: String?): String {
+        val raw506 = currentName?.trim().orEmpty()
+        val limit506 = 28
+        if (raw506.length <= limit506) return raw506
+        return raw506.take(limit506 - 1) + "…"
+    }
     /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
     fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
 
