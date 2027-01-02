@@ -143,6 +143,18 @@ object VaultRowInfo {
     /** Locale.ROOT 固定行数提示（与 VaultTrashReminder.formatBytes 同口径的入口，供锁定时提示复用）。 */
     fun formatCount(count: Int): String = String.format(Locale.ROOT, "%d", count.coerceAtLeast(0))
 
+
+    // 第513批：行副行三色分档纯逻辑——基础行（时间/大小）此前用 onSurface 全强度主文色，
+    // 与主行名称同级抢眼，标签行又用 primary 与置顶图钉同色，整行三段同抢一层分辨不清。
+    // 此口径基础行回次要文色（onSurfaceVariant）、标签行回主文色强调、备注行回次要文色，
+    // 置顶后缀并入基础行同色不另起一档；仅定档位键供界面映射 Material 色，不改文案口径。
+    fun rowLineColorRole513(isTagsLine: Boolean): String = if (isTagsLine) "primary" else "onSurfaceVariant"
+
+    // 第513批：行主行长名尾截纯逻辑——主行文件名此前直显 node.name 仅靠 Compose 单行 Ellipsis
+    // 尾截，长名截去扩展名与同前缀异扩展名不可分（搜索命中行已有 246 保扩展名截断口径）。
+    // 此口径主行先经本函数保尾截断（复用搜索命中行同源 VaultSearch.displayHitName 二十八字），
+    // 短名与恰界原样、空回空串；完整名在预览标题与详情可查，a11y 标签仍用完整名不变。
+    fun rowDisplayName513(name: String?): String = VaultSearch.displayHitName(name)
     // B425_SECONDARY_LINE
     fun secondaryLine425(tags: List<String>, note: String): String {
         val tagText425 = VaultTags.tagOverflowSummary425(tags)

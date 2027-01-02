@@ -2340,7 +2340,8 @@ private fun VaultNodeRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                node.name,
+                // 第513批：主行长名保扩展名截断（与搜索命中行 246 同源），a11y 仍读完整名
+                VaultRowInfo.rowDisplayName513(node.name),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2354,7 +2355,8 @@ private fun VaultNodeRow(
                     // 第246批：置顶文字标记与小图钉图标并行（仅图标与文件夹图标同色易混），未置顶逐字不变
                     baseText + VaultRowInfo.pinnedSuffix(node.pinnedAt > 0L),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    // 第513批：基础行回次要文色档位（rowLineColorRole513），与主行名称分层不抢眼
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2367,7 +2369,8 @@ private fun VaultNodeRow(
                 Text(
                     secondaryText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (secondaryIsTags) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    // 第513批：标签行回主文色强调（不再与置顶图钉同 primary 色混层），备注行回次要文色（rowLineColorRole513）
+                    color = if (VaultRowInfo.rowLineColorRole513(secondaryIsTags) == "primary") MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

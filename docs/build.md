@@ -8263,3 +8263,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：视图与排序方式单选组靠 checked 互斥（group_view/group_sort 单选行为），选中行（当前）标记与勾选双信号同源（347/328）；方向行勾选仅升序加文案直报降序（378/254）不双报；视图切换滚动恢复（228）与配置变更重算列数（228 onConfigurationChanged）、序数恢复回默认（118）不变；深浅色走系统菜单 ?colorControlNormal 图标与主题文案色，工具栏排序图标 sort_icon_control_normal_24dp（378 的 view_list/view_grid 资源名无对应 drawable，代码未接线图标切换，未新增图标）。保险箱静态一致性：排序与视图状态为本地文件列表偏好（Settings/FileSortOptionsLiveData），保险箱媒体库与保险箱浏览走 VaultActivity 自有排序口径，不经本菜单，本批只改展示文案截断与状态后缀，不触排序比较器与落盘。
 
 约束遵守：未改排序比较器（名称链/类型哨兵 228/目录优先反转外）、视图类型恢复与路径专属存储语义；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch512SortViewMenuUiTest 手工核算断言。
+
+## 第513批（1.10.400 / 555）：保险箱文件列表行与网格 UI 复查修复
+
+图谱定位：graphify query 'vault browser file list row grid item name subtitle size date'（739 节点）+ explain Vault（落到 FileHashDialog 同名 Vault 枚举，按路径消歧后回保险箱浏览链路）+ query 'vault node row directory file icon badge lock grid list toggle view'（383 节点），定位 VaultBrowserScreen/VaultNodeRow（ui/vault/VaultActivity.kt）、VaultRowInfo 副行合并纯逻辑、formatSize/formatTime 行格式化与 VaultSearch 命中行截断，再回源码核对整行结构（图标、置顶图钉、主行、基础副行、标签/备注副行、多选复选框与溢出菜单）。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不新增网格视图（保险箱浏览现为单列列表，无网格切换入口可修），保险箱安全逻辑未触。
+
+问题清单与修法：
+1. 主行长文件名尾截丢扩展名（VaultNodeRow 主行 Text）：主行此前直显 node.name 仅靠 Compose 单行 Ellipsis 尾截，长名截去后缀扩展名，同前缀异扩展名（如两份备份导出包）在行内不可分；搜索命中行已有 246 保扩展名截断口径而浏览行没有，同界面两套口径。修法：新增 VaultRowInfo.rowDisplayName513 复用搜索命中行同源 VaultSearch.displayHitName 二十八字保尾截断（短名与恰界原样、空回空串），主行 Text 显截断名，a11y contentDescription 仍用完整名（A11yLabels.vaultNodeLabel 不变），预览标题与详情可查完整名。
+2. 副行三段同抢一层分辨不清（VaultNodeRow 基础行与第二段行）：基础行（大小/时间）此前用 onSurface 全强度主文色与主行名称同级，标签行用 primary 与文件夹图标/置顶图钉同色系，备注行又用 onSurface，三段同抢一层高对比，深色模式下整行糊成一片。修法：新增 VaultRowInfo.rowLineColorRole513 定档位键（标签行 primary 档、其余 onSurfaceVariant 档），界面映射为基础行与备注行回次要文色 onSurfaceVariant、标签行回主文色 onSurface 强调，与置顶图钉 primary 色拉开层级；文案与显隐口径不变，置顶后缀并入基础行同色。
+
+核查合格未改动：保险箱浏览无网格视图（VaultBrowserScreen 只有 LazyColumn 单列列表，无 viewMode 切换入口，不虚构网格问题），本批不新增视图切换大功能；行结构分工不变（图标区分目录/图片/文本/视频/其他经 fileIcon、置顶图钉加副行已置顶字 246 并行、多选时复选框替溢出行内菜单互斥 234/368）；副行口径不变（文件夹子项数、文件大小加时间，未知时间经 197 门控不显 1970 日期，标签优先于备注经 425 溢出收口）；搜索命中行口径不变（246 保尾截断名、452 路径加标签副行、计数行与标题各司其职）。深浅色走 MaterialTheme.colorScheme 语义色（primary/onSurface/onSurfaceVariant），不另定义色值。保险箱静态一致性：VaultActivity 设 FLAG_SECURE 并接入 VaultManager 会话计数，锁定经 UnlockScreen 门控卸载整树，标签/备注字段随加密索引保存、锁定后不可见，本批只改行展示截断与颜色档位，不落明文、不触导入导出与缓存清理。
+
+约束遵守：未改排序（VaultManager.listChildren 口径）、子项计数来源（113 每版本一次计算）、预览解码上限与回收（223/287）；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch513VaultListRowUiTest 手工核算断言。
