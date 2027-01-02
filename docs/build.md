@@ -8251,3 +8251,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：归档条目行名只显末段经 338 的 48 字保扩展名截断（列表布局单行省略、网格两行省略，名字 TextView 不溢出）；加密标记单源（文件行时间加大小加加密尾缀、目录行仅加密二字走 391，与锁形徽章图标并行且徽章带无障碍状态描述）；空压缩包走空状态专属文案（entryCountLine428 空回空压缩包）与通用空文件夹分开，计数非空时副标题不显空句，错误态走 412 错误区不混空态；提取入口单处（归档内隐藏 action_copy 只留 action_extract，243/502 口径不变）；深浅色走 ?textAppearanceListItemSecondary 与 ?android:textColorSecondary 主题色，创建弹窗的后缀位/密码不支持置灰/二次确认（405/409/441）与冲突弹窗副行（428）保持不变。保险箱静态一致性：归档浏览为本地文件列表路径（isArchivePath 经 ArchiveFileSystem），保险箱内归档与保险箱文件走 VaultActivity 自有预览与备份恢复链，不经本密码弹窗落明文，本批截断只缩短展示名不触密文与缓存清理。
 
 约束遵守：未改条目上限（149/50000）、解压总量与单条上限（285/307）、路径穿越拦截（212）与解码口径；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch511ArchiveBrowseUiTest 手工核算断言。
+
+## 第512批（1.10.399 / 554）：文件列表排序与视图切换弹窗 UI 复查修复
+
+图谱定位：graphify query 'sort view dialog menu sort by name size date view list grid'（290 节点）+ explain Sort（落到媒体库 sort() 同名符号，按路径消歧后回文件列表链路）+ query 'file list sort dialog radio checked ascending descending directories first'（858 节点），定位 SortViewMenu378 纯逻辑、FileSortOptions（328/254 方向与排序方式文案）、FileViewType/FileViewSortRestore（347 视图标记、118 序数恢复）与 FileListFragment.updateViewSortMenuItems 接线，再回源码核对 file_list.xml 菜单结构与三语资源串长。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（排序/视图为本地文件列表状态，保险箱自有列表不经此菜单）未触其安全逻辑。
+
+问题清单与修法：
+1. 菜单行长标题无省略挤占勾选区（FileListFragment.updateViewSortMenuItems）：视图两行、排序方式四行、方向行、文件夹优先、路径专属与搜索筛选行的标题此前直赋资源串加状态后缀，长区域化译文（如德语 Zuletzt geändert 加（当前））超宽无截断，溢出菜单行与右侧勾选区挤压重叠；378 的 ellipsizeMenuTitle378 二十八字尾截此前只有单测无生产调用。修法：新增 SortViewMenu378.menuRowTitle512 对整行（含（当前）（当前开启）（已启用）后缀）统一复用 378 二十八字尾截口径收口，十处标题赋值全走该口径；短行与恰界原样、空回空串，选中判定与点击切换语义不变。
+2. 显示隐藏文件行开关态无文案（updateShowHiddenFilesMenuItem）：该行此前仅靠勾选框分辨开关，与同溢出菜单内方向行（254 直报当前方向）、文件夹优先与路径专属（424 追加（当前开启））分工不一致，用户扫读时要逐行看勾选。修法：新增 SortViewMenu378.showHiddenFilesLabel512（开启追加（当前开启）、关闭原基础文案，与 424 同源委托），标题赋值经 menuRowTitle512 截断收口；勾选态与点击切换（setShowHiddenFiles）不变，搜索展开态显隐口径（239）不变。
+
+核查合格未改动：视图与排序方式单选组靠 checked 互斥（group_view/group_sort 单选行为），选中行（当前）标记与勾选双信号同源（347/328）；方向行勾选仅升序加文案直报降序（378/254）不双报；视图切换滚动恢复（228）与配置变更重算列数（228 onConfigurationChanged）、序数恢复回默认（118）不变；深浅色走系统菜单 ?colorControlNormal 图标与主题文案色，工具栏排序图标 sort_icon_control_normal_24dp（378 的 view_list/view_grid 资源名无对应 drawable，代码未接线图标切换，未新增图标）。保险箱静态一致性：排序与视图状态为本地文件列表偏好（Settings/FileSortOptionsLiveData），保险箱媒体库与保险箱浏览走 VaultActivity 自有排序口径，不经本菜单，本批只改展示文案截断与状态后缀，不触排序比较器与落盘。
+
+约束遵守：未改排序比较器（名称链/类型哨兵 228/目录优先反转外）、视图类型恢复与路径专属存储语义；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch512SortViewMenuUiTest 手工核算断言。
