@@ -7595,3 +7595,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 ## CI #709 修复：第477批单测编译期泛型推断与空安全报错（未升版，仍 1.10.364 / 519）
 
 根因（测试代码编译错误，非生产 bug）：用图谱 query「BmeBatch477VaultSubtreeExportTest export listFiles emptyList」定位并通读上下文确认，CI 注解 207/294/300/349/356/389/390 行的「Not enough information to infer type variable T」全部出在空集后备的裸泛型上（期望值侧有显式 emptyList<File>/emptyList<String>，但实际值侧 safe-call 链的 Elvis 后备空集无上下文可推断，与 468 批 fail 类 Elvis 推断坑同类）；322 行「Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type File?」是 restoredOut.deleteRecursively() 收尾删除未做空断言。修法只改该测试文件：裸后备空集全部显式化为 emptyList<File>/emptyList<String>/emptySet<String>（名录快照变量另加 Set<String> 声明类型），两处 nullable File 收尾删除（folderOut/restoredOut，与 312 行同类一并修）补 !!.；其余文件夹实参已有 assertNotNull 前置口径不变。全部断言口径不变、未删任何断言，生产零改动。校验：逐行核对改动处括号/类型标注完整（裸空集残留为 0）、check_architecture.py 与 git diff --check 通过；本机无 Android SDK 未本地跑单测，待 CI 复验；graphify-out 不提交。
+## 第478批 保险箱改暗码真实往返与边界守卫（1.10.365 / 520）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager changePasscode change passcode PIN VaultHeader rewrap master key」命中 VaultManager.changePasscode、VaultHeader.rewrapMasterKey/unwrapMasterKey、PasscodeChange 纯校验与 ChangePasscodeDialog 界面调用方，explain changePasscode 歧义后以路径直读 VaultManager 改密区与节流区、PasscodeChange、VaultHeader 与 UnlockThrottle，并对照第470批改密往返单测口径划清分工（470 已覆盖单文件成功往返/错旧/备份口径，本批补子树/回收站/标签/媒体库完好性与节流共享）。排查结论：未发现真 bug，生产零改动——changePasscode 顺序为节流检查 -> 长度（下限 6 位）与新旧相同纯校验（不触盘不计节流）-> unwrap 旧暗码（错计节流与解锁同计数同文件，成功清节流，不存在改密绕节流面）-> 新 salt 重包裹同一主密钥 -> writeAtomically 原子替换 vault.json，写失败旧头部完好且内存 header 不变；主密钥不变故 index.bin 与全部 blob 天然不动。
+
+新增单测 BmeBatch478ChangePasscodeGuardTest（Robolectric sdk 34，全程生产入口 init/createVault/createDirectory/ingest/move/batchEditTagsAndNote/delete/restoreFromTrash/changePasscode/lock/unlock/export 与媒体库 addToLibrary/setTags/libraryItems；组合根三项注入按 AppInitializers 同口径前置；样本字节导入前留存内存对账；全文件零裸后备空集与字面转义换行字符，导出逐文件 SHA-256 对账）：
+1. 改密后全局完好：文件夹子树、含标签/备注节点、回收站文件与媒体库 v: 登记（标题与标签）改密并锁后以新暗码解锁全部原样，旧暗码被拒且失败原因为 WRONG_PASSCODE，会话内与重解锁后导出均逐字节一致，回收站恢复后导出一致；头部新暗码能解旧暗码不能解、index.bin 逐字节不变；存储区（头/索引/blob）无样本/暗码/标题/标签/备注任何明文标记。
+2. 锁定态与错旧：锁定态改密回 NOT_UNLOCKED_OR_NO_VAULT 头部不变；错旧回 WRONG_OLD_PASSCODE 头部/索引不变、会话保持解锁、连续失败计 1 且成功后清零、候选新暗码不成为有效暗码、原暗码仍可解锁且导出一致。
+3. 长度与相同守卫：五位与空新暗码回 NEW_TOO_SHORT、新旧相同回 SAME_AS_OLD、下限常量与 isValidNew 口径与 6 位下限一致，规则拒绝零触盘零节流计数；恰六位改密放行并以六位暗码解锁成功（旧暗码被拒）。
+4. 节流共享：解锁错一次与改密错旧三次共用同一连续计数（累计 4 次），第 4 次起节流剩余大于 0、节流期改密回 TOO_MANY_ATTEMPTS 不被绕过、整轮错旧头部逐字节不变、数据未损坏。
+5. 连续两次改密：两次均成功会话保持解锁且失败清零、导出一致；锁后第一代与第二代旧暗码均被拒、第三代新暗码解锁且导出一致；存储区无任何明文标记（内容/暗码/标题/标签/备注/文件夹名）。
+
+仍未覆盖及原因：改密中途写盘失败回滚（以 vault.json.tmp 建目录阻塞原子写）需故障注入，Robolectric 沙箱 rename 语义与真机 POSIX 差异致该注入不可靠触发被拒/成功假象，本批以头部与索引逐字节不变加旧暗码仍解锁的结构性断言等价覆盖回滚语义，真实写失败注入留模拟器；节流到期后真实等待解锁属墙钟等待类时序断言（退避档位已由 UnlockThrottle 纯逻辑单测覆盖），本批只断言节流期内拒绝口径不做长等待；备份导入后改密码解锁的 renameTo 沙箱差异沿第468/470批口径由仪器化覆盖。改动范围：仅新增上述单测、版本递增至 1.10.365（520）与本记录，生产代码零改动；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
