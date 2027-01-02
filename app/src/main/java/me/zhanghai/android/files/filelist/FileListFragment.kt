@@ -1130,6 +1130,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val pickOptions = viewModel.pickOptions
         menuBinding.selectAllItem.isVisible = pickOptions == null || pickOptions.allowMultiple
+        // 第464批：全选入口在空列表时禁用显灰（纯逻辑同源），非空与已全选保持可达不变
+        menuBinding.selectAllItem.isEnabled = FileListDisplayRules.selectAllEnabled464(adapter.itemCount, pickOptions == null || pickOptions.allowMultiple)
     }
 
     private fun pickFiles(files: FileItemSet) {
@@ -1450,6 +1452,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             // 第348批：选目录标题目录名经纯逻辑钳制 24 字，避免长目录名撑长标题挤压标题钮
             bottomActionMode.title =
                 getString(R.string.file_list_select_current_directory_format, FileListDisplayRules.pickDirectoryTitleName348(name))
+            binding.bottomToolbar.contentDescription = FileListDisplayRules.pickDirectoryTitleContentDescription464(FileListDisplayRules.pickDirectoryTitleName348(name))
         } else {
             val pasteState = viewModel.pasteState
             val files = pasteState.files
@@ -1476,6 +1479,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     R.string.file_list_paste_move_title_format
                 }, files.size
             )
+            binding.bottomToolbar.contentDescription = FileListDisplayRules.pasteTitleContentDescription464(files.size)
             bottomActionMode.setMenuResource(R.menu.file_list_paste)
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             bottomActionMode.menu.findItem(R.id.action_paste)

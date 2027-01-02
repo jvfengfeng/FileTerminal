@@ -7299,3 +7299,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch463VaultSpaceVerifyUiTest：进度行三例（常规、空名占位、长名原样拼由界面省略）、取消摘要四例（零问题短句、三问题、二百五十问题、负数钳零短句）、空态文五例（全零、仅文件夹、任一文件非空回空）、汇总行与完成句与问题行回归。构造 Report 与 Issue 与 VaultVerifyProgress 已核参数表。
 版本 1.10.350 (505)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱标题仍仅解锁态内存展示不落明文，无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第464批 文件列表多选批量操作条界面 UI 复查（1.10.351 / 506）
+
+问题清单（先用 graphify query/explain 定位 FileListFragment 的 updateOverlayToolbar 与 updateBottomToolbar 与菜单资源，再逐项核）：
+1. 底栏粘贴标题无障碍缺失（FileListFragment.kt updateBottomToolbar 约1468行）：粘贴底栏标题为移动、复制或提取加裸数（多语言资源串），底栏 toolbar 本身未设 contentDescription，读屏单报动作加数字且多语言混读听不出待粘贴量；顶栏多选标题第389批已补已选语义，此处未对齐。
+2. 底栏选目录标题点选语义缺失（同函数约1451行）：选目录底栏标题含当前目录截断名（第348批24字钳制），点击导航图标即确认选择此目录，读屏只读名拼串听不出可点确认动作，且标题钮本身无可达描述。
+3. 主菜单全选入口在空列表时仍可点无反馈（updateSelectAllMenuItem 约1130行）：仅按拾取模式控显隐，空文件夹点全选无项可选、界面纹丝不动，与窄屏溢出无直接关系但属入口可达性缺口；多选条内全选在溢出菜单里、已全选时重算无害可感知，不在此收口。
+4. 其余核查无真实问题不硬改：顶栏多选条三常驻图标（剪切、复制或提取、删除）加溢出五项（压缩、打包、分享、加密、批量重命名、全选）窄屏走溢出折叠不横向挤压标题，已选计数标题单数字加第389批已选无障碍描述双通道、删除危险项第389批 error 色 tint、只读源时剪切与删除隐藏与加密隐藏按既有口径、底栏粘贴钮只读目标禁用、底栏出现时加速拨盘第357批已隐藏防40dp重叠、深浅色走材质工具栏主题色无自绘低对比、长目录名第348批已截断，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- FileListDisplayRules 新增 pasteTitleContentDescription464 纯逻辑：拼待粘贴 N 项（负数钳零）。底栏粘贴分支设底栏 toolbar contentDescription 为该口径，视觉标题资源串不变，与顶栏第389批已选口径同形态。
+- FileListDisplayRules 新增 pickDirectoryTitleContentDescription464 纯逻辑：截断名去首尾空格后拼当前目录名加点击确认语义，空名退纯确认句。选目录底栏分支以同源截断名设底栏 toolbar contentDescription，点击导航图标确认逻辑本身不变。
+- FileListDisplayRules 新增 selectAllEnabled464 纯逻辑：项数为零或负钳零、或不允许多选时回假，其余回真。updateSelectAllMenuItem 在既有显隐赋值后按该口径设 isEnabled，空列表全选显灰不可达，非空与已全选保持可达。
+- 多选与粘贴与拾取既有逻辑、删除危险色、底栏与拨盘显隐全部保留，本批不新增任何字号间距设置与持久化字段。
+
+单测新增 BmeBatch464FileListActionBarUiTest：粘贴描述四例（零、一、十二、负数钳零）、选目录描述五例（null、空、纯空白、短名、去空格）、全选可达六例（单项、多项、空表、单选模式、空加单选、负项数）、第389批已选与危险项及第348批截断长度回归。
+版本 1.10.351 (506)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱选目录走既有拾取路径不变，无新持久化字段向后兼容。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

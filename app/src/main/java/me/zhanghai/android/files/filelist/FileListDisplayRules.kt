@@ -71,6 +71,29 @@ object FileListDisplayRules {
         return "已选 " + clamped.toString()
     }
 
+    // 第464批：底栏粘贴标题无障碍纯逻辑——底栏标题（移动加数、复制加数、提取加数）为动作加裸数字，
+    // 底栏 toolbar 本身未设 contentDescription，读屏单报数字外文混读听不出待粘贴量；此口径补待粘贴语义后拼数（负数钳零），视觉标题仍由既有资源串不变。
+    fun pasteTitleContentDescription464(count: Int): String {
+        val clamped464 = count.coerceAtLeast(0)
+        return "待粘贴 " + clamped464.toString() + " 项"
+    }
+
+    // 第464批：底栏选目录标题无障碍纯逻辑——标题含当前目录截断名时读屏只读名拼串，听不出点击导航图标即确认选择此目录；
+    // 此口径在截断名后补确认语义，空名（路径无名时）退纯确认句不带孤悬分隔，名先去首尾空格。
+    fun pickDirectoryTitleContentDescription464(name: String?): String {
+        val trimmed464 = name?.trim().orEmpty()
+        return if (trimmed464.isEmpty()) "点击导航图标确认选择当前目录" else "当前目录 " + trimmed464 + "，点击导航图标确认选择"
+    }
+
+    // 第464批：全选菜单项可达口径纯逻辑——主菜单全选入口在列表为空时点之无项可选无反馈，
+    // 且拾取单选模式入口本就不可见；此口径仅列表非空且允许多选时可达，空列表恒禁用显灰，负量钳零与空等价。
+    // 注意已全选时入口仍可达（重算无害且标题数不变可感知），不在此收口防误伤既有键盘快捷全选路径。
+    fun selectAllEnabled464(itemCount: Int, allowMultiple: Boolean): Boolean {
+        val total464 = itemCount.coerceAtLeast(0)
+        if (!allowMultiple) return false
+        return total464 > 0
+    }
+
     // 第389批：删除危险项纯逻辑——单项菜单与多选栏删除项图标是否走危险色由动作等值判定，
     // 供调用方在渲染删除项图标时取主题 error 色 tint，其余动作恒普通色不变。
     fun isDangerousAction389(actionId: Int, deleteActionId: Int): Boolean = actionId == deleteActionId
