@@ -1237,7 +1237,7 @@ private fun PlayerRoot(
                             longPressController.onBaseSpeedChanged(speed)
                             longPressController.onPress()
                             longPressBoosting = true
-                            hint = "加速中 " + speedLabel(longPressController.effectiveSpeed) + "x"
+                            hint = PlaybackSpeed.boostHint526(speed, longPressController.effectiveSpeed).ifEmpty { null }
                             player.setPlaybackSpeed(longPressController.effectiveSpeed)
                             }
                         },
@@ -1554,7 +1554,7 @@ private fun PlayerRoot(
                             TextButton(onClick = {
                                 openMenu366 = PlayerControlLayout.MENU_SPEED366
                                 touch()
-                            }) {
+                            }, modifier = Modifier.semantics { stateDescription = PlaybackSpeed.buttonStateDescription526(speed, longPressBoosting) }) {
                                 Text(
                                     // 第242批：加速中的倍速只由中央提示显示，底栏按钮仅显原倍速避免同值双显
                                     PlaybackSpeed.buttonText(speed, longPressBoosting),

@@ -8420,3 +8420,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：搜索框清除钮显隐（375）、标签芯片清钮恒「清空」与排序菜单恒不拼勾（254）、筛选激活隐藏专区（257：hasActiveFilter 与过滤同源）、分组行已选标记与计数（408）、新建分组内联错误（408）、长提示与标题拼装（334）、扫描进度/取消/重扫与已选计数（410/458）、统计行与分组筛选提示及失效清除（451）、空状态（517）均不变；候选行 fixed 高度加标题行数设置已三项同源（行高、标题行数、标题/副行字号均为既有可调项，本批不新增字号/间距微调设置项）。保险箱静态联动一致：分组弹窗保险箱作用域 SecureOn（193）不变，筛选标签/状态在锁定态由上层作用域守卫不变，本批不触明文落盘。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；仅改确认钮可用性与读屏描述，不改扫描、勾选集合与 setGroupItems/addToLibrary 本体。新增 BmeBatch525MediaFilterGroupUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第526批（1.10.413 / 568）：视频播放器倍速与画质选择弹窗 UI 复查修复
+
+图谱定位：graphify query 'video player playback speed quality selection dialog speed track'（177 节点）+ explain PlaybackSpeed（9 连接）+ query 'video quality resolution bitrate track selection player menu quality'（92 节点），定位 PlaybackSpeed 纯逻辑（242 底栏文案、340 后缀勾、431 行首勾、394 菜单选中态与单行省略）、LongPressSpeed 长按控制器与 PlayerActivity 倍速菜单接线（366 六菜单互斥），再回源码核对长按加速中底栏钮读屏与原速>=2.0 时中央提示文案。画质面核查：MediaTracks 仅音轨/字幕轨（视频轨只作小窗/音频封面门控 hasVideoTrack），工程为本地/保险箱单文件播放、无清晰度/码率选择面，本批不虚构新增画质弹窗。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不与 242/329/340/366/385/394/431/465/518 重复。
+
+问题清单与修法：
+1. 原速>=2.0 时长按中央提示误报加速中同值双显（PlayerActivity 长按手势 onLongPress）：长按加速档为 max(原速,2.0)，原速已为 2.0/3.0 时按下并未提速，旧口径仍置 hint 为「加速中 2.0x/3.0x」，与底栏倍速钮同值（242 已收口的底栏加速期不双报）再次双显且误报加速事实；松开 clears 还靠 startsWith(加速中)  guessing。修法：新增 PlaybackSpeed.boostHint526（仅真实提速时回「加速中 2.0x」，未提速回空串），长按块改 hint = boostHint526(...).ifEmpty { null }；提速档、恢复口径、拖动滑杆禁长按（274）不变。
+2. 底栏倍速钮无读屏选中/激活态（PlayerActivity 底栏倍速 TextButton）：当前倍速仅靠钮面文字（1.0 显「倍速」二字），读屏听不到当前原速值，长按加速激活态亦无信号，与同行字幕钮 465（stateDescription 已选中/未选中）、倍速菜单项 394（已选中/未选中）分叉。修法：新增 PlaybackSpeed.buttonStateDescription526（带当前原速，如「1.0x（正常）」「1.5x，加速中」，非有限回退 1.0），底栏钮接 Modifier.semantics stateDescription；钮面文案、菜单行首勾（431）与点击切换本体不变。
+
+核查合格未改动：倍速菜单行首勾与 1.0 注记（431，340 后缀勾旧函数仅回归保留）、菜单选中态与单行省略（394）、六菜单互斥（366）、轨道行首勾与中段省略（366/518）、关闭字幕行（385）、无轨恒可开（385）、字幕钮读屏（465）、底栏加速期显原速（242）、画面比例四档（VideoAspect）均不变；无独立画质弹窗可修面（见上），本批不新增大功能与字号/间距微调设置项。保险箱静态联动：倍速键与长按加速为会话级属性、切集不改倍速，保险箱视频 FLAG_SECURE 与画质无关面不变，本批不触明文落盘。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；仅改中央提示显隐与钮读屏描述，不改倍速记忆键、恢复钳制与播放器套用本体。新增 BmeBatch526PlayerSpeedQualityUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

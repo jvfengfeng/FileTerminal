@@ -43,6 +43,17 @@ object PlaybackSpeed {
         return if (selected) "✓ " + label else label
     }
 
+    // 第526批：长按加速中央提示文案纯逻辑——原速已达加速档（>=2.0）时长按不再提速，旧口径仍报加速中同值与底栏原速双显且误报；
+    // 此口径仅真实提速时回加速中文案（effective 2.0），未提速回空串不占中央位（长按手势本体与恢复口径不变）。
+    fun boostHint526(baseSpeed: Float, effectiveSpeed: Float): String =
+        if (LongPressSpeed.isBoosting(baseSpeed)) "加速中 " + formatSpeedLabel(effectiveSpeed) + "x" else ""
+    // 第526批：底栏倍速钮无障碍状态描述纯逻辑——当前倍速仅靠按钮文字、长按加速激活态无读屏信号（与字幕钮 465 同口径）；
+    // 此口径带当前原速与加速中状态（原速 1.0 显示正常），非当前/未加速逐字回当前倍速口径。
+    fun buttonStateDescription526(baseSpeed: Float, boosting: Boolean): String {
+        val base526 = if (baseSpeed.isFinite()) baseSpeed else DEFAULT_SPEED
+        val label526 = if (base526 == 1.0f) "1.0x（正常）" else formatSpeedLabel(base526) + "x"
+        return label526 + if (boosting) "，加速中" else ""
+    }
     fun buttonText(baseSpeed: Float, boosting: Boolean): String {
         val base = if (baseSpeed.isFinite()) baseSpeed else DEFAULT_SPEED
         return if (base == 1.0f) "倍速" else formatSpeedLabel(base) + "x"
