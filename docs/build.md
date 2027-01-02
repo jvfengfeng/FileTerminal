@@ -7567,3 +7567,8 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 ## CI #704 修复：第475批同名移动断言因测试夹具取错节点 id（未升版，仍 1.10.363 / 518）
 
 根因（测试夹具取错 id，非生产 bug）：用图谱 query「VaultManager move same name conflict uniqueName moveMany VaultMoveDialog」定位并通读源码确认，生产既定语义是同名移动自动编号且界面有反馈——VaultManager.move 第1031行在目标重名时以 uniqueName 编号后移动、moveMany 第1085行逐个编号，VaultMoveDialog 以 moveMany 结果区分 failed/skipped/成功文案，故“不覆盖丢数据、无反馈吞操作”均不成立。本机无 Android SDK 以源码与夹具静态推理确证失败链：第475批 importRootFile 用 single 按名取新导入节点 id，两次同名导入（同名第二份实际已自动编号）使其语义不符而取到/锁定错误节点——其中 movingId 实际指向已在目标目录的第一份文件，再次 move 到同一目标命中“已在当前父目录”守卫返回 false，于是断言「同名移动应成功（自动编号）」在移动入口处失败。修法仅改该测试文件：importRootFile 的返回值改为按同名根节点 lastModified 取最新（第二次同名导入节点），并在同名测试里补 movingId != existingId 的独立性断言与字节对账交换后的导入顺序说明；生产 VaultManager 零改动，全部原断言（自动编号、两份不覆盖、导出逐字节、目标目录并存）保留。校验：check_architecture.py 与 git diff --check 通过；机械自检零字面转义换行、双引号成对；本机无 Android SDK 未本地跑单测，待 CI 复验；graphify-out 不提交。
+
+
+## CI #706 修复：第476批同名导入按列表顺序取到第一份节点（未升版，仍 1.10.363 / 518）
+
+根因（测试夹具取错 id，非生产 bug）：用图谱 query「BmeBatch476VaultCreateIngestConflictTest importRootFile listAllNodes single name ingest uniqueName」定位并通读确认，生产 ingest 同名自动编号语义无误（提交阶段 uniqueName 与 475 批已验同口径），失败仅在测试取节点写法：第476批 importRootFile 以 listAllNodes 列表顺序 last 按名取节点，活动列表排序后最后一位恰是第一份（原名）节点，第二次导入返回第一份的 id，断言「同名第二次导入应自动编号」遂把第一份名字读成 dup476.txt 而非 dup476 (1).txt（与 475 批 CI #704 的 single 按名取空/取错同类）。修法只改测试：476 与 474 两批的 importRootFile 改为导入前记录 id 差集、导入后在差集内按 lastModified 取最新节点（比按名更稳，同名编号场景 id 差集恒为新节点），475 批已是按 lastModified 取根级同名最新节点的等价稳妥写法保持不变；排查 474 至 476 其余按名 single/first 写法均为唯一名或显式排除旧 id（如新文件夹按名且 id 不等于旧文件夹、编号名单例），无同类同名歧义。全部断言口径不变（第二次编号 (1)、两份内容各自逐字节一致、blob 独立、renamedNames 预检编号被尊重），生产 VaultManager 零改动。校验：check_architecture.py 与 git diff --check 通过；机械自检零字面转义换行、双引号成对；本机无 Android SDK 未本地跑单测，待 CI 复验；graphify-out 不提交。

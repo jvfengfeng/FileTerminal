@@ -99,12 +99,13 @@ class BmeBatch476VaultCreateIngestConflictTest {
         val src = File(srcRoot(), name)
         src.writeBytes(bytes)
         assertArrayEquals("导入前基线-" + name, bytes, src.readBytes())
+        val beforeIds = VaultManager.listAllNodes().map { it.id }.toSet()
         try {
             val res = VaultManager.ingest(listOf(src))
             assertTrue("导入应成功: 实际failed=" + res.failed.toString() + " imported=" + res.imported, res.failed.isEmpty() && res.imported == 1)
             assertFalse("导入后源应已被移动删除", src.exists())
         } finally { src.delete() }
-        return VaultManager.listAllNodes().last { it.name == name }.id
+        return VaultManager.listAllNodes().filter { it.id !in beforeIds }.maxByOrNull { it.lastModified }!!.id
     }
 
     private fun createFolder(parentId: String?, name: String): String {
