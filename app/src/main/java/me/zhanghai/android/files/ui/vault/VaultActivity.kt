@@ -98,6 +98,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
@@ -927,10 +929,12 @@ private fun VaultBrowserScreen(
                                 DropdownMenuItem(text = { Text("常用目录收藏") }, leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null) }, onClick = { backupMenuOpen = false; showVaultFavorites = true })
                                 DropdownMenuItem(
                                     text = { Text("导出加密备份") },
+                                    leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
                                     onClick = { backupMenuOpen = false; showBackupConfirm = true }
                                 )
                                 DropdownMenuItem(
                                     text = { Text("导入加密备份") },
+                                    leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                                     onClick = { backupMenuOpen = false; importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
                                 )
                             }
@@ -2082,7 +2086,7 @@ private fun VaultBrowserScreen(
         AlertDialog(
             onDismissRequest = { showBackupConfirm = false },
             title = { Text("导出加密备份") },
-            text = { Text("将把保险箱头部、加密索引与全部密文原样打包为加密备份 zip 存到 Download。备份仍由原暗码保护，请妥善保管；请勿把暗码与备份文件放在一起。") },
+            text = { Text(VaultBackupRules.exportConfirmBodyText597(VaultManager.stats()?.fileCount ?: 0, VaultManager.stats()?.ciphertextBytes ?: 0L)) },
             confirmButton = {
                 TextButton(onClick = { showBackupConfirm = false; startBackupExport() }) { Text("开始导出") }
             },
@@ -2166,7 +2170,7 @@ private fun VaultBrowserScreen(
         AlertDialog(
             onDismissRequest = { showRollbackDeleteConfirm = false; rollbackDirForDelete = null },
             title = { Text("删除回滚副本") },
-            text = { Text("删除将永久移除导入前的原保险箱回滚副本（${dir?.name ?: ""}），无法恢复。确定要删除吗？") },
+            text = { Text(VaultBackupRules.rollbackDeleteBodyText597()) },
             confirmButton = {
                 TextButton(onClick = {
                     showRollbackDeleteConfirm = false

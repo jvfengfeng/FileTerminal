@@ -9105,3 +9105,14 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 根因与修法【已修-条件 remember 槽位错乱】：MediaLibraryActivity 第 598–599 行原为 if 判空后条件调用 remember（selectedGroupId 或 selectedSmartKind 为空时不调用），进入或退出详情切分支时 Compose 槽位表计数变化，属 Compose 规则禁止的条件 remember，编译或运行期必红，与 CI #830 失败吻合。改无条件 remember：两处 remember 恒调用、以空值键分支在闭包内回 null；下游 detailTopBarTitleText595 对 gid 与 sk 皆空恒回基底库名、对组名为空回基底库名，行为与 595 口径逐字不变（总览回库名两档、详情回组名短标题、空名回基底）。
 
 仅改 MediaLibraryActivity 两处 remember 形态，升版至 1.10.483（638）；不新增功能面、不删入口、暗码下限与节流保留、不新增网络权限、保险箱不落明文、数据向后兼容。只在 BME 改，未动 master，未 commit 与 push。本地 Gradle daemon 无法启动未能跑单测，待 CI #831 复验本次修复；架构检查与 git diff --check 通过（见交付汇报）。
+
+## 第597批（1.10.484 / 639）：修保险箱备份导出与恢复界面 UI
+
+图谱定位：graphify query 'vault backup export restore import Backup VaultActivity backup dialog settings'（259 节点：VaultBackupRules/VaultActivity/BackupImportPreview）+ explain VaultActivity（15 连接），再回源码逐行核对溢出菜单十行、导出确认/忙碌/导入确认/回滚删除四弹窗与 VaultVerifyDialog。先查 git log 与 docs/build.md 避重复：第573批预览、580 解锁、563 导入冲突、569 自动锁定、594/595 顶栏均已收口；备份面 256/341/437/508/544 已收口，本批只补导出确认事前、溢出菜单图标、回滚删除正文三处真实面。
+
+问题清单（位置+问题，逐项核对）：
+1. 【真实，已修-导出确认无事前计数且保管提醒同义双报】VaultActivity 导出确认正文仅泛述打包三件，「请妥善保管」与后半句同义连写，用户点开始导出才在完成提示看到真实条目数与大小，事前无法核对这份备份。修法：新增 VaultBackupRules.exportConfirmBodyText597（密文条目数负钳零、内容大小同 508 格式），导出确认同源取 VaultManager.stats 的 fileCount 与 ciphertextBytes 拼入；保管提醒收为单句「请勿与暗码同处保管」。仅统计计数与字节数，不读节点明文标题、不落盘。
+2. 【真实，已修-溢出菜单备份两行无图标与同菜单分工不一致】VaultActivity 更多菜单中修改暗码等六行均有 leadingIcon，导出/导入加密备份两行无图标，扫读该两行动作辨识弱于其余。修法：两行补 Icons.Filled.FileDownload/FileUpload（已补 import，与媒体库导出/导入备份同图标口径），行文本与点击链逐字不变。
+3. 【真实，已修-删除回滚副本正文直拼机器目录名】VaultActivity 删除回滚副本确认正文直拼 dir.name 得到「（vault.rollback.加时间戳）」，长串挤占窄屏且读屏只听机器名。修法：新增 VaultBackupRules.rollbackDeleteBodyText597 只报业务语义与不可恢复性，内部目录名不进正文；删除校验 VaultManager.deleteRollbackCopy 的 vault.rollback. 前缀守卫不变。
+
+核查合格未改动：busy 对话框（544 整句读屏与 382 进度清零）、导入确认正文（544 整句、437 时间行守卫、508 大小行与危险色）、完成/取消/失败透出（508 完成句、437 三任务取消句、341 的 120 字钳制）、完整性校验对话框（247 单取消钮、290 问题行截断）均不变；导出完成提示的 Download 前缀与事前段分工（事前不报文件名，是与完成句的明确分工不是重复）。保险箱静态联动：本批只补文案拼装与菜单图标，不改校验/导入/导出逻辑、不改密文落盘；导出事前统计走 stats 同源（仅计数与密文字节），锁定态 VaultBrowserScreen 不渲染故不触发取数，暗码下限与节流保留，不新增网络权限，数据向后兼容；备份内容仍全密文不显明文标题。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch597VaultBackupUiTest 手工核算断言（五档计数大小、去重断言、回滚正文、508/437/341/544 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。

@@ -327,6 +327,33 @@ object VaultBackupRules {
     // 密文条目数量级与总大小，无法在覆盖前核对「这份备份对不对」。口径：时间与文件数非正沿用
     // 437 守卫回空行；blob 条目数与总大小从 manifest 同源派生（b/ 前缀计数、清单 size 求和非负钳），
     // 拼成第二行「密文条目 N 个，内容总大小 X。」清单为空则只显时间文件行不显此行。
+    // 第597批：导出确认事前段纯逻辑——旧确认正文仅泛述打包三件与保管提醒（且「请妥善保管」与后半句同义双报），
+    // 用户点了开始导出才在完成提示看到真实条目数与大小，事前无法核对这份备份对不对、空间够不够；
+    // 此口径事前报密文条目数（快照 b 目录 .bin 计数的调用方实数，负钳零）与内容总大小（manifest 同源清单总和），
+    // 保管提醒收为单句「备份仍由原暗码保护：请勿与暗码同处保管」去同义重复；条目为零时仍报实数零不虚构。
+    // 仅统计计数与字节数，不读节点明文标题、不落盘；与 508 完成句（Download/前缀加计数大小）分工，437 旧句不变。
+    fun exportConfirmBodyText597(blobCount: Int, contentBytes: Long): String {
+        val count597 = blobCount.coerceAtLeast(0)
+        val size597 = if (contentBytes <= 0L) "0 B" else if (contentBytes < 1024L) contentBytes.toString() + " B" else {
+            val units597 = listOf("KB", "MB", "GB", "TB")
+            var v597 = contentBytes.toDouble()
+            var unit597 = "B"
+            for (u597 in units597) {
+                if (v597 < 1024.0) break
+                v597 /= 1024.0
+                unit597 = u597
+            }
+            String.format(Locale.ROOT, "%.1f %s", v597, unit597)
+        }
+        return "将把保险箱头部、加密索引与全部密文（" + count597 + " 个密文条目，内容共 " + size597 + "）原样打包为加密备份 zip 存到 Download。备份仍由原暗码保护：请勿与暗码同处保管。"
+    }
+
+    // 第597批：删除回滚副本确认正文纯逻辑——旧正文直拼 dir.name 得到「（vault.rollback.加时间戳）」，
+    // 时间戳长串挤占窄屏弹窗且读屏只听机器目录名；此口径只报业务语义与不可恢复性（副本名为内部标识不予展示，
+    // 与 544 源名不显口径一致），目录实名仅由调用方内部持有供删除校验（VaultManager.deleteRollbackCopy 前缀守卫不变）。
+    fun rollbackDeleteBodyText597(): String =
+        "删除将永久移除导入前的原保险箱回滚副本，无法恢复。确定要删除吗？"
+
     fun importConfirmSizeLine508(files: List<EntryInfo>?): String {
         if (files.isNullOrEmpty()) return ""
         val blobCount508 = files.count { it.path.startsWith(BLOBS_PREFIX) }
