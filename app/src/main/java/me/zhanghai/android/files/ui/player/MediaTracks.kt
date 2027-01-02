@@ -97,6 +97,26 @@ object MediaTracks {
     fun externalMenuText366(mode: Int): String =
         if (SubtitleSourceMode.isExternalActive(mode)) "\u2713 \u5916\u6302\u5b57\u5e55" else "\u5916\u6302\u5b57\u5e55"
 
+    // 第518批：轨道菜单行长名中段省略纯逻辑——菜单行 Text 单行尾截（Ellipsis）对长轨名
+    // （语言·标签·声道·角色·来源）只显开头，长标签与尾部声道/角色全截不可见，同语言多轨难分辨；
+    // 此口径超限中段省略保首尾（与面包屑 373 行同界：上限 28 字，含省略号共 24 字内容区，
+    // 行首勾由 menuText366 外加不计入截断），短名原样与 366 逐字一致。
+    fun menuText518(track: TrackInfo, fallbackIndex: Int, checked: Boolean): String {
+        val base518 = menuText366(track, fallbackIndex, checked)
+        val prefix518 = if (checked) "✓ " else ""
+        val body518 = if (checked) base518.removePrefix("✓ ") else base518
+        val capped518 = if (body518.length <= 24) body518 else {
+            val head518 = 11
+            val tail518 = 12
+            body518.take(head518) + "…" + body518.takeLast(tail518)
+        }
+        return prefix518 + capped518
+    }
+
+    // 第518批：选轨中央反馈同源行首勾纯逻辑——applyAudioTrackSelection 的 hint 仍走
+    // 329 后缀勾 menuItemText（长名时勾在尾被中央提示单行截断不可见），与菜单行 366 行首勾分叉；
+    // 此口径改走 menuText518 同源（勾恒行首、长名中段省略），短名与菜单行逐字一致。
+    fun selectionHint518(track: TrackInfo): String = menuText518(track, track.trackIndex, true)
     // 第385批：关闭字幕行文案纯逻辑——外挂模式只关内嵌、其余关全部与现有调用方同源；模式为 NONE 时标行首勾与三路轨行同口径，免逐行看勾推断（此前关闭行无选中标记与列表混显）。
     fun closeMenuText385(mode: Int): String {
         val base = if (SubtitleSourceMode.isExternalActive(mode)) "关闭内嵌字幕（外挂继续）" else "关闭字幕"

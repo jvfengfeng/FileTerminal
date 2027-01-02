@@ -8324,3 +8324,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：继续/最近添加专区在筛选态整体隐藏（257）、智能分组空入口不显、空分组详情「添加内容」入口与 EmptyHint 指引、两扫描弹窗空候选与取消/重新扫描（410/458）口径不变；深浅色走 onSurfaceVariant 语义色，EmptyHint 长句允许多行不截断。保险箱静态一致性：本批文案均以 scope/原始计数为入参，锁定时根已退出且 v: 标题不进文案；不新增网络权限，不触作用域隔离与落盘口径。旧断言 273/434 的空引号串在旧函数保留不变，本批不改旧预期。
 
 约束遵守：未改筛选基集、去重口径与弹窗保存逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch517MediaEmptyStateUiTest 手工核算断言。
+
+## 第518批（1.10.405 / 560）：视频播放器字幕与音轨选择弹窗 UI 复查修复
+
+图谱定位：graphify query 'video player subtitle track audio track selection dialog language label'（165 节点）+ explain PlayerActivity（23 连接）+ query 'subtitle audio track list dialog checked selected track name empty'（179 节点），定位 PlayerActivity 轨道下拉菜单（钮文案 431、行文案 366、关闭行 385、有效勾 329）与 MediaTracks.describe/menuText366 纯逻辑，再回源码核对菜单行单行尾截（Ellipsis）、选轨 hint 接线与深浅色语义色。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（保险箱视频走同一播放器与轨道菜单、锁定时控件不可达）未触其安全逻辑。
+
+问题清单与修法：
+1. 轨道菜单长轨名单行尾截丢尾部信息（PlayerActivity 轨道 DropdownMenu 音轨/内嵌行 Text）：行文案为「语言 · 标签 · 声道 · 角色 · 来源」拼串且 maxLines=1 尾截，长标签时只显开头，尾部声道（6 声道）与角色（强制/解说）全截不可见，同语言多轨仅靠开头难分辨；366 行首勾已防勾被截但正文尾信息仍丢。修法：新增 MediaTracks.menuText518（内容区上限 24 字、超限中段省略首 11 加省略号加尾 12，与面包屑 373 同界，行首勾外加不计入截断），音轨与内嵌行接线该口径；短名与 366 逐字一致，外挂行与关闭行短文案不变。
+2. 选轨中央反馈仍走已废弃后缀勾口径（PlayerActivity.applyAudioTrackSelection hint）：反馈走 329 的 menuItemText 后缀「  ✓」，长轨名时中央提示单行截断先丢尾部勾，与菜单行 366 行首勾分叉，选完看不出已选中哪条。修法：新增 selectionHint518 走 menuText518 同源（勾恒行首、长名中段省略保尾），applyAudioTrackSelection 接线；329 旧函数保留供回归（其断言逐字不变），短名反馈与菜单已选行逐字一致。
+
+核查合格未改动：菜单互斥（366 六菜单同一时刻至多一展开）、行首勾与内嵌来源后缀（366）、关闭行勾与外挂行（385）、轨道钮提示（431：字幕语言/外挂字幕/音轨语言/轨道）、无轨提示行与钮恒可开（385）、音字幕开关读屏态（465）均已同源收口，本批不重复；深浅色走播放器深底蓝灰选中色与浅灰未选色语义分层，菜单走 Material 下拉默认色。保险箱静态一致性：轨道菜单为本地与保险箱视频共用播放器入口，保险箱视频不扫描明文字幕而内嵌轨经二进制透传，文案仅含语言/标签/声道元数据；本批不新增网络权限，不触 VaultDataSource 与会话锁口径。
+
+约束遵守：未改选轨 override、外挂互斥与切集复位逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch518PlayerTrackDialogUiTest 手工核算断言。
