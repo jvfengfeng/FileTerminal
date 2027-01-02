@@ -7403,3 +7403,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 修法：全程持有同一个底层 FileOutputStream(tmpZip)，ZipOutputStream 包它，写完 finish/flush 后对该流 flush+fd.sync 再 close，异常路径关流防句柄泄漏（tmpOut nullable 声明提升到 try 外、catch 关流）；取消检查与 rename 逻辑不变。
 同类排查：全仓 grep fd.sync 与写完后重开截断写法——其余各处（writeAtomically、MediaLibrary 两处、TrashStore、MangaBooks 缓存、exportFileLocked）均为打开即写、同一流内 flush+sync 后关闭，无此截断写法；仅 exportEncryptedBackup 一处已修。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机 JDK 已复现旧写法截断并验证新写法保长；Android 单测待 CI 复验。
+
+## CI #687 修复：备份导出 fd.sync 改 best-effort（未升版，仍 1.10.355 / 510）
+
+根因：CI #686 持流修复后，exportEncryptedBackup 的 tmpOut.fd.sync() 在 Robolectric 影子文件系统抛 SyncFailedException，被外层 catch 归为「导出备份失败：sync failed」整体失败——内容已完整写入 tmpZip 却因刷盘增强失败而判无效。先用 graphify query 定位导出函数与 TrashStore，先例为 TrashStore.writeMeta 的 try{ out.fd.sync() }catch{ 部分文件系统不支持 sync，忽略 }（TrashStore.kt L78）。
+修法：exportEncryptedBackup 中 fd.sync() 改 runCatching 包裹 best-effort，注释说明 flush+close 已保证内容完整、sync 仅刷盘增强；其余逻辑与测试断言不变，未改测试。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；Android 单测待 CI 复验。

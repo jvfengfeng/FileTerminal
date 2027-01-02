@@ -1987,7 +1987,10 @@ object VaultManager : ContentStore, VaultMetadataCipher {
                 zip.flush()
             }
             tmpOut!!.flush()
-            tmpOut!!.fd.sync()
+            // CI #687：fd.sync() 改 best-effort——Robolectric 影子文件系统对 sync 抛 SyncFailedException，
+            // 部分真机文件系统同样不支持；仓内先例 TrashStore.writeMeta 同口径忽略。flush+close 已保证
+            // 内容完整落盘，sync 仅为刷盘增强，不应把导出判为失败。
+            runCatching { tmpOut!!.fd.sync() }
             tmpOut!!.close()
             tmpOut = null
             if (isCancelled()) {
