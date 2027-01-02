@@ -8,10 +8,13 @@ import java.util.Locale
 object VideoSubtitles {
     const val EXT_SRT = "srt"
     const val EXT_VTT = "vtt"
+    // 第497批：同名歌词文件 .lrc 一并匹配（此前音频同名 .lrc 不在候选内，歌词提示与搜索解析皆漏检）；
+    // .lrc 非 Media3 字幕配置格式，调用方只把它用于歌词搜索解析，不给 Media3 加字幕轨（见 PlayerActivity 接线）。
+    const val EXT_LRC = "lrc"
     const val MIME_SRT = "application/x-subrip"
     const val MIME_VTT = "text/vtt"
 
-    private val SUPPORTED = setOf(EXT_SRT, EXT_VTT)
+    private val SUPPORTED = setOf(EXT_SRT, EXT_VTT, EXT_LRC)
 
     fun isSupportedExtension(fileName: String): Boolean = extensionOf(fileName) in SUPPORTED
 
@@ -30,6 +33,7 @@ object VideoSubtitles {
     fun mimeTypeFor(fileName: String): String? = when (extensionOf(fileName)) {
         EXT_SRT -> MIME_SRT
         EXT_VTT -> MIME_VTT
+        EXT_LRC -> "text/plain"
         else -> null
     }
 

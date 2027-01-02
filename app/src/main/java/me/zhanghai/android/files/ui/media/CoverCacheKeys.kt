@@ -58,6 +58,12 @@ object CoverCacheKeys {
     fun isFingerprinted(body: String): Boolean = body.startsWith(FINGERPRINT_PREFIX)
     fun customKey(key: String, type: String): String = autoKey(key, type) + CUSTOM_SUFFIX
 
+    // 第497批：刷新封面清除口径纯逻辑对账——裸键无指纹时只清裸键；指纹非空时同清指纹键与裸键，
+    // 与 MediaThumbnails.refresh 的前缀清理（排除自定义变体）同口径，自定义键永不清。
+    fun keysToInvalidateOnRefresh497(key: String, type: String, fingerprint: String): List<String> =
+        if (fingerprint.isEmpty()) keysToInvalidateOnRefresh(key, type)
+        else listOf(autoKey(key, type, fingerprint), autoKey(key, type))
+
     /** 刷新封面时应清除的缓存键：仅自动封面键。 */
     fun keysToInvalidateOnRefresh(key: String, type: String): List<String> = listOf(autoKey(key, type))
 

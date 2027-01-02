@@ -115,6 +115,19 @@ object VideoQueue {
 
     fun prevIndex(currentIndex: Int, size: Int): Int = nextIndex(currentIndex, size, -1)
 
+    // 第497批：随机模式下一首纯逻辑——从除当前集外的候选下标中按种子确定性选一（不重复当前、空表与单集回 -1）。
+    // 种子由调用方以当前毫秒或计数传入，本函数不取系统随机便于单测复算；候选顺序按原下标升序，
+    // 选中下标为候选表第 (种子 mod 候选数) 项（种子负数先钳非负），与顺序 nextIndex 口径并存不替代。
+    fun shuffledNextIndex(currentIndex: Int, size: Int, seed: Long): Int {
+        if (size <= 1) return -1
+        val cur497 = clampIndex(currentIndex, size)
+        if (cur497 < 0) return -1
+        val candidates497 = (0 until size).filter { it != cur497 }
+        if (candidates497.isEmpty()) return -1
+        val pick497 = (seed.coerceAtLeast(0L) % candidates497.size.toLong()).toInt()
+        return candidates497[pick497]
+    }
+
     /** 第133批：模式切换回退口径——effectiveMode 冲突时循环优先（既有规则不变），此处集中供 UI 回退校验复用。 */
     fun normalizedMode(autoNext: Boolean, loopOne: Boolean): VideoPlayMode = VideoAutoNext.effectiveMode(autoNext, loopOne)
 

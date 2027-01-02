@@ -375,7 +375,10 @@ private fun PlayerRoot(
             // Media3 1.3.1 的 MediaItem.Builder 无 addSubtitleConfiguration，字幕配置经 setSubtitleConfigurations(List) 一次设置
             val orderedSubs = VideoSubtitles.orderedCandidates(id, subtitleByVideo[id].orEmpty().map { it.substringAfterLast('/') }, false, currentSubtitleLanguagePreference())
             val defaultSubPath = orderedSubs.firstOrNull()?.let { name -> subtitleByVideo[id].orEmpty().firstOrNull { it.substringAfterLast('/') == name } }
-            val subtitleConfigs = subtitleByVideo[id].orEmpty().map { subPath ->
+            // 第497批：.lrc 同名歌词只供歌词搜索解析（loadExternalSubtitleCues 另路读取），不进 Media3 字幕轨配置。
+            val subtitleConfigs = subtitleByVideo[id].orEmpty().filter { subPath497 ->
+                !subPath497.lowercase(java.util.Locale.ROOT).endsWith(".lrc")
+            }.map { subPath ->
                 val subName = subPath.substringAfterLast('/')
                 val lang = VideoSubtitles.languageOf(id, subName)
                 val mime = VideoSubtitles.mimeTypeFor(subName) ?: MimeTypes.TEXT_VTT
@@ -1757,7 +1760,7 @@ private fun PlayerRoot(
         AlertDialog(
             onDismissRequest = { subtitlePromptVideo = null },
             title = { Text("发现同名字幕") },
-            text = { Text("同目录发现 " + candidates.size + " 个同名字幕文件（.srt/.vtt），是否加载？\n\n" + candidates.joinToString("\n") { it.substringAfterLast('/') }) },
+            text = { Text("同目录发现 " + candidates.size + " 个同名字幕或歌词文件（.srt/.vtt/.lrc），是否加载？\n\n" + candidates.joinToString("\n") { it.substringAfterLast('/') }) },
             confirmButton = {
                 TextButton(onClick = {
                     subtitlePromptVideo = null

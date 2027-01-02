@@ -8016,3 +8016,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 7. 真实原子移动对账：手工核算移动后源删目标留、大小写不敏感冲突判定。
 
 仍未覆盖及原因：FileJobService 驱动的 Job 全链路、冲突弹窗真机交互与跨卷回退需模拟器，本批以生产入口加纯逻辑加真实文件搬运对账互补；本批只在 copyOrMove 增加半成品清理与汇总回调判定、migrateLocalKey 补大小写标记，不改冲突动作、原子移动与落盘格式，向后兼容。改动范围：FileJobs.kt（copyOrMove 半成品清理三处、两处汇总改走新判定）、FileJobSpaceRules.kt（shouldDeletePartialTarget/batchSkippedSummary/shouldShowSkippedSummary）、MediaLibrary.kt（onlyCaseChange496 标记）、新增单测、版本递增至 1.10.383（538）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第497批 音频播放队列与歌词封面联动一致性复查（1.10.384 / 539）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「audio queue playlist VideoQueue AudioPlaybackGuard loop shuffle lyrics cover」（257 节点）命中 VideoQueue、AudioPlaybackGuard、VideoLoop 三态 VideoPlayMode {OFF, AUTO_NEXT, LOOP_ONE} 与 VideoAutoNext.effectiveMode/shouldAdvanceOnEnded、CoverCacheKeys、既有 BmeBatch465AudioCoverLyricsUiTest；explain VideoQueue（20 连接，含 removeAt/moveBy/nextIndex/dedup/restoredStart）。通读 VideoQueue.kt、VideoLoop.kt、AudioPlaybackGuard.kt、CoverCacheKeys.kt、VideoSubtitles.kt、SubtitleTextCodec.kt、PlayerActivity 的队列增删、字幕候选扫描（subtitleByVideo）与 SubtitleConfiguration 构建、STATE_ENDED 与 onMediaItemTransition 连播、loadExternalSubtitleCues 搜索解析、MediaThumbnails.refresh/invalidate 前缀清理、MediaLibrary.migrateLocalKey 与 purgeVaultKeys，并与第55/133/152/168/224/242/288/300/310/320/465/494批结论对账。
+
+排查清单（位置+问题，逐项核对九面）：
+1. 同名歌词 .lrc 不匹配（真 bug 1）：VideoSubtitles.candidatesFor 仅认 .srt/.vtt，音频同名 .lrc 歌词文件的提示与搜索解析链路（loadExternalSubtitleCues 经 subtitleByVideo 取首候选）漏检，保险箱仍恒空。修法：支持集加 .lrc（EXT_LRC，mimeTypeFor 返回 text/plain 供解码），PlayerActivity 构建 Media3 字幕轨时按 .lrc 过滤、歌词只走搜索解析另路读取，不进 Media3 字幕轨配置；发现同名字幕提示文案同步补 .lrc 口径。
+2. 随机模式无纯逻辑口径（真 bug 2）：本仓仅顺序连播与单曲循环（repeatMode 只在 REPEAT_MODE_ONE/OFF 间切换，无 shuffleModeEnabled），随机下一首无可复算的不重复当前判定。修法：新增 VideoQueue.shuffledNextIndex 纯逻辑（候选为除当前外全部下标、种子钳非负后 mod 候选数、空表与单集回 -1），与顺序 nextIndex 并存不替代，调用方传当前毫秒或计数作种子，单测逐值复算可锁。
+3. 刷新封面指纹变体清除无纯逻辑对账（真 bug 3）：MediaThumbnails.refresh 按前缀清指纹变体（排除自定义），纯逻辑层 keysToInvalidateOnRefresh 只列裸键，指纹非空时同清指纹键+裸键的口径无可测对账。修法：新增 CoverCacheKeys.keysToInvalidateOnRefresh497 纯判定（指纹空只清裸键、指纹非空清指纹键与裸键、永不清自定义键），与执行层前缀清理同口径。
+4. 队列增删移位后当前曲索引修正面：removeAt 移除当前集指向原下一集（尾集回退前一集）、moveBy 一步移位跨当前集跟随修正、clearKeepingCurrent 只留当前集、dedup 保首剔空串（第57/133批）。核查合格，仅单测锁死，未改。
+5. 循环单曲与三态互斥面：VideoAutoNext.effectiveMode 循环优先（开启连播关循环），repeatMode 仅 ONE/OFF，连播靠 Media3 播放列表顺序过渡（第224/242批）。核查合格，仅单测锁死，未改。
+6. 播完自动下一首与队列尾停止面：shouldAdvanceOnEnded 仅 AUTO_NEXT 且非末集为真，末集、循环、关闭皆停；STATE_ENDED 写满值进度并清播放器表为 0（第224批）。核查合格，仅单测锁死，未改。
+7. 条目删除/保险箱彻底删除后队列无幽灵面：入队经 dedup、恢复经 restoredStart 首位置映射（第133批）；purgeVaultKeys 同删条目/进度/标题/分组与播放器表（第494批），队列侧由会话重建以存活 ids 去重。核查合格，仅单测锁死，未改。
+8. 改名迁移后队列跟随与封面联动面：migrateLocalKey 精确键迁移并同步标题派生与播放器表（第487/494/496批），封面记录随新键改写；CoverCacheKeys 指纹负数钳 -1、自定义后缀隔离、shouldUseBareAutoKey 指纹非空禁止回退裸键防串图（第281批）。核查合格，仅单测锁死，未改。
+9. 歌词编码识别与锁定态不泄露面：SubtitleTextCodec BOM→严格 UTF-8→GBK→Latin-1，RECOVERED 时 needsUtf8Copy 转 UTF-8 副本（第170批）；candidatesFor 保险箱恒空不扫描明文，AudioPlaybackGuard 保险箱锁定暂停并释放、本地不干预（第152批）。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch497AudioQueueLyricsCoverConsistencyTest（Robolectric sdk 34，生产入口 MediaLibrary init/addToLibrary/setProgress/migrateLocalKey/purgeVaultKeys 与纯逻辑 VideoQueue/VideoAutoNext/VideoLoop/AudioPlaybackGuard/VideoSubtitles/SubtitleTextCodec/CoverCacheKeys 往返并以真实文件写入对账；Media3 队列与字幕轨渲染不可在 JVM 直驱，以同一纯逻辑判定入口与队列编辑函数对账）：
+1. 随机不重复当前（bug2）：手工核算空表/单集 -1、候选 [0,2,3] 四种子逐值复算、负种子钳 0、与顺序 nextIndex 尾停止并存。
+2. .lrc 候选与保险箱守卫（bug1）：手工核算同名与单段语言后缀 .lrc/.srt 入选、异名与 .txt 排除、保险箱恒空、mime 与大小写扩展名口径。
+3. 歌词编解码往返：手工核算 UTF-8/GBK 解码含目标台词、OK 状态不需转副本、真实文件写读字节往返一致。
+4. 刷新封面键对账（bug3）：手工核算指纹空只裸键、指纹非空指纹键+裸键两键、永不见自定义键、保险箱缓存键判定。
+5. 队列编辑与三态：手工核算删尾集当前回退、移位跨当前跟随、循环优先三态、末集与循环不自动下一首、重播判定。
+6. 改名迁移与 purge 卫生：手工核算 local 改名进度跟随新键旧键清零、保险箱 key purge 计数与进度清除、dedup 保首剔空防幽灵复活。
+7. 锁定暂停守卫：手工核算保险箱锁定暂停并释放、解锁与本地不干预、续播钳制与残留回零口径。
+
+仍未覆盖及原因：Media3 队列真机切换、歌词行渲染与字幕轨实际显示需模拟器，本批以生产入口加纯逻辑加真实文件往返对账互补；本批只在 VideoSubtitles 扩展 .lrc 候选、PlayerActivity 隔离 .lrc 与字幕轨配置、VideoQueue 新增随机纯逻辑、CoverCacheKeys 新增刷新判定，不改队列持久化格式与三态口径，向后兼容。改动范围：VideoSubtitles.kt（EXT_LRC、支持集与 mime）、PlayerActivity.kt（.lrc 不进字幕轨、提示文案补 .lrc）、VideoQueue.kt（shuffledNextIndex）、CoverCacheKeys.kt（keysToInvalidateOnRefresh497）、新增单测、版本递增至 1.10.384（539）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
