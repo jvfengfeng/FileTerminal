@@ -7366,3 +7366,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 顺带核查工作流（只汇报未改）：.github/workflows/emulator-smoke.yml 只在每天第 30 版触发、跑 assembleDebug 后由 android-emulator-runner 执行 scripts/emulator-smoke.sh（装机、启动、查进程存活、logcat 无 FATAL/ANR、造测试 ZIP 放 Download），不跑 connectedAndroidTest 两行均无；.github/workflows/android.yml 第34行跑 testDebugUnitTest 共三轮重试，本批新增 Robolectric 单测由该工作流覆盖。
 
 改动范围：仅新增上述单测文件、递增版本至 1.10.354 (509) 与本记录；生产代码零改动，暗码下限 6 位与解锁节流保留、不新增网络权限、保险箱不落明文、不新增字号间距设置、不删减任何入口或格式支持。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未在本地跑单测，待 CI 的 testDebugUnitTest 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## CI #682 修复（未升版，仍 1.10.354 / 509）
+
+失败用例：BmeBatch467RealZipMangaE2eTest#realZipCorruptSurfacesDamageCategoryNotGeneric（AssertionError）。图谱与本机复现根因：截断 PK 头 7 字节在 ZipFile 构造期即抛 ZipException（zip END header not found），发生在 ZipFileMangaBook.entries 初始化之前，绕过第277批 entries 内损坏归类包装，裸 ZipException 直达测试 catch（非 IOException）走 fail 分支；本机 JDK 17 同字节复现一致。
+修法：生产在 ZipFile 构造点补同口径包装——IOException 包成 archiveDamageLabel 类别加原信息并保留 cause 链，非 IOException 原样透出；测试断言收紧为类别词加 ZIP 细节头加 cause 类名三项非恒真口径，其余已通过真实 ZIP 用例未动。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，单测待 CI 复验。

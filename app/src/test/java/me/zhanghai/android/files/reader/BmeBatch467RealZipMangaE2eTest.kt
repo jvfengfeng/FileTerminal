@@ -117,9 +117,11 @@ class BmeBatch467RealZipMangaE2eTest {
                 fail("损坏归档应抛 IOException")
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
-                val detail = MangaBooks.pageReadFailureDetail(e)
-                assertTrue(detail.isNotBlank())
-                assertTrue(msg.contains("归档损坏") || msg.contains("无法读取") || msg.contains("没有") || detail.contains("Zip") || detail.contains("EOF"))
+                // CI #682 复现口径：构造期 ZipException 已由生产包装成归档损坏类别，断言必须同时满足类别词与原异常类名透出，防恒真放宽
+                assertTrue("损坏类别应透出: " + msg, msg.contains("归档损坏") || msg.contains("无法读取"))
+                assertTrue("应保留 ZIP 细节头: " + msg, msg.contains("zip END header") || msg.contains("ZipException") || msg.contains("损坏"))
+                val causeName = e.cause?.javaClass?.simpleName.orEmpty()
+                assertTrue("原异常类名应入 cause 链: " + causeName, causeName.contains("Zip") || causeName.contains("EOF"))
             }
         } finally { tmp.delete() }
     }

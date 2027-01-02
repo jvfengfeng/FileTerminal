@@ -227,7 +227,10 @@ object MangaBooks {
     }
 
     private class ZipFileMangaBook(override val title: String, file: File) : MangaBook {
-        private val zip = ZipFile(file)
+        // CI #682：第467批真实文件测试发现截断 PK 头时 ZipFile 构造即抛 ZipException（zip END header not found），
+        // 发生在 entries 初始化之前绕过下方损坏归类包装，会以裸 ZipException 直达阅读器显笼统失败；
+        // 此处在构造点补同批口径包装：IOException 一律包成归档损坏或无法读取加原信息，其余异常原样透出。
+        private val zip = try { ZipFile(file) } catch (e: IOException) { throw IOException(archiveDamageLabel(e) + "：" + (e.message ?: e.javaClass.simpleName), e) }
         // 边遍历边计数：发现超过页数上限立即中止，不先把全部条目收集进列表；
         // 任何异常（页数超限、损坏归档等）都会先关闭 ZipFile 再抛出
         private val entries: List<ZipEntry> = try {
