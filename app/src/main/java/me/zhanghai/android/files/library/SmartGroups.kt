@@ -72,6 +72,19 @@ object SmartGroups {
     /** 智能分组标题副行：条目计数 + 自动生成说明。 */
     fun headerLine(g: Group): String = g.title + "（" + g.count + "）· 自动生成"
 
+    // 第574批：智能分组详情头读屏整句纯逻辑——可见头行 headerLine 报计数（标题（N）· 自动生成），
+    // 次行 readOnlyHint 又全句报「自动生成…不能移出或改名」，读屏依次聚焦两行同报自动生成双遍；
+    // 此口径读屏一条合并（头行本体 + 提示整句），可见行文与行数不变（与计数行读屏整句同分工）。
+    fun detailHeadContentDescription574(g: Group): String =
+        headerLine(g) + "。" + readOnlyHint()
+
+    // 第574批：智能分组卡片副行读屏整句纯逻辑——副行报「N 项 · 条件说明」单行 maxLines=1 尾截，
+    // 小宽卡片「已标记读完或进度已完成」等长条件在尾部即截，读屏经行文本只剩可见截断段（条件全句不可达）；
+    // 此口径读屏回「<标题>，<计数> 项，<条件说明>」整句（与卡片标题 CardTitle 读屏 540 同分工：标题行回标题本体，副行补计数与条件），
+    // 可见副行文案本体不变。
+    fun cardSubtitleContentDescription574(g: Group): String =
+        g.title + "，" + g.count.toString() + " 项，" + g.subtitle
+
     /** 只读详情顶部说明文案。 */
     fun readOnlyHint(): String = "智能分组按评分、收藏与进度自动生成，仅供查看，不能移出或改名。"
 }

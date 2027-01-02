@@ -1715,12 +1715,14 @@ private fun SmartGroupCard(group: SmartGroups.Group, onClick: () -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         CardTitle(group.title, GridTitleLines.DEFAULT_LINES, GridTitleFontSize.DEFAULT_INDEX)
+        // 第574批：卡片副行读屏回整句（计数+条件说明不随单行尾截丢失），可见副行文案本体不变
         Text(
             group.count.toString() + " 项 · " + group.subtitle,
             fontSize = SubtitleFontSize.spOf(SubtitleFontSize.DEFAULT_INDEX).sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { contentDescription = SmartGroups.cardSubtitleContentDescription574(group) }
         )
     }
 }
@@ -1753,8 +1755,10 @@ private fun SmartGroupDetail(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
-                Text(SmartGroups.headerLine(group), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(SmartGroups.readOnlyHint(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 第574批：详情头两行读屏合并一条整句（计数+自动生成+只读说明不重复播报「自动生成」两遍），可见两行文案不变
+                val smartHeadDesc574 = SmartGroups.detailHeadContentDescription574(group)
+                Text(SmartGroups.headerLine(group), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = smartHeadDesc574 })
+                Text(SmartGroups.readOnlyHint(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })
                 Spacer(Modifier.height(4.dp))
                 HorizontalDivider()
             }

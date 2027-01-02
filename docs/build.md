@@ -8917,3 +8917,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 图片预览读屏讲解名与顶栏标题同文双报（PreviewScreen Image contentDescription=node.name）：读屏聚焦图片与读顶栏得同一完整文件名，无从得知这是图片预览面本身。修法：新增 VaultPreviewRules.imagePreviewDescription573（「图片预览：」+ DialogText.previewNameText 保扩展名截断，与 247/253/337 同口径，空名回空拼），Image contentDescription 改消费之；顶栏标题与采样解码/EXIF 链路不变，完整名仍由标题承载。
 
 核查合格未改动：102 预览状态文案（失败优先/图片解码中/文本解密中）、247 标题截断、^223 离开预览回收位图/^287 清理文本明文、文本 2MB 截断提示与 decodeText^124 UTF-16/GBK 回退、图片采样与 EXIF 校正、359 段落复制门本体均不变（573 只移除文本可选容器、改图片讲解名一处）。保险箱静态联动：573 不触解密字节与 Reader 内存口径、不新增剪贴板写入（反而收口外泄面）、不新增明文临时文件（位图/文本状态清理口径不变），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch573VaultPreviewUiTest 手工核算断言（恒不可选、图片讲解名短名/空名/长名保扩展名；并回归 102/247/253/337/359）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第574批（1.10.461 / 616）：媒体库智能分组界面 UI 复查修复
+
+图谱定位：graphify query 'media library smart group auto group MediaLibrary group picker GroupPicker'（1809 节点：SmartGroups/MediaLibrary/GroupPicker/MediaLibraryActivity）+ 回源码逐行核对：智能分组只读自动聚合（SmartGroups.groups：双作用域过滤、空组过滤、六档顺序，同一条目可入多组，56/142 已收口）；总览区 SectionTitle「智能分组」+SmartGroupCard（GroupCollage 前4拼贴+CardTitle 标题+「N 项 · 条件说明」副行单行尾截，L1706）；详情 SmartGroupDetail 头行 SmartGroups.headerLine（标题（N）· 自动生成）+次行 readOnlyHint（自动生成仅供查看长句）两行呈现（L1757），可打开条目、收藏/已读完ContinueCard 已收口。再核对剩余缺口：详情头两行依次聚焦读屏时头行已报「自动生成」、次行又全句报「自动生成…」，同义双遍播报；卡片副行单行尾截时「已标记读完或进度已完成」等长条件尾部即截、读屏经行文本只剩可见截断段（条件全句不可达）。只修 2 个扎实问题，不动 56/142/540/186 既有本体，不与第564批（批量标签）重复。
+
+问题清单与修法：
+1. 智能分组详情双行读屏同义双报（SmartGroupDetail 头两行）：头行报计数+自动生成、次行又报自动生成长句，读屏依次聚焦两遍同义。修法：新增 SmartGroups.detailHeadContentDescription574（头行本体+「。」+提示整句一条合并），头行 Text 消费之、次行提示 Text 改 clearAndSetSemantics{} 不再单独播报；可见两行文案与行数、空组 EmptyHint 均不变。
+2. 智能分组卡片副行长条件尾截读屏不可达（SmartGroupCard 副行）：「N 项 · 条件说明」单行 maxLines=1，小宽卡下长条件（已读完/最近添加）尾部即截，读屏只剩截断段不知归类条件全句。修法：新增 SmartGroups.cardSubtitleContentDescription574（「<标题>，<N> 项，<条件说明>」整句），副行 Text 补 contentDescription 消费之（标题行仍由 CardTitle 的 540 回标题本体，分工不重叠）；可见副行文案、计数与六档条件本体不变。
+
+核查合格未改动：56 分组聚合（空组过滤/顺序/双作用域）、142 双作用域计数、540 卡片标题读屏、186 详情网格大屏收窄、只读详情无重命名/删除与可打开条目、总览SectionTitle 与筛选/多选隐藏口径均不变（574 只给详情头读屏合并一条、给卡片副行读屏补整句）。保险箱静态联动：574 均为读屏文案拼装，不改变 scope 过滤与分组归类、不触保险箱标题/计数来源、不新增落盘字段或明文临时文件（计数仍由内存 entries 实时算），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch574SmartGroupUiTest 手工核算断言（详情头合并整句、副行整句两档；并回归 56/540/142）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
