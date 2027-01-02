@@ -7473,3 +7473,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 根因（测试夹具问题，非生产 bug）：用 graphify query/explain 定位 ZipFileMangaBook 与 isUsablePageEntry/isMangaPageEntryName 后通读确认——页识别只按条目扩展名（isImageName 走 MediaFileClassifier.IMAGE_EXTS）加非空与非资源叉过滤，不嗅探内容；本批夹具唯一条目命名为 page1.bin，.bin 不在图片集合内，构造时被过滤为空页列表，抛「压缩包内没有图片」。第467批夹具用 .JPG/.png/.Png 条目（大小写混写、嵌套目录）故可正常开书；生产识别对正常漫画包（图片扩展名条目）无问题。
 修法：仅把夹具条目名 page1.bin 改为 page1.jpg（标记内容与断言不变，与第467批同口径）；不改生产、不删断言。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## CI #696 修复：471 批锁定清理断言改与生产缓存形态一致（未升版，仍 1.10.358 / 513）
+
+根因（测试前提错误，非生产 bug）：用 graphify query/explain 定位 ensureVaultArchive/encryptedVaultArchive/CleanupZipMangaBook 后通读确认——打开保险箱 ZIP 时先把归档加密落 varc_<gen>_<hash>/archive.zip.enc 长期缓存，再由 encryptedVaultArchive 解密到同目录 decrypted_*.tmp 明文临时供 ZipFile 读取（关书即删除清零，livePlainTemps 登记防 prune 误删在用文件）。本批夹具的标记串是 ZIP 条目内首个写入的明文，ZipOutputStream 默认 DEFLATE 压缩后标记字节不在临时文件字节流中，按标记子串全树扫必然为空（CI 报 plainHitsBeforeLock=[]），与「有没有明文落盘」无关；且加密缓存本就不含标记明文，恰是「保险箱不落明文」的既定设计，不应为凑断言去改生产落明文。
+修法：仅改该用例的打开后/锁定后断言口径——打开期间断言加密缓存（*.enc）存在且非空、decrypted_*.tmp 临时明文在册、缓存根无标记明文子串；关书后 lock() 轮询断言旧代次 *.enc 与 decrypted_* 临时明文均清除且无标记残留；重解锁导出逐字节一致断言不变。未改生产代码。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。

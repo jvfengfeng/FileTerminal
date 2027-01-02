@@ -29,9 +29,10 @@ import java.util.zip.ZipOutputStream
  *    锁定态（index==null）export 直接返回 null、不建目标文件。
  *  - lock() 同步段清缩略图内存并递增 MangaBooks 代次，磁盘旧代次缓存（varc_ 与 x_v_ 前缀）
  *    由后台线程删除；本层以轮询等待（上限约 10 秒）断言清理完成，不断言时序。
- *  - 解锁打开 ZIP 漫画会产生 decrypted_*.tmp 明文临时文件（livePlainTemps 登记，关书由
- *    CleanupZipMangaBook 删除清零）；本批先断言临时明文真实存在且含样本标记，再 lock()
- *    并轮询断言缓存根下无该标记明文残留（旧代次缓存被删、临时明文已删）。 */
+ *  - 解锁打开 ZIP 漫画先落 varc_* 加密缓存，再解密到同目录 decrypted_*.tmp 明文临时供
+ *    ZipFile 读取（关书由 CleanupZipMangaBook 删除清零；临时明文为压缩 ZIP 字节，标记子串
+ *    不在其中）。本批断言：加密缓存非空且无标记明文、打开期间临时明文在册，lock() 后轮询
+ *    断言旧代次加密缓存与临时明文均清除（CI #696 口径）。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class BmeBatch471ExportLockCleanTest {
@@ -200,18 +201,25 @@ class BmeBatch471ExportLockCleanTest {
             val nodes = VaultManager.listAllNodes()
             assertEquals("实际=nodes:" + nodes.map { it.name }, 1, nodes.size)
             nodeId = nodes[0].id
-            // 打开漫画（生产入口）：保险箱 ZIP 解密产生 varc_* 加密缓存 + decrypted_*.tmp 明文临时文件
+            // 打开漫画（生产入口）：保险箱 ZIP 先落 varc_* 加密缓存（archive.zip.enc，流式分块密文），
+            // 再解密到同目录 decrypted_*.tmp 明文临时供 ZipFile 读取（关书删除清零）。
+            // CI #696：临时明文是压缩 ZIP 字节、标记串经 DEFLATE 后不在字节流中，按标记子串扫必为空
+            // （前轮 plainHitsBeforeLock=[] 即此），故断言改与生产形态一致：加密缓存存在且不含标记明文、
+            // 打开期间 decrypted_*.tmp 在册；绝不为凑明文改生产去落明文。
             book = MangaBooks.open(context, "v:" + nodeId, nodes[0].name)
             val markerBytes = marker.toByteArray(Charsets.UTF_8)
-            val plainHitsBefore = filesContaining(mangaCacheRoot(), markerBytes)
-            assertTrue("实际=plainHitsBeforeLock:" + plainHitsBefore.toString() + " （打开后应有含标记的明文临时缓存）", plainHitsBefore.isNotEmpty())
-            // 关书（正常路径删除并清零临时明文），随后 lock()：后台清旧代次缓存
+            fun cacheFiles(): List<File> = if (mangaCacheRoot().exists()) mangaCacheRoot().walkTopDown().filter { it.isFile }.toList() else emptyList()
+            val encFilesBefore = cacheFiles().filter { it.name.endsWith(".enc") }
+            assertTrue("实际=encCacheBeforeLock:" + encFilesBefore.map { it.name + ":" + it.length() }.toString() + " （打开后应有非空加密归档缓存）", encFilesBefore.isNotEmpty() && encFilesBefore.all { it.length() > 0L })
+            assertTrue("实际=plainTempBeforeLock:" + cacheFiles().map { it.name }.toString() + " （打开期间 decrypted 临时明文应在册）", cacheFiles().any { it.name.startsWith("decrypted_") && it.name.endsWith(".tmp") })
+            assertTrue("实际=markerPlainBeforeLock:" + filesContaining(mangaCacheRoot(), markerBytes).toString() + " （加密缓存与压缩临时均不应含标记明文）", filesContaining(mangaCacheRoot(), markerBytes).isEmpty())
+            // 关书（正常路径删除并清零临时明文），随后 lock()：同步递增代次，后台删旧代次加密缓存
             book.close()
             book = null
             VaultManager.lock()
             assertFalse("实际=unlocked上锁后:" + VaultManager.unlocked.value, VaultManager.unlocked.value)
-            val cleaned = waitUntil { filesContaining(mangaCacheRoot(), markerBytes).isEmpty() }
-            assertTrue("实际=plainHitsAfterLock:" + filesContaining(mangaCacheRoot(), markerBytes).toString() + " （上锁后台清理后缓存应无标记明文残留）", cleaned)
+            val cleaned = waitUntil { cacheFiles().none { it.name.endsWith(".enc") || it.name.startsWith("decrypted_") } && filesContaining(mangaCacheRoot(), markerBytes).isEmpty() }
+            assertTrue("实际=plainHitsAfterLock:" + filesContaining(mangaCacheRoot(), markerBytes).toString() + " files=" + cacheFiles().map { it.name }.toString() + " （上锁后台清理后旧代次加密缓存与临时明文均应清除）", cleaned)
             // 重新解锁后仍可正常导出且内容与原 ZIP 逐字节一致
             val ok = VaultManager.unlock(pass)
             assertTrue("实际=reUnlockOk:" + ok.toString() + " err=" + VaultManager.lastUnlockError.toString(), ok)
