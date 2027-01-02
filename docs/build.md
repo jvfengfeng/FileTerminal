@@ -7263,3 +7263,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch461MangaBookmarkUiTest：删除标签三例页码加两例负值钳零、时间标记六例（当前圆点、非当前原样、两态去空白、空与纯空白回空串）、第396批页码圆点与第432批当前页判定回归（含总页未知永不当前）。构造 MangaBookmark 已核参数表（pageIndex、totalPages、createdAt、note 默认）。
 版本 1.10.348 (503)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱漫画书签仍仅页码数字不落明文，无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第462批 PDF 阅读器书签与页码跳转界面 UI 复查（1.10.349 / 504）
+
+问题清单（先用 graphify query/explain 定位 PdfReaderActivity 跳页、大纲、缩略图与书签弹窗及 PdfPageJump、PdfOutline、PdfBookmarks 纯逻辑，再逐项核）：
+1. 顶栏添加书签钮无已收藏态且重复点无反馈（PdfReaderActivity.kt 约563行）：现有钮恒为 BookmarkBorder 加文案添加书签，addPdfBookmark 已判重静默返回假，当前页已有书签时再点无任何变化，用户无法判断本页是否已收藏（漫画阅读器第461批收藏钮已有实心空心加文案双通道）。
+2. 书签行删除与备注钮读屏同文（同文件书签弹窗行约820至822行）：每行删除钮与备注钮文案同为删除与备注，读屏逐行无法定位所删或所注页（漫画第461批同病已收口）。
+3. 时间副行与当前页标记重复报同一当前态（同弹窗行约819行）：页码行当前页前缀当前加感叹已报当前页，时间行又单占一行仅日期，与备注摘要各占一行使行高与尾按钮拥挤，当前态在同一行两处重复。
+4. 其余核查无真实问题不硬改：跳页已在第365批共用提交闸、第379批总页未知禁用入口与第388批标签只报一次范围收口，本轮通读 label、helper 与确认钮禁用逻辑均合格不重复改；大纲当前标记经第372与397与430三批收口（底色加圆点加页码行当前尾标加 selected 同源判定，标题单行省略加缩进封顶56dp），三通道各司其职不属重复显示；缩略图当前标记已有边框加底色加选中蓝加对勾四通道（第365与430批）完备；书签行页码与备注均单行或两行省略（PdfBookmarkNote.summary 截断收尾）、空态文暂无书签加添加指引一处、点击跳转 restorePage 钳制（第136批）、备注仅本地可编、保险箱 PDF 导出仅页码不含文件名（本批不动导出与落盘口径）、深浅色走主题色与弹窗 surface 无自绘低对比，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- PdfBookmarks 新增 isCurrentPageBookmarked462 纯逻辑：总页大于零时转调 containsPage（当前钳加原始页小于当前总页守卫），总页未知回假。顶栏添加钮以 remember 按书签序号、当前页、总页取判定：已收藏时图标改 Bookmark 实心、文案改本页已收藏、enabled 取反禁用、semantics selected 同步为真；未收藏时原空心加添加书签不变。删除与重加走既有 removePdfBookmark 与 addPdfBookmark 口径，本批不新增持久化字段。
+- PdfBookmarks 新增 deleteBookmarkLabel462 与 noteBookmarkLabel462 纯逻辑：入参为恢复页（0 基转 1 基、负值钳零），书签行删除钮与备注钮补 Modifier.semantics contentDescription（import 已齐含 contentDescription 与 selected），视觉文字不变（同漫画第461批删钮同口径，PDF 另多备注钮一并收口）。
+- PdfBookmarks 新增 bookmarkTimeText462 纯逻辑：当前页时间前加圆点、非当前原样、入参去首尾空格、空回空串。书签行时间行改调该函数并以非空守护渲染，空时间不占空行；页码行当前前缀与行 selected 保留，时间行不再单列裸日期。
+- 跳页、大纲、缩略图与导出逻辑、保险箱仅页码纪律全部保留，本批不新增任何字号间距设置与跳页字段。
+
+单测新增 BmeBatch462PdfBookmarkUiTest：已收藏态九例（命中、未命中、末页、新总页十页命中、缩至五页不命中、总页未知两例、空表、越界当前页）、删除与备注标签六例（含负值钳零与三位数）、时间标记六例（当前圆点、非当前原样、两态去空白、空与纯空白回空）、第372批当前页与第136批恢复与总页回归。构造 PdfBookmark 已核参数表（pageIndex、totalPages、createdAt、note 默认）。
+版本 1.10.349 (504)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱 PDF 书签仍仅页码数字不落明文，无新持久化字段向后兼容。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

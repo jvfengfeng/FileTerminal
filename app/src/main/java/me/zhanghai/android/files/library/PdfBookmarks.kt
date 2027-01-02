@@ -74,6 +74,26 @@ object PdfBookmarks {
     fun isCurrent372(b: PdfBookmark, currentPage: Int, currentTotalPages: Int): Boolean =
         restorePage(b, currentTotalPages) == currentPage
 
+    // 第462批：顶栏添加书签钮已收藏态纯逻辑——与 containsPage 同口径（当前总页钳制加原始页小于当前总页守卫），
+    // 供钮图标实心空心与文案切换消费；总页未知时按既有 containsPage 口径不亮，防旧总页误亮当前页。
+    fun isCurrentPageBookmarked462(list: List<PdfBookmark>, currentPage: Int, currentTotalPages: Int): Boolean =
+        currentTotalPages > 0 && containsPage(list, currentPage, currentTotalPages)
+
+    // 第462批：书签行删除钮读屏辨识纯逻辑——列表多行删除钮同文，读屏逐行只听删除无法定位所删页；
+    // 入参为点击将跳转的恢复页（调用方以 restorePage 传入），负页钳零防旧数据，与漫画第461批同口径。
+    fun deleteBookmarkLabel462(restoredPageIndex: Int): String = "删除第 " + (restoredPageIndex.coerceAtLeast(0) + 1) + " 页书签"
+
+    // 第462批：书签行备注钮读屏辨识纯逻辑——多行备注钮同文，读屏无法定位所注页；口径同删除钮。
+    fun noteBookmarkLabel462(restoredPageIndex: Int): String = "编辑第 " + (restoredPageIndex.coerceAtLeast(0) + 1) + " 页书签备注"
+
+    // 第462批：书签行时间副行与当前页标记合并纯逻辑——原日期单与页码行当前前缀重复报同一当前态，
+    // 与备注摘要各占一行使窄屏行尾按钮被挤；此口径当前页时间前加圆点、非当前原样，空串回空串不渲染空行。
+    fun bookmarkTimeText462(timeText: String, isCurrent: Boolean): String {
+        val trimmed462 = timeText.trim()
+        if (trimmed462.isEmpty()) return ""
+        return if (isCurrent) "● " + trimmed462 else trimmed462
+    }
+
     fun removePage(list: List<PdfBookmark>, pageIndex: Int, totalPages: Int): List<PdfBookmark> {
         val target = clampPage(pageIndex, totalPages)
         // 第136批：与 containsPage 对称——已超出当前总页的旧书签不因钳制相等被误删他页书签。

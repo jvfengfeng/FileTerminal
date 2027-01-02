@@ -560,13 +560,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 if (measuredLine.isNotEmpty() && showMeasured332) {
                     Text(measuredLine, color = Color.White, fontSize = PdfPageLabelSize.spOf(pageLabelSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp).weight(1f, fill = false))
                 }
+                val currentPageBookmarked462 = remember(bookmarkSeq, currentPage, pageCount) { PdfBookmarks.isCurrentPageBookmarked462(MediaLibrary.pdfBookmarksOf(key), currentPage, pageCount) }
                 IconButton(onClick = {
                     if (pageCount > 0) {
                         MediaLibrary.addPdfBookmark(key, PdfBookmark(currentPage, pageCount, System.currentTimeMillis()))
                         bookmarkSeq++
                     }
-                }) {
-                    Icon(Icons.Filled.BookmarkBorder, contentDescription = "添加书签", tint = Color.White)
+                }, enabled = !currentPageBookmarked462, modifier = Modifier.semantics { selected = currentPageBookmarked462 }) {
+                    Icon(if (currentPageBookmarked462) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, contentDescription = if (currentPageBookmarked462) "本页已收藏" else "添加书签", tint = Color.White)
                 }
                 IconButton(onClick = { showPdfBookmarks = true }) {
                     Icon(Icons.Filled.Bookmark, contentDescription = "书签列表", tint = Color.White)
@@ -816,10 +817,11 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                     // 第372批：书签当前页标记与备注摘要省略口径——当前页在页码后加当前尾标，备注超限由 PdfBookmarkNote.summary 截断后以省略号收尾，行容器内完成不另占行
                                     Text((if (bookmarkIsCurrent397) "当前 · " else "") + "第 " + (PdfBookmarks.restorePage(b, pageCount) + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(b.createdAt)), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val bookmarkTimeText462 = PdfBookmarks.bookmarkTimeText462(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(b.createdAt)), bookmarkIsCurrent397)
+                                    if (bookmarkTimeText462.isNotEmpty()) Text(bookmarkTimeText462, fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }) { Text("备注") }
-                                TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }) { Text("删除", color = Color.Red) }
+                                if (PdfBookmarkNote.canEdit(key)) TextButton(onClick = { editingPdfBookmark = b }, modifier = Modifier.semantics { contentDescription = PdfBookmarks.noteBookmarkLabel462(bookmarkRestoredPage397) }) { Text("备注") }
+                                TextButton(onClick = { MediaLibrary.removePdfBookmark(key, b); bookmarkSeq++ }, modifier = Modifier.semantics { contentDescription = PdfBookmarks.deleteBookmarkLabel462(bookmarkRestoredPage397) }) { Text("删除", color = Color.Red) }
                             }
                         }
                     }
