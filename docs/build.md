@@ -7335,3 +7335,19 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch465AudioCoverLyricsUiTest：封面显隐两态、占位描述六例（空名三变体、短名、去空格、中文名）、字幕读屏态两态与钮文案及生效口径回归、开关恢复三态与钮可用性及滑杆可用性回归。
 版本 1.10.352 (507)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱音频曲名仍仅内存展示不落明文，无新持久化字段向后兼容（仅新增 MusicNote 图标导入，属既有图标库符号）。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第466批 媒体库封面与缩略图缓存性能和健壮性复查（1.10.353 / 508）
+
+问题清单（先用 graphify query/explain 定位 MediaThumbnails 与 CoverCacheKeys、MediaLibrary.setCustomCover 与 CoverFileNames、AppInitializers 保险箱失效钩子，通读 MediaThumbnails.kt 全文 487 行与 CoverCacheKeys 全文 98 行，再逐项核）：
+1. 自定义封面热路径重复读盘与重复全量解密（MediaThumbnails.kt cached 与 load）：自定义封面每次先 loadCustomCoverBytes 全量读盘或全量解密最多 16MiB 算 shortHash 再查缓存，书架滚动组合每卡多次进 cached 重复全读，保险箱条目还重复解密整图；内存已有图却因先读后查白白付 IO 与解密开销。
+2. 同键并发重复解码无去重（MediaThumbnails.load 生成段）：同条目多卡或快速重组时多协程同键同时进 loadMangaCover 或 loadVideoCover 重复解码、重复取帧，视频首帧取帧较贵时浪费明显，失败时又各自记账放大重试。
+3. 其余核查无真实问题不硬改：内存缓存为 24MiB LruCache 按字节计价有界（MediaThumbnails 约 68 行）；失败负缓存有 60 秒起指数退避至 15 分钟且账本 512 键上限淘汰最旧（CoverCacheKeys 第281与312批），无签名问题反复重试；缓存键指纹失效及时（源文件大小与修改时间入键，替换后旧图不串回，第281批禁裸键回退），自定义键含内容哈希同键换图必换键；保险箱封面键只带条目 id 不含标题或文件名，自定义封面文件名为净化键加哈希后缀且保险箱密文落盘、签名只含长度与修改时间不泄漏明文；上锁经 clearVault 清保险箱内存图与失败账、节点删改经 invalidateVaultKey 清键，启动清理孤儿封面文件与临时文件已在 MediaLibrary 第312批；解密临时残留已由 MangaBooks 代次清理与启动清理兜底，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- CoverCacheKeys 新增 customCoverSignature466 与 canReuseCachedCustomHash466 与 shouldEvictOldestCustomSig466 纯逻辑：签名仅含自定义封面文件长度与修改时间（负数钳 -1），账本 512 键有界，签名一致且哈希键非空才可复用。
+- MediaThumbnails 新增签名账本与 recordCustomSig466 成功记账、clearCustomSig466 失效连清：cached 与 load 在读字节前先试签名复用（内存图仍在且属本条目自定义键才回），命中免全量读盘或解密；invalidate、invalidateVaultKey、clearVault、clearAll 同口不漏清防删条目后旧签名误复用新图。
+- MediaThumbnails 新增同键并发去重条纹锁（32 段，CoverCacheKeys.stripeIndexFor466 纯逻辑定下标）：load 自动生成段按指纹键进条纹，同步块内先复查缓存与失败退避窗再生成，后到者直接命中或走负缓存不再重复解码；失败记账、回填与清旧指纹口径不变。
+- 现有 LruCache 24MiB、失败退避、指纹键、自定义哈希键、保险箱不落明文与上锁门禁口径全部保留，本批不新增任何字号间距设置与持久化字段、不新增网络权限，签名账本仅进程内内存不落盘。
+
+单测新增 BmeBatch466CoverCachePerfTest：签名拼接三例、签名复用门禁五例、签名账本淘汰阈值五例、条纹下标确定性与钳制六例、既有失败退避与保险箱键与淘汰阈值回归四例。
+版本 1.10.353 (508)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱封面签名不含标题或文件名明文、无新持久化字段向后兼容（仅进程内内存账本与条纹锁对象）。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

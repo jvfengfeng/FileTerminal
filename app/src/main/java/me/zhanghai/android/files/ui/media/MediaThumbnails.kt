@@ -71,6 +71,11 @@ object MediaThumbnails {
     private val failedAt: MutableMap<String, Long> = Collections.synchronizedMap(HashMap())
     // 第281批：连续失败计数与失败时间同键记账，退避间隔随连败增长，成功或手动失效时清零
     private val failedCount: MutableMap<String, Int> = Collections.synchronizedMap(HashMap())
+    // 第466批：自定义封面签名账本——条目键到签名与内容哈希键，供 cached 热路径复用免全量读盘或解密。
+    private val customSigByKey: MutableMap<String, String> = Collections.synchronizedMap(HashMap())
+    private val customHashKeyByKey: MutableMap<String, String> = Collections.synchronizedMap(HashMap())
+    // 第466批：同键并发去重条纹锁 32 段——load 生成段按缓存键落条纹串行化，同键后到者等锁释放后重查缓存直接命中。
+    private val loadStripes466: Array<Any> = Array(32) { Any() }
 
     /** 封面版本号：刷新/恢复自动封面后递增，使已显示的 [MediaThumbnail] 重新加载。 */
     var coverVersion by mutableStateOf(0)
@@ -111,7 +116,11 @@ object MediaThumbnails {
     /** 第132批：保险箱条目上锁期间任何封面（含自定义）缓存不对外返回，防锁定态旧 Bitmap 经 cached() 泄露。 */
     fun cached(key: String, type: String): Bitmap? {
         if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return null
+        // 第466批：签名命中且哈希键图仍在缓存时直接返回，免每次组合都全量读盘或全量解密算哈希
+        reusableCustomHashKey466(key, type)?.let { cache.get(it)?.let { bmp -> return bmp } }
         // 第202批：自定义封面只认内容哈希键（load 以哈希键入缓存），旧裸键不再作图源，防换图后旧裸键串图
+        // 第466批：签名命中直接回内存图，免每次 load 重复读盘或重复解密全文件算哈希（与 cached 同口径）
+        reusableCustomHashKey466(key, type)?.let { cache.get(it)?.let { bmp -> return bmp } }
         val customBytes = loadCustomCoverBytes(key)
         if (customBytes != null) {
             val hk = CoverCacheKeys.customKey(key, type, CoverCacheKeys.shortHash(customBytes))
@@ -124,7 +133,49 @@ object MediaThumbnails {
         return if (CoverCacheKeys.shouldUseBareAutoKey(fp, false)) cache.get(cacheKey(key, type)) else null
     }
 
+    // 第466批：当前自定义封面签名（仅文件长度与修改时间，不含标题与文件名明文）——文件缺失或 unlocked 保险箱锁定回空串。
+    private fun currentCustomSignature466(key: String): String {
+        val file = MediaLibrary.customCoverFile(key) ?: return ""
+        if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return ""
+        return CoverCacheKeys.customCoverSignature466(file.length(), file.lastModified())
+    }
+
+    // 第466批：签名命中时的自定义哈希键——账本一致才返回，顺带试探内存缓存仍有该图防账本与图脱钩。
+    private fun reusableCustomHashKey466(key: String, type: String): String? {
+        val sig = currentCustomSignature466(key)
+        if (sig.isEmpty()) return null
+        val cachedSig = customSigByKey[key] ?: return null
+        val hk = customHashKeyByKey[key] ?: return null
+        if (!CoverCacheKeys.canReuseCachedCustomHash466(cachedSig, sig, hk)) return null
+        if (cache.get(hk) == null) return null
+        if (!CoverCacheKeys.isCustomCoverKey(hk, key, type)) return null
+        return hk
+    }
+
+    // 第466批：成功得哈希键后记账签名——超上限时按插入序淘汰最旧一条，使账本有界且与失败账本同上限口径。
+    private fun recordCustomSig466(key: String, sig: String, hk: String) {
+        synchronized(customSigByKey) {
+            if (key !in customSigByKey && CoverCacheKeys.shouldEvictOldestCustomSig466(customSigByKey.size)) {
+                val oldestKey = customSigByKey.keys.firstOrNull()
+                if (oldestKey != null) {
+                    customSigByKey.remove(oldestKey)
+                    synchronized(customHashKeyByKey) { customHashKeyByKey.remove(oldestKey) }
+                }
+            }
+            customSigByKey[key] = sig
+        }
+        synchronized(customHashKeyByKey) { customHashKeyByKey[key] = hk }
+    }
+
+    // 第466批：失效时连带清签名账本——失效口与签名账本同键同进同退，避免删条目后旧签名在新图上误复用。
+    private fun clearCustomSig466(key: String) {
+        synchronized(customSigByKey) { customSigByKey.remove(key) }
+        synchronized(customHashKeyByKey) { customHashKeyByKey.remove(key) }
+    }
+
     fun invalidate(key: String, type: String) {
+        // 第466批：失效连带清签名账本，防删条目后同键新图误复用旧签名
+        clearCustomSig466(key)
         val base = cacheKey(key, type)
         cache.remove(base)
         cache.remove(CoverCacheKeys.customKey(key, type))
@@ -155,11 +206,14 @@ object MediaThumbnails {
         cache.evictAll()
         synchronized(failedAt) { failedAt.clear() }
         synchronized(failedCount) { failedCount.clear() }
+        synchronized(customSigByKey) { customSigByKey.clear() }
+        synchronized(customHashKeyByKey) { customHashKeyByKey.clear() }
         coverVersion++
     }
 
     /** 第202批：节点删改或内容替换后失效该保险箱条目的全部封面键（含自定义变体与失败标记），不落盘。 */
     fun invalidateVaultKey(key: String) {
+        clearCustomSig466(key)
         fun belongs(cacheKey: String): Boolean {
             val sep = cacheKey.indexOf('|')
             if (sep < 0) return false
@@ -177,6 +231,7 @@ object MediaThumbnails {
 
     /** 保险箱锁定时清掉内存里的保险箱缩略图。 */
     fun clearVault() {
+        synchronized(customSigByKey) { customSigByKey.keys.filter { it.startsWith("v:") }.toList().forEach { clearCustomSig466(it) } }
         // 第202批：按首竖线后条目键判保险箱（CoverCacheKeys.isVaultCacheKey），本地路径含该子串不再误清
         val keys = cache.snapshot().keys.filter { CoverCacheKeys.isVaultCacheKey(it) }
         keys.forEach { cache.remove(it) }
@@ -205,6 +260,9 @@ object MediaThumbnails {
                 if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return bmp
                 cache.snapshot().keys.filter { CoverCacheKeys.isCustomCoverKey(it, key, type) && it != hk }.forEach { cache.remove(it) }
                 cache.put(hk, bmp)
+                // 第466批：记账当前文件签名供后续 cached 与 load 复用，签名由文件长与修改时间构成不含明文
+                val sig466 = currentCustomSignature466(key)
+                if (sig466.isNotEmpty()) recordCustomSig466(key, sig466, hk)
                 return bmp
             }
             // 自定义图损坏/零字节：落到自动封面流程（不再直接沿用旧内存图）
@@ -223,6 +281,15 @@ object MediaThumbnails {
             failedAt.remove(ck)
         }
         if (key.startsWith("v:") && ContentStores.vault?.unlocked?.value != true) return null
+        // 第466批：同键并发去重——生成段进本键条纹锁，后到者等锁释放后先复查缓存与失败窗再决定是否生成
+        val stripe466 = loadStripes466[CoverCacheKeys.stripeIndexFor466(ck, loadStripes466.size)]
+        synchronized(stripe466) {
+            cache.get(ck)?.let { return it }
+            val failedTimeInner = failedAt[ck]
+            if (failedTimeInner != null) {
+                val prevCountInner = failedCount[ck] ?: 0
+                if (System.currentTimeMillis() - failedTimeInner < CoverCacheKeys.failureRetryMs(prevCountInner)) return null
+            }
         val bitmap = try {
             when (type) {
                 MediaLibrary.TYPE_MANGA -> loadMangaCover(context.applicationContext, key)
@@ -252,6 +319,7 @@ object MediaThumbnails {
             recordFailure(ck)
         }
         return bitmap
+        }
     }
 
     // 第312批：失败账本记账收口——写入前若已达上限先淘汰最旧一条（按失败时刻），使 failedAt 与 failedCount 有界；

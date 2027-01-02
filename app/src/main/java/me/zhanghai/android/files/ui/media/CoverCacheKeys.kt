@@ -95,4 +95,24 @@ object CoverCacheKeys {
     /** 源文件指纹变化后应清理的旧自动封面键段（纯逻辑）：所有指纹变体（裸键含指纹段）与失败标记同基不同段，
      *  调用方按此前缀在快照中一并移除，避免旧指纹图与旧失败账在新指纹下永久残留。 */
     fun autoKeyPrefix(key: String, type: String): String = autoKey(key, type) + "|"
+
+    // 第466批：自定义封面签名复用纯逻辑——同键自定义封面文件未变时复用已算的内容哈希键，免在 cached 熱路徑重复读盘或解密全文件。
+    // 签名只含文件长度与修改时间（负数钳到 -1），不含标题或文件名明文；任一变化即视为签名失效须重算哈希。
+    fun customCoverSignature466(fileLength: Long, lastModifiedMs: Long): String =
+        fileLength.coerceAtLeast(-1L).toString() + ":" + lastModifiedMs.coerceAtLeast(-1L).toString()
+
+    /** 第466批：签名与已存哈希键是否可复用——签名非空且与当前一致、哈希键非空三项同时成立才可复用，任一不成立须重读重算。 */
+    fun canReuseCachedCustomHash466(cachedSignature: String, currentSignature: String, cachedHashKey: String): Boolean =
+        cachedSignature.isNotEmpty() && cachedSignature == currentSignature && cachedHashKey.isNotEmpty()
+
+    /** 第466批：自定义封面签名账本容量上限——同键经条目键记账，删条目或换文件后旧签名靠失效口清理，上限防长会话无界累积。 */
+    const val CUSTOM_SIG_TRACK_MAX_KEYS_466: Int = 512
+
+    fun shouldEvictOldestCustomSig466(entryCount: Int): Boolean = entryCount >= CUSTOM_SIG_TRACK_MAX_KEYS_466
+
+    /** 第466批：并发去重条纹锁下标纯逻辑——同缓存键恒落同一条纹，跨键散列分布，条纹数为非正时钳到 1 防除零。 */
+    fun stripeIndexFor466(cacheKey: String, stripes: Int): Int {
+        val n = stripes.coerceAtLeast(1)
+        return (cacheKey.hashCode().inv() and 0x7fffffff) % n
+    }
 }
