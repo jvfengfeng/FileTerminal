@@ -8644,3 +8644,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 备份忙碌行整句读屏缺口（备份/批量忙碌对话框 Text(busy)）：忙碌行文案经 341 截尾后单行 2 行省略，长条目名被截到折外，TextView 无整句读屏时只听动词。修法：新增 backupBusyContentDescription544（busy 全文 trim 整句、空回空串），两处 busy Text 接 contentDescription 同源整句；进度条 fraction 与 382 清零不变。忙碌行仅含 b/<id>.bin 密文条目名，不含保险箱节点明文标题，不落盘。
 
 核查合格未改动：256 导入正文去重与成功提示、341 失败 120 字钳制与导出忙碌截尾、437 时间行守卫与三任务取消句与旧成功句、508 导出成功计数大小句与导入大小行与危险色判定（508 import 归危险；删除回滚副本仍走 437 判定同为危险）、164 同秒防覆盖与 382 进度清零均不变。保险箱静态联动：本批只补读屏整句，不改校验/导入/导出逻辑、不改密文落盘路径；导入确认拆除时待确认副本删除路径不变（221），FLAG_SECURE 与会话计数不变，锁定后上述弹窗不展示。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch544BackupRestoreUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第545批（1.10.432 / 587）：文件夹占用分析界面复查修复
+
+图谱定位：graphify query 'folder space usage analysis storage size directory analysis'（415 节点）+ explain FolderUsage（15 连接），定位占用面（FolderUsage 纯逻辑：aggregate/rankChildren/ratio/percentText/sizeText/summaryText 与后台 scan、FolderUsageDialog 扫描中/总览/返回上一级/子项排行），再回源码核对子项行与总览行读屏。只修 2 个扎实问题，不与近批次 57/141 重复。
+
+问题清单与修法：
+1. 子项排行行长名省略后整句读屏缺口（FolderUsageDialog 子项行）：行名单行省略长名只剩可见尾，大小与占比条在行尾另起 Text，行 TextView 无整句读屏时完整名与条目数听不全。修法：新增 FolderUsage.childLineContentDescription545（完整名 + 大小 + 占比 + 可选条目数段，空名只拼大小占比段、负计数钳零），子项名 Text 接整句 contentDescription；视觉 1 行省略与 141 独立舍入口径不变。
+2. 总览行与扫描行省略后整句读屏缺口（FolderUsageDialog 总览 Text 与扫描中 Text）：总览行 summaryText 长尾（跳过目录段）折外、扫描行「正在统计，已扫描 N 项…」随行内数字拼装无独立整句读屏。修法：新增 summaryContentDescription545（与 summaryText 同源）与 scanningContentDescription545（负计数钳零），两行各接 contentDescription；汇总与 382 类清零口径（扫描启动 visited 归零）不变。
+
+核查合格未改动：141 饱和聚合与独立舍入（合计 99.9/100.1 属预期，percentNote 函数保留供未来说明）、ratio 钳制与总量非正守卫、scan 符号链接不跟随/无权子目录跳过计数/截断标记、返回上一级重扫与空文件夹文案均不变。入口仍仅本地 Linux 路径（FileListFragment.showFolderUsageDialog 守卫不变），不读保险箱内容、不落明文；本批只补读屏整句。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch545FolderUsageUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

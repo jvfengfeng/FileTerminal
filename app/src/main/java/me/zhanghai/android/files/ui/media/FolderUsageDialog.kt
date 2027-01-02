@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -116,14 +118,14 @@ object FolderUsageDialog {
                 Row(modifier = Modifier.padding(vertical = 8.dp)) {
                     CircularProgressIndicator()
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("正在统计，已扫描 " + visited + " 项…")
+                    Text("正在统计，已扫描 " + visited + " 项…", modifier = Modifier.semantics { contentDescription = FolderUsage.scanningContentDescription545(visited) })
                 }
             } else if (errorText != null) {
                 Text(errorText!!, modifier = Modifier.padding(vertical = 8.dp))
                 Button(onClick = { val cur = pathStack.last(); start(cur.first, cur.second) }) { Text("重新扫描") }
             } else if (analysis != null) {
                 val a = analysis!!
-                Text(FolderUsage.summaryText(a.totalBytes, a.fileCount, a.dirCount, a.skippedDirs), modifier = Modifier.padding(vertical = 8.dp))
+                Text(FolderUsage.summaryText(a.totalBytes, a.fileCount, a.dirCount, a.skippedDirs), modifier = Modifier.padding(vertical = 8.dp).semantics { contentDescription = FolderUsage.summaryContentDescription545(a.totalBytes, a.fileCount, a.dirCount, a.skippedDirs) })
                 if (a.truncated) Text("条目过多，已截断统计。", modifier = Modifier.padding(vertical = 4.dp))
                 if (pathStack.size > 1) {
                     TextButton(onClick = {
@@ -142,7 +144,7 @@ object FolderUsageDialog {
                                 start(child.absolutePath, child.name)
                             }.padding(vertical = 8.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth()) {
-                                    Text(child.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(child.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { contentDescription = FolderUsage.childLineContentDescription545(child.name, child.bytes, a.totalBytes, child.fileCount, child.dirCount) })
                                     Text(FolderUsage.sizeText(child.bytes))
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))

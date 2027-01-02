@@ -67,6 +67,20 @@ object FolderUsage {
      *  本函数仅供界面在极端合计偏差时的一句说明，不改既有逐项显示口径（Batch55 锁）。 */
     fun percentNote(): String = "百分比为各项独立计算，合计可能因四舍五入略有偏差"
 
+    // 第545批：子项整行读屏纯逻辑——行名单行省略长名只剩可见尾、前缀目录/文件与条目数当前不可见，
+    // 行 TextView 无整句读屏时同名不可分辨。此口径拼一行整句「完整名，大小，占比」（有直属条目数时加「，含 N 个文件、M 个文件夹」段），
+    // 空名回大小占比段；视觉省略与 percentText 舍入口径不变（141 独立四舍五入）。
+    fun childLineContentDescription545(name: String?, bytes: Long, totalBytes: Long, fileCount: Int, dirCount: Int): String {
+        val name545 = name?.trim().orEmpty()
+        val parts545 = ArrayList<String>()
+        if (name545.isNotEmpty()) parts545.add(name545)
+        parts545.add(sizeText(bytes))
+        parts545.add(percentText(bytes, totalBytes))
+        val files545 = fileCount.coerceAtLeast(0)
+        val dirs545 = dirCount.coerceAtLeast(0)
+        if (files545 + dirs545 > 0) parts545.add("含 " + files545 + " 个文件、" + dirs545 + " 个文件夹")
+        return parts545.joinToString("，")
+    }
     fun sizeText(bytes: Long): String = CacheUsage.format(bytes.coerceAtLeast(0L))
 
     fun summaryText(totalBytes: Long, fileCount: Int, dirCount: Int, skippedDirs: Int): String {
@@ -75,6 +89,14 @@ object FolderUsage {
         return if (skippedDirs > 0) base + "（跳过 " + skippedDirs + " 个无权访问的子目录）" else base
     }
 
+    // 第545批：总览行整句读屏纯逻辑——summaryText 拼「共 X，N 个文件，M 个文件夹（跳过 …）」为视觉行、
+    // TextView 无整句读屏时省略长尾折外；此口径与 summaryText 同源（仅文件名类无，空计数钳零同口径），
+    // 供总览行 contentDescription 承接，视觉长行不变。
+    fun summaryContentDescription545(totalBytes: Long, fileCount: Int, dirCount: Int, skippedDirs: Int): String =
+        summaryText(totalBytes, fileCount, dirCount, skippedDirs)
+    // 第545批：扫描中行整句读屏纯逻辑——「正在统计，已扫描 N 项…」 + 取消中态；Count 负钳零、空回动词句，
+    // 供 scanning 行 Text 的 contentDescription 承接（行内数字 TextView 逐行读不全句时同源整句）。
+    fun scanningContentDescription545(visited: Int): String = "正在统计，已扫描 " + visited.coerceAtLeast(0) + " 项…"
     private class ChildAcc(val name: String, val path: String, val isDir: Boolean) {
         var bytes = 0L
         var files = 0
