@@ -1600,7 +1600,8 @@ private fun PlayerRoot(
                         }
                         Box {
                             // 第562批：睡眠钮补开关态读屏（文案报剩余/关闭不变），与倍速钮526状态描述同分工
-                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }, modifier = Modifier.semantics { stateDescription = AudioPlaybackGuard.sleepButtonStateDescription562(sleepOption) }) {
+                            // 第566批：睡眠钮讲解名补参数归属「睡眠定时，<文案>」（562 状态描述不变），与设A/设B 同批收口
+                            TextButton(onClick = { openMenu366 = PlayerControlLayout.MENU_SLEEP366; touch() }, modifier = Modifier.semantics { contentDescription = VideoSegmentLoop.sleepButtonDescription566(sleepOption); stateDescription = AudioPlaybackGuard.sleepButtonStateDescription562(sleepOption) }) {
                                 // 第394批：暂停中按钮剩余读冻结值（与恢复重建截止同源），播放中读墙钟截止剩余
                                 Text(SleepTimer.buttonText(sleepOption, SleepTimer.displayRemainingMs394(sleepDeadlineMs, sleepFrozenRemainingMs, player.isPlaying, System.currentTimeMillis())), color = if (sleepOption != SleepTimer.OFF) Color(0xFFA8C7FA) else Color.White)
                             }
@@ -1633,10 +1634,11 @@ private fun PlayerRoot(
                         }) {
                             Text(VideoAspect.label(aspectIndex), color = if (aspectIndex != VideoAspect.DEFAULT_INDEX) Color(0xFFA8C7FA) else Color.White)
                         }
-                        TextButton(onClick = { setSegmentA() }) {
+                        // 第566批：设A/设B 钮补讲解名与已设/未设状态（此前仅 tint 色差，读屏只播两字分不清点状态），可见文案与本体不变
+                        TextButton(onClick = { setSegmentA() }, modifier = Modifier.semantics { contentDescription = VideoSegmentLoop.setPointDescription566(true, segAms >= 0L, segAms, ::formatPlayTime); stateDescription = VideoSegmentLoop.pointStateDescription566(segAms >= 0L) }) {
                             Text("设A", color = if (segAms >= 0L) Color(0xFFA8C7FA) else Color.White)
                         }
-                        TextButton(onClick = { setSegmentB() }) {
+                        TextButton(onClick = { setSegmentB() }, modifier = Modifier.semantics { contentDescription = VideoSegmentLoop.setPointDescription566(false, segBms >= 0L, segBms, ::formatPlayTime); stateDescription = VideoSegmentLoop.pointStateDescription566(segBms >= 0L) }) {
                             Text("设B", color = if (segBms >= 0L) Color(0xFFA8C7FA) else Color.White)
                         }
                         TextButton(enabled = SubtitleToggle.isButtonEnabled(hasSubtitleTrack), modifier = Modifier.semantics { stateDescription = SubtitleToggle.subtitleToggleStateDescription465(subtitleEnabled) }, onClick = {
@@ -1692,7 +1694,8 @@ private fun PlayerRoot(
                                     progressStore.prefs.edit().putBoolean(VideoLoop.PREF_KEY, loopEnabled).apply()
                                     hint = VideoAutoNext.effectiveLabel(autoNextEnabled, loopEnabled); touch()
                                 })
-                                DropdownMenuItem(text = { Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366); clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() })
+                                // 第566批：清除片段行补「清除片段，」动作讲解（行文案只报片段本身，读屏不知点击为清除），与设A/设B 同批收口
+                                DropdownMenuItem(modifier = Modifier.semantics { contentDescription = VideoSegmentLoop.clearSegmentDescription566(segAms, segBms, ::formatPlayTime) }, text = { Text(VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime)) }, onClick = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366); clearSegmentLoop(); hint = VideoSegmentLoop.segmentLabel(segAms, segBms, ::formatPlayTime); touch() })
                                 DropdownMenuItem(text = { Text(SubtitleTextSize.label(subtitleTextSizeIndex)) }, onClick = {
                                     openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_BOTTOM_MORE366, openMenu366)
                                     subtitleTextSizeIndex = SubtitleTextSize.next(subtitleTextSizeIndex)

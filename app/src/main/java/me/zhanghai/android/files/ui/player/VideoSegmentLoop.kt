@@ -79,6 +79,25 @@ object VideoSegmentLoop {
         }
     }
 
+    // 第566批：AB 循环底栏钮读屏纯逻辑——设A/设B 两钮此前仅靠文字+tint（蓝=已设/白=未设）区分状态，无 contentDescription/stateDescription，
+    // 读屏只播「设A」「设B」两字分不清点已设与否（设B 在 A 未设时点下只回提示）；清除行同理仅播当前片段标签不知是清除动作。
+    // 此口径讲解名带动作与当前点位时间（分钟/秒口径同 formatPlayTime 的 "%02d:%02d" 秒级折算），
+    // 状态描述回已设/未设两态（与 562 睡眠钮、565 步进钮讲解同分工：讲解报动作与值、状态报开关态）。时间口径在此自持与播放器 formatPlayTime 同源，改秒格式时须同步。
+    fun setPointDescription566(isA: Boolean, set: Boolean, pointMs: Long, formatTime: (Long) -> String): String =
+        (if (isA) "设A点" else "设B点") + "，当前" + (if (set) formatTime(pointMs) else "未设")
+
+    fun pointStateDescription566(set: Boolean): String = if (set) "已设" else "未设"
+
+    // 第566批：底栏清除行讲解名纯逻辑——行文案 segmentLabel 只报当前片段（AB x-y/A x/B x/AB off），读屏不知点击是清除该片段；
+    // 此口径在片段标签前加动作前缀「清除片段，」，未设片段（off）时点击本为无操作亦同(prefix)不伪造已清除结果（与报文案本体 segmentLabel 不变）。
+    fun clearSegmentDescription566(aMs: Long, bMs: Long, formatTime: (Long) -> String): String =
+        "清除片段，" + segmentLabel(aMs, bMs, formatTime)
+
+    // 第566批：睡眠定时钮完整读屏纯逻辑——562 已补 stateDescription 开关态，钮讲解名此前仅播 buttonText（关闭时为「定时」，
+    // 与分钟档首字同形）且无参数归属；此口径讲解名回「睡眠定时，<buttonText>」与 394 菜单 label 同源（分钟档报剩余由 buttonText 承载），
+    // stateDescription（562）与菜单选中态（394）不变。
+    fun sleepButtonDescription566(value: Int): String = "睡眠定时，" + SleepTimer.buttonText(value, -1L)
+
     fun statusLabel(aMs: Long, bMs: Long): String = when {
         isActive(aMs, bMs) -> "loop on"
         aMs >= 0L || bMs >= 0L -> "partial"
