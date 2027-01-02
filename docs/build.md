@@ -7967,3 +7967,27 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 队列与三态纯逻辑对账：手工核算 dedup/restoredStart 映射、next/prev 边界、removeAt/moveBy 索引修正、连播三态与续播提示播完判定。
 
 仍未覆盖及原因：ExoPlayer 真机播完过渡、切集 seek 与 PiP 续播需模拟器，本批以生产入口加纯逻辑往返对账互补；播放器表为既有 player_progress 文件（与倍速/循环等设置同文件），本批只在媒体库侧增加联动键清理/迁移，不改播放器写盘路径与格式，向后兼容。改动范围：MediaLibrary.kt（播放器表联动助手、init 自愈、清进度/移除/清最近/移出/完整移除/purge 连删、改名迁移同步、setProgress 越界钳制）、LibraryBackup.kt（keptProgs 收窄为空键过滤）、新增单测、版本递增至 1.10.381（536）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第495批 保险箱内搜索与筛选联动一致性复查（1.10.382 / 537）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「Vault search query filter sort trash recycle matches tokens searchVault」（369 节点）命中 VaultSearch 的 search/matches/countMatches/normalizeKeyword/displayHitName、SearchFilter、MediaLibraryQuery.sort、NoteSearch.tokensOf；explain VaultSearch 确认调用方为 VaultActivity 且既有测试为 Batch3/101/117/143/283。通读 VaultSearch.kt、VaultActivity 搜索调用点（L704 searchHits 与 L708 countMatches 经 VaultManager.listAllNodes、点击以 hit.node.id 开目录或预览）、VaultIndex 的 inTrash/activeNodes、VaultManager 的 rename/delete/purgeTrashItem/listAllNodes/findNode、VaultTrash、VaultPin.compareNodes、VaultTags.matchesKeyword、SearchKeywordGuard.normalizeQuery，并与第101/117/123/143/195/234/246/283/403/452批结论及本地 SearchFilter/FileListViewModel 归一口径对账。
+
+排查清单（位置+问题，逐个核对九面）：
+1. 搜索层不排除回收站（真 bug 1）：VaultSearch.search/countMatches 直接对传入节点过滤，误传全量（含回收站子树）节点时回收站顶层与子节点皆可命中，点开后 VaultManager.findNode 判空成幽灵；现生产入口 listAllNodes 返回活动节点故界面未现，但纯逻辑层无自包含守卫，与 VaultIndex.activeNodes 口径不一致。修法：VaultSearch 新增 activeSearchNodes（按父链判回收站，含后代与 trashedAt 标记、悬空父链防御），search/countMatches 先剔再匹配计数，口径与活动节点一致。
+2. 标签匹配全角归一缺失（真 bug 2）：文件名侧经 SearchKeywordGuard.normalizeQuery 全角转半角且截断（第283批），而 VaultTags.matchesKeyword 仅 trim 并小写，全角标签词在文件名命中却在标签漏检、与本地搜索归一双标。修法：标签侧同走 normalizeQuery 再小写比对；标签本身仍走 normalizeOne 既有口径不变。
+3. 搜索排序与浏览置顶排序双标（真 bug 3）：浏览列表经 VaultPin.compareNodes（置顶组在前、置顶时间倒序、再文件夹优先与名称升序），搜索旧序为纯文件夹优先加名称升序且无置顶组，置顶条目在搜索结果中沉底、与浏览展示不一致。修法：搜索改用 VaultPin.compareNodes 并以 id 终局稳定次序，截断前排序保证前 200 名与浏览口径一致。
+4. 锁定态泄露面：VaultActivity 锁定时渲染解锁屏不渲染浏览与搜索，锁定清搜索词（clearedOnLock，第123批）、listAllNodes 锁定恒空、保险箱节点明文仅内存加密索引。核查合格，仅单测锁死（锁定后节点不可见、词清零、解锁恢复），未改。
+5. 改名后搜索跟随与旧名幽灵面：rename 改内存节点名并落后盘，搜索只读 listAllNodes 当前快照，旧名无命中、新名命中同 id。核查合格，仅单测锁死，未改。
+6. 彻底删除无残留面：delete 入回收站后活动搜索无命中，purgeTrashItem 后 existsInIndex 为假且搜索无残留。核查合格，仅单测锁死，未改。
+7. 筛选与排序组合口径面：保险箱内无用户可选类型筛选（本地 SearchFilter 的类型/大小/时间筛选仅本地文件列表用），浏览排序为 VaultPin 固定序不可选、搜索为空即空结果另排序现已同口径（真 bug 3 修复后），无筛选乘排序的新增组合面。核查合格，仅单测锁死，未改。
+8. 空查询与特殊字符守卫面：normalizeQuery 空与纯全角空格归空、search/countMatches 空词返回空与零、特殊字符按字面包含（contains 非正则），与第283批口径一致。核查合格，仅单测锁死，未改。
+9. 命中打开 key 与导入同名区分面：命中行以 node.id 打开目录或预览（VaultActivity 点击分支），路径标签由父链回溯拼接正确；同名多条自动编号后各自 id 命中、根目录路径标签为空串可区分。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch495VaultSearchFilterConsistencyTest（Robolectric sdk 34，全程生产入口 VaultManager init/createVault/ingest/createDirectory/rename/delete/purgeTrashItem/togglePin/listAllNodes/findNode/existsInIndex 与纯逻辑 VaultSearch/VaultTags 对账）：
+1. 回收站不进搜索（bug1）：手工核算 delete 后活动搜索只剩留存条目、误传全量含回收站顶层与子节点时 activeSearchNodes/search/countMatches 皆只剩活动条目。
+2. 标签全角归一（bug2）：手工核算全角字母词命中半角标签、标签搜索与计数同口径、空词不命中、文件名全角口径不变。
+3. 搜索排序同置顶序（bug3）：手工核算置顶组按 pinnedAt 倒序在前、其余文件夹优先后文件、与 VaultPin.compareNodes 同口径。
+4. 改名与彻底删除与同名往返：手工核算改名只跟新名、入回收站活动搜索无命中、purge 后索引与搜索皆无残留、同名双导入各自 id 命中根路径。
+5. 空查询与特殊字符守卫：手工核算空与纯全角空格零命中、a.c 与星号按字面包含只命中字面条目。
+6. 锁定态与打开口径：手工核算锁定后节点不可见且词清零、解锁恢复、命中 node.id 与 findNode 一致、路径标签正确。
+
+仍未覆盖及原因：Compose 搜索界面真机渲染与 IME 合成期提交需模拟器，本批以生产入口加纯逻辑往返对账互补；本批只在 VaultSearch 层增加自包含回收站过滤与排序同口径、VaultTags 标签归一，不改索引落盘格式与 listAllNodes 既有活动口径，向后兼容。改动范围：VaultSearch.kt（activeSearchNodes、search/countMatches 剔回收站、排序改 VaultPin 同口径）、VaultTags.kt（matchesKeyword 归一）、新增单测、版本递增至 1.10.382（537）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

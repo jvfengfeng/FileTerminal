@@ -62,7 +62,9 @@ object VaultTags {
 
     /** 搜索用：规范化关键词是否命中任一标签（包含匹配，不区分大小写）。 */
     fun matchesKeyword(tags: Collection<String>?, keyword: String?): Boolean {
-        val kw = (keyword ?: "").trim().lowercase(Locale.ROOT)
+        // 第495批：标签侧与文件名侧同走 SearchKeywordGuard.normalizeQuery（全角转半角、截断 255、两端空白），
+        // 此前仅 trim 小写，全角关键词（如全角字母组成的标签词）在文件名命中却在标签漏检，与第283批文件名口径不一致。
+        val kw = SearchKeywordGuard.normalizeQuery(keyword).lowercase(Locale.ROOT)
         if (kw.isEmpty()) return false
         return tags.orEmpty().any { normalizeOne(it).contains(kw) }
     }

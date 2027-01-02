@@ -10,7 +10,25 @@ object VaultSearch {
     fun countMatches(nodes: List<VaultNode>, keyword: String): Int {
         val kw = normalizeKeyword(keyword)
         if (kw.isEmpty()) return 0
-        return nodes.count { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
+        return activeSearchNodes(nodes).count { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
+    }
+
+    // 第495批：搜索层自包含回收站守卫——调用方误传全量节点（含回收站子树）时也不得命中回收站条目，
+    // 与 VaultManager.listAllNodes 的活动节点口径（activeNodes）一致。按父链判定（含后代、悬空父链防御），
+    // 不改 VaultManager.listAllNodes 既有口径向后兼容。
+    fun activeSearchNodes(nodes: List<VaultNode>): List<VaultNode> {
+        if (nodes.isEmpty()) return nodes
+        val byId495 = nodes.associateBy { it.id }
+        fun inTrash495(node495: VaultNode): Boolean {
+            var cur495: VaultNode? = node495
+            val seen495 = HashSet<String>()
+            while (cur495 != null && seen495.add(cur495.id)) {
+                if (cur495.parentId == VaultTrash.TRASH_ROOT_ID || cur495.trashedAt > 0L) return true
+                cur495 = cur495.parentId?.let { byId495[it] }
+            }
+            return false
+        }
+        return nodes.filter { !inTrash495(it) }
     }
 
     /** 搜索结果：节点与其所在文件夹路径（根目录用空串表示）。 */
@@ -120,8 +138,13 @@ object VaultSearch {
             }
             return parts.joinToString(" / ")
         }
-        val matched = nodes.filter { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
-            .sortedWith(compareBy<VaultNode> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) }.thenBy { it.id })
+        // 第495批：先剔回收站子树再匹配；排序与浏览列表 VaultPin.compareNodes 同口径（置顶组在前、置顶时间倒序、再文件夹优先与名称升序、id 终局稳定），
+        // 不再是旧的纯文件夹优先加名称升序（置顶条目在搜索结果中被沉到普通组，与浏览列表置顶展示不一致）。
+        val matched = activeSearchNodes(nodes).filter { matches(it.name, kw) || VaultTags.matchesKeyword(it.tags, kw) }
+            .sortedWith(Comparator { a495, b495 ->
+                val cmp495 = VaultPin.compareNodes(a495.pinnedAt, a495.isDirectory, a495.name, b495.pinnedAt, b495.isDirectory, b495.name)
+                if (cmp495 != 0) cmp495 else a495.id.compareTo(b495.id)
+            })
         return matched.take(MAX_RESULTS).map { Hit(it, pathLabel(it)) }
     }
 }
