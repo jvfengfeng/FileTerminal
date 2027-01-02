@@ -32,6 +32,18 @@ object NovelBookmarkListUi380 {
      *  文案不同属既有分工，本批不改前缀文案，只锁定非空才渲染的同一门禁口径）。 */
     fun hasRowNote380(rawNote: String?): Boolean = !me.zhanghai.android.files.library.EntryNotes.normalize(rawNote).isEmpty()
 
+    // 第527批：书签/笔记弹窗打开滚动落点纯逻辑——弹窗此前无 LazyListState，书签多时当前章书签埋在列表深处不可见须手动长滚；
+    // 此口径在筛选后可见集内找当前章第一条书签下标（空集/无当前章回 -1 跳过），与目录 520 同钳制口径；
+    // 只定落点不改过滤（filterByExcerpt）与定位本体，打开时落点一次不随筛选词变化重滚。
+    fun bookmarkScrollTarget527(visibleChapterIndices: List<Int>, currentChapterIndex: Int, chapterCount: Int): Int {
+        if (chapterCount <= 0 || visibleChapterIndices.isEmpty()) return -1
+        val cur527 = currentChapterIndex.coerceIn(0, chapterCount - 1)
+        return visibleChapterIndices.indexOf(cur527)
+    }
+    // 第527批：书签/笔记行读屏纯逻辑——主行单行尾截且当前态只靠整行加粗加字色（与 364 目录行同分工缺口），读屏听不到当前章；
+    // 此口径读屏回完整主行（章标题加章段拼串）加状态词，当前行另由调用方接 selected 语义（与 520 目录行同判），视觉不变。
+    fun bookmarkRowContentDescription527(lineText: String, isCurrentChapter: Boolean): String =
+        lineText.trim() + if (isCurrentChapter) "，当前章" else ""
     // B429_CURRENT_CHAPTER_MARK
     fun isCurrentChapter429(bookmarkChapterIndex: Int, currentChapterIndex: Int, chapterCount: Int): Boolean {
         if (chapterCount <= 0) return false

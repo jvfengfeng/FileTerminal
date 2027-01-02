@@ -1235,6 +1235,13 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
             val currentBook = book
             if (currentBook == null) "" else NovelHighlightNotes.exportFiltered(key, currentBook.title, notes, { idx -> if (idx in 0 until currentBook.chapterCount) currentBook.chapterTitle(idx) else null }, notesFilter)
         }
+        val notesListState527 = rememberLazyListState()
+        LaunchedEffect(showNotes) {
+            if (showNotes) {
+                val target527 = NovelBookmarkListUi380.bookmarkScrollTarget527(visibleNotes.map { it.chapterIndex }, chapterIndex, book?.chapterCount ?: 0)
+                if (target527 >= 0) notesListState527.scrollToItem(target527)
+            }
+        }
         AlertDialog(onDismissRequest = { showNotes = false }, title = { Text("笔记（" + notes.size + "）") }, text = {
             Column {
                 OutlinedTextField(value = notesFilterKeyword, onValueChange = { notesFilterKeyword = it }, label = { Text("关键词（摘录/批注）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1250,14 +1257,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 val summary = NovelHighlightNotes.filterSummary(notes.size, visibleNotes.size, notesFilter)
                 if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
-                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
+                if (notes.isEmpty()) Text("暂无笔记。点顶栏编辑图标以当前段落记笔记。") else if (visibleNotes.isEmpty()) Text("无符合筛选条件的笔记。") else LazyColumn(state = notesListState527, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(visibleNotes, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { stopSpeaking(); saveProgress(); val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showNotes = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             val noteCurrent429 = NovelBookmarkListUi380.isCurrentChapter429(b.chapterIndex, chapterIndex, book?.chapterCount ?: 0)
                             val noteTitle429 = NovelBookmarkListUi380.bookmarkChapterTitle429(if (b.chapterIndex in 0 until (book?.chapterCount ?: 0)) book?.chapterTitle(b.chapterIndex) else null, b.chapterIndex, book?.chapterCount ?: 0)
                             val noteLine429 = if (noteTitle429.isNotEmpty()) noteTitle429 + " · " + NovelBookmarkListUi380.noteChapterLine380(b.chapterIndex, b.paragraphIndex) else NovelBookmarkListUi380.noteChapterLine380(b.chapterIndex, b.paragraphIndex)
-                            Text(if (noteCurrent429) noteLine429 + "（当前）" else noteLine429, style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, color = if (noteCurrent429) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (noteCurrent429) noteLine429 + "（当前）" else noteLine429, style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, color = if (noteCurrent429) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { selected = noteCurrent429; contentDescription = NovelBookmarkListUi380.bookmarkRowContentDescription527(noteLine429, noteCurrent429) })
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
                             if (NovelHighlightNotes.normalizeAnnotation(b.note).isNotEmpty()) Text("批注：" + NovelHighlightNotes.normalizeAnnotation(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
                             val noteTimeLine380 = NovelBookmarkListUi380.timeLine380(b.createdAt)
@@ -1276,19 +1283,26 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         val list = remember(bookmarkSeq, showBookmarks) { MediaLibrary.bookmarksOf(key) }
         var bookmarkQuery by remember(key) { mutableStateOf("") }
         val filteredBookmarks = remember(list, bookmarkQuery) { NovelBookmarks.filterByExcerpt(list, bookmarkQuery) }
+        val bookmarksListState527 = rememberLazyListState()
+        LaunchedEffect(showBookmarks) {
+            if (showBookmarks) {
+                val target527 = NovelBookmarkListUi380.bookmarkScrollTarget527(filteredBookmarks.map { it.chapterIndex }, chapterIndex, book?.chapterCount ?: 0)
+                if (target527 >= 0) bookmarksListState527.scrollToItem(target527)
+            }
+        }
         AlertDialog(onDismissRequest = { showBookmarks = false }, title = { Text("书签（${filteredBookmarks.size}/${list.size}）") }, text = {
             Column {
                 OutlinedTextField(value = bookmarkQuery, onValueChange = { bookmarkQuery = it }, label = { Text("按摘录搜索书签") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (list.isNotEmpty()) TextButton(onClick = { bookmarkExportLauncher.launch(EntryNotes.normalizeExportFileName(book?.title, "书签导出") + ".txt") }) { Text(if (key.startsWith("v:")) "导出书签（仅位置）" else "导出书签文本") }
                 Spacer(Modifier.height(8.dp))
-                if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
+                if (list.isEmpty()) Text("暂无书签。点顶栏书签图标在当前位置添加。") else if (filteredBookmarks.isEmpty()) Text("没有找到包含「${NovelBookmarks.normalizeQuery(bookmarkQuery)}」的书签摘录。") else LazyColumn(state = bookmarksListState527, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                 items(filteredBookmarks, key = { it.positionKey }) { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = NovelBookmarkRowHeight.dpOf(bookmarkRowHeightIndex).dp).fillMaxWidth().clickable { stopSpeaking(); saveProgress(); val rt = NovelBookmarks.restoreTarget(b, book?.chapterCount ?: 1); pendingFraction = NovelBookmarks.anchoredFraction(b, ParagraphCopy.paragraphsOf(book?.chapterText(rt.first) ?: "").size); chapterIndex = rt.first; jumpSeq++; showBookmarks = false }.padding(vertical = 8.dp)) {
                         Column(Modifier.weight(1f)) {
                             val bookmarkCurrent429 = NovelBookmarkListUi380.isCurrentChapter429(b.chapterIndex, chapterIndex, book?.chapterCount ?: 0)
                             val bookmarkTitle429 = NovelBookmarkListUi380.bookmarkChapterTitle429(if (b.chapterIndex in 0 until (book?.chapterCount ?: 0)) book?.chapterTitle(b.chapterIndex) else null, b.chapterIndex, book?.chapterCount ?: 0)
                             val bookmarkLine429 = if (bookmarkTitle429.isNotEmpty()) bookmarkTitle429 + " · " + NovelBookmarkListUi380.chapterLine380(b.chapterIndex, b.paragraphIndex) else NovelBookmarkListUi380.chapterLine380(b.chapterIndex, b.paragraphIndex)
-                            Text(if (bookmarkCurrent429) bookmarkLine429 + "（当前）" else bookmarkLine429, style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, color = if (bookmarkCurrent429) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (bookmarkCurrent429) bookmarkLine429 + "（当前）" else bookmarkLine429, style = androidx.compose.ui.text.TextStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), fontSize = NovelBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, color = if (bookmarkCurrent429) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { selected = bookmarkCurrent429; contentDescription = NovelBookmarkListUi380.bookmarkRowContentDescription527(bookmarkLine429, bookmarkCurrent429) })
                             if (b.excerpt.isNotBlank()) Text(b.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
                             if (NovelBookmarkNote.summary(b.note).isNotEmpty()) Text("备注：" + NovelBookmarkNote.summary(b.note), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = NovelBookmarkFontSize.excerptSp(bookmarkFontSizeIndex).sp)
                             val bookmarkTimeLine380 = NovelBookmarkListUi380.bookmarkTimeLine380(b.createdAt)

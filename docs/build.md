@@ -8432,3 +8432,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：倍速菜单行首勾与 1.0 注记（431，340 后缀勾旧函数仅回归保留）、菜单选中态与单行省略（394）、六菜单互斥（366）、轨道行首勾与中段省略（366/518）、关闭字幕行（385）、无轨恒可开（385）、字幕钮读屏（465）、底栏加速期显原速（242）、画面比例四档（VideoAspect）均不变；无独立画质弹窗可修面（见上），本批不新增大功能与字号/间距微调设置项。保险箱静态联动：倍速键与长按加速为会话级属性、切集不改倍速，保险箱视频 FLAG_SECURE 与画质无关面不变，本批不触明文落盘。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；仅改中央提示显隐与钮读屏描述，不改倍速记忆键、恢复钳制与播放器套用本体。新增 BmeBatch526PlayerSpeedQualityUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第527批（1.10.414 / 569）：小说阅读器书签列表 UI 复查修复
+
+图谱定位：graphify query 'novel reader bookmark list bookmarks drawer add bookmark'（783 节点）+ explain NovelBookmarkListUi380（9 连接）+ explain NovelBookmarks（16 连接），定位书签/笔记两弹窗（NovelReaderActivity showBookmarks/showNotes 共用 NovelBookmarkListUi380 行文案、429 当前章标记与章节标题回退、380 时间辅行与摘录搜索筛选）、目录弹窗 520 落点与 364 高亮，再回源码核对两弹窗 LazyColumn 状态与行读屏接线。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不与 364/380/384/429/499/520 重复。
+
+问题清单与修法：
+1. 书签/笔记弹窗打开无滚动落点（NovelReaderActivity 两 AlertDialog 的 LazyColumn）：两列表此前均无 LazyListState，打开恒从第一条起滚，书签多时当前章书签埋在深处不可见、须手动长滚才能核对当前位置，与目录弹窗 520 打开落点到当前章分叉。修法：新增 NovelBookmarkListUi380.bookmarkScrollTarget527（筛选后可见集内当前章第一条下标，空集/无当前章回 -1 跳过，与目录 520 同钳制口径），两弹窗各接 rememberLazyListState 与 LaunchedEffect(打开时) scrollToItem（-1 跳过）；过滤（filterByExcerpt/NovelHighlightNotes.filtered）、点击定位（restoreTarget/anchoredFraction）与删除/备注本体不变，筛选词变化不重滚。
+2. 书签/笔记行当前态无读屏语义（两弹窗主行 Text）：当前章行仅靠整行加粗加主色字色区分（429 后缀「（当前）」在主行尾、单行尾截时可被截），行无 selected 与完整主行读屏，与目录行 520（selected 语义加 tocRowContentDescription520 完整主行加状态词）分叉。修法：新增 NovelBookmarkListUi380.bookmarkRowContentDescription527（完整主行加当前章状态词），两弹窗主行接 semantics { selected = 当前章判定; contentDescription = ... }；视觉加粗/字色与（当前）后缀不变，仅读屏补完整原名与当前态。
+
+核查合格未改动：章节标题回退与当前标记（429）、时间全日期辅行与未知不渲染（380）、摘录搜索计数与无结果回显（书签弹窗标题 filtered/total、normalizeQuery 空引号防护）、笔记筛选摘要（NovelHighlightNotes.filterSummary）、定位钳制与段落锚点（499/203）、备注规范化上限与保险箱密文落盘（NovelBookmarkNote）、导出仅位置口径均不变。保险箱静态联动：书签摘录/备注内存态与 noteEnc 落盘口径不变，弹窗本身为既有保险箱阅读器界面（FLAG_SECURE 入口不变），本批仅改滚动落点与读屏描述。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项（书签字号/行高既有档位不变）。新增 BmeBatch527NovelBookmarkListUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
