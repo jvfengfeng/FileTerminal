@@ -872,6 +872,13 @@ object VaultManager : ContentStore, VaultMetadataCipher {
 
     fun createDirectory(parentId: String?, rawName: String): Boolean = synchronized(lock) {
         val idx = index ?: return false
+        // 第476批：校验父目录存在且为活动文件夹（与创建时 currentDirId 必为活动目录的界面口径对齐）。
+        // 旧实现不查父：父节点不存在或父在回收站时仍建出目录，磁盘索引留一条父子链断裂的
+        // 孤儿节点——findNode 判在回收站/活动列表不显示、且无入口可达，属静默数据残留。
+        if (parentId != null) {
+            val parent = idx.get(parentId) ?: return false
+            if (!parent.isDirectory || idx.inTrash(parent)) return false
+        }
         val name = rawName.trim()
         // 第147批：与保险箱批量重命名（VaultBatchRename.isValidName）同口径补控制字符/纯空白拦截：
         // 原仅判空串/保留名/斜杠，含 tab/换行的名字直入库；且对话框 isNotBlank 已拦纯空白，此处后端兜底。

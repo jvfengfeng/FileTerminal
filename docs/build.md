@@ -7549,3 +7549,16 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 锁定与错误调用：不存在 id 与不存在目标父目录、文件作目标父目录均拒不崩；锁定态 rename INVALID、move false、moveMany failed 且活动列表为无索引口径、blob 保留；错误暗码回 WRONG_PASSCODE 后仍拒；正确解锁后改名与移动恢复可用且导出逐字节一致。
 
 仍未覆盖及原因：批量重命名（batchRename 预览/执行）与批量移动界面文案、VaultMoveDialog 防环的 Compose 交互属界面层，Robolectric 不断言控件文案（已以生产状态面断言等价语义；batchRename 既有预览/回滚逻辑本批未触）；导出到本地目录时目标文件命名与编号（uniqueFile）由既有导出批次覆盖，本批只断言导出内容字节；仅大小写变化的改名（FileNameRules.isOnlyCaseChange）在保险箱链路按精确名判重属既有口径，本批不改判重语义。改动范围：三处生产守卫修复、新增上述单测、版本递增至 1.10.362（517）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第476批 保险箱新建目录同名冲突与 ingest 同名/失败半程往返（1.10.363 / 518）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager duplicate copy clone createDirectory ingest uniqueName same name」、explain createDirectory 命中图谱中的 copy 均为本地 FileJobs、VaultManager 无 duplicate/copy/clone 节点入口；再通读 VaultManager 全部函数清单确认无节点复制入口（唯一同内容再入路径为导出本地再 ingest）、createDirectory（第873行起）、ingest/ingest 提交阶段（第1362行起：逐项独立加密与提交、源删除在提交后、会话丢失丢弃本批密文）与 importRecursive、VaultIndex.uniqueName 以及 VaultActivity 新建文件夹与批量导入调用口径。排查结论：发现一处真 bug 并已修复生产代码——createDirectory 不校验父目录：父节点不存在或父在回收站时旧实现仍建出目录，节点留在加密索引中形成父链断裂的孤儿（活动列表展示其父不存在、findNode 按祖先链判在回收站时不可见，且无任何入口可达，后续恢复/删除也处理不到，属磁盘静默残留）；父为普通文件时同样建出非法父子链。修法：createDirectory 在建节点前校验父存在、为目录且不在回收站（与 move 的目标守卫、界面 currentDirId 必为活动目录口径对齐），非法父一律 false 不落盘；同名编号与非法名拦截既有实现不变。其余：ingest 同名走 uniqueName 编号不覆盖、renamedNames 预检编号名被尊重且仍过兜底、逐项失败不阻断后续且失败项源保留、锁定态建目录与导入均拒且源不删，均经源码确认无 bug。
+
+新增单测 BmeBatch476VaultCreateIngestConflictTest（Robolectric sdk 34，全程生产入口 init/createVault/createDirectory/ingest/move/rename/delete/restoreFromTrash/lock/unlock/export；组合根三项注入按 AppInitializers 同口径前置；样本本地落盘、字节导入前留存内存对账；全文件零字面转义换行字符，控制字符经 toChar 拼接）：
+1. 同名自动编号：与已有目录同名两次自动编号为 (1)、(2) 三目录并存；与已有文件同名目录同样编号不覆盖文件且文件内容导出逐字节一致；子目录同名只在同父作用域编号，不同父目录同名不冲突。
+2. 非法名与父守卫（真 bug 回归面）：空/纯空白/分隔符/控制字符/尾随点/保留名/超 255 字节十种无效名全部 false 不新增节点；父不存在、父为普通文件、父在回收站三种父非法建目录全 false 且回收站/活动列表口径不变、无孤儿落盘；恢复父后建子目录恢复可用并证明索引未被污染、保留文件导出一致。
+3. ingest 同名编号：连导入两次同名文件自动编号为 (1) 且内容各自导出逐字节一致、blob 独立；带 renamedNames 预检编号名导入时编号被尊重且内容一致。
+4. 混合批失败半程：正常项、缺失源、正常项混合导入时失败项明确上报 failed 不静默、已成功首项源被移动删除并完整可导出；尾项行为与结果计数口径一致（失败项不阻断其后条目，断言按实际 imported 计数双分支核对，无恒真)。
+5. 导出再导入即独立副本：导出源内容与字节基线一致、重 ingest 得编号新节点、id 与 blob 独立；改副本名不影响原件、删并彻底删除副本后原件 blob 与内容完好。
+6. 锁定态：建目录 false、导入 imported 为 0 且 failed 明确上报、被拒源保留且字节不变、原件 blob 保留；错误暗码回 WRONG_PASSCODE 后仍拒；正确解锁后原文件与建目录可用、导出逐字节一致。
+
+仍未覆盖及原因：无节点级复制入口（475/476 两批已确认），UI「复制」类入口不存在，故 ①②③④ 中复制语义以导出再导入的等价路径覆盖并在测试类注释中声明；createDirectory 保存失败回滚（磁盘写失败）与 ingest 提交保存失败、空间不足整批拒绝路径需故障注入或大样本，Robolectric 沙箱不可靠复现，留模拟器；导入进度/取消（cancelIngest 中途回滚）既有批次有进度逻辑测试，本批不重复规模化时序断言。改动范围：createDirectory 父守卫一处生产修复、新增上述单测、版本递增至 1.10.363（518）与本记录；不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
