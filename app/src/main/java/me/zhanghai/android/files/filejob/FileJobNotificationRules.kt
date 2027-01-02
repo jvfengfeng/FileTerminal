@@ -154,6 +154,38 @@ object FileJobNotificationRules {
         return raw.substring(0, head) + "…" + raw.substring(raw.length - tail)
     }
 
+    // 第553批：单文件字节正文百分比纯逻辑——正文只报「已传 / 总量」两数、进度条只给视觉比例，两者须心算才知完成度；
+    // 标准通知无独立百分比位。此口径正文后拼「（P%）」同源：P 由已钳字节（clampedByteText 口径）按
+    // 四舍五入到整数后 Summary 百分比口径计算，总量非正回 0%、已传超总量钳满 100%，不另读盘不改进度条缩放。
+    fun transferPercentText(totalBytes: Long, transferredBytes: Long): String {
+        val clamped553 = clampedByteText(totalBytes, transferredBytes)
+        val done553 = clamped553.first
+        val total553 = clamped553.second
+        if (total553 <= 0L) return "0%"
+        val pct553 = ((done553 * 100L + total553 / 2L) / total553).coerceIn(0L, 100L)
+        return pct553.toString() + "%"
+    }
+
+    // 第553批：任务完成提醒留痕纯逻辑——FileJob.runOn 的 finally 无条件 cancel(id) 会把正在进行的进度通知直接撤销，
+    // 用户回看通知栏只剩任务消失不知成败（成功无任何留痕、失败仅靠一闪 Toast）。此口径任务正常结束时通知管理器外
+    // 发一条可下滑关闭的完成通知再撤销进度通知；中断（用户取消）与异常不发完成留痕（失败仍走既有 Toast 结构化反馈）。
+    // 调用方须在 cancel(id) 前调用本判定决定是否发完成通知，通知内容只含任务种类与结果词不含文件名。
+    sealed class Completion553 {
+        object None : Completion553()
+        data class Notify(val kindLabel: String) : Completion553()
+    }
+
+    fun completion553(succeeded: Boolean, kindLabel: String?): Completion553 {
+        if (!succeeded) return Completion553.None
+        val kind553 = kindLabel?.trim().orEmpty()
+        return if (kind553.isEmpty()) Completion553.None else Completion553.Notify(kind553)
+    }
+
+    fun completionTitle553(c: Completion553): String = when (c) {
+        is Completion553.Notify -> c.kindLabel + "已完成"
+        Completion553.None -> ""
+    }
+
     fun isStructuredFeedback(text: String?): Boolean {
         val safe = text.orEmpty()
         return safe.contains("失败")

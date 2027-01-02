@@ -370,10 +370,12 @@ private fun FileJob.postTransferSizeNotification(
         val clampedText361 = FileJobNotificationRules.clampedByteText(size, transferredSize)
         val sizeString = clampedText361.second.asFileSize().formatHumanReadable(service)
         val transferredSizeString = clampedText361.first.asFileSize().formatHumanReadable(service)
+        // 第553批：正文尾拼同源百分比（已传/总量心算改为直读），文案格式不变仅尾加括号百分比
+        val percentText553 = FileJobNotificationRules.transferPercentText(size, transferredSize)
         text = getString(
             R.string.file_job_transfer_size_notification_text_one_format, transferredSizeString,
             sizeString
-        )
+        ) + "（" + percentText553 + "）"
     } else {
         title = getQuantityString(titleMultipleRes, FileJobNotificationRules.transferTitleTotal(originalFileCount, fileCount), FileJobNotificationRules.transferTitleTotal(originalFileCount, fileCount), FileJobNotificationRules.displaySourceName(getFileName(target)))
         // 第250批：总数只由标题承载，正文改报当前文件名（尾段名），不再与标题和进度条同数双显
@@ -704,6 +706,7 @@ class ArchiveFileJob(
     private val filter: Int,
     private val password: String?
 ) : FileJob() {
+    override val completionKindLabel553: String? = "压缩"
     @Throws(IOException::class)
     override fun run() {
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
@@ -820,6 +823,8 @@ private fun FileJob.postArchiveNotification(transferInfo: TransferInfo, currentF
 }
 
 class CopyFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+    // 第553批：完成留痕种类标签
+    override val completionKindLabel553: String? = "复制"
     @Throws(IOException::class)
     override fun run() {
         val isExtract = sources.all { it.isArchivePath }
@@ -989,6 +994,7 @@ private fun FileJob.copy(
     )
 
 class CreateFileJob(private val path: Path, private val createDirectory: Boolean) : FileJob() {
+    override val completionKindLabel553: String? = "新建"
     @Throws(IOException::class)
     override fun run() {
         create(path, createDirectory)
@@ -1046,6 +1052,7 @@ private fun FileJob.create(path: Path, createDirectory: Boolean) {
  *  媒体库口径：移入时保留 f: 记录不动（与 removeFromLibrary 保留进度一致），恢复后 key 自动再次有效；
  *  彻底删除/30 天清理后由既有失效条目检测兜底清理。此处不迁移也不删除媒体库记录。 */
 class TrashFileJob(private val paths: List<Path>) : FileJob() {
+    override val completionKindLabel553: String? = "移入回收站"
     @Throws(IOException::class)
     override fun run() {
         val context = service.applicationContext
@@ -1153,6 +1160,7 @@ class TrashFileJob(private val paths: List<Path>) : FileJob() {
 }
 
 class DeleteFileJob(private val paths: List<Path>) : FileJob() {
+    override val completionKindLabel553: String? = "删除"
     @Throws(IOException::class)
     override fun run() {
         val scanInfo = scan(paths, R.plurals.file_job_delete_scan_notification_title_format)
@@ -1281,6 +1289,7 @@ private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPa
 }
 
 class MoveFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+    override val completionKindLabel553: String? = "移动"
     @Throws(IOException::class)
     override fun run() {
         // 第208批前置登记：移动成功逐项后同步媒体库 f: key（RenameFileJob 与批量改名同口径，未入库文件静默跳过）
@@ -2558,6 +2567,7 @@ class WriteFileJob(
     private val content: ByteArray,
     private val listener: ((Boolean) -> Unit)?
 ) : FileJob() {
+    override val completionKindLabel553: String? = "写入"
     @Throws(IOException::class)
     override fun run() {
         val successful = write(file, content)
@@ -2631,10 +2641,12 @@ private fun FileJob.postWriteNotification(transferInfo: TransferInfo) {
     val sizeString = clampedWriteText361.second.asFileSize().formatHumanReadable(service)
     val transferredSize = transferInfo.transferredSize
     val transferredSizeString = clampedWriteText361.first.asFileSize().formatHumanReadable(service)
+    // 第553批：与单文件字节正文同源尾加百分比
+    val percentText553 = FileJobNotificationRules.transferPercentText(size, transferredSize)
     val text = getString(
         R.string.file_job_transfer_size_notification_text_one_format, transferredSizeString,
         sizeString
-    )
+    ) + "（" + percentText553 + "）"
     // 第296批：字节进度经钳制纯逻辑（超 2GiB 直转溢出负数、已传超总量则进度超上限，统一钳到合法区间）
     // 第361批：改走单调口径（先缩放再托住上次已报并回记，与复制移动压缩进度条同源防倒退；正文已传总量口径不变）
     val writeProgress361 = FileJobNotificationRules.byteProgressMonotonic(size, transferredSize, transferInfo.lastReportedByteProgress361)
