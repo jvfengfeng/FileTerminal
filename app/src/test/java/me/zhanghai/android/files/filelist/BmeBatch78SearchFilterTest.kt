@@ -58,7 +58,7 @@ class BmeBatch78SearchFilterTest {
         assertEquals(SearchFilter.Kind.OTHER, SearchFilter.kindOfExt(null))
         assertEquals(SearchFilter.Kind.OTHER, SearchFilter.kindOfExt(""))
         assertEquals("图片", SearchFilter.summaryLine(SearchFilter.Filter(kind = SearchFilter.Kind.IMAGE)))
-        assertEquals("大小 1000–2000 字节", SearchFilter.summaryLine(SearchFilter.Filter(minBytes = 1000L, maxBytes = 2000L)))
+        assertEquals("大小 1000 B–2.0 KB", SearchFilter.summaryLine(SearchFilter.Filter(minBytes = 1000L, maxBytes = 2000L)))
         assertTrue(SearchFilter.cleared().isEmpty)
     }
 }

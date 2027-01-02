@@ -507,6 +507,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
 
             override fun onQueryTextChange(query: String): Boolean {
+                // 第586批：筛选态变化时同步搜索框读屏尾缀（活跃加筛选已启用、无活跃回基础标签）
+                searchSrcText586?.contentDescription = SearchFilter.searchFieldContentDescription586(SortViewMenu378.filterActive424(viewModel.searchFilter))
                 vaultUnlockInFlight.set(false)
                 if (searchView.shouldIgnoreQueryChange) {
                     return false
@@ -516,6 +518,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 return false
             }
         })
+        // 第586批：搜索框输入区接中文标签读屏（展开态有效，收起态由系统提示承载）
+        val searchSrcText586 = searchView.findViewById<android.widget.EditText>(androidx.appcompat.R.id.search_src_text)
+        searchSrcText586?.contentDescription = SearchFilter.searchFieldContentDescription586(SortViewMenu378.filterActive424(viewModel.searchFilter))
         if (viewModel.isSearchViewExpanded) {
             menuBinding.searchItem.expandActionView()
         }
@@ -1031,8 +1036,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val searchViewExpanded = viewModel.isSearchViewExpanded
         menuBinding.viewSortItem.isVisible = !searchViewExpanded
-        // 第239批：搜索筛选仅搜索时生效（筛选对话框 tip 同口径），不在搜索态时隐藏入口避免无效进入
-        menuBinding.searchFilterItem.isVisible = searchViewExpanded
+        // 第586批：搜索筛选入口恒可见（原仅展开态可见，收起态藏于溢出菜单难发现）；展开态排序钮已隐藏只留搜索框不变，筛后看全部闭环不断
+        menuBinding.searchFilterItem.isVisible = SearchFilter.shouldShowSearchFilterItem586(searchViewExpanded)
         menuBinding.searchFilterItem.title = SortViewMenu378.menuRowTitle512(SortViewMenu378.filterActiveLabel424(SortViewMenu378.filterActive424(viewModel.searchFilter), getString(R.string.file_list_action_search_filter)))
         if (searchViewExpanded) {
             return

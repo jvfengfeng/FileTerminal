@@ -18,7 +18,7 @@ class BmeBatch239SettingsSearchDedupTest {
         assertEquals("2 个文件夹 · 3 个文件 · 符合 0 项 · 图片", SearchFilter.subtitleLine("2 个文件夹 · 3 个文件", 0, 5, imageFilter))
         // 大小筛选摘要用手工复算口径：1000 到 2000 字节
         val sizeFilter = SearchFilter.Filter(minBytes = 1000L, maxBytes = 2000L)
-        assertEquals("1 个文件夹 · 5 个文件 · 符合 2 项 · 大小 1000\u20132000 字节", SearchFilter.subtitleLine("1 个文件夹 · 5 个文件", 2, 6, sizeFilter))
+        assertEquals("1 个文件夹 · 5 个文件 · 符合 2 项 · 大小 1000 B–2.0 KB", SearchFilter.subtitleLine("1 个文件夹 · 5 个文件", 2, 6, sizeFilter))
         // 基础行空时不留悬空分隔符，只剩符合与摘要
         assertEquals("符合 1 项 · 图片", SearchFilter.subtitleLine("", 1, 5, imageFilter))
         assertEquals("", SearchFilter.subtitleLine("", 0, 0, SearchFilter.Filter()))

@@ -160,6 +160,22 @@ object SearchFilter {
     // 此口径有文件失败也不再显泛化标记，无文件失败错误区已显详细文案同样不显，恒 false 保留函数供回归对照。
     fun shouldShowFailureSubtitle412(isFailure: Boolean, hasFiles: Boolean): Boolean = false
 
+    // 第586批：筛选摘要字节格式化纯逻辑——与 CacheUsage.format 同算法同 Locale.ROOT 口径（负钳 0 B、千字节内整字节、恰千进制一位小数加单位），
+    // 供 summaryLine 复用（对话框头部与工具栏副标题共用此摘要，旧口径直拼原始字节数在十一位数时把筛选段挤出折外）。不 import library 层保持 SearchFilter 纯逻辑零依赖。
+    fun formatBytes586(bytes: Long): String {
+        if (bytes <= 0L) return "0 B"
+        if (bytes < 1024L) return bytes.toString() + " B"
+        val units = listOf("KB", "MB", "GB", "TB")
+        var v = bytes.toDouble()
+        var unit = "B"
+        for (u in units) {
+            if (v < 1024.0) break
+            v /= 1024.0
+            unit = u
+        }
+        return String.format(Locale.ROOT, "%.1f %s", v, unit)
+    }
+
     /** 筛选摘要（供对话框头部/工具栏）：空筛选空串；非空拼类型 + 大小 + 时间片段。 */
     fun summaryLine(filter: Filter): String {
         val f = filter.normalized
@@ -167,7 +183,7 @@ object SearchFilter {
         val parts = ArrayList<String>()
         if (f.kind != Kind.ALL) parts.add(f.kind.label)
         if (f.minBytes != null || f.maxBytes != null) {
-            parts.add("大小 " + (f.minBytes?.toString() ?: "0") + "–" + (f.maxBytes?.toString() ?: "不限") + " 字节")
+            parts.add("大小 " + (f.minBytes?.let { formatBytes586(it) } ?: "0 B") + "–" + (f.maxBytes?.let { formatBytes586(it) } ?: "不限"))
         }
         if (f.fromMs != null || f.toMs != null) {
             parts.add("时间 " + (f.fromMs?.toString() ?: "不限") + "–" + (f.toMs?.toString() ?: "不限"))
@@ -232,6 +248,15 @@ object SearchFilter {
     // Toolbar subtitle 无整句读屏时筛选段常被截到折外；此口径与 subtitleLine 同源整句（空筛选不拼符合数），
     // 供副标题 contentDescription 承接，视觉行不变（与 525/540 省略行补整句同分工）。
     fun searchSubtitleContentDescription542(base: String?, shown: Int, total: Int, filter: Filter): String = subtitleLine(base ?: "", shown, total, filter)
+
+    // 第586批：搜索框标签读屏纯逻辑——SearchView 展开后输入框无可见标签（AppCompat 默认提示仅英文 Search），
+    // 读屏只听 search 不知在本文件夹按文件名或暗码搜索；此口径回中文标签整句供输入框 contentDescription 承载（筛选活跃时同句后加筛选已启用尾缀），视觉提示不变。
+    fun searchFieldContentDescription586(hasActiveFilter: Boolean): String =
+        if (hasActiveFilter) "搜索文件名，筛选已启用" else "搜索文件名"
+
+    // 第586批：搜索筛选入口显隐纯逻辑——收起态筛选仅藏于溢出菜单（showAsAction never 且收起时显隐未显式开启），
+    // 用户只能从排序菜单间接发现如何先筛后看全部；此口径回恒 true 供 updateViewSortMenuItems 改走（展开态由既有排序钮互斥维持，只留搜索框）。
+    fun shouldShowSearchFilterItem586(searchExpanded: Boolean): Boolean = true
     fun searchResultDescription502(parentPath: String?, baseDescription: String?, separator: String): String {
         val parent = parentPathLine502(parentPath)
         val base = baseDescription?.trim().orEmpty()
