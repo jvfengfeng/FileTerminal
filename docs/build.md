@@ -7191,3 +7191,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch457VaultTrashUiTest：行副文案顺序与期望串手工算清（15 天前、1 天前计剩余 29 天、恰满 30 天过期、未知时间、时钟回拨剩余 30 天、空 kind 只显文件夹信息）、过期状态色判定四态（真过期、未过期、未知时间、未来时间）、过期入口显隐四态（全部过期、部分过期、无过期、空回收站）。
 版本 1.10.344 (499)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱不落明文（回收站行名仍解锁态内存标题），无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第458批 媒体库导入与扫描进度界面 UI 复查（1.10.345 / 500）
+
+问题清单（先用 graphify query/explain 定位 GroupPicker 两导入弹窗、MediaScanner.scanOutcome 与 DialogText 第410批进度行，再读源码核）：
+1. 扫描结束进度行仍报正在查找且与取消状态行双报（GroupPicker AddToLibraryDialog 与 AddToGroupDialog 两处 loading 分支）：扫描结束后 loading 转 false、进度行即整行消失，最终已扫目录数与找到项数无处看；取消后部分结果时取消状态行与上一帧正在查找行先后出现同一找到计数，双义。
+2. 两弹窗选中计数口径不一（AddToGroupDialog 用 selectedCountLine334 报勾选要加入分组的内容（已选 N 项）附带总数 rows.size 与列表行数重复；AddToLibraryDialog 只有指引句无已选数）：同一导入流程两弹窗对已选几项的告知不一致，组弹窗还把列表总行数再报一遍。
+3. 完成汇总三分支重复拼且全零静默（MediaLibraryActivity AddToLibraryDialog onSaved）：新增与跳过两数三分支内联拼三遍（混合、仅新增、仅已存在），全零时 when 无命中静默无提示，用户无法区分未选与已全跳过。
+4. 其余核查无真实问题不硬改：两弹窗标题（添加到媒体库、添加内容组名后缀走 dialogTitleWithName 28 字截尾）、行内标题 titleLines 与 subtitle 单行 Ellipsis 双保、长指引空态两行省略加宽上限、取消扫描与重新扫描不同时在场（第410批）、重复条目进列表自动跳过且行尾已在媒体库中标（putIfAbsent 去重）、完成汇总 added 与 alreadyPresent 由 MediaLibrary.addToLibrary 按 key 去重权威计数、保险箱作用域 securePolicy 防截屏、深浅色全走 MaterialTheme.colorScheme，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- DialogText 新增 scanProgressLine458 纯逻辑：扫描中沿用第410批行；结束未取消报已扫描 N 个目录找到 M 项（无计数回空串不占行）；取消后结束进度行回空串，与已取消显示部分结果状态行不双报。两弹窗 loading 分支改调该函数（参数含 loading 与 cancelled）。
+- DialogText 新增 importSelectedLine458 纯逻辑：只报已选 X / 可勾选 Y 项（负值钳零、选中钳到 [0,Y]、Y 非正回空串不占位）；AddToGroupDialog 顶部计数行改用该函数不再复述列表总行数（selectedCountLine334 旧函数保留供其它调用），AddToLibraryDialog 指引句尾括号附已选计数，两弹窗口径对齐。
+- DialogText 新增 importResultLine458 纯逻辑：新建 A 项与跳过已存在 B 项分段拼（零项不拼、全零回未加入任何项、负值钳零）；MediaLibraryActivity onSaved 三分支收口为一行 notify(DialogText.importResultLine458(...))，与组弹窗静默关窗旧口径区分保留。
+- MediaScanner 扫描、节流、取消、去上限与旧防线（第193/334/410批）全部保留；两弹窗行高字号样式设置行不变。
+
+单测新增 BmeBatch458ImportScanUiTest：进度行扫描中两例与第410批回归、结束有计数、结束无计数回空、取消回空、负值钳零；选中计数正常、零选、超选钳、负选钳、无可勾选回空；完成汇总混合、仅新增、仅跳过、全零与负值。
+版本 1.10.345 (500)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱条目标题仅解锁态内存展示不落明文，无新持久化字段向后兼容。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

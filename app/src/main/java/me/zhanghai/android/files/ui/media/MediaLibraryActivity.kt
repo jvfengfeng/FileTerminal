@@ -1086,12 +1086,7 @@ private fun MediaLibraryRoot(
             scope = dataScope,
             onDismiss = { showAddLibraryDialog = false },
             onSaved = { result ->
-                when {
-                    result.added > 0 && result.alreadyPresent > 0 ->
-                        notify("已加入 ${result.added} 项，${result.alreadyPresent} 项已存在已跳过")
-                    result.added > 0 -> notify("已加入 ${result.added} 项到媒体库")
-                    result.alreadyPresent > 0 -> notify("所选项目均已在媒体库中，未重复添加")
-                }
+                notify(DialogText.importResultLine458(result.added, result.alreadyPresent))
             }
         )
     }

@@ -239,7 +239,7 @@ fun AddToLibraryDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(DialogText.scanProgressLine410(typeLabel, scanDirs, scanFound))
+                        Text(DialogText.scanProgressLine458(typeLabel, scanDirs, scanFound, loading, scanCancelled))
                     }
                     TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
@@ -263,7 +263,7 @@ fun AddToLibraryDialog(
                         TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
                     }
                     Text(
-                        "勾选要加入媒体库的内容（不加入任何分组，之后可在“未分组”里再加入分组）；已在媒体库中的项目会自动跳过，不会重复添加。",
+                        "勾选要加入媒体库的内容（不加入任何分组，之后可在“未分组”里再加入分组）；已在媒体库中的项目会自动跳过，不会重复添加（" + DialogText.importSelectedLine458(checked.size, rows.size) + "）。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -393,7 +393,7 @@ fun AddToGroupDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.width(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(DialogText.scanProgressLine410(typeLabel, scanDirs, scanFound))
+                        Text(DialogText.scanProgressLine458(typeLabel, scanDirs, scanFound, loading, scanCancelled))
                     }
                     TextButton(onClick = { scanCancelFlag = true }) { Text("取消扫描") }
                 }
@@ -414,7 +414,7 @@ fun AddToGroupDialog(
                         TextButton(onClick = { scanCancelFlag = false; scanCancelled = false; scanDirs = 0; scanFound = 0; loading = true; scanRunId++ }) { Text("重新扫描") }
                     }
                     Text(
-                        DialogText.selectedCountLine334("勾选要加入分组的内容（已选", checked.size, rows.size) + "）",
+                        DialogText.importSelectedLine458(checked.size, rows.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

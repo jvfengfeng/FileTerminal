@@ -142,6 +142,38 @@ object DialogText {
     // 扫描中不显（此时有取消扫描钮），两钮不同时在场不重叠。
     fun shouldShowRescan410(cancelled: Boolean, loading: Boolean): Boolean = cancelled && !loading
 
+    // 第458批：媒体库导入扫描进度行（两弹窗共源升级）——仅扫描中不显；结束且此前有计数时显最终目录与找到项，防空态与列表态重复告知尝试范围；
+    // 取消后显已取消部分结果不再报找到几项（与取消状态行同义防双报），无计数回空串不占行。
+    fun scanProgressLine458(typeLabel: String, scannedDirs: Int, found: Int, loading: Boolean, cancelled: Boolean): String {
+        if (!loading) {
+            if (cancelled) return ""
+            val d458 = scannedDirs.coerceAtLeast(0)
+            val f458 = found.coerceAtLeast(0)
+            if (d458 <= 0 && f458 <= 0) return ""
+            return "已扫描 " + d458 + " 个目录，找到 " + f458 + " 项"
+        }
+        return scanProgressLine410(typeLabel, scannedDirs, found)
+    }
+
+    // 第458批：媒体库导入选中计数行纯逻辑——两弹窗共源只报选中与可勾选项数，不再复述当前列表总行数（组弹窗已有 selectedCountLine334 报总数口径）；
+    // 选中负值钳零，可勾选负值与零均回空串（无可勾选项时顶部计数行不占位，与空态文不重复）。
+    fun importSelectedLine458(checkedCount: Int, selectableCount: Int): String {
+        val total458 = selectableCount.coerceAtLeast(0)
+        if (total458 <= 0) return ""
+        return "已选 " + checkedCount.coerceIn(0, total458) + " / " + total458 + " 项"
+    }
+
+    // 第458批：媒体库导入完成汇总纯逻辑——新增与跳过已存在分开报，零项不拼，入参负值钳零，全零回未加入任何项；
+    // 与 AddToGroupDialog 旧口径零回报区分：本函数只供 AddToLibraryDialog 完成汇总，组保存仍静默关窗。
+    fun importResultLine458(added: Int, alreadyPresent: Int): String {
+        val a458 = added.coerceAtLeast(0)
+        val s458 = alreadyPresent.coerceAtLeast(0)
+        val parts458 = ArrayList<String>()
+        if (a458 > 0) parts458.add("新建 " + a458 + " 项")
+        if (s458 > 0) parts458.add("跳过已存在 " + s458 + " 项")
+        return if (parts458.isEmpty()) "未加入任何项" else parts458.joinToString("，")
+    }
+
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"
