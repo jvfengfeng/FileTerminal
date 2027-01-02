@@ -1461,20 +1461,29 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun shareFiles(files: FileItemSet) {
         // 第219批：分享启动失败（无应用）保留选择集供重试并提示，不提前清选假成功；成功清选。跨大类类型收敛通配时附加提示。
+        // 第555批：内层 shareFiles 回传启动结果（此前内层吞异常弹提示、外层仍当成功清选，失败选择集被误清）；
+        // 截断提示由内层随结果一并回传，外层与通配提示合并一行弹出（见 ShareAccessRules.shareFeedbackLine555），
+        // 计数取实际尝试数（截断后件数），全量仅出现在截断提示里。
+        val rules555 = me.zhanghai.android.files.util.ShareAccessRules
         val paths = files.map { it.path }
         val mimeTypes = files.map { it.mimeType }
-        val started = try {
+        val attempt555 = try {
             shareFiles(paths, mimeTypes)
-            true
         } catch (e: android.content.ActivityNotFoundException) {
-            showToast(me.zhanghai.android.files.util.ShareAccessRules.shareResultLine(me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.FAILED, paths.size))
-            false
+            showToast(rules555.shareResultLine(rules555.ShareOutcome.FAILED, rules555.attemptedShareCount(paths.size)))
+            Pair(false, "")
         }
-        if (started) {
+        if (attempt555.first) {
             viewModel.selectFiles(files, false)
-            val outcome = me.zhanghai.android.files.util.ShareAccessRules.outcomeOf(true, mimeTypes.intentType)
-            if (outcome == me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.WILDCARD_SUCCESS) {
-                showToast(me.zhanghai.android.files.util.ShareAccessRules.shareResultLine(outcome, paths.size))
+            val outcome = rules555.outcomeOf(true, mimeTypes.intentType)
+            val resultLine555 = if (outcome == rules555.ShareOutcome.WILDCARD_SUCCESS) {
+                rules555.shareResultLine(outcome, rules555.attemptedShareCount(paths.size))
+            } else {
+                ""
+            }
+            val feedback555 = rules555.shareFeedbackLine555(attempt555.second, resultLine555)
+            if (feedback555.isNotEmpty()) {
+                showToast(feedback555)
             }
         }
     }
@@ -1993,16 +2002,19 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         shareFiles(listOf(path), listOf(mimeType))
     }
 
-    private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>) {
+    // 第555批：回传 (是否启动成功, 截断提示行)——失败时内层已把截断行与失败行合并弹出（不再单独弹截断行被失败盖掉），
+    // 成功时截断行交外层与通配提示合并；未超限两个调用方路径逐值不变（截断行恒空）。
+    private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>): Pair<Boolean, String> {
         // 第315批：批量分享上限截断（见 ShareAccessRules.MAX_SHARE_FILES），超限仅分享前 N 项并提示余下数，
         // 避免数千 URI 塞入跨进程事务必失败且无提示；未超限逐值不变。
         val rules = me.zhanghai.android.files.util.ShareAccessRules
         val truncatedPaths: List<Path>
         val truncatedMimes: List<MimeType>
+        var truncatedLine555 = ""
         if (rules.shouldTruncateShare(paths.size)) {
             truncatedPaths = paths.take(rules.MAX_SHARE_FILES)
             truncatedMimes = mimeTypes.take(rules.MAX_SHARE_FILES)
-            showToast(rules.shareTruncatedLine(paths.size))
+            truncatedLine555 = rules.shareTruncatedLine(paths.size)
         } else {
             truncatedPaths = paths
             truncatedMimes = mimeTypes
@@ -2014,10 +2026,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val title = me.zhanghai.android.files.util.ShareAccessRules.shareTitle(firstName, truncatedPaths.size)
         val intent = uris.createSendStreamIntent(truncatedMimes)
             .withChooser(title.ifEmpty { null })
-        try {
+        return try {
             startActivity(intent)
+            Pair(true, truncatedLine555)
         } catch (e: android.content.ActivityNotFoundException) {
-            showToast(me.zhanghai.android.files.util.ShareAccessRules.shareResultLine(me.zhanghai.android.files.util.ShareAccessRules.ShareOutcome.FAILED, paths.size))
+            // 第555批：失败计数取实际尝试数（截断后件数），截断行与失败行合并一行（见 shareFeedbackLine555）
+            val failedLine555 = rules.shareResultLine(rules.ShareOutcome.FAILED, rules.attemptedShareCount(paths.size))
+            showToast(rules.shareFeedbackLine555(truncatedLine555, failedLine555))
+            Pair(false, truncatedLine555)
         }
     }
 

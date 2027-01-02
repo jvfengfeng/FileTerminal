@@ -40,6 +40,27 @@ object ShareAccessRules {
         else -> ShareOutcome.SUCCESS
     }
 
+    // 第555批：分享结果计数同源纯逻辑——启动失败在 250 件批量下此前外层以全量 paths.size 回报，
+    // 与实际尝试的截断后 100 项对不上，用户不知到底失败在已试项还是未试项；此口径实际尝试数由调用方
+    // 传入（截断后件数），全量件数仅在截断提示中出现，两处不混报。失败行仍不带计数（固定句）不伪成功。
+    fun attemptedShareCount(totalCount: Int): Int {
+        val total555 = totalCount.coerceAtLeast(0)
+        return if (shouldTruncateShare(total555)) MAX_SHARE_FILES else total555
+    }
+
+    // 第555批：截断提示与结果提示先后合并纯逻辑——截断后启动失败时两行 Toast 先后弹出，后一条会把
+    // 「另有 N 个未分享」盖掉，用户只看到失败误以为全量已试；此口径二者皆非空时拼成一行（截断原因在前，
+    // 结果在后，中间一个空格不断行），仅一项时原样该项，皆空回空。通配成功若与截断同至亦同行合并。
+    fun shareFeedbackLine555(truncatedLine: String?, resultLine: String?): String {
+        val truncated555 = truncatedLine.orEmpty().trim()
+        val result555 = resultLine.orEmpty().trim()
+        return when {
+            truncated555.isEmpty() -> result555
+            result555.isEmpty() -> truncated555
+            else -> truncated555 + " " + result555
+        }
+    }
+
     fun shareResultLine(outcome: ShareOutcome, fileCount: Int): String = when (outcome) {
         ShareOutcome.SUCCESS -> "已打开分享（" + fileCount.coerceAtLeast(0) + " 个文件）"
         ShareOutcome.WILDCARD_SUCCESS -> "已打开分享（" + fileCount.coerceAtLeast(0) + " 个文件，含多种类型）"
