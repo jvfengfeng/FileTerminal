@@ -50,11 +50,30 @@ object ReaderBounds {
     fun pdfRestorePageIndex(savedValue: Long?, totalPages: Int): Int =
         pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), totalPages)
 
+    // 第500批：活动层恢复口径收口——存量总页为 Long，超 Int.MAX 的污染总量（旧误存或异常备份导入）
+    // 此前活动以 total.toInt() 截断回绕为负数，经 Int 版恢复恒回第 0 页（与 498 批 value 侧先钳后恢复
+    // 防回绕同病）。本重载先把总页钳到 Int.MAX 合法域再走同一恢复，末页即 Int.MAX-1 不溢出。
+    fun pdfRestorePageIndex(savedValue: Long?, totalPages: Long): Int =
+        pdfRestorePageIndex(savedValue, totalPages.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+
     /** 第303批：PDF 进度落盘值纯逻辑。PDF 下标为 0 基页码，停在最后一页时直接存下标会让媒体库百分比只到略低于 100 且 PdfReadingStats 与媒体库已读完判定不一致；最后一页补存总量。存量恰为总量的旧记录恢复时由 pdfRestorePageIndex 钳到末页，中间页逐值不变。与漫画第302批同口径。 */
     // 第498批：漫画已存进度恢复纯逻辑——与 pdfRestorePageIndex 同口径：Long 进度先钳到 Int 合法域再按总页钳制，
     // 存量恰为总量的旧记录回退末页，污染大值（超过 Int.MAX 的旧误存）不回绕到小页；总页未知回 0。
     fun mangaRestorePageIndex(savedValue: Long?, totalPages: Int): Int =
         pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), totalPages)
+
+    // 第500批：打开恢复入口——已存总量可能是污染大值（超 Int.MAX），先钳到 Int 合法域再按实测总页恢复，
+    // 避免已存总量直接 toInt 回绕喂错 defaultPage；已存总量缺失或非正时按实测总页钳制已存页码，页数变化后已存末页回落新末页。
+    fun pdfRestorePageIndex500(savedValue: Long?, savedTotal: Long?, actualTotalPages: Int): Int {
+        // 实测总页未知时回 0（现有 pdfRestorePageIndex 口径），不以已存总量猜测页码避免喂不存在的页。
+        if (actualTotalPages <= 0) return 0
+        return pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), actualTotalPages)
+    }
+
+    // 第500批：实测总页与已存总页不一致时的进度跟随谓词——页数变化后（文件替换增删页）恢复页已按新总页钳制，
+    // 调用方须立即按新总页回写进度，否则落盘仍留旧总量与旧页码，媒体库百分比与下次恢复继续读旧口径。
+    fun pdfTotalChanged500(savedTotal: Long?, actualTotalPages: Int): Boolean =
+        actualTotalPages > 0 && (savedTotal ?: 0L) != actualTotalPages.toLong()
 
     fun pdfProgressValueForSave(currentPage: Int, totalPages: Int): Long {
         val t = totalPages.toLong()

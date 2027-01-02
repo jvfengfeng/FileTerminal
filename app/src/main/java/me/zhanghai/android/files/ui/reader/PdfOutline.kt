@@ -48,6 +48,11 @@ object PdfOutline {
         return safeFlat430.ifEmpty { UNTITLED }
     }
 
+    // 第500批：大纲行列表键纯逻辑——同页同标题同层级可有多个合法条目（如重复章名指向同页），
+    // 列表键若不含序号会重复，懒列表按键复用首行其余行无法独立重组。键含行序号与层级页标题，行序变化自然换键。
+    fun entryKey500(entry: OutlineEntry, index: Int): String =
+        index.coerceAtLeast(0).toString() + ":" + entry.depth + ":" + entry.pageIndex + ":" + entry.title
+
     fun flatten(tree: List<OutlineNode>?, totalPages: Int): List<OutlineEntry> {
         if (tree.isNullOrEmpty()) return emptyList()
         val out = ArrayList<OutlineEntry>()

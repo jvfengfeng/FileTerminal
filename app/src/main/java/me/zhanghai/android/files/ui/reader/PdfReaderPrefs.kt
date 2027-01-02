@@ -36,8 +36,12 @@ object PdfPageJump {
     /** 输入为空/非数字/总页数未知时返回 null（不跳转）；否则返回钳制后的 0 基索引。 */
     fun targetPage(input: String?, totalPages: Int): Int? {
         if (totalPages <= 0) return null
-        val n = input?.trim()?.toIntOrNull() ?: return null
-        return (n - 1).coerceIn(0, totalPages - 1)
+        // 第322批 acceptsInput 注释口径为「空、非数字、溢出或总页数未知」不可提交：
+        // 溢出判定以 Long 解析为准（超过 Long 的数字串仍回 null 与既有 9999999999 口径对齐），
+        // 下界先在 Long 域减 1 再钳制，避免 Int.MIN_VALUE 减 1 回绕到末页（与目标页钳制契约相反）。
+        val n = input?.trim()?.toLongOrNull() ?: return null
+        if (n < Int.MIN_VALUE.toLong() || n > Int.MAX_VALUE.toLong()) return null
+        return (((n.coerceIn(0L, totalPages.toLong()) - 1L).coerceAtLeast(0L)).toInt())
     }
 
     /** 第322批：跳转输入是否可提交（可解析为数字且总页数已知）。不可提交时对话框保持打开，

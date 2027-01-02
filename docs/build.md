@@ -8092,3 +8092,30 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 另同步第469批期望：单 spine 全缺由「回退空串」改为缺失占位（正文透缺失类别），计数仍单章。
 
 仍未覆盖及原因：Compose 阅读器真机滚动、自动滚动停滞帧与 TTS 切章停靠需模拟器，本批以生产入口加纯逻辑加真实文件往返对账互补；本批只在 Books.kt 补缺失占位、NovelBookmarks 增加 fraction 净化入口并三处改走、ChapterFilter 增加层内全角折叠，不改分章正则、spine 顺序、进度落盘格式与书签 JSON 字段，向后兼容。改动范围：Books.kt（缺失 spine 占位）、NovelBookmarks.kt（sanitizeFraction499 与三入口净化）、ChapterFilter.kt（normalizeKeyword 全角折叠）、第469批单测期望同步、新增单测、版本递增至 1.10.386（541）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第500批 PDF 阅读进度与大纲跳转联动一致性复查（1.10.387 / 542）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「pdf outline progress page jump PdfReader ReaderBounds pdfRestore」（530 节点）命中 PdfOutline/OutlineNode/OutlineEntry/clampPage/flatten/isCurrent372、ReaderBounds 的 pdfRestorePageIndex/pdfProgressValueForSave/pdfPageDueForSave/pdfZeroPages/pdfOpenErrorLine、PdfReaderRoot、jumpFieldLabel388；explain PdfOutline（10 连接：flatten/isCurrent372/indentDp372/clampPage/currentTitleText397/pageLine430/displayTitle430，引用方 BmeBatch6Test 与 docs）。通读 PdfOutline.kt（深度优先扁平化、标题兜底、页码钳制、第372/397/430批展示纯逻辑）、PdfReaderPrefs.kt（PdfPageJump 输入可提交与在途闸、第388批标签纯逻辑、PdfFitNight415）、ReaderBounds.kt（pdfRestorePageIndex Long 先钳、pdfProgressValueForSave 末页存总量、700ms 节流与末页必存、pdfOpenErrorLine cause 链归类）、PdfBookmarks.kt（normalize 按自有总量钳、containsPage 当前总量守卫、restorePage 当前总量优先、removePage 对称口径）、PdfReaderActivity 的初始恢复/loadComplete 零页与越界钳回/大纲与缩略图与书签与页码输入与滑杆五路跳转/onPageChanged 节流/退出与 ON_STOP 与尾随三路补存/保险箱 fromBytes 与 FLAG_SECURE 与退出清零、MediaLibrary.setProgress（494批入口钳制与锁定占位标题）与 PDF 书签四入口与 migrateLocalKey，并与第279/303/322/372/462/492/494批结论对账。
+
+排查清单（位置+问题，逐项核对九面）：
+1. 恢复总页 Long 截断回绕（真 bug 1）：PdfReaderActivity 初始恢复以 progress.total.toInt() 传总页，超 Int.MAX 的总量（旧误存或异常备份导入）截断回绕为负，经 pdfRestorePageIndex 恒回第 0 页，与第498批 value 侧先钳后恢复防回绕同病。修法：ReaderBounds 新增 Long 总页重载先钳 Int.MAX 合法域再走同一恢复，活动改传 Long 原样；Int 版签名与既有调用不变。
+2. 页码输入下界溢出（真 bug 2）：PdfPageJump.targetPage 以 Int 解析后减 1，输入 Int.MIN_VALUE 时减 1 回绕到末页，与「负数钳首页」既有契约（第126批 -5 回首页）相反。修法：Long 解析并以 Int 合法域为溢出闸（保第322批 9999999999 不可提交口径），下界在 Long 域先钳 0 再减 1 转回 Int；界面 digits 过滤口径不变。
+3. 大纲跳页与当前条目面：flatten 深度优先、未知页 -1 钳首页、越界钳末页、空标题兜底「未命名」、零页不展开；点击先设 currentPage 再 jumpTo，靠底层回调落盘；isCurrent372 只亮一条。核查合格，仅单测锁死，未改。
+4. 无大纲 PDF 回退面：bookmarks 为空或读取异常时大纲空表，界面显「暂无大纲」回退文案，不崩溃。核查合格，仅单测锁死，未改。
+5. 页数变化后进度与书签钳制面：loadComplete 零页透错误类别、越界当前页钳回并刷新 lastSavedPage；恢复经 pdfRestorePageIndex 按当前已知总量钳；书签 normalize 按自有总量钳、restorePage 当前总量优先、containsPage 与 removePage 已超出当前总量守卫对称（第136批）。核查合格，仅单测锁死，未改。
+6. 缩放与滚动位置恢复面：设置变更触发重载时 defaultPage(currentPage) 保页、大纲按真实页数重建；滑杆与缩略图与页码输入跳转均先设 currentPage 再 jumpTo。核查合格，未改（第415批 pageAfterFitChange415 既有口径）。
+7. 保存节流面：onPageChanged 700ms 节流加末页必存（pdfPageDueForSave），退出/ON_STOP/尾随 700ms 三路补存同走 pdfProgressValueForSave，窗口内跳转不丢尾随页。核查合格，仅单测锁死落盘值口径，未改。
+8. 错误透出面：pdfOpenErrorLine 沿 cause 链 8 跳归类（密码优先、其次超限、其次损坏），detail 只留归类句不透路径与页名（第303批）；保险箱超限与堆不足归一超限文案（第322批）。核查合格，仅单测锁死，未改。
+9. 保险箱标题与明文面：锁定态 setProgress 写占位标题「保险箱文件」、getProgress 回读占位不透真实标题；保险箱 PDF 走 fromBytes 内存解密、FLAG_SECURE 与会话联动、退出 pdfBytes 清零与缩略图位图回收，书签只存页码数字备注恒空。核查合格，仅单测锁死，未改。
+10. 改名迁移面：migrateLocalKey 同步进度值与总量、PDF 书签、标题派生与偏好到新键（第487/494/496批），新名文件记录同步改写。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch500PdfOutlineProgressConsistencyTest（Robolectric sdk 34，生产入口 MediaLibrary init/addToLibrary/setProgress/getProgress/addPdfBookmark/pdfBookmarksOf/migrateLocalKey 及纯逻辑 ReaderBounds/PdfOutline/PdfBookmarks/PdfPageJump 往返对账；PdfReaderActivity 渲染与跳转副作用依赖 Compose 运行时与底层 PDFView，以同源纯逻辑判定入口对账）：
+1. Long 总量恢复（bug1）：手工核算超 Int.MAX 总量钳 2147483647、存值钳末页 2147483646，正常存值 5 不受影响、负总量回 0、Int 版口径回归。
+2. 页码输入边界（bug2）：手工核算 Int.MIN_VALUE 回首页 0、正向溢出仍不可提交（保第322批）、常规钳制与 displayPage 回归。
+3. 大纲扁平与无大纲：手工核算深度优先三行标题/深度/页码、未知页钳首页、空表与 null 回空、总页未知恒 0、当前条目判定。
+4. 进度往返与末页落盘：手工核算末页存总量与恢复钳末页、生产往返值与总量同存同读、超总量入口钳制。
+5. 书签钳制与错误归类：手工核算自有总量钳制、当前总量优先恢复与展示、负页落盘页 0、密码/超限/损坏三类文案且不透路径。
+6. 保险箱与改名迁移：手工核算锁定占位标题回读、书签只页码往返、改名迁移进度与书签跟随新键旧键清零。
+
+仍未覆盖及原因：Compose 阅读器真机翻页、缩放手势与 PDFView 渲染需模拟器，本批以生产入口加纯逻辑加真实媒体库文件往返对账互补；本批只在 ReaderBounds 增加 Long 总页恢复重载并活动改传 Long、PdfPageJump 内部改 Long 解析与钳制，不改落盘格式、书签 JSON 字段与跳转界面口径，向后兼容。改动范围：ReaderBounds.kt（Long 总页恢复重载）、PdfReaderActivity.kt（初始恢复改传 Long 总量）、PdfReaderPrefs.kt（targetPage Long 解析与下界钳制）、新增单测、版本递增至 1.10.387（542）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+补充（第500批全量复核）：本批实际改动还包括页数变化跟随与大纲行键两处联动修复——onLoad 按实测总页经 pdfRestorePageIndex500 复核恢复页、pdfTotalChanged500 判定已存总量与实测不一致时立即按新总量回写进度（末页存总量口径），避免文件替换增删页后百分比与下次打开继续读旧总量旧页码；PdfOutline.entryKey500 让大纲行键含行序号，同页同名同层级重复条目互不冲突，跳转与高亮判定不变。另页码输入在 Long 域钳制下界（Int.MIN_VALUE 不回绕末页）、超 Int 正向溢出仍不可提交。单测相应覆盖：restore500ClampsLongAndActualTotal、totalChangedAndSaveValue500、outlineDuplicateKeys500、pageJumpBounds500（含下界溢出断言）、productionProgressRoundTrip500、vaultTitleAndRenameMigrate500、openErrorCategories500。

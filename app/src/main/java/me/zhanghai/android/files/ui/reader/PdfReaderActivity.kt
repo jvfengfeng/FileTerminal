@@ -245,8 +245,10 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // 连续阅读休息提醒（三阅读器共用档位，存 pdf_prefs 新键）；满设定时长温和弹窗（声明见 persistPdfSettings 前）
     ReadingRestGuard(sessionKey = key, limitMinutes = restMinutes) { onExit() }
     var pageCount by remember { mutableStateOf(0) }
+    // 第500批：恢复总页走 Long 重载先钳 Int 域避免污染大值回绕；实测总页加载后在 onLoad 内按新总页复核并回写。
+    val savedTotal500 = MediaLibrary.getProgress(key)?.total
     var currentPage by remember { mutableStateOf(
-        ReaderBounds.pdfRestorePageIndex(MediaLibrary.getProgress(key)?.value, MediaLibrary.getProgress(key)?.total?.toInt() ?: 0)
+        ReaderBounds.pdfRestorePageIndex(MediaLibrary.getProgress(key)?.value, savedTotal500 ?: 0L)
     ) }
     var lastSavedPage by remember { mutableStateOf(currentPage) }
     // 第358批：页码滑杆拖动标志（气泡只在拖动态跟随拇指，松手即隐）
@@ -336,9 +338,14 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             loaded = true
                             return
                         }
-                        if (currentPage !in 0 until nbPages) {
-                            currentPage = ReaderBounds.pageIndexClamped(currentPage, nbPages)
-                            lastSavedPage = currentPage
+                        // 第500批：按实测总页复核恢复页并跟随页数变化——已存页或已存总量与实测不一致时钳到新范围并立即落盘新总量，
+                        // 否则百分比与下次打开仍读旧总量旧页码；回调期间不重复触发保存节流。
+                        val restored500 = ReaderBounds.pdfRestorePageIndex500(MediaLibrary.getProgress(key)?.value, MediaLibrary.getProgress(key)?.total, nbPages)
+                        val totalChanged500 = ReaderBounds.pdfTotalChanged500(MediaLibrary.getProgress(key)?.total, nbPages)
+                        if (currentPage !in 0 until nbPages || currentPage != restored500 || totalChanged500) {
+                            currentPage = restored500
+                            MediaLibrary.setProgress(key, MediaLibrary.TYPE_PDF, name, ReaderBounds.pdfProgressValueForSave(restored500, nbPages), null, nbPages.toLong())
+                            lastSavedPage = restored500
                             lastPdfSaveAtMs = System.currentTimeMillis()
                         }
                         loaded = true
@@ -734,7 +741,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     if (pdfOutline.isEmpty()) {
                         Text("这份 PDF 没有大纲/书签目录。可使用下方滑条或点「添加书签」记录页码。", color = MaterialTheme.colorScheme.onSurface)
                     } else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
-                        itemsIndexed(pdfOutline, key = { _, entry -> entry.depth.toString() + ":" + entry.pageIndex + ":" + entry.title }) { outlineIndex397, entry ->
+                        // 第500批：行键含行序号防同页同名重复条目键冲突，跳转与高亮判定不变。
+                        itemsIndexed(pdfOutline, key = { idx, entry -> PdfOutline.entryKey500(entry, idx) }) { outlineIndex397, entry ->
                             // 第372批：目录当前条目高亮（与缩略图 365 批同口径：盖色加粗区分，不另加标记符重复报页码）
                             // 第397批：目录当前判定收口——首条命中才亮（与第372批 indexOfFirst 口径等价）；标题当前加圆点标记并补行选中语义，长标题改单行省略防撑高
                             val outlineFirstCurrentIndex397 = pdfOutline.indexOfFirst { PdfOutline.isCurrent372(it.pageIndex, currentPage) }
