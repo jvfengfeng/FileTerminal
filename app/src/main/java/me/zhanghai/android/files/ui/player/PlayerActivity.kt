@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -1197,6 +1198,22 @@ private fun PlayerRoot(
             modifier = Modifier.fillMaxSize().padding(bottom = PlayerControlLayout.subtitleBottomPaddingDp402(controlsVisible, inPip, playerSettingRowHeightDp, subtitleBottomInset402).dp).then(VideoAspect.aspectRatio(aspectIndex)?.let { Modifier.padding(horizontal = 16.dp).aspectRatio(it) } ?: Modifier)
         )
 
+        // 第465批：纯音频封面占位——无视频轨时画面全黑，中央只剩曲名与大图标辨识在播内容，与控制栏分离不叠放。
+        // 曲名取既有队列展示名（内存态，不落盘），保险箱音频同样走内存名；有视频轨与画中画恒不显。
+        if (!inPip && AudioPlaybackGuard.shouldShowAudioCover465(hasVideoTrack) && errorText == null) {
+            Column(
+                modifier = Modifier.align(Alignment.Center).semantics(mergeDescendants = true) { contentDescription = AudioPlaybackGuard.audioCoverContentDescription465(queueNames.getOrNull(currentIndex)) },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(96.dp))
+                val coverTitle465 = queueNames.getOrNull(currentIndex)?.trim().orEmpty()
+                if (coverTitle465.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(coverTitle465, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp))
+                }
+            }
+        }
+
         // 手势层：单击显隐控制 / 双击播放暂停 / 横滑进度 / 竖滑亮度或音量
         Box(
             modifier = Modifier
@@ -1418,6 +1435,15 @@ private fun PlayerRoot(
                 }
             }
 
+            // 第465批：缓冲期间中央播控钮隐藏（第264批），原只剩系统转圈无文字反馈；此块以纯逻辑判定补缓冲中文案加转圈，双通道报缓冲态。
+            if (playbackState == Player.STATE_BUFFERING && !AudioPlaybackGuard.shouldShowAudioCover465(hasVideoTrack)) {
+                Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    Text("缓冲中…", color = Color.White, maxLines = 1)
+                }
+            }
+
             // 第238批：中央提示在显期间隐藏中央播放钮，避免同位叠放（长按加速/亮度音量/倍速反馈提示期间）；第264批：缓冲期间同样隐藏（缓冲指示与播控钮同居中央）
             if (PlayerControlLayout.shouldShowCenterPlayButton413(hint != null, showSeekPreview != null, playbackState == Player.STATE_BUFFERING, inPip)) IconButton(
                 onClick = { togglePlay() },
@@ -1594,7 +1620,7 @@ private fun PlayerRoot(
                         TextButton(onClick = { setSegmentB() }) {
                             Text("设B", color = if (segBms >= 0L) Color(0xFFA8C7FA) else Color.White)
                         }
-                        TextButton(enabled = SubtitleToggle.isButtonEnabled(hasSubtitleTrack), onClick = {
+                        TextButton(enabled = SubtitleToggle.isButtonEnabled(hasSubtitleTrack), modifier = Modifier.semantics { stateDescription = SubtitleToggle.subtitleToggleStateDescription465(subtitleEnabled) }, onClick = {
                             subtitleEnabled = SubtitleToggle.next(subtitleEnabled)
                             progressStore.prefs.edit().putBoolean(SubtitleToggle.PREF_KEY, subtitleEnabled).apply()
                             hint = SubtitleToggle.label(subtitleEnabled)

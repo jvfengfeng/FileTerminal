@@ -7317,3 +7317,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch464FileListActionBarUiTest：粘贴描述四例（零、一、十二、负数钳零）、选目录描述五例（null、空、纯空白、短名、去空格）、全选可达六例（单项、多项、空表、单选模式、空加单选、负项数）、第389批已选与危险项及第348批截断长度回归。
 版本 1.10.351 (506)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱选目录走既有拾取路径不变，无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第465批 音频播放器歌词与封面界面 UI 复查（1.10.352 / 507）
+
+问题清单（先用 graphify query/explain 定位 PlayerActivity 全屏 PlayerView 与字幕歌词开关、媒体封面通道，通读 1179 行视频面、1384 行顶栏、1499 行底栏与 SubtitleToggle 与 AudioPlaybackGuard 纯逻辑，再逐项核）：
+1. 纯音频整屏黑无封面占位（PlayerActivity.kt 约1198行）：无视频轨时 PlayerView 只剩纯黑面，用户看不出在播哪首、歌词字幕轨不存在时连当前行都没有；顶栏曲名在控制栏自动隐藏4秒后即消失，黑屏中央无任何辨识信息。
+2. 字幕歌词开关钮读屏无开态（同文件底栏字幕钮约1620行）：钮文案已切字幕开或字幕关，但读屏仍只读字幕一词听不出当前态；倍速与睡眠菜单第394批已补 stateDescription，此开关钮未对齐。
+3. 缓冲时中央无文字反馈（同文件中央区约1438行）：缓冲期间中央播控钮第264批已隐藏防叠放，画面只剩系统转圈，用户不知是缓冲还是卡死；控制栏自动隐藏后更无任何状态文字。
+4. 其余核查无真实问题不硬改：歌词即内嵌与外挂字幕轨经 Media3 SubtitleView 显示（开关、字号、延迟、轨道菜单、搜索台词入口齐备，无独立滚动歌词行视图，当前字幕行高亮由 Media3 自带样式承载不在 Compose 层重复实现）、字幕底距第402批按控制栏显隐让位不压字、顶栏曲名单行省略、底栏主时间行单行省略加最小宽防抖、滑杆读屏第154批报已播与总长、深色黑底白字与0.6黑底栏在深浅两模式均可辨（播放器恒黑底不随主题翻转）、保险箱音频曲名走内存展示名不落明文，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- AudioPlaybackGuard 新增 shouldShowAudioCover465 与 audioCoverContentDescription465 纯逻辑：无视频轨才显、描述拼音频播放中加曲名（空名退纯句、去空格）。画面中央在手势层之前加音频封面占位：大号音符图标加曲名单行省略，mergeDescendants 读屏描述同源；画中画与错误态恒不显，有视频轨恒不显防叠视频。
+- SubtitleToggle 新增 subtitleToggleStateDescription465 纯逻辑：开回已选中、关回未选中，与第394批菜单同词。底栏字幕钮补 Modifier.semantics stateDescription，视觉字幕开或关与禁用口径（无轨禁用）不变。
+- 缓冲块加在中央播控钮之前：STATE_BUFFERING 且非纯音频占位时显转圈加缓冲中文案双通道，纯音频时让位封面占位防双居中叠放；第264批播控钮隐藏逻辑不变。
+- 字幕轨显隐与字号延迟、轨道与搜索、截图与书签、深浅色恒黑底口径全部保留，本批不新增任何字号间距设置与持久化字段，封面不取元数据图、不新增解码落盘。
+
+单测新增 BmeBatch465AudioCoverLyricsUiTest：封面显隐两态、占位描述六例（空名三变体、短名、去空格、中文名）、字幕读屏态两态与钮文案及生效口径回归、开关恢复三态与钮可用性及滑杆可用性回归。
+版本 1.10.352 (507)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱音频曲名仍仅内存展示不落明文，无新持久化字段向后兼容（仅新增 MusicNote 图标导入，属既有图标库符号）。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

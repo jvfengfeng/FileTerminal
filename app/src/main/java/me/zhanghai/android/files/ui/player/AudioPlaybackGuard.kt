@@ -105,4 +105,16 @@ object AudioPlaybackGuard {
         previousMediaKey != null && currentMediaKey != null &&
             previousMediaKey != currentMediaKey && SleepTimer.isTimedMinutes(sleepOption)
 
+
+    // 第465批：纯音频封面占位显隐纯逻辑——无视频轨时画面恒黑，用户看不出在播哪首。
+    // 此口径仅无视频轨显示占位大图标加曲名（曲名由调用方传入已展示名，不落盘新字段），
+    // 有视频轨恒不显防与视频画面同位叠放。
+    fun shouldShowAudioCover465(hasVideoTrack: Boolean): Boolean = !hasVideoTrack
+
+    // 第465批：音频封面占位读屏描述纯逻辑——占位区为非交互纯展示，图标与曲名拼一处供 contentDescription 消费。
+    // 曲名空时退纯音频播放中句，名去首尾空格，不拼孤悬分隔。
+    fun audioCoverContentDescription465(title: String?): String {
+        val trimmed465 = title?.trim().orEmpty()
+        return if (trimmed465.isEmpty()) "音频播放中" else "音频播放中：" + trimmed465
+    }
 }

@@ -16,6 +16,10 @@ object SubtitleToggle {
 
     fun label(enabled: Boolean): String = if (enabled) LABEL_ON else LABEL_OFF
 
+    // 第465批：字幕开关钮读屏态纯逻辑——钮文案已切字幕开或关，但读屏仍只读字幕一词听不出当前态。
+    // 此口径开回已选中、关回未选中，与倍速与睡眠菜单第394批 stateDescription 同词。
+    fun subtitleToggleStateDescription465(enabled: Boolean): String = if (enabled) "已选中" else "未选中"
+
     /** 是否应显示字幕：开关开且有字幕轨；无字幕轨时恒 false，与开关记忆无关。 */
     fun shouldShow(enabled: Boolean, hasSubtitleTrack: Boolean): Boolean = enabled && hasSubtitleTrack
 
