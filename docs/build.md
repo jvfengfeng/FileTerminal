@@ -8516,3 +8516,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：cut/copy 图标与标题三态（归档打开 extracts）、delete 389 error 染与只读显隐、archive/zip/encrypt 显隐门、底栏粘贴 bottomActionMode 独立面（357/464 已收口）、523 空态重算均不变。保险箱静态联动：普通多选菜单本体与保险箱文件选择口径不变，本批仅改全选行显隐与读屏描述。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch533FileListSelectBarUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第534批（1.10.421 / 576）：保险箱导入登记界面复查修复
+
+图谱定位：graphify query 'vault ingest import progress register dialog'（45 节点）+ explain IngestProgress（5 连接），定位导入确认弹窗（VaultActivity confirmIngest、VaultImportCheck.checkAll/lineOf 预检列表、444 顶部去重与 canConfirm444 确认门、Strategy 两策略钮✓前缀）、进度全屏弹窗（333 项序行、506 百分比与当前名截断、取消钮）与完成 Snackbar（506 失败名列示、272 汇总行），再回源码核对预检行与策略钮的读屏接线。只修 2 个扎实问题，不与 333/444/506 重复。
+
+问题清单与修法：
+1. 预检行读屏只剩截断名（VaultActivity 导入确认弹窗预检列表行）：行内文案经 lineOf 对原名与编号名走 truncatePreviewName406 中段省略截断（28 字保扩展）、并叠 maxLines=2 Ellipsis，长名 PNG 读屏只剩截断尾、自动编号完整入库名听不到，与 406/444 批量预览行（视觉截断、读屏全文）分叉。修法：新增 VaultImportCheck.checkedRowContentDescription534（完整原名 + 大小/文件夹 + 问题 + 动作词，编号动作词回完整编号名），预检行接 semantics.contentDescription；视觉截断与误差色（跳过 error 色）不变。
+2. 策略两钮选中态读屏无语义（同弹窗 Strategy 行）：两钮靠「✓ 」前缀表选中，读屏只报标签、无选中态，与 518 轨道勾、525 筛选选中（选中态读屏）分叉。修法：新增 strategyStateDescription534（标签加「，已选/未选」），两钮接 semantics.stateDescription；视觉勾选前缀与点选本体不变。
+
+核查合格未改动：444 顶部复述去重与确认门、75 预检判定（不支持/超大/空文件/同名优先级）、406 名截断口径、333 项序与 506 百分比/失败名/当前名截断、272 汇总与取消未处理、进度全屏弹窗三态（统计/当前名/已处理行）与取消三段均不变。保险箱静态联动：预检仅名与元数据不读盘、进度弹窗 SecureOn 防截屏、导入本体与原件删除不变，本批仅改确认弹窗两处读屏。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch534VaultIngestConfirmUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

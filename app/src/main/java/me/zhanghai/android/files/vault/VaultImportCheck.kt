@@ -188,6 +188,28 @@ object VaultImportCheck {
     // 第444批：确认按钮可点门控纯逻辑——预检为空或全部跳过时无事可做（旧口径点了空过一遍 ingest），与跳过列表同源；进行中与无输入两条既有门控仍在界面层，本函数只管预检面。
     fun canConfirm444(checked: List<Checked>): Boolean = checked.any { it.shouldImport }
 
+    // 第534批：预检行读屏纯逻辑——行内文案经 truncatePreviewName406 截断（406中段省略28字保扩展），
+    // 读屏只剩截断名与编号名截断尾；此口径读屏回完整原名与完整编号名（后缀与 lineOf 同源），视觉截断不变。
+    fun checkedRowContentDescription534(checked: Checked): String {
+        val orig534 = checked.entry.name.trim()
+        val sizeText534 = if (checked.entry.isDirectory) "文件夹" else checked.entry.sizeBytes.coerceAtLeast(0L).toString() + " 字节"
+        val action534 = if (checked.shouldImport) {
+            if (checked.importName != null && checked.importName != checked.entry.name) "编号为 " + checked.importName.trim() else "将导入"
+        } else {
+            when (checked.issue) {
+                Issue.SAME_NAME -> "将跳过（同名）"
+                Issue.EMPTY_FILE -> "将跳过（空文件）"
+                Issue.TOO_LARGE -> "将跳过（超大）"
+                Issue.UNSUPPORTED -> "将跳过（不支持）"
+                Issue.OK -> "将跳过"
+            }
+        }
+        return orig534 + " · " + sizeText534 + " · " + checked.issue.label + " · " + action534
+    }
+    // 第534批：策略钮选中态读屏纯逻辑——两钮靠「✓ 」前缀表选中，读屏无选中语义；此口径回标签加已选/未选状态词，
+    // 视觉勾选前缀与点选本体不变（与 518 轨道勾、525 筛选选中同分工）。
+    fun strategyStateDescription534(strategy: Strategy, selected: Strategy): String =
+        strategy.label + if (strategy == selected) "，已选" else "，未选"
     /** 目录名是否为空白（界面层快速口径，底层判定见 issueOf）。 */
     fun isBlankName(name: String?): Boolean = name.isNullOrBlank() || name.lowercase(Locale.ROOT).isBlank()
 }

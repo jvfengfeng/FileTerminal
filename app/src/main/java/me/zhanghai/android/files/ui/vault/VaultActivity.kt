@@ -1278,12 +1278,12 @@ private fun VaultBrowserScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (strat in VaultImportCheck.Strategy.values()) {
-                            TextButton(onClick = { ingestStrategy = strat }) { Text((if (ingestStrategy == strat) "✓ " else "") + strat.label) }
+                            TextButton(modifier = Modifier.semantics { stateDescription = VaultImportCheck.strategyStateDescription534(strat, ingestStrategy) }, onClick = { ingestStrategy = strat }) { Text((if (ingestStrategy == strat) "✓ " else "") + strat.label) }
                         }
                     }
                     Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                         for (checked in checkedEntries) {
-                            Text(VaultImportCheck.lineOf(checked), style = MaterialTheme.typography.bodySmall, color = if (checked.shouldImport) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(VaultImportCheck.lineOf(checked), style = MaterialTheme.typography.bodySmall, color = if (checked.shouldImport) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = VaultImportCheck.checkedRowContentDescription534(checked) })
                         }
                     }
                     Text(
