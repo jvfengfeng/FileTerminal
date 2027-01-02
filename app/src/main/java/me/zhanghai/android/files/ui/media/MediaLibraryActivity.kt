@@ -1957,15 +1957,24 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
             }
         }
         Spacer(Modifier.height(2.dp))
+        // 第557批：手动已读完标记取 MediaEntry.readState 同源（与继续卡 readFinishedContinue393 同口径），
+        // 百分比未满时底行补已读完段（393 批继续卡同问题面），满百分进度行已报不复读。
+        val recentReadFinished557 = item != null && MediaEntry(item, progress).readState == MediaReadState.FINISHED
+        val recentBottomLine557 = CardInfoDedup.recentReadFinishedLine557(recentReadFinished557, percentOf(progress) != null, percentOf(progress) ?: 0, item?.favorite == true)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                CardInfoDedup.visibleProgressSummary(CardInfoDedup.finishedProgressSummary(progressSummary(progress), percentOf(progress) != null && CardInfoDedup.isFinished(percentOf(progress) ?: 0)), percentOf(progress) != null) ?: "",
-                fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            // 第557批：底行恒空时不再渲染空 Text（空行占高与继续卡 Spacer 占位口径分叉），非空时同既有底行渲染
+            if (CardInfoDedup.showBottomText557(recentBottomLine557)) {
+                Text(
+                    recentBottomLine557,
+                    fontSize = SubtitleFontSize.spOf(subtitleFontSizeIndex).sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Box {
                 IconButton(
                     onClick = { menuOpen = true },

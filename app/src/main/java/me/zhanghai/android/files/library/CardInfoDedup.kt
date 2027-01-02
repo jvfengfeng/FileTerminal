@@ -78,6 +78,23 @@ object CardInfoDedup {
     // 第540批：卡片标题读屏纯逻辑——CardTitle 按设置行数（1~3 行）省略截断且无整句读屏，长标题（如小说长书名）只剩可见行；
     // 此口径标题为空回空串（调用方卡片整体点击已有覆盖，空标题不虚构文案），非空回 trim 整值。视觉行数/字号设置档不变，主卡/组内卡/继续卡同源。
     fun cardTitleContentDescription540(title: String?): String = title?.trim().orEmpty()
+
+    // 第557批：最近卡手动已读完标记纯逻辑——最近区条目在菜单可标记已读完（readOverride=true），
+    // 但卡底行口径与继续卡同源走 finishedProgressSummary 收口后恒空，手动已读完且百分比未满时卡面无已读完字样，
+    // 与393批继续卡同问题面（筛选已读完可搜到却看不出标记）；此口径仅手动已读完且非满百分时底行回已读完一段，
+    // 满百分（进度行已报已读完 100%）与非手动已读完皆回空不复读；收藏同时为真时与收藏标记同行可辨。
+    fun recentReadFinishedLine557(readFinished: Boolean, hasPercent: Boolean, percent: Int, favorite: Boolean): String {
+        if (!readFinished) return ""
+        if (hasPercent && isFinished(percent)) return ""
+        if (favorite) return "★ 收藏 · 已读完"
+        return "已读完"
+    }
+
+    // 第557批：最近卡与继续卡同型卡底行渲染门纯逻辑——最近卡底行 Row 此前无条件渲染 Text（空串时仍占一行高带菜单钮），
+    // 与继续卡（段空以 Spacer 占位、底行文非空才渲染 Text）及 hasBottomLine 门控口径分叉；
+    // 此口径底行文为空时不渲染 Text 只留 Spacer 占位（菜单钮位置不变），非空时同既有逻辑渲染。
+    fun showBottomText557(bottomText: String?): Boolean = !bottomText.isNullOrEmpty()
+
     fun groupMarkLine393(favorite: Boolean, readFinished: Boolean): String {
         val parts = ArrayList<String>()
         if (favorite) parts.add("★ 收藏")
