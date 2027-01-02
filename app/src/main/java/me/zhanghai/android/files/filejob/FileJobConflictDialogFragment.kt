@@ -82,8 +82,10 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             .apply {
                 binding = FileJobConflictDialogViewBinding.inflate(context.layoutInflater)
                 // 第407批：目标行名位显角色加真实名（二十八字截断保扩展名），角色仍分源与目标不混
+                // 第583批：目标行读屏完整名接管在 bindFileItem 之后回填（见下方回填处），此处先显 407 截断标签
+                val targetRoleLabel583 = getString(if (isMerge) R.string.file_job_merge_target_name else R.string.file_job_replace_target_name)
                 binding.targetNameText.text = ZipArchiveRules.conflictRowLabel407(
-                    getString(if (isMerge) R.string.file_job_merge_target_name else R.string.file_job_replace_target_name),
+                    targetRoleLabel583,
                     targetFile.path.fileName.toString()
                 )
                 bindFileItem(
@@ -91,9 +93,13 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                     binding.targetAppIconBadgeImage, binding.targetBadgeImage,
                     binding.targetDescriptionText
                 )
+                // 第583批：绑定副行后回填目标行读屏完整名（必须在 bindFileItem 之后，否则副行文本为空）
+                binding.targetNameText.contentDescription = ZipArchiveRules.conflictRowContentDescription583(targetRoleLabel583, targetFile.path.fileName.toString(), binding.targetDescriptionText.text?.toString()).ifEmpty { null }
                 // 第407批：源行名位同目标行口径（角色加真实名截断），同名冲突下两行名相同而角色不同可分辨
+                // 第583批：源行读屏同步完整名口径（与目标行同判，角色在前分辨源与目标）
+                val sourceRoleLabel583 = getString(if (isMerge) R.string.file_job_merge_source_name else R.string.file_job_replace_source_name)
                 binding.sourceNameText.text = ZipArchiveRules.conflictRowLabel407(
-                    getString(if (isMerge) R.string.file_job_merge_source_name else R.string.file_job_replace_source_name),
+                    sourceRoleLabel583,
                     sourceFile.path.fileName.toString()
                 )
                 bindFileItem(
@@ -101,6 +107,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                     binding.sourceAppIconBadgeImage, binding.sourceBadgeImage,
                     binding.sourceDescriptionText
                 )
+                // 第583批：绑定副行后回填源行读屏完整名（与目标行同序，角色仍在前分辨源与目标）
+                binding.sourceNameText.contentDescription = ZipArchiveRules.conflictRowContentDescription583(sourceRoleLabel583, sourceFile.path.fileName.toString(), binding.sourceDescriptionText.text?.toString()).ifEmpty { null }
                 binding.showNameLayout.setOnClickListener {
                     val visible = !binding.nameLayout.isVisible
                     binding.showNameArrowImage.animate()
@@ -209,6 +217,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 null
             }
             val hasBadge = badgeIconRes != null
+            // 第583批：冲突弹窗徽章读屏与列表行 391 同判（弹窗 bindFileItem 此前未设，加密与断链仅靠小图）
+            contentDescription = ArchiveLimits.badgeStateDescription391(file.attributes.isDirectory, file.attributesNoFollowLinks.isSymbolicLink && file.isSymbolicLinkBroken, file.attributesNoFollowLinks.isSymbolicLink, file.attributesNoFollowLinks.isEncrypted()).ifEmpty { null }
             isVisible = hasBadge
             if (hasBadge) {
                 setImageResource(badgeIconRes!!)

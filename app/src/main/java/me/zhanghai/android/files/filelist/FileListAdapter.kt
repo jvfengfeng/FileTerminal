@@ -399,8 +399,10 @@ class FileListAdapter(
             val searchedDesc502 = if (isSearching) SearchFilter.searchResultDescription502(path.parent?.toString(), desc419, sep419) else desc419
             if (searchedDesc502.isEmpty()) null else searchedDesc502
         }
-        // 第542批：搜索结果行名读屏——长名行内省略只剩可见尾时补完整文件名+完整父路径+基础副行整句（非搜索行不设，沿用既有）
-        holder.nameText.contentDescription = if (isSearching) SearchFilter.searchHitRowContentDescription542(file.name, path.parent?.toString(), baseDesc542).ifEmpty { null } else null
+        // 第542批：搜索结果行名读屏——长名行内省略只剩可见尾时补完整文件名+完整父路径+基础副行整句
+        // 第583批：非搜索归档行补完整名与目录种类读屏（纯逻辑 ArchiveLimits.archiveRowNameContentDescription583，
+        // 短文件行与非归档行回空串保持既有，搜索行仍走 542 整句优先）
+        holder.nameText.contentDescription = if (isSearching) SearchFilter.searchHitRowContentDescription542(file.name, path.parent?.toString(), baseDesc542).ifEmpty { null } else ArchiveLimits.archiveRowNameContentDescription583(file.name, holder.nameText.text?.toString(), path.isArchivePath, isDirectory, baseDesc542).ifEmpty { null }
         holder.typeBadgeImage?.apply {
             val isVideo419 = file.mimeType.isVideo
             val isImage419 = file.mimeType.isImage

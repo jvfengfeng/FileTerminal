@@ -270,6 +270,21 @@ object ZipArchiveRules {
     // 此口径仅已改名态（编辑名非空且与目标原名不同，与 438 hasNewName 同判）显图标，否则隐藏不占宽。
     fun conflictResetIconVisible514(typedName: String?, originalName: String?): Boolean =
         !typedName.isNullOrEmpty() && typedName != originalName
+
+    // 第583批：冲突弹窗行读屏纯逻辑——源与目标行名经 407 二十八字截断保扩展名后，长名行读屏只剩截断形，
+    // 与归档列表行长名同类缺口（此前两行均未设完整值读屏，完整名仅改名输入框可查）；副行时间与种类大小
+    // 由描述行单独承载。此口径拼角色加完整名加副行已显文本（各段 trim、空段过滤、逗号连接），
+    // 视觉行仍走 407 截断标签不变，两行角色在前可分辨。
+    fun conflictRowContentDescription583(roleLabel: String?, fullName: String?, descriptionText: String?): String {
+        val parts583 = ArrayList<String>()
+        val role583 = roleLabel?.trim().orEmpty()
+        if (role583.isNotEmpty()) parts583.add(role583)
+        val name583 = fullName?.trim().orEmpty()
+        if (name583.isNotEmpty()) parts583.add(name583)
+        val desc583 = descriptionText?.trim().orEmpty()
+        if (desc583.isNotEmpty()) parts583.add(desc583)
+        return parts583.joinToString("，")
+    }
     fun conflictLabel(action: ConflictAction, targetName: String): String = when (action) {
         ConflictAction.NONE -> ""
         ConflictAction.SKIP -> "跳过 " + targetName

@@ -142,6 +142,26 @@ object ArchiveLimits {
     // 用户初见空框不知要输密码。此口径弹窗据此把「密码」短标签写为输入框 hint（与创建归档弹窗密码框
     // 的 hint 同类分工），正文句不变；标签是否为空由调用方非空资源保证，此函数只定归一口径供单测锁定。
     fun passwordInputHint511(label: String?): String = label?.trim().orEmpty()
+
+    // 第583批：归档行名读屏纯逻辑——非搜索行此前 nameText.contentDescription 恒置空，归档长名经
+    // displayListEntryName338 硬截为四十八字省略形后读屏只剩可见尾（五四二批整句口径仅搜索行走，
+    // 普通归档浏览无此覆盖）；归档目录行副行普通态为空串，文件夹种类读屏不可达（加密目录已有加密标记、
+    // 本口径只补种类不改副行视觉）。此口径仅归档路径调用方生效：截断时补完整名（末段原值）并接基础副行段，
+    // 目录时补文件夹种类，短文件行回空串保持既有框内文本朗读，非归档回空串不变。空名回空串。
+    fun archiveRowNameContentDescription583(fullName: String?, displayedName: String?, isArchivePath: Boolean, isDirectory: Boolean, baseDescription: String?): String {
+        if (!isArchivePath) return ""
+        val full583 = fullName?.trim().orEmpty()
+        if (full583.isEmpty()) return ""
+        val shown583 = displayedName?.trim().orEmpty()
+        val truncated583 = shown583.isNotEmpty() && shown583 != full583
+        if (!truncated583 && !isDirectory) return ""
+        val parts583 = ArrayList<String>()
+        parts583.add(full583)
+        if (isDirectory) parts583.add(entryKindMark428(true))
+        val base583 = baseDescription?.trim().orEmpty()
+        if (base583.isNotEmpty()) parts583.add(base583)
+        return parts583.joinToString("，")
+    }
 }
 
 /** 超限异常：归档条目数超过浏览索引上限时抛出，经文件列表 Failure 走既有错误反馈链明确提示。 */
