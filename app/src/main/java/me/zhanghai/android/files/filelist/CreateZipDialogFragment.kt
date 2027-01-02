@@ -40,8 +40,15 @@ class CreateZipDialogFragment : FileNameDialogFragment() {
             }
             name?.let { binding.nameEdit.setTextWithSelection(it) }
         }
-        // 第405批：固定 zip 后缀在后缀位明示，与 name 拼接的 .zip 共源（纯逻辑见 FileNameRules.archiveSuffix405）
+        // 第405批：固定 zip 后缀在后缀位明示；第514批：带文本监听随键入同步有效后缀（纯逻辑见 FileNameRules.fixedZipEffectiveSuffix514，与 441 同源）
         binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.archiveSuffix405("zip")
+        binding.nameEdit.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.fixedZipEffectiveSuffix514(s.toString())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
         return dialog
     }
 

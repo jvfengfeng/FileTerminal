@@ -266,6 +266,10 @@ object ZipArchiveRules {
         }
     }
 
+    // 第514批：冲突改名重置图标显隐——尾部重置图标此前布局恒显，用户未改名时点了也无事可复还挤占输入末段；
+    // 此口径仅已改名态（编辑名非空且与目标原名不同，与 438 hasNewName 同判）显图标，否则隐藏不占宽。
+    fun conflictResetIconVisible514(typedName: String?, originalName: String?): Boolean =
+        !typedName.isNullOrEmpty() && typedName != originalName
     fun conflictLabel(action: ConflictAction, targetName: String): String = when (action) {
         ConflictAction.NONE -> ""
         ConflictAction.SKIP -> "跳过 " + targetName

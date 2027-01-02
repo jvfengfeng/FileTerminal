@@ -8275,3 +8275,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：保险箱浏览无网格视图（VaultBrowserScreen 只有 LazyColumn 单列列表，无 viewMode 切换入口，不虚构网格问题），本批不新增视图切换大功能；行结构分工不变（图标区分目录/图片/文本/视频/其他经 fileIcon、置顶图钉加副行已置顶字 246 并行、多选时复选框替溢出行内菜单互斥 234/368）；副行口径不变（文件夹子项数、文件大小加时间，未知时间经 197 门控不显 1970 日期，标签优先于备注经 425 溢出收口）；搜索命中行口径不变（246 保尾截断名、452 路径加标签副行、计数行与标题各司其职）。深浅色走 MaterialTheme.colorScheme 语义色（primary/onSurface/onSurfaceVariant），不另定义色值。保险箱静态一致性：VaultActivity 设 FLAG_SECURE 并接入 VaultManager 会话计数，锁定经 UnlockScreen 门控卸载整树，标签/备注字段随加密索引保存、锁定后不可见，本批只改行展示截断与颜色档位，不落明文、不触导入导出与缓存清理。
 
 约束遵守：未改排序（VaultManager.listChildren 口径）、子项计数来源（113 每版本一次计算）、预览解码上限与回收（223/287）；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch513VaultListRowUiTest 手工核算断言。
+
+## 第514批（1.10.401 / 556）：新建压缩包与解压目标选择弹窗 UI 复查修复
+
+图谱定位：graphify query 'create archive dialog zip name password type extract target conflict'（530 节点）+ explain CreateArchiveDialogFragment（15 连接）+ query 'extract destination folder picker conflict dialog rename overwrite target name'（446 节点）+ 补充 query 'extract destination picker dialog current folder paste bar extract here target directory name'（440 节点）+ explain CreateZipDialogFragment（11 连接），定位 CreateArchiveDialogFragment（405 后缀位、409 密码置灰与二次确认、441 后缀同步已收口）、固定 ZIP 的 CreateZipDialogFragment、解压目标经现目录粘贴条后由 FileJobConflictDialogFragment 呈现冲突（无独立目标文件夹选择器弹窗，解压到当前目录即目标选择）、ZipArchiveRules/FileNameRules 纯逻辑，再回源码核对 create_archive_dialog.xml、name_dialog_name_include.xml、file_job_conflict_dialog_view.xml 与三语资源。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（归档打开密码与保险箱内打开查看器走既有通道）未触其安全逻辑。
+
+问题清单与修法：
+1. 固定 ZIP 弹窗后缀位静态不同步（CreateZipDialogFragment）：该弹窗后缀位仅在创建时恒赋 ".zip" 且无文本监听；用户手输 ".zip" 后后缀位叠看成双后缀、删空主名后后缀位仍悬在空框旁，与多格式创建弹窗（441 已接线文本监听同步有效后缀）分工不一致。修法：新增 FileNameRules.fixedZipEffectiveSuffix514（与 441 同源委托 effectiveArchiveSuffix441(typed, "zip")：未带后缀回 ".zip"、已带 ".zip" 回 ".zip"、空回空串走空名拦截），弹窗加 TextWatcher 随键入同步后缀位；落盘拼接（endsWith .zip 去重）与校验口径不变，仅展示层去重。
+2. 解压/覆盖冲突改名重置图标恒显挤占输入区（FileJobConflictDialogFragment）：尾部重置图标（endIconMode custom）在布局恒显，用户未改名时点之无事可复、还常占改名输入框末段可见宽度，长名编辑时尾段被图标遮。修法：新增 ZipArchiveRules.conflictResetIconVisible514（仅已改名态：编辑名非空且与目标原名不同，与 438 hasNewName 同判时显），界面在初始同步与 doAfterTextChanged 中按该口径切 END_ICON_CUSTOM/NONE；重置点击回原名口径、改名态取消全部勾选（438）与按钮回显不变。
+
+核查合格未改动：多格式创建弹窗后缀位（441 文本监听）、密码不支持置灰与二次确认（409）、纯后缀空名拦截（405）不变；冲突弹窗标题名截断（276）、父目录截断（391）、源与目标行名加角色（407）、副行时间类型大小（428）、全部勾选钮回显（438）均已同源收口，本批不重复；类型单选三档深浅色走 RadioButton 主题色，7z 档在 API<24 才隐藏（values/integers 资源分档）。保险箱静态一致性：创建与解压走本地 FileJobService 链，保险箱内打开归档走既有解密通道，本批不新增网络权限、保险箱不落明文，不触 VaultManager 会话与缓存清理。
+
+约束遵守：未改归档格式/密码/冲突判定逻辑与落盘原子性；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch514CreateExtractDialogUiTest 手工核算断言。

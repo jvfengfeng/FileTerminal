@@ -136,6 +136,11 @@ object FileNameRules {
         return if (extension441.isEmpty()) "" else ".$extension441"
     }
 
+    // 第514批：固定 zip 弹窗后缀位有效后缀——与 441 同源委托 effectiveArchiveSuffix441(typed, "zip")，
+    // 未带已知后缀回 ".zip"、已带 ".zip" 也回".zip"（落盘经 name 去重仍单后缀），空回空串走既有校验；
+    // 此前固定 zip 弹窗仅在创建时恒赋 ".zip" 且无文本监听，手输后缀叠看双后缀、删空后后缀位仍悬空。
+    fun fixedZipEffectiveSuffix514(typedName: String?): String =
+        effectiveArchiveSuffix441(typedName, "zip")
     // 第405批：保险箱名称内联错误文案（纯逻辑，与 problem405 共源）——保险箱弹窗此前只判非空，
     // 非法名须提交后靠后端回滚加笼统失败提示才知晓；此处在输入时即分词提示，后端校验仍为最终闸口。
     fun vaultNameError405(name: String): String? = when (problem405(name)) {

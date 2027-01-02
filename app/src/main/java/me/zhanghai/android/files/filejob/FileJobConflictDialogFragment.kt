@@ -116,6 +116,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 }
                 val targetFileName = targetFile.path.fileName.toString()
                 binding.nameEdit.setTextWithSelection(targetFileName)
+                // 第514批：初始未改名态先隐藏重置图标（文案监听注册后每次键入再同步）
+                binding.nameLayout.endIconMode = if (ZipArchiveRules.conflictResetIconVisible514(binding.nameEdit.text?.toString(), targetFileName)) com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM else com.google.android.material.textfield.TextInputLayout.END_ICON_NONE
                 // B438：应用于全部勾选回显到正钮与跳过钮（替换/跳过 · 全部），改名态自动取消勾选后回显消失
                 fun refreshConflictButtonLabels438() {
                     // B438：恢复勾选态程序化赋值发生在 dialog 创建前，钮尚不存在时跳过（显示后经 watcher/勾选再刷）
@@ -130,6 +132,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 }
                 binding.allCheck.setOnCheckedChangeListener { _, _ -> refreshConflictButtonLabels438() }
                 binding.nameEdit.doAfterTextChanged {
+                    // 第514批：重置图标仅已改名态显（纯逻辑 ZipArchiveRules.conflictResetIconVisible514），未改名隐藏不挤输入末段
+                    binding.nameLayout.endIconMode = if (ZipArchiveRules.conflictResetIconVisible514(binding.nameEdit.text?.toString(), targetFileName)) com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM else com.google.android.material.textfield.TextInputLayout.END_ICON_NONE
                     val hasNewName = hasNewName()
                     binding.allCheck.isEnabled = !hasNewName
                     if (hasNewName) {
