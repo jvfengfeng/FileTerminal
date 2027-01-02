@@ -130,6 +130,30 @@ object CardInfoDedup {
         return first459 + "\n" + "已播 " + pct459 + "%" + remText459
     }
 
+    // 第503批：条目菜单项图标去重纯逻辑——同一菜单内自定义封面/编辑备注/重命名显示名/编辑标签四项同用 Edit 图标扫读难分辨；
+    // 此口径按动作分图标（封面 Image、备注 Note、重命名 DriveFileRenameOutline、标签 LocalOffer），恢复自动封面无图标项保持原样由调用方无图渲染。
+    fun menuItemIcon503(action: String): String = when (action) {
+        "customCover" -> "image"
+        "note" -> "note"
+        "rename" -> "rename"
+        "tags" -> "tag"
+        "group" -> "folder"
+        "refreshCover" -> "refresh"
+        "favorite" -> "star"
+        "unfavorite" -> "starBorder"
+        "rating" -> "starBorder"
+        else -> ""
+    }
+
+    // 第503批：危险菜单项显隐色纯逻辑——删除/移出类菜单项文字与图标须 error 色与普通项区分（DialogText.isDangerousLabel 同口径）；
+    // 分组卡删除分组、组内卡移出分组、主卡移出媒体库均归危险，收藏/评分/备注等普通项不染。
+    fun dangerMenuItem503(label: String?): Boolean = DialogText.isDangerousLabel(label)
+
+    // 第503批：继续卡（RecentCard）与主卡菜单口径对齐谓词——继续卡菜单此前缺收藏/标记已读完/编辑标签/评分/移出媒体库五项，
+    // 同一媒体库条目在两种卡面菜单不一致且移出入口在继续卡无处可达；此口径继续卡补齐与主卡同序同文案（收藏、已读完、标签、评分、备注、重命名、加入分组、封面三项、移出媒体库），
+    // 本函数只判继续卡条目是否有真实 MediaItem 承载收藏/评分/标签状态（item 为 null 时仅封面三项与加入分组，状态类项回落隐藏避免假状态）。
+    fun recentCardHasStatusActions503(hasItem: Boolean): Boolean = hasItem
+
     // B422_FINISHED_STATE
     fun finishedStateText422(percent: Int, readFinished: Boolean): String {
         val p422 = percent.coerceIn(0, 100)

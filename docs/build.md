@@ -8140,3 +8140,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 3. 搜索结果同名不可分辨：结果行只显文件名与时间大小，同名不同目录无法区分。修法：新增 parentPathLine502/searchResultDescription502，搜索态副行前置所属目录（根目录直属不带前缀、超 40 字保尾 …加尾 39 字）；非搜索浏览口径不变。
 
 核查合格未改动：搜索三态（Loading/Success/Failure 进度圈、SwipeRefresh、错误区互斥显隐）、结果计数钳制（clampShown/countLine/subtitleLine 第239/283批）、快速改词代次守卫（SearchFileListLiveData 第214批 generation 与第283批路径去重）、空状态三类文案（117/306/349批）、搜索词归一与清框（SearchKeywordGuard）、保险箱搜索锁定清词与不渲染（clearedOnLock、锁定时结果不可见）。新增 BmeBatch502FileSearchUiTest 手工核算。只在 BME 改，不落盘新格式，向后兼容；不新增网络权限/字号间距设置，暗码六位与节流保留。
+## 第503批（1.10.390 / 545）：媒体库条目长按菜单与详情信息 UI 复查修复
+
+图谱定位：graphify query 'MediaLibrary item long press menu detail popup entry actions remove group'（934 节点）+ explain MediaLibraryActivity + query 'library entry detail dialog progress tags rating danger delete menu item'（633 节点），定位 MediaLibraryActivity 的 RecentCard/UngroupedItemCard/GroupItemCard/GroupFolderCard 菜单、CardInfoDedup/DialogText/MediaCardInfoUi381 纯逻辑，再回源码逐项核对。
+
+问题清单与修法：
+1. 菜单四项同图标难分辨：自定义封面/编辑备注/重命名显示名/编辑标签同用 Edit 图标。修法：新增 CardInfoDedup.menuItemIcon503 分图标（封面 Image、备注 Note、重命名 DriveFileRenameOutline、标签 LocalOffer），三处菜单统一接线。
+2. 分组删除无危险区分：GroupFolderCard 删除分组与重命名/筛选同色无图标染。修法：新增 dangerMenuItem503（DialogText.isDangerousLabel 同口径），删除分组文案与图标染 error 色；主卡移出媒体库、组内卡移出分组既有 danger 色保留。
+3. 继续卡菜单与主卡分叉：RecentCard 缺收藏/标记已读完/编辑标签/评分/移出媒体库，同一条目两处菜单不一致且移出无入口。修法：新增 recentCardHasStatusActions503，继续卡在有真实 MediaItem 时补齐与主卡同序五项（状态同源 MediaEntry.readState/MediaLibrary.setFavorite 等），item 为 null 时隐藏状态项避免假状态；移出媒体库 danger 色置于菜单末尾。
+
+核查合格未改动：卡片底行去重与进度行门控（CardInfoDedup 第80/233/269/327/371/393批）、长标题两行省略（CardTitle maxLines 1..2 Ellipsis）与 28 字对话框尾截（DialogText）、菜单状态即时读真实数据（收藏/评分/备注/已读完均读当前 item 与 MediaEntry 实时计算，操作后经 MediaLibrary.version 刷新）、保险箱锁定态门控（vaultScope 且未解锁提前退出、锁定标题占位保险箱文件、搜索词清零，不泄露标题/路径）、深浅色走 Material 主题色（onSurface/onSurfaceVariant/error/primary）。新增 BmeBatch503MediaMenuUiTest 手工核算。只在 BME 改，不动落盘格式，向后兼容；不新增网络权限/字号间距设置，暗码六位与节流保留。

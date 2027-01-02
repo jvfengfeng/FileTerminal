@@ -143,6 +143,11 @@ import androidx.compose.material.icons.filled.ContentCopy
 import me.zhanghai.android.files.library.CacheUsage
 import me.zhanghai.android.files.library.DuplicateDetection
 import androidx.compose.material.icons.filled.Edit
+// 第503批：条目菜单项图标分化（与 CardInfoDedup.menuItemIcon503 同源，替代四项同 Edit 图标）
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Note
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -187,6 +192,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -1548,7 +1554,7 @@ private fun GroupsOverview(
                 }
             }
             items(recentShown, key = { "r:" + it.key }) { progress ->
-                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } })
+                RecentCard(progress = progress, item = allEntries.firstOrNull { it.item.key == progress.key }?.item, coverCornerDp = CoverCorner.dpOf(coverCornerIndex).dp, titleLines = GridTitleLines.linesOf(gridTitleLinesIndex), titleFontSizeIndex = gridTitleFontSizeIndex, subtitleFontSizeIndex = subtitleFontSizeIndex, onClick = { onOpenRecent(progress) }, onEditCover = { allEntries.firstOrNull { it.item.key == progress.key }?.let { coverEditItem = it.item } }, onRemoveItem = { onRemoveFromLibrary(allEntries.firstOrNull { it.item.key == progress.key }?.item ?: MediaItem(key = progress.key, type = progress.type, title = progress.title, addedAt = 0L)) }, onEditTagsRecent = { allEntries.firstOrNull { it.item.key == progress.key }?.let { tagEditItem = it.item } })
             }
         }
         }
@@ -1919,11 +1925,14 @@ private fun GroupDetail(
 
 /** 最近记录的书架卡片：封面 + 角标 + 书名（两行）+ 进度 + 更多菜单（加入分组）。 */
 @Composable
-private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp, titleLines: Int = GridTitleLines.DEFAULT_LINES, titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX, onClick: () -> Unit, onEditCover: () -> Unit = {}) {
+private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp: androidx.compose.ui.unit.Dp = CoverCorner.dpOf(CoverCorner.DEFAULT_INDEX).dp, titleLines: Int = GridTitleLines.DEFAULT_LINES, titleFontSizeIndex: Int = GridTitleFontSize.DEFAULT_INDEX, subtitleFontSizeIndex: Int = SubtitleFontSize.DEFAULT_INDEX, onClick: () -> Unit, onEditCover: () -> Unit = {}, onRemoveItem: () -> Unit = {}, onEditTagsRecent: () -> Unit = {}) {
     var menuOpen by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var showNote by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
+    var showRatingRecent by remember { mutableStateOf(false) }
+    // 第503批：继续卡补收藏/已读完状态项（与主卡同源 MediaEntry.readState），item 为 null 时隐藏状态项避免假状态
+    val recentHasStatus503 = CardInfoDedup.recentCardHasStatusActions503(item != null)
     Column(modifier = Modifier.clickable(onClick = onClick)) {
         CoverWithBadge(
             key = progress.key,
@@ -1974,7 +1983,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
                 ) {
                     DropdownMenuItem(
                         text = { Text("自定义封面…") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
                         onClick = { menuOpen = false; onEditCover() }
                     )
                     DropdownMenuItem(
@@ -1997,7 +2006,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
                     }
                     DropdownMenuItem(
                         text = { Text(if (item?.note?.isNotEmpty() == true) "编辑备注" else "添加备注") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Note, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             showNote = true
@@ -2005,7 +2014,7 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
                     )
                     DropdownMenuItem(
                         text = { Text("重命名显示名…") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             showRename = true
@@ -2019,10 +2028,18 @@ private fun RecentCard(progress: MediaProgress, item: MediaItem?, coverCornerDp:
                             showGroupPicker = true
                         }
                     )
+                    if (recentHasStatus503 && item != null) {
+                        DropdownMenuItem(text = { Text(if (item.favorite) "取消收藏" else "收藏") }, leadingIcon = { Icon(if (item.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; MediaLibrary.setFavorite(item.key, !item.favorite) })
+                        DropdownMenuItem(text = { Text(if (MediaEntry(item, progress).readState == MediaReadState.FINISHED) "标记未读" else "标记已读完") }, onClick = { menuOpen = false; val fin503 = MediaEntry(item, progress).readState == MediaReadState.FINISHED; MediaLibrary.setReadOverride(item.key, if (fin503) false else true) })
+                        DropdownMenuItem(text = { Text("编辑标签") }, leadingIcon = { Icon(Icons.Filled.LocalOffer, contentDescription = null) }, onClick = { menuOpen = false; onEditTagsRecent() })
+                        DropdownMenuItem(text = { Text(if (item.rating > 0) "评分（" + item.rating + "/5）" else "评分") }, leadingIcon = { Icon(Icons.Filled.StarBorder, contentDescription = null) }, onClick = { menuOpen = false; showRatingRecent = true })
+                    }
+                    DropdownMenuItem(text = { Text("移出媒体库", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onRemoveItem() })
                 }
             }
         }
     }
+    if (showRatingRecent && item != null) RatingDialog(item) { showRatingRecent = false }
     if (showRename) DisplayNameEditDialog(progress.key, progress.title) { showRename = false }
     if (showNote && item != null) NoteEditDialog(item) { showNote = false }
     if (showGroupPicker) {
@@ -2257,7 +2274,7 @@ private fun UngroupedItemCard(
                     )
                     DropdownMenuItem(
                         text = { Text("编辑标签") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.LocalOffer, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             onEditTags()
@@ -2267,7 +2284,7 @@ private fun UngroupedItemCard(
                     DropdownMenuItem(text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") }, leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }, onClick = { menuOpen = false; showNote = true })
                     DropdownMenuItem(
                         text = { Text("重命名显示名…") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             showRename = true
@@ -2284,7 +2301,7 @@ private fun UngroupedItemCard(
                     // 第445批：主卡菜单补封面三项与续看卡同源（此前仅刷新一项，自定义与恢复入口缺失）
                     DropdownMenuItem(
                         text = { Text("自定义封面…") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
                         onClick = { menuOpen = false; onEditCover() }
                     )
                     if (item.customCover != null) {
@@ -2405,8 +2422,9 @@ private fun GroupFolderCard(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("删除分组") },
-                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        // 第503批：删除分组危险色与普通项（重命名/筛选）区分（CardInfoDedup.dangerMenuItem503 同口径）
+                        text = { Text("删除分组", color = if (CardInfoDedup.dangerMenuItem503("删除分组")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = if (CardInfoDedup.dangerMenuItem503("删除分组")) MaterialTheme.colorScheme.error else LocalContentColor.current) },
                         onClick = {
                             onMenuOpenChange(false)
                             onDelete()
@@ -2486,7 +2504,7 @@ private fun GroupItemCard(
                     )
                     DropdownMenuItem(
                         text = { Text(if (item.note.isNotEmpty()) "编辑备注" else "添加备注") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Note, contentDescription = null) },
                         onClick = {
                             onMenuOpenChange(false)
                             showNoteForGroup = item
@@ -2494,7 +2512,7 @@ private fun GroupItemCard(
                     )
                     DropdownMenuItem(
                         text = { Text("重命名显示名…") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
                         onClick = {
                             onMenuOpenChange(false)
                             showRenameForGroup = true
@@ -2503,7 +2521,7 @@ private fun GroupItemCard(
                     // 第445批：分组卡菜单补封面三项与续看卡同源（此前仅刷新一项，自定义与恢复入口缺失）
                     DropdownMenuItem(
                         text = { Text("自定义封面…") },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
                         onClick = { onMenuOpenChange(false); onEditCover() }
                     )
                     if (item.customCover != null) {
