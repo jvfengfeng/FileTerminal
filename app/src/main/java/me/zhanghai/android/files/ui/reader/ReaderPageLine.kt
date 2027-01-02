@@ -36,6 +36,25 @@ object ReaderPageLine {
         return if (detail.isEmpty()) head else head + "：" + detail
     }
 
+    // 第519批：漫画设置面板步进端点判定纯逻辑——13 行步进「－/＋」钮此前恒可用且色不变，
+    // 到首/末档狂点无反馈误以为失效，且与小说面板 460 已禁用端点钮分叉；此口径与 NovelTopInfo
+    // stepIndexIsMin/Max460 逐值同源委托（当前下标已恢复合法值域，越界就近钳端），总数非正回假防误禁用。
+    fun mangaStepIsMin519(currentIndex: Int, indexCount: Int): Boolean =
+        me.zhanghai.android.files.ui.reader.NovelTopInfo.stepIndexIsMin460(currentIndex, indexCount)
+
+    fun mangaStepIsMax519(currentIndex: Int, indexCount: Int): Boolean =
+        me.zhanghai.android.files.ui.reader.NovelTopInfo.stepIndexIsMax460(currentIndex, indexCount)
+
+    // 第519批：漫画步进钮读屏文案纯逻辑——「－/＋」单字钮读屏只听符号不知调哪项、当前值多少；
+    // 此口径拼「{行标签}减小/增大，当前{当前值}」，端点禁用时后缀「（已是最小/最大）」直报（与 460 端点禁用同源）。
+    fun mangaStepButtonLabel519(rowLabel: String, direction: Int, currentLabel: String, isMin: Boolean, isMax: Boolean): String {
+        val head519 = rowLabel.trim() + (if (direction < 0) "减小" else "增大") + "，当前" + currentLabel.trim()
+        return when {
+            direction < 0 && isMin -> head519 + "（已是最小）"
+            direction > 0 && isMax -> head519 + "（已是最大）"
+            else -> head519
+        }
+    }
     // 第331批：设置面板宽行横滑门控纯逻辑——标签列 84dp 加控件行总宽超面板可用宽时整行横滑触达远端按钮；本函数只判是否需要横滑。
     fun shouldScrollSettingRow331(rowContentWidthDp: Int, panelWidthDp: Int): Boolean =
         rowContentWidthDp.coerceAtLeast(0) > panelWidthDp.coerceAtLeast(0) && panelWidthDp > 0

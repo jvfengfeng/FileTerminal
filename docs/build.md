@@ -8336,3 +8336,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：菜单互斥（366 六菜单同一时刻至多一展开）、行首勾与内嵌来源后缀（366）、关闭行勾与外挂行（385）、轨道钮提示（431：字幕语言/外挂字幕/音轨语言/轨道）、无轨提示行与钮恒可开（385）、音字幕开关读屏态（465）均已同源收口，本批不重复；深浅色走播放器深底蓝灰选中色与浅灰未选色语义分层，菜单走 Material 下拉默认色。保险箱静态一致性：轨道菜单为本地与保险箱视频共用播放器入口，保险箱视频不扫描明文字幕而内嵌轨经二进制透传，文案仅含语言/标签/声道元数据；本批不新增网络权限，不触 VaultDataSource 与会话锁口径。
 
 约束遵守：未改选轨 override、外挂互斥与切集复位逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch518PlayerTrackDialogUiTest 手工核算断言。
+
+## 第519批（1.10.406 / 561）：漫画阅读器设置面板 UI 复查修复
+
+图谱定位：graphify query 'manga reader settings panel page mode scroll direction reading mode option'（1471 节点）+ explain MangaReaderActivity（18 连接）+ query 'manga settings dialog brightness keep screen on volume key page turn option row'（636 节点），定位 MangaReaderActivity 设置面板（SettingRow/OptionButton、13 行步进钮）、ReaderPageLine 与小说面板 460 端点口径，再回源码核对档位总数与既有测试 383/331。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（FLAG_SECURE、VaultManager 会话计数、保险箱漫画明文不落盘）未触其安全逻辑。
+
+问题清单与修法：
+1. 步进钮到端不禁用（MangaReaderActivity 设置面板 13 行步进－/＋钮）：页边距/双页中缝/条漫宽度/条漫页间距/翻页间隔/点击翻页区/顶栏字号/书签字号/书签行高/目录行高/底栏字号/每页时长/行高恒可用且色不变，到首/末档狂点无反馈误以为失效，且与小说面板 460 已禁用端点钮分叉。修法：新增 ReaderPageLine.mangaStepIsMin519/mangaStepIsMax519 委托 NovelTopInfo.stepIndexIsMin/Max460 同源（入参各对象真实集合大小），13 行减小/增大钮分别接 enabled 取反并到端灰显，persist 与步进本体不变。
+2. 步进钮与长标签读屏信息缺失（同面板步进钮与 SettingRow 标签）：－/＋单字钮读屏只听符号不知调哪项、当前值多少、是否到端；SettingRow 标签 84dp 单行尾截视觉截断且读屏只剩截断文本，长标签尾段不可达。修法：新增 mangaStepButtonLabel519 拼「{行标签}减小/增大，当前{值}」并端点后缀（已是最小/最大），26 个步进钮接 contentDescription；SettingRow 标签补 contentDescription 为完整原名 trim 后串，视觉仍 84dp 单行尾截。
+
+核查合格未改动：页码开关直赋（383）、设置行横滑门（331）、模式标签（236）、面板开抑制顶栏标签（266）口径不变；各类 OptionButton 选中态读屏已接，本批不重复造轮。保险箱静态一致性：设置面板为本地与保险箱漫画共用阅读器入口，保险箱漫画走应用私有缓存与代次清理，本批仅改步进钮可用性与读屏文案，不触明文落盘口径。
+
+约束遵守：未新增字号/间距类微调设置项，未改档位集合与持久化键；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch519MangaSettingsPanelUiTest 手工核算断言。
