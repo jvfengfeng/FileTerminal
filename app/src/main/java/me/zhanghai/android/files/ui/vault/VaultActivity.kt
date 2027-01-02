@@ -1600,8 +1600,8 @@ private fun VaultBrowserScreen(
                 Column {
                     if (report == null) {
                         Text("保险箱已锁定，无法查看空间分析。")
-                    } else if (report.fileCount == 0 && report.trashFileCount == 0) {
-                        Text("保险箱是空的。")
+                    } else if (VaultSpaceAnalysis.emptySpaceText463(report.fileCount, report.trashFileCount, report.folderCount).isNotEmpty()) {
+                        Text(VaultSpaceAnalysis.emptySpaceText463(report.fileCount, report.trashFileCount, report.folderCount))
                         Text(VaultSpaceAnalysis.summaryLine(report), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text(
@@ -2787,7 +2787,7 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (running) {
                     val p = progress
-                    Text(if (p == null) "正在开始校验…" else "已校验 ${p.checkedFiles}/${p.totalFiles} · ${if (p.currentName.isEmpty()) "…" else p.currentName}")
+                    Text(if (p == null) "正在开始校验…" else VaultIntegrity.verifyProgressLine463(p), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (p != null && p.totalFiles > 0) {
                         LinearProgressIndicator(progress = { p.checkedFiles.toFloat() / p.totalFiles.toFloat() }, modifier = Modifier.fillMaxWidth())
                     } else {
@@ -2819,7 +2819,7 @@ private fun VaultVerifyDialog(onDismiss: () -> Unit) {
                             }
                         }
                         is VaultIntegrity.Result.Cancelled -> {
-                            Text("已取消：检了 ${res.checkedFiles}/${res.totalFiles}")
+                            Text(VaultIntegrity.cancelledSummary463(res.checkedFiles, res.totalFiles, res.issues.size))
                             if (res.issues.isNotEmpty()) {
                                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                                     // 第290批：问题行展示经 displayIssues 上限截断，摘要计数仍以 issues.size 为准

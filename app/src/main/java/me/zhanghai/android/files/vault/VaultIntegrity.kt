@@ -111,6 +111,19 @@ object VaultIntegrity {
     // 第271批：问题行单行展示口径——文件名+标签拼行后长名截断须带省略号，与界面 maxLines 1 加 Ellipsis 同源
     fun issueLine(issue: Issue): String = "· " + issue.fileName + "：" + kindLabel(issue.kind)
 
+    // 第463批：校验运行中进度行纯逻辑——当前文件名可为长名，格式只拼本函数一处供界面单行省略消费；
+    // 文件名为空时以省略号占位，与界面原口径一致（正在开始校验由调用方在进度为 null 时单独承载）。
+    fun verifyProgressLine463(progress: VaultVerifyProgress): String =
+        "已校验 " + progress.checkedFiles.toString() + "/" + progress.totalFiles.toString() + " · " + progress.currentName.ifEmpty { "…" }
+
+    // 第463批：校验取消摘要纯逻辑——完成态摘要报问题计数、取消态原只报已检数，问题列表截断后总数无处可查；
+    // 此口径问题数大于零时在同行尾附发现 N 个问题，零时保持原短句，负数钳零防畸形计数。
+    fun cancelledSummary463(checkedFiles: Int, totalFiles: Int, issueCount: Int): String {
+        val base463 = "已取消：检了 " + checkedFiles.toString() + "/" + totalFiles.toString()
+        val issues463 = issueCount.coerceAtLeast(0)
+        return if (issues463 > 0) base463 + " · 发现 " + issues463.toString() + " 个问题" else base463
+    }
+
     /** 问题类型中文标签（与界面列表展示一致）。 */
     fun kindLabel(kind: Kind): String = when (kind) {
         Kind.BLOB_MISSING -> "加密数据缺失"

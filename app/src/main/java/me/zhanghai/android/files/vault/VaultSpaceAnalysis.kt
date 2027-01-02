@@ -85,6 +85,14 @@ object VaultSpaceAnalysis {
     fun summaryLineWithoutTrash(report: Report): String =
         "共 " + report.fileCount.toString() + " 个文件 · " + report.folderCount.toString() + " 个文件夹"
 
+    // 第463批：空间分析空态文纯逻辑——原分支只看文件与回收站文件数，纯文件夹保险箱会误报保险箱是空的
+    // 而同屏汇总行又报文件夹数大于零自相矛盾；此口径三项计数全零才报空、仅文件夹单报只有文件夹、其余回空串走正常分支。
+    fun emptySpaceText463(fileCount: Int, trashFileCount: Int, folderCount: Int): String = when {
+        fileCount > 0 || trashFileCount > 0 -> ""
+        folderCount > 0 -> "保险箱里只有文件夹，还没有文件。"
+        else -> "保险箱是空的。"
+    }
+
     fun kindLine(stat: KindStat): String =
         stat.kind.label + "：" + stat.count.toString() + " 个"
 

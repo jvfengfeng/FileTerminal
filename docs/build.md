@@ -7281,3 +7281,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch462PdfBookmarkUiTest：已收藏态九例（命中、未命中、末页、新总页十页命中、缩至五页不命中、总页未知两例、空表、越界当前页）、删除与备注标签六例（含负值钳零与三位数）、时间标记六例（当前圆点、非当前原样、两态去空白、空与纯空白回空）、第372批当前页与第136批恢复与总页回归。构造 PdfBookmark 已核参数表（pageIndex、totalPages、createdAt、note 默认）。
 版本 1.10.349 (504)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱 PDF 书签仍仅页码数字不落明文，无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第463批 保险箱空间分析与完整性校验界面 UI 复查（1.10.350 / 505）
+
+问题清单（先用 graphify query/explain 定位 VaultSpaceAnalysis 与 VaultIntegrity 纯逻辑及 VaultVerifyDialog 与空间分析弹窗，再逐项核）：
+1. 纯文件夹空态文与同屏计数自相矛盾（VaultActivity.kt 空间分析弹窗约1602行）：空分支只看文件与回收站文件数皆零，纯文件夹保险箱会误报保险箱是空的，而同屏汇总行又报文件夹数大于零，用户无法判断到底空不空。
+2. 校验进行中进度行长文件名不省略（VaultVerifyDialog 约2790行）：已校验数后直接拼当前文件名且无 maxLines 与 Ellipsis，长名撑高对话框挤压进度条与取消钮（问题行已有单行省略口径第271批，此处漏）。
+3. 取消态摘要漏报问题总数（同对话框完成分支约2820行）：完成态摘要报发现 N 个问题，取消态只报已检数，问题列表经第290批上限截断展示后真实总数无处可查，用户不知漏看多少。
+4. 其余核查无真实问题不硬改：汇总行与回收站专行已在第251批去重（汇总行不报回收站数）、问题行单行省略加截断提示行齐备（第271与290批）、进度条按已检除总数线性或不确定型双口径（总数零走不确定型）、取消入口第247批已收口为底部唯一入口、正文取消钮经 shouldShowBodyCancelButton 恒不显不重复、最大文件区文件名与路径均单行省略且点击定位、按类型行六类计数与占用同源统计、深浅色走主题色与弹窗 surface（问题行与副行 onSurfaceVariant 均可辨）、保险箱标题仅内存索引展示不落明文、锁定与未解锁文案分支完整，均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- VaultSpaceAnalysis 新增 emptySpaceText463 纯逻辑：文件或回收站文件任一大于零回空串走正常分支、三项全零报保险箱是空的、仅文件夹报只有文件夹。空间分析空分支改调该函数判空渲染并显示返回文，纯文件夹与真空文案分开、汇总行不再同屏自相矛盾。
+- VaultIntegrity 新增 verifyProgressLine463 纯逻辑：拼已校验数与总数及当前名（空名省略号占位），格式只此一处。校验进度行改调该函数并补 maxLines 1 与 Ellipsis，长名单行省略不撑高对话框，不确定型进度条与开始文分支不变。
+- VaultIntegrity 新增 cancelledSummary463 纯逻辑：问题数大于零尾附发现 N 个问题、零或负（钳零）保持原短句。取消态摘要改调带问题计数，与完成态摘要同口径；问题列表截断上限第290批不变。
+- 空间口径、校验判定、取消与解锁分支、保险箱不落明文纪律全部保留，本批不新增任何字号间距设置与持久化字段。
+
+单测新增 BmeBatch463VaultSpaceVerifyUiTest：进度行三例（常规、空名占位、长名原样拼由界面省略）、取消摘要四例（零问题短句、三问题、二百五十问题、负数钳零短句）、空态文五例（全零、仅文件夹、任一文件非空回空）、汇总行与完成句与问题行回归。构造 Report 与 Issue 与 VaultVerifyProgress 已核参数表。
+版本 1.10.350 (505)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱标题仍仅解锁态内存展示不落明文，无新持久化字段向后兼容。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
