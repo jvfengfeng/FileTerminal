@@ -8887,3 +8887,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 选图三类失败混记为落盘失败带异常全串（CustomCoverDialog catch 与落盘失败行）：原读不到流抛「无法读取图片」全串经 445 拼成「封面保存失败：<名>（无法读取图片）」，用户误判已读到图片只差落盘这一歩；非图片同理。修法：新增 CoverCacheKeys.customCoverPickFailure570（读不到回「无法读取所选图片」、非图片回「所选文件不是图片」、落盘回带条目短名固定句、未知类同落盘口径不带异常全串），对话框以两专用标记异常（CoverCacheKeys570Unreadable/NotImage）分流 catch 三分支消费之，落盘失败行同回落盘短句；失败行补 semantics contentDescription 整句读屏（可见仍短句），445 customCoverFailure445 本体保留兼容（445 回归不变）。
 
 核查合格未改动：书架卡 MediaThumbnail ContentScale.Crop 竖版裁剪（2:3 既定比例、CoverCorner 圆角档、387 选中勾描边衬底）与 393 封面描述回空、362 加载/失败占位分态、445 失败提示本体、466 签名复用缓存、497 刷新只清自动键、503 菜单图标分档均不变（570 只给选图对话框加忙态门与三类失败短句分流，裁剪比例与缓存键口径不动）。保险箱静态联动：570 均为弹窗按钮门控与失败文案分流，不改变 customCover 文件落盘口径（本地明文/保险箱密文）、不改变 bounds 采样（MAX_THUMB_EDGE_PX 420 边）与 JPEG 压缩质量、不新增网络权限或明文临时文件（读图字节仍内存读完即弃），数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch570MediaCoverPickUiTest 手工核算断言（两类固定句、落盘带名与空名、未知类同落盘、忙态两态；并回归 445/281/497/393）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第571批（1.10.458 / 613）：PDF阅读器文本选择与复制界面 UI 复查修复
+
+图谱定位：graphify query 'PDF reader text selection copy extract clipboard PdfReaderActivity selection handle'（956 节点：PdfReaderActivity/PdfReaderPrefs/.textSelectHint448()/ClipboardPasteRules）+ 回源码逐行核对：底层库 android-pdf-viewer 4.0.0 无页面文本提取/选区 API（PdfTextCopy 核查结论，PdfiumCore 无 getPageText），页面文字长按无选区无复制入口，本应用既有口径为设置面板底部一行 448 提示（本地回无接口句、保险箱回禁止提取句，448 已收口）；小说长按复制段落（ParagraphCopy，本地写剪贴板/保险箱禁止）为另一阅读器面不混改。再核对该提示行缺陷：位于设置对话框底部（L715），maxLines=3 尾截，小宽屏本地句尾「双指缩放与双击缩放可用」第三行即截、读屏经行文本仅剩可见截断段；且阅读区 AndroidView(PDFView) 本体零 semantics，长按无反应面在正文区即时不可达、读屏聚焦阅读区只得空白，与深埋设置面板的一行提示分叉。只修 2 个扎实问题，不动 379/415/448/PdfTextCopy 既有本体，不虚构可选复制面（库无 API）。
+
+问题清单与修法：
+1. 设置面板文本提示行尾截读屏不可达（PdfReaderActivity 设置对话框底部提示行）：448 行可见 maxLines=3 尾截，本地长句尾部缩放可用说明在小宽对话框即截断，读屏只读截断可见段不知缩放仍可用。修法：新增 PdfPageJump.textSelectHintContentDescription571（读屏回 448 整句不截断、与可见行同源同句），提示行 semantics.contentDescription 消费之；可见文案、行高与 448 本体不变。
+2. 阅读区长按无选区无提示（PdfReaderRoot 的 AndroidView(PDFView) 阅读区）：阅读区本体无 semantics、无手势拦截，长按页面文字无选区无复制无任何反馈，读屏聚焦只得空白；用户须自行猜测要去翻设置面板底部小字才知为何不可选。修法：新增 PdfPageJump.pdfPageAreaContentDescription571（PDF 页面+作用域分档说明：保险箱回禁止提取句、本地回无接口句，与 448 同词不另造原因），阅读区 Modifier.semantics.contentDescription 消费之；仅语义说明不拦截手势，库本体双指/双击缩放、滑动翻页与 configurator 链路均不变，保险箱仍禁止提取（PdfTextCopy 门禁不变）。
+
+核查合格未改动：448 提示本体与开关态、PdfTextCopy canCopy/textToCopy 门禁（保险箱恒禁止、空文本不可复制、空白折叠规范化）、379 跳页入口与 388 页线状态、415 夜间文案、392 缩放手势库本体均不变（571 只给既有提示行补读屏整句、给阅读区补不可选说明语义）。保险箱静态联动：571 均为语义文案，不触 pdfBytes 解密字节与 fromBytes 内存口径、不新增剪贴板写入或明文临时文件（保险箱复制仍恒禁止），不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch571PdfTextSelectUiTest 手工核算断言（提示行读屏整句两档、阅读区说明两档；并回归 448/PdfTextCopy/379/415）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

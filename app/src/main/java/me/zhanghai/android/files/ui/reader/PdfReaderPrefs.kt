@@ -100,6 +100,16 @@ object PdfPageJump {
     fun settingsOnOffStateDesc448(on: Boolean): String = if (on) "已开" else "已关"
     // Batch448 PDF text selection unsupported hint pure logic; vault copy stays blocked by PdfTextCopy.
     fun textSelectHint448(isVault: Boolean): String = if (isVault) "保险箱 PDF 禁止提取文本，页面文字不可选不可复制。" else "所用 PDF 库无页面文本提取接口，页面文字不可选不可复制；双指缩放与双击缩放可用。"
+    // 第571批：PDF 设置面板文本提示行读屏纯逻辑——448 提示行在设置面板底部 maxLines=3 尾截，
+    // 本地句尾「双指缩放与双击缩放可用」在小宽屏第三行即被截、读屏经行文本仅剩可见截断段（尾句不可达）；
+    // 此口径读屏回 448 整句不截断（可见行口径不变），与设置面板其余行读屏整句同分工。
+    fun textSelectHintContentDescription571(isVault: Boolean): String = textSelectHint448(isVault)
+    // 第571批：PDF 阅读区（PDFView 本体）读屏/长按说明纯逻辑——阅读区 AndroidView 无任何 semantics 或手势拦截，
+    // 页面文字长按无选区无复制入口却也无提示，读屏聚焦阅读区只得空白/不可达，与设置面板底部深埋的一行提示同面分叉；
+    // 此口径给阅读区补不可选说明（保险箱回禁止提取句、本地回无接口句，同 448 词不另造），
+    // 仅作语义说明不拦截手势（双指/双击缩放与滑动翻页仍走库本体），调用方并入阅读区 contentDescription。
+    fun pdfPageAreaContentDescription571(isVault: Boolean): String =
+        if (isVault) "PDF 页面，保险箱禁止提取文本，页面文字不可选不可复制" else "PDF 页面，所用 PDF 库无页面文本提取接口，页面文字不可选不可复制"
     fun jumpHelperText388(): String = "超出范围会自动钳到第一页或最后一页。"
     // 第521批：PDF 设置面板枚举钮选中态读屏纯逻辑——滚动方向/休息提醒/亮度三组 TextButton 此前只靠圆点前缀与 primary 字色标选中、无 selected 语义，
     // 与页面适应组（415 已接 selected）分叉，读屏不知当前选中哪档；此口径选中回已选中、未选回未选中，与 NovelTopInfo 395/460 同词。

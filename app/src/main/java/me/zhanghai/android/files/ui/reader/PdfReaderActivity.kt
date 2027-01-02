@@ -526,6 +526,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 },
                 modifier = Modifier
                     .fillMaxSize()
+                    // 第571批：阅读区补不可选说明语义（长按无选区面在阅读区即时可达），仅语义不拦手势，库本体缩放/滑动不变
+                    .semantics { contentDescription = PdfPageJump.pdfPageAreaContentDescription571(key.startsWith("v:")) }
                     .padding(start = PdfPageMargin.dpOf(pageMarginIndex).dp, end = PdfPageMargin.dpOf(pageMarginIndex).dp, top = 56.dp, bottom = 84.dp)
             )
 
@@ -712,7 +714,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                             Text(PdfReadingTime.label(readingTimeIndex))
                             TextButton(enabled = !ReaderPageLine.mangaStepIsMax519(readingTimeIndex, PdfReadingTime.VALUES_SEC_PER_PAGE.size), modifier = Modifier.semantics { contentDescription = ReaderPageLine.mangaStepButtonLabel519("每页时长", 1, PdfReadingTime.label(readingTimeIndex), ReaderPageLine.mangaStepIsMin519(readingTimeIndex, PdfReadingTime.VALUES_SEC_PER_PAGE.size), ReaderPageLine.mangaStepIsMax519(readingTimeIndex, PdfReadingTime.VALUES_SEC_PER_PAGE.size)) }, onClick = { readingTimeIndex = PdfReadingTime.step(readingTimeIndex, 1); persistPdfSettings() }) { Text("＋") }
                         }
-                        Text(PdfPageJump.textSelectHint448(key.startsWith("v:")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        // 第571批：提示行读屏回 448 整句不截断（可见 maxLines=3 尾截不变），本地句尾缩放可用说明读屏可达
+                        Text(PdfPageJump.textSelectHint448(key.startsWith("v:")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = PdfPageJump.textSelectHintContentDescription571(key.startsWith("v:")) })
                     }
                 }, confirmButton = { TextButton(onClick = { showPdfSettings = false }) { Text("关闭") } })
             }
