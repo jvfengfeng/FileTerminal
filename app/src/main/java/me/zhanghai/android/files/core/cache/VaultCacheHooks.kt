@@ -22,6 +22,13 @@ interface VaultCacheHandler {
 
     /** 解锁后过期回收站自动清理完成：清理成功项对应媒体库条目（组合根实现，默认空操作）。 */
     fun onExpiredTrashPurged(context: Context) {}
+
+    /**
+     * 节点成功重命名后通知组合根同步媒体库显示标题（第479批）：
+     * vault 层不直接依赖 library，组合根在库内标题仍等于 [oldName]（文件名派生标题）
+     * 时才跟随改名，用户自定义显示名与未登记条目不触碰。默认空操作。
+     */
+    fun onVaultNodeRenamed(context: Context, nodeId: String, oldName: String, newName: String) {}
 }
 
 object VaultCacheHooks {
@@ -46,5 +53,10 @@ object VaultCacheHooks {
     // 第168批：解锁自动过期清理后通知组合根清媒体库（vault 层不反向依赖 library，架构检查禁止）
     fun onExpiredTrashPurged(context: Context) {
         handler?.onExpiredTrashPurged(context)
+    }
+
+    // 第479批：节点重命名落盘成功后通知组合根同步媒体库标题（vault 层不反向依赖 library）
+    fun onVaultNodeRenamed(context: Context, nodeId: String, oldName: String, newName: String) {
+        handler?.onVaultNodeRenamed(context, nodeId, oldName, newName)
     }
 }

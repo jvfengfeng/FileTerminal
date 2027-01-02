@@ -933,6 +933,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             idx.rename(nodeId, oldName)
             return VaultRenameResult(VaultRenameStatus.FAILED, oldName)
         }
+        // 第479批：落盘成功后通知组合根同步媒体库标题（vault 层不直连 library；失败回滚路径不通知）
+        runCatching { VaultCacheHooks.onVaultNodeRenamed(appContext, nodeId, oldName, unique) }
         bump()
         VaultRenameResult(VaultRenameStatus.RENAMED, unique)
     }
@@ -976,9 +978,11 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             return -1
         }
         var changed = 0
+        val renamedPairs = ArrayList<Triple<String, String, String>>()
         for (entry in preview.items) {
             if (entry.newName != entry.item.oldName) {
                 idx.rename(entry.item.id, entry.newName)
+                renamedPairs.add(Triple(entry.item.id, entry.item.oldName, entry.newName))
                 changed++
             }
         }
@@ -989,6 +993,8 @@ object VaultManager : ContentStore, VaultMetadataCipher {
             index = snapshot
             return -1
         }
+        // 第479批：整批落盘成功后逐条通知组合根同步媒体库标题（回滚路径不通知）
+        runCatching { for ((id, oldName, newName) in renamedPairs) VaultCacheHooks.onVaultNodeRenamed(appContext, id, oldName, newName) }
         bump()
         changed
     }

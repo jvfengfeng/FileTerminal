@@ -63,6 +63,15 @@ private fun initializeVault() {
             runCatching { MediaThumbnails.invalidateVaultKey("v:$nodeId") }
         }
 
+        override fun onVaultNodeRenamed(context: Context, nodeId: String, oldName: String, newName: String) {
+            // 第479批：节点改名后媒体库标题跟随，仅当库内标题仍是旧文件名（派生标题）时同步；
+            // 自定义显示名不覆盖、未登记条目 renameDisplayName 内部拒绝不建条目。
+            val key = "v:$nodeId"
+            if (MediaLibrary.titleOf(key) == oldName) {
+                MediaLibrary.renameDisplayName(key, newName)
+            }
+        }
+
         override fun onExpiredTrashPurged(context: Context) {
             val purgedIds = VaultManager.lastExpiredTrashPurgedIds
             if (purgedIds.isNotEmpty()) MediaLibrary.purgeVaultKeys(purgedIds)
