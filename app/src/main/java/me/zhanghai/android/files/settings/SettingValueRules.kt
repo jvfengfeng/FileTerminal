@@ -126,6 +126,27 @@ object SettingValueRules {
     }
     fun shouldEllipsizeRow504(text: String?): Boolean = shouldEllipsizeSummary(text)
 
+    // 第584批：动态摘要行整句读屏纯逻辑——541 只在主设置屏遍历已显示行时给 title 与 summary 各自
+    // 补单侧整值，多项动态摘要行（默认目录、存储、标准文件夹、书签、标准文件夹单行）绑定层只设单行省略、
+    // 从未补 contentDescription，列表项重绑后长路径摘要读屏只剩可见尾；此口径与 541 同句式同 trim，
+    // 仅供绑定层在设省略时同步设 summary 整值（标题由系统行承载不重复拼接），短值同样回整值：
+    // 绑定层先经 shouldEllipsizeSummary 判非空才设省略、空值不设保原样。
+    fun summaryRowContentDescription584(summary: String?): String = summary?.trim().orEmpty()
+
+    // 第584批：禁用行状态读屏纯逻辑——主题色行依赖 M3 开关、黑色夜间行夜间关闭时均整行禁用，
+    // 系统行禁用态仅靠变灰分辨，读屏聚焦只播标题摘要听不出当前不可用与原因（摘要已明示不生效但无状态词）；
+    // 此口径在 541 整句后补当前不可用尾缀（主题色与黑色夜间两行共用同一尾缀由调用方资源传入，
+    // 本函数只做拼接：整句空时只回尾缀、尾缀空时只回整句、负向不重复拼接由调用方保证入参非空互斥），
+    // 启用态回整句原样不变。
+    fun rowContentDescription584(title: String?, summary: String?, enabled: Boolean, disabledSuffix: String?): String {
+        val base584 = rowContentDescription541(title, summary)
+        if (enabled) return base584
+        val suffix584 = disabledSuffix?.trim().orEmpty()
+        return if (base584.isEmpty()) suffix584
+        else if (suffix584.isEmpty()) base584
+        else base584 + "，" + suffix584
+    }
+
     /** 编码名转 Charset：空白或未知或非法名回退 UTF-8（与文本阅读器 charsetOrDefault 同口径）。 */
     fun charsetOrUtf8(charsetName: String?): Charset {
         val trimmed = charsetName?.trim().orEmpty()

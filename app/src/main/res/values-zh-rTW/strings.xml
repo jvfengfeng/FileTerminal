@@ -593,6 +593,7 @@
     </string-array>
     <string name="settings_black_night_mode">黑色夜間模式</string>
     <string name="settings_black_night_mode_summary">僅夜間模式開啟時生效，背景更黑更省電</string>
+    <string name="settings_row_disabled_584">目前無法使用</string>
     <string name="settings_file_list_animation_title">檔案列表動畫</string>
     <string name="settings_file_list_animation_summary">列表捲動時的動畫效果</string>
     <string name="settings_file_name_ellipsize_title">長檔案名稱顯示方式</string>

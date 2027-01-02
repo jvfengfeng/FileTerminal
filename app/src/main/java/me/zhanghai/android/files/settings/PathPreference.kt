@@ -105,6 +105,9 @@ abstract class PathPreference : Preference, PreferenceActivityResultListener {
         if (summaryText != null && SettingValueRules.shouldEllipsizeSummary(summaryText.text?.toString())) {
             summaryText.ellipsize = TextUtils.TruncateAt.END
             summaryText.isSingleLine = true
+            // 第584批：长路径摘要绑定时同步整值读屏（541 遍历只覆盖已显示行，重绑后会丢失）
+            val summary584 = SettingValueRules.summaryRowContentDescription584(summaryText.text?.toString())
+            if (summary584.isNotEmpty()) summaryText.contentDescription = summary584
         }
     }
 

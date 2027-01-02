@@ -67,6 +67,9 @@ class StandardDirectoriesPreference : Preference {
         val summaryText = holder.findViewById(android.R.id.summary) as TextView
         summaryText.ellipsize = TextUtils.TruncateAt.END
         summaryText.isSingleLine = true
+        // 第584批：标准文件夹摘要绑定时同步整值读屏（与 PathPreference 第584同口径，空串不覆盖）
+        val summary584 = SettingValueRules.summaryRowContentDescription584(summaryText.text?.toString())
+        if (summary584.isNotEmpty()) summaryText.contentDescription = summary584
     }
 
     override fun onClick() {

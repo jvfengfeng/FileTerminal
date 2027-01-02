@@ -139,8 +139,13 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         val m3On411 = Settings.MATERIAL_DESIGN_3.valueCompat
         // 第504批：主题色摘要报当前生效色名（与 411 口径同源：序数回退校验、M3 明示默认配色）；色块冻结初始值不再单独误导
         themeColorPreference.summary = SettingValueRules.themeColorSummary504(Settings.THEME_COLOR.valueCompat.ordinal.toString(), ThemeColor.entries.size, m3On411, ThemeColor.entries.getOrNull(Settings.THEME_COLOR.valueCompat.ordinal)?.name)
+        // 第584批：主题色行禁用态读屏补当前不可用尾缀（M3 开启时行禁用由 dependency 控制，isEnabled 同源）
+        themeColorPreference.contentDescription = SettingValueRules.rowContentDescription584(themeColorPreference.title?.toString(), themeColorPreference.summary?.toString(), themeColorPreference.isEnabled, getString(R.string.settings_row_disabled_584)).ifEmpty { null }
         val blackEffective411 = SettingValueRules.blackNightEffective411(Settings.NIGHT_MODE.valueCompat.name)
         blackNightPreference.summary = getString(if (blackEffective411) R.string.settings_black_night_mode_summary else R.string.settings_black_night_mode_summary_inactive)
+        // 第584批：黑色夜间行禁用态读屏补尾缀（夜间关闭禁用与摘要不生效说明同源刷新）
+        blackNightPreference.isEnabled = SettingValueRules.blackNightSwitchEnabled(Settings.NIGHT_MODE.valueCompat.name)
+        blackNightPreference.contentDescription = SettingValueRules.rowContentDescription584(blackNightPreference.title?.toString(), blackNightPreference.summary?.toString(), blackNightPreference.isEnabled, getString(R.string.settings_row_disabled_584)).ifEmpty { null }
         ellipsizeAppearanceRows411()
     }
 
