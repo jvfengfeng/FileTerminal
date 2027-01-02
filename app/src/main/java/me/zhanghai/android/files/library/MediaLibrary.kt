@@ -1344,6 +1344,14 @@ object MediaLibrary {
         // 第 172 批：合并后的按日时长写回（旧备份无此字段时合并结果保留现库日历，不清空既有阅读日历）
         dailySpent.clear()
         for ((k, inner) in merged.dailySpent) dailySpent[k] = inner.toMutableMap()
+        // 第484批：titles 明文表回写合并结果。保险箱条目保留现库回填值（备份恒不含其标题）；本地条目以合并为准。
+        titles.clear(); titles.putAll(merged.titles)
+        for ((tk, tv) in merged.titles) {
+            if (isVaultKey(tk) && VaultMetadataCiphers.isUnlocked()) {
+                val encNow = VaultMetadataCiphers.seal(tv)
+                if (encNow != null) vaultTitleCipher[tk] = encNow
+            }
+        }
         // 仅清「本次新导入」保险箱条目的密文残留（其标题本就为空/占位，解锁后回填）；已有条目密文保留以便恢复
         val previousKeys = current.items.map { it.key }.toSet()
         for (item in merged.items) if (isVaultKey(item.key) && item.key !in previousKeys) vaultTitleCipher.remove(item.key)

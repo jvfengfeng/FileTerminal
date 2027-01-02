@@ -7700,3 +7700,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 5. 同名不覆盖：同名二次导入自动编号「 dup483 (1).txt」，两节点 id/blob 独立、各自导出逐字节一致。
 
 仍未覆盖及原因：块中途精确取消点依赖文件大小与调度，作为竞态处理（取消或已完成二分支均断言不变量核心）；saveIndexLocked 写失败回滚内存节点在 Robolectric 沙箱难可靠触发，以取消/失败项 blob 清理与索引/blob 一致性间接锁死；原件 deleteRecursively 失败（已加密未计 imported 的提示路径）需只读目录故障注入不可靠触发，未构造；符号链接条目由预检与 importRecursive 双拒（IOException 明文上报），Robolectric lstat 语义不稳未作门，以缺失源失败等价路径覆盖同类失败上报。改动范围：上述单测、版本递增至 1.10.370（525）与本记录；生产零改动。不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第484批 媒体库备份导出/导入合并一致性复查（1.10.371 / 526）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「LibraryBackup export import merge media library backup」、explain LibraryBackup（歧义，指向 library/LibraryBackup.kt 与 LibraryBackupAndBookmarksTest.kt）命中 LibraryBackupMerge.merge、LibraryBackupData/MergeResult、LibraryBackupJson、BackupImportPreview、MediaLibraryActivity 导出与导入调用方；再通读 LibraryBackup.kt 全文（toJson 脱敏口径、parse 严格校验、merge 去重/取优/孤儿过滤）、MediaLibrary.backupSnapshot/importBackupData/buildJsonLocked（保险箱只写密文）及 onVaultUnlocked 回填、MediaLibraryActivity 导入确认链路、Books 阅读器 setProgress 的 extra 语义、既有 BmeBatch114/137/169/172/311 与 LibraryBackupAndBookmarksTest。
+
+排查清单（位置+问题，逐个核对六面）：
+1. 导出泄露面：LibraryBackupJson.toJson 对 v 条目恒不写 title/note/tags/customCover，titles 表跳过 v，进度 v 不写 title（extra 恒 null 仅小说 fraction 数字串）；导入 parse 对 v 强制占位标题、空标签、空备注、丢弃 customCover，与导出脱敏双向闭合。未发现明文泄露。
+2. 合并取优面（真 bug 1）：LibraryBackupMerge.merge 对同 key 条目以导入为准，仅 title（v 保留旧值、本地取非空导入）与 spentMs 取较大、addedAt 导入>0 取导入做了保护；但保险箱条目的 tags/note/customCover/sizeBytes 在导出侧恒为空/未知，导入覆盖会把现库值清空。落盘时 buildJsonLocked 对空标签执行 vaultTagCipher.remove、备注空不刷新密文、封面记录随之丢失，密文永久丢失（非占位，解锁也恢复不了）。本地条目导入覆盖（含清空）为既定口径，不改。
+3. 进度合并面（真 bug 2）：merge 进度 updatedAt 较大胜出、平局取导入；保险箱导入进度标题恒为占位串「保险箱文件」，覆盖胜出时会把现库进度真实标题冲掉。进度标题无独立密文回填面（仅 onVaultUnlocked 经 vaultTitleCipher 回填条目表，进度在同一循环内同步回填，但 importBackupData 不触发该回填；且落盘 buildJsonLocked 对 v 进度以占位串 seal 会把密文刷新为占位串加密，真实标题密文被污染）。这是数据污染而非仅显示问题。
+4. titles 表脱节面（真 bug 3）：merge 完全不处理 titles 字段，importBackupData 也不回写；备份含新本地条目 titles 时导入后内存 titles 表不更新（titleOf/displayTitle 回退条目标题尚可，但条目被删后仅存 titles 的记录丢失），保险箱条目解锁回填的 titles 值在导入后与合并条目脱节。
+5. 损坏/旧版面：parse 对超大包（16MiB）、错 app、版本非 1、缺 items、行损坏、数值/布尔类型冒充整包拒绝，解析在调用方完成、importBackupData 纯合并后整体替换内存，失败不触碰现库。MediaLibraryActivity 导入前有空备份明确提示与二次确认。未发现破坏面。
+6. 孤儿/幂等/落盘面：merge 以合并后条目集过滤孤儿进度与 dailySpent 幽灵 key（第114/172批）；重复导入同一备份数据不变仅计数为更新（进度平局取导入计 progressesUpdated，条目计 itemsUpdated，界面文案为预计数，非真 bug，此处以单测锁死数据幂等）；落盘 library.json 对 v 条目仍只写 titleEnc/tagsEnc/noteEnc 密文（buildJsonLocked 口径未变），导入后密文缓存对已有条目保留、新导入条目清残留。本批不改第 5、6 面口径。
+
+修法（最小改动，向后兼容）：
+- LibraryBackupMerge.merge：同 key 且为保险箱条目时，tags/note/customCover 保留现库值（导出恒脱敏，导入不得以空值覆盖）；sizeBytes 导入为 -1（未知）时保留旧大小。本地条目仍以导入为准。
+- LibraryBackupMerge.merge：进度胜出且 key 为保险箱、旧进度存在时，保留旧进度标题（导入占位串不得覆盖）。
+- LibraryBackupMerge.merge：新增 titles 合并并经 MergedBackup.titles 返回（现库 titles 为基底，本地条目以导入非空标题为准，保险箱条目保留现库回填值按条目集过滤无条目 key）；MediaLibrary.importBackupData 回写 titles 表，解锁时同步刷新对应 vaultTitleCipher。MergedBackup 新增带默认值的 titles 参数，既有构造与测试不受影响。
+
+新增单测 BmeBatch484BackupMergeConsistencyTest（Robolectric sdk 34，全程生产入口；组合根注入按 MediaLibraryEncryptionTest 同口径测试密钥；字节与落盘对账）：
+1. 往返不丢敏感字段：构造保险箱条目（真实标题/标签/备注）与本地条目，导出断言无任何保险箱明文（标题/备注/标签/占位串），解析后改动现库收藏再导入，保险箱 tags/note/标题/进度标题/favorite 全保留；重复导入幂等；落盘 library.json 无明文且 titleEnc 在，上锁再落盘密文不丢，解锁恢复标题/标签/备注。
+2. 本地覆盖与 titles 合并：导入新标题/标签/备注覆盖旧值（spentMs 取较大），新条目 titleOf 可读，幽灵 titles 被过滤；本地空标签/空备注可清空（保险箱保留逻辑不误伤本地）。
+3. 损坏与旧版拒绝：坏 JSON、版本 99、错 app、缺 items、rating 字符串冒充整包拒绝，且现库条目不变。
+4. 孤儿与分组：无条目进度/dailySpent 丢弃不复活，同 id 分组并集过滤幽灵 key、新增分组过滤无条目 key，groupsAdded 计数手工核算一致。
+
+仍未覆盖及原因：密码学跨设备备份互通不在本批面（v 条目标题靠本机密文回填，换主密钥解不开属既有安全口径）；extra 字段仅小说 fraction 数字串、导出/导入往返由既有 169 批覆盖，本批以进度标题面锁死不重复；MediaLibraryActivity 二次确认弹窗文案为界面层，以 BackupImportPreview 既有 169 批覆盖为准。改动范围：LibraryBackup.kt（merge 三处）、MediaLibrary.kt（importBackupData 回写 titles）、上述单测、版本递增至 1.10.371（526）与本记录。不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

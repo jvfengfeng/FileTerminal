@@ -8,7 +8,7 @@ import org.json.JSONObject
 data class LibraryBackupGroup(val group: MediaGroup, val itemKeys: List<String>, val itemAddedAt: Map<String, Long> = emptyMap())
 data class LibraryBackupData(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val titles: Map<String, String> = emptyMap(), val dailySpent: Map<String, Map<String, Long>> = emptyMap())
 data class LibraryBackupMergeResult(val itemsAdded: Int = 0, val itemsUpdated: Int = 0, val progressesUpdated: Int = 0, val groupsAdded: Int = 0)
-data class MergedBackup(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val result: LibraryBackupMergeResult, val dailySpent: Map<String, Map<String, Long>> = emptyMap())
+data class MergedBackup(val items: List<MediaItem>, val groups: List<LibraryBackupGroup>, val progresses: List<MediaProgress>, val result: LibraryBackupMergeResult, val dailySpent: Map<String, Map<String, Long>> = emptyMap(), val titles: Map<String, String> = emptyMap())
 
 object LibraryBackupMerge {
     const val BACKUP_VERSION = 1
@@ -43,7 +43,12 @@ object LibraryBackupMerge {
             else {
                 // 同 key 以导入为准，但保留较大的 spentMs、非空本地标题（保险箱标题本就为空，解锁回填）
                 val title = when { inc.key.startsWith("v:") -> old.title; inc.title.isNotBlank() -> inc.title; else -> old.title }
-                items[inc.key] = inc.copy(title = title, spentMs = maxOf(old.spentMs, inc.spentMs), addedAt = if (inc.addedAt > 0L) inc.addedAt else old.addedAt)
+                // 第484批：保险箱条目的标签/备注/封面在导出时恒为空（脱敏），导入覆盖会把现库密文对应的明文清空且落盘时清密文缓存、永久丢失；已存在时保留现值。本地条目仍以导入为准（可清空）。sizeBytes 亦同理：导入为未知(-1)时保留旧大小。
+                val mergedTags = if (inc.key.startsWith("v:")) old.tags else inc.tags
+                val mergedNote = if (inc.key.startsWith("v:")) old.note else inc.note
+                val mergedCover = if (inc.key.startsWith("v:")) old.customCover else inc.customCover
+                val mergedSize = if (inc.sizeBytes >= 0L) inc.sizeBytes else old.sizeBytes
+                items[inc.key] = inc.copy(title = title, tags = mergedTags, note = mergedNote, customCover = mergedCover, sizeBytes = mergedSize, spentMs = maxOf(old.spentMs, inc.spentMs), addedAt = if (inc.addedAt > 0L) inc.addedAt else old.addedAt)
                 itemsUpdated++
             }
         }
@@ -57,7 +62,11 @@ object LibraryBackupMerge {
         }
         for (inc in dedupedProg.values) {
             val old = progs[inc.key]
-            if (old == null || inc.updatedAt >= old.updatedAt) { progs[inc.key] = inc; if (old != null) progUpdated++ }
+            if (old == null || inc.updatedAt >= old.updatedAt) {
+                // 第484批：保险箱进度导入标题恒为占位串，覆盖会使进度标题丢失（进度本身无 titleEnc 之外的回填面）。已存在且为保险箱条目时保留旧标题。
+                val mergedProg = if (old != null && inc.key.startsWith("v:")) inc.copy(title = old.title) else inc
+                progs[inc.key] = mergedProg; if (old != null) progUpdated++
+            }
         }
         val groups = LinkedHashMap<String, LibraryBackupGroup>()
         current.groups.forEach { groups[it.group.id] = it }
@@ -90,7 +99,17 @@ object LibraryBackupMerge {
             }
             if (mergedInner.isNotEmpty()) mergedDaily[k2] = mergedInner
         }
-        return MergedBackup(items.values.toList(), groups.values.toList(), keptProgs, LibraryBackupMergeResult(itemsAdded, itemsUpdated, progUpdated, groupsAdded), mergedDaily)
+        // 第484批：titles 表随合并返回。保险箱条目标题不进备份，现库 titles 明文回填值须保留，否则导入后展示回退占位。本地条目以现库/导入非空标题为准（与条目 title 同口径）。
+        val mergedTitles = LinkedHashMap<String, String>()
+        mergedTitles.putAll(current.titles)
+        for ((tk, tv) in incoming.titles) {
+            if (tk.startsWith("v:")) continue
+            if (tv.isNotBlank() || !mergedTitles.containsKey(tk)) mergedTitles[tk] = tv
+        }
+        val liveTitleKeys = items.keys
+        val keptTitles = LinkedHashMap<String, String>()
+        for ((tk, tv) in mergedTitles) if (liveTitleKeys.contains(tk)) keptTitles[tk] = tv
+        return MergedBackup(items.values.toList(), groups.values.toList(), keptProgs, LibraryBackupMergeResult(itemsAdded, itemsUpdated, progUpdated, groupsAdded), mergedDaily, keptTitles)
     }
 }
 
