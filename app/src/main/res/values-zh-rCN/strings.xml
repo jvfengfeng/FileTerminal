@@ -215,6 +215,8 @@
     <string name="file_install_apk_from_background_text">点按即可安装</string>
     <string name="file_open_from_background_title_format">“%1$s”已可打开</string>
     <string name="file_open_from_background_text">点按即可打开</string>
+    <string name="file_name_label">名称</string>
+    <string name="file_name_confirm_unavailable_reason">填写与原名不同的有效名称后才能确定</string>
     <string name="file_name_error_empty">文件名不能为空</string>
     <string name="file_name_error_invalid">无效文件名</string>
     <string name="file_name_error_control_char">文件名包含不可见的控制字符</string>

@@ -141,6 +141,17 @@ object FileNameRules {
     // 此前固定 zip 弹窗仅在创建时恒赋 ".zip" 且无文本监听，手输后缀叠看双后缀、删空后后缀位仍悬空。
     fun fixedZipEffectiveSuffix514(typedName: String?): String =
         effectiveArchiveSuffix441(typedName, "zip")
+    // 第592批：命名弹窗助手行与确认钮读屏纯逻辑——助手行显当前不可提交原因（空/非法/冲突/未改名），可提交或无问题回空串走既有扩展名提示面；
+    // 此前新建文件夹无任何助手行、确认钮禁用时无原因回馈，键盘与读屏用户不知为何不可点。此口径与 nameDialogCanSubmit529 同源判定，仅映射文案档位，不改校验与提交。
+    fun nameDialogHelperText592(typedName: String?, initialName: String? = null, hasConflict: Boolean = false): String = when {
+        typedName.isNullOrBlank() -> "名称不能为空"
+        hasConflict -> "已存在同名文件"
+        initialName != null && ClipboardPasteRules.toSingleLineName(typedName.orEmpty()) == ClipboardPasteRules.toSingleLineName(initialName) -> "与原名相同"
+        problem405(ClipboardPasteRules.toSingleLineName(typedName.orEmpty())) == NameProblem405.CONTROL_CHAR -> "名称包含不可见的控制字符"
+        problem405(ClipboardPasteRules.toSingleLineName(typedName.orEmpty())) == NameProblem405.SEPARATOR_OR_RESERVED -> "名称无效"
+        problem405(ClipboardPasteRules.toSingleLineName(typedName.orEmpty())) == NameProblem405.TOO_LONG -> "名称过长（最长 255 字节）"
+        else -> ""
+    }
     // 第529批：重命名/新建弹窗确认门纯逻辑——正按钮此前恒可点，空名/未改名/冲突名全靠点击后才报错关不关两说，
     // 与组弹窗零勾选假报分叉；此口径与对话框既有校验逐字同源（归一后名称判 problem405 分词加冲突回调结论，
     // 未改名与新建空名同判），冲突来自调用方既有 hasFileWithNameExcluding 链结论，本函数不查存储不改判定口径。

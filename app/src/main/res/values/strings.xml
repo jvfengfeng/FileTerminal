@@ -241,6 +241,8 @@
     <string name="file_install_apk_from_background_text">Tap to install</string>
     <string name="file_open_from_background_title_format">“%1$s” is ready to be opened</string>
     <string name="file_open_from_background_text">Tap to open</string>
+    <string name="file_name_label">Name</string>
+    <string name="file_name_confirm_unavailable_reason">Enter a valid name different from the original to enable OK</string>
     <string name="file_name_error_empty">File name cannot be empty</string>
     <string name="file_name_error_invalid">Invalid file name</string>
     <string name="file_name_error_control_char">File name contains invisible control characters</string>

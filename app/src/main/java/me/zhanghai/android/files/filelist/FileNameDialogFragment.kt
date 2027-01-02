@@ -17,6 +17,8 @@ import me.zhanghai.android.files.util.FileNameRules
 abstract class FileNameDialogFragment : NameDialogFragment() {
     // 第529批：ZIP 固定弹窗重名由 Job 自动编号（405 口径），确认门跳过冲突门，其余子类逐字不变
     protected open val nameDialogConflictGate529: Boolean = true
+    private var baseHelper592: String? = null
+    private var baseHelperCaptured592: Boolean = false
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog529 = super.onCreateDialog(savedInstanceState)
@@ -35,7 +37,14 @@ abstract class FileNameDialogFragment : NameDialogFragment() {
         val button529 = (dialog as? AlertDialog)?.getButton(AlertDialog.BUTTON_POSITIVE) ?: return
         val candidate529 = try { name } catch (e: Exception) { binding.nameEdit.text.toString() }
         val conflict529 = nameDialogConflictGate529 && listener.hasFileWithNameExcluding(candidate529, initialName)
-        button529.isEnabled = FileNameRules.nameDialogCanSubmit529(candidate529, initialName, conflict529)
+        val canSubmit592 = FileNameRules.nameDialogCanSubmit529(candidate529, initialName, conflict529)
+        button529.isEnabled = canSubmit592
+        // 第592批：助手行显当前不可提交原因（纯逻辑见 FileNameRules.nameDialogHelperText592），可提交时恢复子类既有提示（如新建文件扩展名助手行）
+        val helper592 = FileNameRules.nameDialogHelperText592(candidate529, initialName, conflict529)
+        if (!baseHelperCaptured592) { baseHelper592 = binding.nameLayout.helperText; baseHelperCaptured592 = true }
+        binding.nameLayout.helperText = if (helper592.isNotEmpty()) helper592 else baseHelper592
+        binding.nameLayout.isHelperTextEnabled = binding.nameLayout.helperText != null
+        button529.contentDescription = if (canSubmit592) null else getString(R.string.file_name_confirm_unavailable_reason)
     }
     override val listener: Listener
         get() = super.listener as Listener
