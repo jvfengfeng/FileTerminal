@@ -7409,3 +7409,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 根因：CI #686 持流修复后，exportEncryptedBackup 的 tmpOut.fd.sync() 在 Robolectric 影子文件系统抛 SyncFailedException，被外层 catch 归为「导出备份失败：sync failed」整体失败——内容已完整写入 tmpZip 却因刷盘增强失败而判无效。先用 graphify query 定位导出函数与 TrashStore，先例为 TrashStore.writeMeta 的 try{ out.fd.sync() }catch{ 部分文件系统不支持 sync，忽略 }（TrashStore.kt L78）。
 修法：exportEncryptedBackup 中 fd.sync() 改 runCatching 包裹 best-effort，注释说明 flush+close 已保证内容完整、sync 仅刷盘增强；其余逻辑与测试断言不变，未改测试。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；Android 单测待 CI 复验。
+## 第469批 小说阅读器 EPUB/TXT 真实文件打开路径测试覆盖（1.10.356 / 511）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「NovelReader BookLoader EPUB container OPF spine TXT GBK encoding chapters open」命中 Books.kt 的 BookLoader（L35，loadKey/readAll/isNovelFile）、TxtBook（L257，decodeText 编码识别、splitChapters 正则分章）、EpubBook（L313，两遍 ZipInputStream 解析：先只读 container/OPF/NCX 元数据，再只加载 spine 正文章节）、EpubTitleRules（resolveRef/parseNcxTitles/titleFor）、ChapterSplitGuard、ReaderBounds；explain BookLoader 显示其被 NovelReaderActivity/FileListFragment/VaultActivity 三处导入、连接 loadKey/readAll。通读 Books.kt 557 行与 NovelReaderActivity 加载协程（withContext IO 调 loadKey，异常落 errorText「无法打开：…」）确认：EPUB 解析用 ZipInputStream（非 ZipFile），截断 PK 头/空流首条目为 null 不抛、走「无法解析 EPUB 内容」占位章；TXT 空文件走单占位章正文。本机 JDK 已复现 ZipInputStream 对截断 PK/空流回 null（对照 ZipFile 构造抛 ZipException: zip END header not found），与源码 catch 口径一致。结论：未发现构造层漏包装类真 bug，生产代码零改动。
+
+新增单测 BmeBatch469NovelRealFileE2eTest（Robolectric sdk 34，全程生产入口 BookLoader.loadKey 本地 f: 路径，临时目录真实落盘文件）：
+1. 真实 EPUB 逐项对账：ZipOutputStream 造含 META-INF/container.xml、OEBPS/content.opf、toc.ncx 与多章 xhtml（嵌套 Text/deep/、大小写 Chapter1.XHTML、linear="no" 封面页）的包 → loadKey 后章节数恰 3、标题与 NCX 逐项一致（第一章 起点/第二章 风波/第三章 归途）、正文标记 ALPHA469/BETA469/GAMMA469/DELTA469 各在对应章、封面标记不入正文、越界索引钳制不崩。
+2. 真实 TXT 双编码：UTF-8 与 GBK 各一份（含中文标记与第一章/第二章标题行）→ 章节数恰 2、标题正确、正文标记不乱码（GBK 断言「中文不乱码」明文且不含替换符），编码识别走 decodeText 既有 BOM/严格UTF-8/GBK 链。
+3. 损坏与空文件透类别：7 字节截断 PK 头伪 EPUB 与 0 字节空 EPUB → 各 1 占位章、正文含「无法解析」类别不静默不抛裸异常；OPF 在但 spine 文档全缺的无章 EPUB → 1 占位章显（空）；0 字节空 TXT → 单占位章正文为空串不崩。
+
+仍未覆盖及原因：保险箱 v: 路径的 VaultManager 密文解密+代次缓存属仪器化层（本地 f: 已覆盖同一 EpubBook/TxtBook 解析层，见第467/468批口径）；阅读器 UI 渲染、TTS、进度恢复由第235/278/319/325等批纯逻辑与既有测试覆盖，本批不重复 UI 复查。改动范围：仅新增上述单测、递增版本至 1.10.356 (511) 与本记录；生产零改动，不新增设置/网络权限。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
