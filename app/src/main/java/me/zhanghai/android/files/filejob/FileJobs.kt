@@ -848,8 +848,8 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
             throwIfInterrupted()
         }
         // 第313批：批量复制完成汇总——有跳过时明确报跳过数，避免用户以为整批已复制
-        if (transferInfo.skippedFileCount() > 0) {
-            service.showToast("部分文件已跳过：共 " + FileJobSpaceRules.clampedSkippedCount(transferInfo.skippedFileCount(), scanInfo.fileCount) + " 项未复制")
+        if (FileJobSpaceRules.shouldShowSkippedSummary(transferInfo.skippedFileCount())) {
+            service.showToast("部分文件已跳过：共 " + FileJobSpaceRules.batchSkippedSummary(scanInfo.fileCount, transferInfo.skippedFileCount()) + " 项未复制")
         }
     }
 
@@ -1318,8 +1318,8 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
             throwIfInterrupted()
         }
         // 第313批：批量移动完成汇总——有跳过时明确报跳过数，避免用户以为整批已移动（源保留）
-        if (transferInfo.skippedFileCount() > 0) {
-            service.showToast("部分文件已跳过：共 " + FileJobSpaceRules.clampedSkippedCount(transferInfo.skippedFileCount(), scanInfo.fileCount) + " 项未移动，源文件保留")
+        if (FileJobSpaceRules.shouldShowSkippedSummary(transferInfo.skippedFileCount())) {
+            service.showToast("部分文件已跳过：共 " + FileJobSpaceRules.batchSkippedSummary(scanInfo.fileCount, transferInfo.skippedFileCount()) + " 项未移动，源文件保留")
         }
         // 第208批：移动成功后同步媒体库 f: key（仅本地 linux 路径；targetTaken 等冲突由 migrateLocalKey 内部判重跳过）
         for ((src, dst) in movedPairs) {
@@ -1553,6 +1553,9 @@ private fun FileJob.copyOrMove(
     }
     var target = target
     var replaceExisting = false
+    // 第496批：起始目标存在性快照，供写入失败/取消时判定半成品可删口径（见 FileJobSpaceRules.shouldDeletePartialTarget）。
+    // 冲突改名重试后 target 已换成新名，其起始存在性由 renamedTargetName 空闲保证为不存在，故只删最终 target 的残缺副本。
+    val targetExistedBeforeStart496 = target.exists(LinkOption.NOFOLLOW_LINKS)
     var retry: Boolean
     do {
         retry = false
@@ -1652,6 +1655,13 @@ private fun FileJob.copyOrMove(
                 }
                 FileJobConflictAction.CANCEL -> throw InterruptedIOException()
             }
+        } catch (e: InterruptedIOException) {
+            // 第496批：取消中断时删除本批新建目标的残缺副本（源保留），避免「取消后目标区留半个文件」与重试撞名双标。
+            // 替换既有目标或目录合并根不进此清理（原有完整内容或子树仍在写，不得误删）。
+            if (FileJobSpaceRules.shouldDeletePartialTarget(targetExistedBeforeStart496, replaceExisting, false)) {
+                runCatching { target.deleteIfExists() }
+            }
+            throw e
         } catch (e: InvalidFileNameException) {
             // TODO: Prompt invalid name.
             if (false) {
@@ -1659,11 +1669,13 @@ private fun FileJob.copyOrMove(
                 continue
             }
             throw e
-        } catch (e: InterruptedIOException) {
-            throw e
         } catch (e: IOException) {
             e.printStackTrace()
             if (actionAllInfo.skipCopyMoveError) {
+                // 第496批：整批跳过错误时同样删除本批新建目标的残缺副本（与中断清理同口径，源保留）
+                if (FileJobSpaceRules.shouldDeletePartialTarget(targetExistedBeforeStart496, replaceExisting, false)) {
+                    runCatching { target.deleteIfExists() }
+                }
                 transferInfo.skipFile(source)
                 postCopyMoveNotification(transferInfo, source, type)
                 return false
@@ -1704,6 +1716,10 @@ private fun FileJob.copyOrMove(
                 FileJobErrorAction.NEGATIVE -> {
                     if (result.isAll) {
                         actionAllInfo.skipCopyMoveError = true
+                    }
+                    // 第496批：用户单项选跳过时同样删除本批新建目标的残缺副本（替换既有目标不删，防误删原完整文件）
+                    if (FileJobSpaceRules.shouldDeletePartialTarget(targetExistedBeforeStart496, replaceExisting, false)) {
+                        runCatching { target.deleteIfExists() }
                     }
                     transferInfo.skipFile(source)
                     postCopyMoveNotification(transferInfo, source, type)

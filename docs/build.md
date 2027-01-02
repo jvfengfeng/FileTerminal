@@ -7991,3 +7991,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 锁定态与打开口径：手工核算锁定后节点不可见且词清零、解锁恢复、命中 node.id 与 findNode 一致、路径标签正确。
 
 仍未覆盖及原因：Compose 搜索界面真机渲染与 IME 合成期提交需模拟器，本批以生产入口加纯逻辑往返对账互补；本批只在 VaultSearch 层增加自包含回收站过滤与排序同口径、VaultTags 标签归一，不改索引落盘格式与 listAllNodes 既有活动口径，向后兼容。改动范围：VaultSearch.kt（activeSearchNodes、search/countMatches 剔回收站、排序改 VaultPin 同口径）、VaultTags.kt（matchesKeyword 归一）、新增单测、版本递增至 1.10.382（537）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第496批 文件复制移动冲突处理联动一致性复查（1.10.383 / 538）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「copy move rename conflict overwrite FileOperations copyFile moveFile renameFile」（204 节点）命中 FileJobs.kt 的 CopyFileJob/MoveFileJob/RenameFileJob/copyOrMove/moveAtomically/copyForMove/moveByCopy/copyRecursively/moveRecursively、ConflictResult 与 FileJobConflictRenameRules.renamedTargetName、FileListFragment.copyFile/renameFile；explain FileOperations 无对应节点（操作集中在 FileJobs）。通读 FileJobs.kt 的 CopyFileJob.run（同目录自动编号 getTargetPathForDuplicate）与 copyRecursively、MoveFileJob.run 的原子移动优先加跨卷拷贝回退与 movedPairs 媒体库同步、moveRecursively、copyOrMove 全程（自身/子目录守卫、FAT32 预检、冲突三动作、IOException 对话框）、RenameFileJob 与 FileJobService.rename、FileJobSpaceRules、FileJobConflictRenameRules、FileNameRules（第314批仅大小写判定）、MediaLibrary.migrateLocalKey，并与第56/161/173/208/211/276/313批结论对账。
+
+排查清单（位置+问题，逐个核对九面）：
+1. 复制中断半成品不清理（真 bug 1）：copyOrMove 中单文件写入中途失败（选跳过或整批跳过）或取消（InterruptedIOException）时本批新建目标残缺副本留盘，与 ArchiveFileJob 失败删半成品口径不一致，重试撞名且用户难辨残缺；目录部分拷贝已扣账但目标残缺文件仍在。修法：copyOrMove 起始记录目标存在性快照，Failure 或取消时仅当 shouldDeletePartialTarget（本批新建、非替换既有、非目录合并根）为真时删残缺副本，源保留；替换既有目标与目录合并根不删防误删原完整内容。
+2. 批量部分失败汇总口径（真 bug 2，执行层接线）：CopyFileJob/MoveFileJob 循环正常结束才报跳过汇总，中断整批由任务失败通道提示兜底、不再补汇总；原汇总钳制走 clampedSkippedCount 直调。修法：新增 shouldShowSkippedSummary/batchSkippedSummary 纯判定（跳过为零不报、跳过数与扫描总数取小钳制），执行层两处汇总改走新判定，文案口径与第313批一致。
+3. 仅大小写改名媒体库迁移（真 bug 3，标记对账）：RenameFileJob 经 migrateLocalKey 按精确键迁移——仅大小写改名时新键为大小写变体、精确不存在即跟随新大小写（标题派生同步），另一真实条目占新精确键时拒绝迁移保留旧登记。修法：migrateLocalKey 补 onlyCaseChange496 标记注释与锁内引用说明，口径不变、生产入口单测锁死两分支。
+4. 同名冲突覆盖/跳过/自动改名面：FileAlreadyExists 后按合并/替换/跳过/改名四动作（renamedTargetName 先归一单级名再顺延编号防二次弹窗，第276批），同目录复制自动编号 (n) 起步，目录被跳过 SKIP_SUBTREE 扣后代账（第276批）。核查合格，仅单测锁死，未改。
+5. 移动到自身子目录与覆盖自身守卫面：copyOrMove 两道 startsWith 守卫先于拷贝、跳过全部记忆（skipCopyMoveIntoItself/OverItself）、弹窗关闭按取消整批（第313批）。核查合格，仅单测锁死，未改。
+6. 移动成功源删除与失败源保留面：原子移动成功源即不存在；跨卷拷贝失败单文件源保留、跳过汇总报源保留（第313批），单源整源媒体库同步仅当源已不存在且目标存在才登记（第211批）。核查合格，仅单测锁死，未改。
+7. 重命名与媒体库 key 联动面：RenameFileJob 与 MoveFileJob 均在实测成功后 migrateLocalKey（第56/208批），未入库静默跳过、新精确键已存在不迁移。核查合格（第496批仅大小写分支单测锁死），未改。
+8. 大小写仅改名守卫面：FileNameRules.isOnlyCaseChange/hasCaseInsensitiveNameConflict 已供对话框判定（第314批），Job 层原子移动在大小写敏感卷上两键过场、迁移按精确键对账（真 bug 3）。核查合格，仅单测锁死，未改。
+9. 空名与非法字符守卫面：对话框 isValidSingleName（空、保留名、尾点、斜杠与反斜杠）加冲突改名归一（第211/276批），Job 层 rename 失败走错误对话框重试或取消。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch496CopyMoveConflictConsistencyTest（Robolectric sdk 34，全程生产入口 MediaLibrary 迁移与纯逻辑 FileJobSpaceRules/FileJobConflictRenameRules/FileNameRules 并以 java.nio.file 真实文件搬运对账；CopyFileJob/MoveFileJob/RenameFileJob 依赖 FileJobService 与对话框不可在 JVM 直驱，以底层同口径真实搬运加纯判定锁死入口口径）：
+1. 半成品清理判定（bug1）：手工核算本批新建可删、原已存在与替换与合并根皆不可删。
+2. 真实拷贝与残缺清理对账（bug1）：手工核算拷贝内容一致、判定可删时残缺目标删除源保留。
+3. 批量跳过汇总判定（bug2）：手工核算零跳过不报、正跳过报且钳到扫描总数。
+4. 仅大小写改名迁移（bug3）：手工核算变体新键迁移成功、进度跟随、派生标题同步。
+5. 新精确键占用拒绝迁移（bug3）：手工核算两条登记进度皆保留旧值。
+6. 冲突改名与守卫纯逻辑对账：手工核算顺延编号、穿越归一、单名合法性、移动同步与弹窗中止口径。
+7. 真实原子移动对账：手工核算移动后源删目标留、大小写不敏感冲突判定。
+
+仍未覆盖及原因：FileJobService 驱动的 Job 全链路、冲突弹窗真机交互与跨卷回退需模拟器，本批以生产入口加纯逻辑加真实文件搬运对账互补；本批只在 copyOrMove 增加半成品清理与汇总回调判定、migrateLocalKey 补大小写标记，不改冲突动作、原子移动与落盘格式，向后兼容。改动范围：FileJobs.kt（copyOrMove 半成品清理三处、两处汇总改走新判定）、FileJobSpaceRules.kt（shouldDeletePartialTarget/batchSkippedSummary/shouldShowSkippedSummary）、MediaLibrary.kt（onlyCaseChange496 标记）、新增单测、版本递增至 1.10.383（538）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

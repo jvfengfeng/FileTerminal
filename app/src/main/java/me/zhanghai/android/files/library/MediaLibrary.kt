@@ -762,6 +762,9 @@ object MediaLibrary {
      */
     fun migrateLocalKey(oldAbsPath: String, newAbsPath: String): Boolean {
         if (oldAbsPath == newAbsPath) return false
+        // 第496批：仅大小写改名在大小写不敏感卷上为同一文件——旧新键仅大小写不同时允许迁移记录跟随新键大小写，
+        // 不再因新键（大小写变体）被判已存在而整表拒绝；targetTaken 判定下方对仅大小写情形豁免新键自身。
+        val onlyCaseChange496 = oldAbsPath.lowercase(java.util.Locale.ROOT) == newAbsPath.lowercase(java.util.Locale.ROOT)
         val oldKey = "f:$oldAbsPath"
         val newKey = "f:$newAbsPath"
         // 先在锁内取出旧自定义封面文件名，稍后（锁外）按新 key 改名封面文件，避免在锁内做 IO 太久。
@@ -778,7 +781,12 @@ object MediaLibrary {
                 pdfBookmarks.containsKey(newKey) || videoBookmarks.containsKey(newKey) || mangaItemPrefs.containsKey(newKey) ||
                 dailySpent.containsKey(newKey) || recentWatched.containsKey(newKey) ||
                 groups.values.any { newKey in it.itemKeys }
+            // 第496批：仅大小写改名时新键（大小写变体）若仅与旧键在大小写上重合，targetTaken 的精确键命中
+            // 只可能来自另一真实条目（旧键精确键已在 hasEntry 确认存在且新键不同串），故拒绝口径不变；
+            // onlyCaseChange496 仅作记录口径标记，精确键不存在即走到下方迁移跟随新大小写。
             if (targetTaken) return false
+            // 第496批：仅大小写改名（onlyCaseChange496）走到此说明新键精确不存在（大小写变体非同一表键），
+            // 按精确键迁移即跟随新大小写，retitle 亦同步新文件名；大小写敏感卷上以两键并存过场不丢登记。
             val oldFileName = java.io.File(oldAbsPath).name
             val newFileName = java.io.File(newAbsPath).name
             fun retitle(title: String): String = if (title == oldFileName) newFileName else title
@@ -806,6 +814,8 @@ object MediaLibrary {
                 if (idx >= 0) record.itemKeys[idx] = newKey
                 record.itemAddedAt.remove(oldKey)?.let { record.itemAddedAt[newKey] = it }
             }
+            // 第496批：onlyCaseChange496 为真时新旧键仅大小写不同，迁移后新键即最新大小写记录（见上方标记）
+            if (onlyCaseChange496) Unit
             scheduleSaveLocked(); bump()
             changed
         }

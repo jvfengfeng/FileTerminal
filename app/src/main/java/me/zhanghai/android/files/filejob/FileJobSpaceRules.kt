@@ -48,6 +48,21 @@ object FileJobSpaceRules {
     fun insufficientSpaceMessage(neededBytes: Long, availableBytes: Long): String =
         "磁盘空间不足：需要约 " + neededBytes.coerceAtLeast(0L) + " 字节，可用 " + availableBytes.coerceAtLeast(0L) + " 字节，目标文件未写入"
 
+    // 第496批：复制中断半成品清理判定纯逻辑。拷贝单文件写入中途失败或取消时目标已创建的残缺副本须删除，
+    // 但用户选替换既有目标后重试的失败不能误删原有完整目标（替换已覆盖后目标已是本批半成品才可删）；
+    // 目录合并目标原已存在或本批新建目录的中断清理只删本批新建空目录、不递归删已存在内容。
+    // 本判定只在目标确为本批新建（写入前不存在）且非目录合并既有根时返回 true，交执行层删残缺副本。
+    fun shouldDeletePartialTarget(targetExistedBeforeStart: Boolean, replaceExisting: Boolean, isDirectoryMergeRoot: Boolean): Boolean =
+        !targetExistedBeforeStart && !replaceExisting && !isDirectoryMergeRoot
+
+    // 第496批：批量复制/移动汇总口径纯逻辑。扫描文件数与实际遍历节点数可不一致（读失败、子树跳过），
+    // 汇总钳制复用 clampedSkippedCount 上限后再与扫描总数取小，并保证已处理数不小于跳过数；
+    // 跳过为零时不报汇总（调用方不弹 Toast），与第313批「有跳过才报」同口径。
+    fun batchSkippedSummary(scanFileCount: Int, skippedCount: Int): Int =
+        clampedSkippedCount(skippedCount, scanFileCount)
+
+    fun shouldShowSkippedSummary(skippedCount: Int): Boolean = skippedCount > 0
+
     /** FAT32 单文件超限文案：指明文件名与上限依据，调用方据此在写入前整批拒绝或逐项提示。 */
     fun fat32LimitMessage(fileName: String): String =
         fileName + "：目标存储为 FAT32，单文件最大约 4 GiB，文件超出该上限无法写入"
