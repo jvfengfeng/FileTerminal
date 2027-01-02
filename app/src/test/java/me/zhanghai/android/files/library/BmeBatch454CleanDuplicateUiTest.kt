@@ -27,7 +27,7 @@ class BmeBatch454CleanDuplicateUiTest {
         val exact56 = "a".repeat(27) + "/" + "b".repeat(14) + "/file-1234.txt"
         assertEquals(56, exact56.length)
         assertEquals(exact56, CleanSummaryDedup.displayPath454(exact56, 56))
-        val long57 = "a".repeat(28) + "/" + "b".repeat(15) + "/file-1234.txt"
+        val long57 = "a".repeat(28) + "/" + "b".repeat(14) + "/file-1234.txt"
         assertEquals(57, long57.length)
         val shown = CleanSummaryDedup.displayPath454(long57, 56)
         assertEquals(56, shown.length)
