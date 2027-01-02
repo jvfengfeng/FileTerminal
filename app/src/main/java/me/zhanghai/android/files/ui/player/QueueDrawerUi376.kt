@@ -15,9 +15,15 @@ object QueueDrawerUi376 {
     fun queueCurrentMarker402(isCurrent: Boolean, isPlaying: Boolean): String = when {
         !isCurrent -> ""
         isPlaying -> "正在播放 ▶"
-        else -> "当前曲目 ❚❚"
+        else -> "已暂停 ❚❚"
     }
     // 第402批：队列与选集行读屏状态（选中与播放两通道同报，非当前行回未选中三字，与轨道菜单选中态同口径）。
+    // 第459批：选集与连播队列行读屏名纯逻辑——视觉行单行省略截长名，读屏以序号加全名保完整；
+    // 入参全名为空时只回序号段，长名仅解锁态内存传入不落盘。
+    fun queueRowAccessibilityLabel459(index: Int, fullName: String): String {
+        val name459 = fullName.trim()
+        return if (name459.isEmpty()) "第 " + (index + 1) + " 集" else "第 " + (index + 1) + " 集：" + name459
+    }
     fun queueRowStateDescription402(isCurrent: Boolean, isPlaying: Boolean): String = when {
         !isCurrent -> "未选中"
         isPlaying -> "已选中，正在播放"

@@ -7209,3 +7209,21 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch458ImportScanUiTest：进度行扫描中两例与第410批回归、结束有计数、结束无计数回空、取消回空、负值钳零；选中计数正常、零选、超选钳、负选钳、无可勾选回空；完成汇总混合、仅新增、仅跳过、全零与负值。
 版本 1.10.345 (500)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱条目标题仅解锁态内存展示不落明文，无新持久化字段向后兼容。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第459批 视频播放器选集与续播提示界面 UI 复查（1.10.346 / 501）
+
+问题清单（先用 graphify query/explain 定位 ResumePrompt、PlayerActivity 与 QueueDrawerUi376，再读源码核）：
+1. 续播弹窗正文同一位置报两次且剩余秒数不可读（PlayerActivity.kt 续播弹窗正文，约1153行）：旧拼法首行报上次播放到某时间点，第二行以 resumeLine422 再报已播百分比并附还剩几秒，总时长小时级时剩余秒数巨大难读，且与首行时间点可互推、同一信息重复出现两遍。
+2. 暂停当前集标记误用曲目措辞（QueueDrawerUi376.queueCurrentMarker402）：选集与连播队列为视频分集，暂停时标记显当前曲目，与本弹窗是视频集的语境不一致，且读屏状态描述已是已暂停、视觉标记独出一套词。
+3. 选集与连播队列长集名视觉单行省略后读屏只读截断文本（PlayerActivity.kt 选集弹窗行与连播队列弹窗行）：集名 Text 均 maxLines 1 且 Ellipsis，长标题在窄屏被截尾，读屏 contentDescription 未设、默认只读可见截断文本，长名尾部信息丢失；两弹窗行结构高度重复但读屏名此前皆缺失。
+4. 其余核查无真实问题不硬改：顶栏队列按钮与计数文本总数分工（第242批，多集按钮只显队列二字、总数仅随计数出现一次）、单集时计数不可达与连播队列空态文（VideoQueue.canManage 与 emptyText 单集说明、空队列说明分开）、当前集三通道标记（序号与集名强调色、行底主色半透明、尾标记正在播放或已暂停，第376与402批）、时长段未知或队列未同步时不显零时长（queueDurationText447 第447批）、选集与队列标题各报总数一次、深浅色走 MaterialTheme.colorScheme 无自绘低对比色、保险箱分集名仅解锁态内存展示未落盘写盘、自动连播过渡无额外下一集提示弹窗（切集靠播放器自动过渡加既有提示文案），均合格不硬改。
+
+修法（一行为一处、纯逻辑补测、不加字号间距设置）：
+- CardInfoDedup 新增 resumePromptText459 纯逻辑：首行只报上次位置与是否继续，第二行只报已播百分比与剩余时长；剩余不足一分钟报秒数、满一分钟按分向上取整避开巨大秒数误读，总长未知回首行单行、已播完只报百分比不拼剩余。PlayerActivity 续播弹窗正文改调该函数（传入 formatPlayTime 的位置串与 player.duration）；resumeLine422 旧函数保留供其它调用（书架续看回退口径不变）。
+- QueueDrawerUi376.queueCurrentMarker402 暂停态标记由当前曲目改为已暂停，与读屏状态描述已暂停同词；第402批旧单测期望同步更新为已暂停口径，正在播放档位与非当前行空串不变。
+- QueueDrawerUi376 新增 queueRowAccessibilityLabel459 纯逻辑：以第 N 集加冒号加全名拼读屏名，全名为空时只回序号段并去首尾空格。选集弹窗行与连播队列弹窗行 Row 的 semantics 同步加 contentDescription（补 androidx.compose.ui.semantics.contentDescription import，文件已有 semantics 与 stateDescription import），长名读屏可闻完整集名、视觉行省略行为不变；入参为 queueNames 回退键尾文件名（解锁态内存），不落盘。
+- 选集字号行与既有 EpisodeFontSize 设置、切集与连播逻辑、上一集结尾落点（第205批）全部保留，本批不新增任何字号间距设置。
+
+单测新增 BmeBatch459PlayerEpisodeUiTest：续播正文六例手工算清（半程三十分钟余量、不足一分钟秒数、六万一千毫秒向上取两分钟、总长未知单行、恰满百分百无剩余尾缀、负位置钳零并去位置串首尾空格）、暂停标记三态与读屏状态同词回归、读屏名四例（长名全拼、空名只序号、纯空格只序号、首尾空格去除）。
+版本 1.10.346 (501)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱集名仅解锁态内存展示不落明文，无新持久化字段向后兼容。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

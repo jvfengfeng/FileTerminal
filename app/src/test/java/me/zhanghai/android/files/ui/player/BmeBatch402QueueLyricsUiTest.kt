@@ -9,7 +9,7 @@ class BmeBatch402QueueLyricsUiTest {
         assertEquals("", QueueDrawerUi376.queueCurrentMarker402(false, true))
         assertEquals("", QueueDrawerUi376.queueCurrentMarker402(false, false))
         assertEquals("正在播放 ▶", QueueDrawerUi376.queueCurrentMarker402(true, true))
-        assertEquals("当前曲目 ❚❚", QueueDrawerUi376.queueCurrentMarker402(true, false))
+        assertEquals("已暂停 ❚❚", QueueDrawerUi376.queueCurrentMarker402(true, false))
         // 第340批回归：旧单参口径不变
         assertEquals("正在播放 ▶", VideoQueue.queueCurrentMarker340(true))
         assertEquals("", VideoQueue.queueCurrentMarker340(false))

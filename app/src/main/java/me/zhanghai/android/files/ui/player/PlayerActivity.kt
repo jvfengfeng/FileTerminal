@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import me.zhanghai.android.files.library.A11yLabels
@@ -1150,7 +1151,7 @@ private fun PlayerRoot(
                 resumePromptPosition = null
             },
             title = { Text("继续播放？") },
-            text = { Text("上次播放到 ${formatPlayTime(pos)}，是否继续上次位置？" + me.zhanghai.android.files.library.CardInfoDedup.resumeLine422(pos, player.duration).let { if (it.isEmpty()) "" else "\n" + it }) },
+            text = { Text(me.zhanghai.android.files.library.CardInfoDedup.resumePromptText459(pos, player.duration, formatPlayTime(pos))) },
             confirmButton = {
                 TextButton(onClick = {
                     player.seekTo(dedupStart, pos)
@@ -1762,7 +1763,7 @@ private fun PlayerRoot(
                 LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(queueIds.indices.toList(), key = { it }) { idx ->
                         val isCurrent376 = idx == currentIndex
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isCurrent376, isPlaying) }.clickable {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowAccessibilityLabel459(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')) }.clickable {
                             if (idx != currentIndex) switchItem(idx - currentIndex)
                             showEpisodes = false
                             touch()
@@ -1789,7 +1790,7 @@ private fun PlayerRoot(
                     LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(queueIds.indices.toList(), key = { it }) { idx ->
                             val isQueueCurrent376 = idx == currentIndex
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying) }.padding(vertical = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowAccessibilityLabel459(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')) }.padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 val epDur447q = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)

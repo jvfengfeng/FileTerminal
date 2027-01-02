@@ -114,6 +114,22 @@ object CardInfoDedup {
         return "已播 " + pct422 + "%" + remText422
     }
 
+    // 第459批：续播弹窗正文纯逻辑——首行报上次位置与是否继续，第二行只报已播百分比与剩余时长；
+    // 剩余时长按分向上取整避开秒数误读，总长未知或已播完时第二行按口径省略或只报百分比。
+    fun resumePromptText459(positionMs: Long, totalMs: Long, positionText: String): String {
+        val first459 = "上次播放到 " + positionText.trim() + "，是否继续上次位置？"
+        if (totalMs <= 0L) return first459
+        val pos459 = positionMs.coerceIn(0L, totalMs)
+        val pct459 = ((pos459 * 100L + totalMs / 2L) / totalMs).toInt().coerceIn(0, 100)
+        val remMs459 = totalMs - pos459
+        val remText459 = when {
+            remMs459 <= 0L -> ""
+            remMs459 < 60000L -> " · 还剩 " + (remMs459 / 1000L) + " 秒"
+            else -> " · 还剩 " + ((remMs459 + 59999L) / 60000L) + " 分钟"
+        }
+        return first459 + "\n" + "已播 " + pct459 + "%" + remText459
+    }
+
     // B422_FINISHED_STATE
     fun finishedStateText422(percent: Int, readFinished: Boolean): String {
         val p422 = percent.coerceIn(0, 100)
