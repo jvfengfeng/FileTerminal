@@ -7917,3 +7917,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 跳转与进度口径（与第485批对账）：手工核算锚点分数 0.475、漫画与 PDF 恢复页双口径、备份往返不覆盖现库书签。
 
 仍未覆盖及原因：Compose 阅读器书签面板交互需模拟器，本批以生产入口加纯逻辑往返对账互补；备份格式不带书签为既有设计取舍，本批只锁死「导入不覆盖」不扩格式。改动范围：MediaLibrary.kt（addBookmark 与 setNovelBookmarkNote 保险箱锁定守卫、判重前钳负章节）、NovelBookmarks.kt（先规范化后判重）、PdfBookmarks.kt（remove 负页钳零）、新增单测、版本递增至 1.10.379（534）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第493批 最近阅读历史与继续阅读联动一致性复查（1.10.380 / 535）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「recent recentWatched clearRecent removeRecentWatched RecentWatched sorted MediaProgress history」（326 节点）命中 RecentWatched.sorted/MediaProgress/MediaLibrary.removeRecentWatched/clearRecent/recent；explain recentWatchedOf 确认其调用走 RecentWatched.forScope(RecentWatched.sorted(...), scope)；并通读 MediaLibrary.setProgress（视频写派生 recentWatched 并经 sorted 全局截断 30）、recent（先过滤后 take）与 recentWatchedOf、removeRecentWatched/clearRecentWatched/clearProgress/clearProgressForKeys/clearRecent（第485批同删派生表、第489批回滚条目累计口径）、init 与 importBackupData 经 progress 重建派生表（第485批）、migrateLocalKey（历史跟随新 key 并 retitle）、removeFromLibrary/purgeVaultKeys（同步删派生行）、onVaultLocked/onVaultUnlocked（保险箱标题占位与回填）、purgeOrphanVaultKeys（第481批孤儿自愈），以及纯逻辑 RecentWatched.record/sorted/forScope/percentOf/isWatched/resumeActionLabel440，与第71/116/120/161/216/257/339/440/481/485/489批结论对账。
+
+排查清单（位置+问题，逐个核对九面）：
+1. recentWatchedOf 先全局截断再过滤作用域（真 bug 1）：原实现先 RecentWatched.sorted 全局截 30 再 forScope 过滤，两作用域混排时本作用域专区被另一作用域挤占——保险箱条目多时本地专区不足额，与 recent(type,scope) 的「先过滤后 take(limit)」口径双标。修法：先按作用域过滤、normalize、按 updatedAt 倒序、take MAX_ENTRIES 再 forScope；全局存储上限仍由 setProgress 的 sorted 截断保证。
+2. removeRecentWatched 仅看派生行存在性（真 bug 2）：派生行已被上限挤出而进度行尚在时移除返回 false 且进度保留，重启经 progress 重建复活，「移除」形同未删。修法：派生行与进度皆无才返回 false，否则同删进度并回滚条目累计（第489批口径）。
+3. purgeOrphanVaultKeys 候选集漏派生行（真 bug 3）：候选集取条目/进度/标题/密文/分组，未含仅存活于 recentWatched 的 v: key，节点已删但条目/进度已清的孤儿最近行永不自愈残留。修法：候选集补 recentWatched.keys 的 v: key（仍仅解锁确证不存在时清，锁定态守卫不变）。
+4. 打开写历史排序去重面：setProgress 仅 TYPE_VIDEO 写派生行、同 key 更新去重倒序、重启与备份导入均从已落盘视频 progress 重建（第485批）。核查合格，仅单测锁死，未改。
+5. 删除与清空进度保留口径面（与第485/489批对账）：removeRecentWatched/clearRecentWatched 同删进度并回滚条目累计（日历不回滚）、clearProgress/clearProgressForKeys/clearRecent 同删派生行。核查合格，仅单测锁死，未改。
+6. 条目删除移出与保险箱彻底删除无幽灵面：removeFromLibrary（单条与批量）与 purgeVaultKeys 均同步删 recentWatched 与进度。核查合格，仅单测锁死，未改。
+7. 改名迁移跟随面：migrateLocalKey 按新 key 迁移派生行并在标题等于旧文件名时 retitle，进度同跟随。核查合格，仅单测锁死，未改。
+8. 保险箱历史面：setProgress 对保险箱条目锁定态写占位标题、落盘沿用标题密文口径不落真实标题明文（第116/161批）；onVaultLocked 先补密文再占位（含 recentWatched）、孤儿密文 retainAll 含派生行存活判定；onVaultUnlocked 回填。核查合格，仅单测锁死，未改。
+9. 上限淘汰与继续阅读/备份面：全局 MAX_ENTRIES=30 截断淘汰最旧（setProgress 的 sorted）；continue 跳转经 progress 值与 RecentWatched.percentOf 四舍五入看完判定（第120批）、resumeActionLabel440 文案（第440批）；backupSnapshot/importBackupData 经合并 progress 重建派生行（第485批）。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch493RecentHistoryConsistencyTest（Robolectric sdk 34，全程生产入口引言所述与纯逻辑 RecentWatched.record/sorted/forScope/percentOf/isWatched/resumeActionLabel440；TestCipher 模拟 seal 与锁定回填）：
+1. 打开写历史排序去重与重启恢复：手工核算同 key 去重更新排首、百分比 30、非视频只写进度不写历史、重启经 progress 重建 2 条。
+2. 作用域上限先过滤（bug1 锁死）：手工核算两作用域各 20 条写入后全局上限淘汰最旧 10 条本地，本地专区 10 条且只含 f: key、保险箱专区 20 条只含 v:、合计 30。
+3. 删历史同删进度并回滚累计与仅进度存在时删除（bug2 锁死）：手工核算派生行挤出后进度仍在、移除删进度并回滚 0、两者皆无再移除 false。
+4. 条目删除迁移与彻底删除无幽灵：手工核算迁移后历史跟随新 key 且标题改写、移出媒体库清除、purge 后专区与进度皆无。
+5. 保险箱锁定占位与孤儿自愈（bug3 锁死）：落盘非明文、锁定占位值保留、解锁回填、孤儿确证不存在时清仅派生行孤儿。
+6. 继续阅读跳转与备份重建口径（与第485批对账）：手工核算 94900/100000 为 95% 已看完、50000 为续播、备份往返经 progress 重建同值。
+
+仍未覆盖及原因：Compose 最近观看专区与播放器续播入口交互需模拟器，本批以生产入口加纯逻辑往返对账互补；全局 30 上限与先过滤后截断之间的计数巧合已在单测注释手工核算，本批只锁死作用域隔离与合计口径。改动范围：MediaLibrary.kt（recentWatchedOf 先过滤后截断、removeRecentWatched 进度兜底删除、purgeOrphanVaultKeys 候选集补 recentWatched）、新增单测、版本递增至 1.10.380（535）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

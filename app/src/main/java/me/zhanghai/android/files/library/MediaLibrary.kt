@@ -1031,6 +1031,8 @@ object MediaLibrary {
             for (k in progress.keys) if (isVaultKey(k)) keys.add(k)
             for (k in titles.keys) if (isVaultKey(k)) keys.add(k)
             for (k in vaultTitleCipher.keys) if (isVaultKey(k)) keys.add(k)
+            // 第493批：派生最近行仅存活于 recentWatched 时也纳入候选——此前节点已删但条目/进度已清的孤儿最近行永不自愈残留。
+            for (k in recentWatched.keys) if (isVaultKey(k)) keys.add(k)
             for (record in groups.values) for (k in record.itemKeys) if (isVaultKey(k)) keys.add(k)
             keys.toList()
         }
@@ -1096,11 +1098,21 @@ object MediaLibrary {
 
     // ---- 视频最近观看（第71批） ----
     fun recentWatchedOf(scope: String): List<RecentWatchedEntry> = synchronized(lock) {
-        RecentWatched.forScope(RecentWatched.sorted(recentWatched.values.toList()), scope)
+        // 第493批：先按作用域过滤再取上限——此前先全局排序截 30 再过滤，保险箱条目多时本地专区被挤剩远不足 30 条，
+        // 与 recent(type,scope) 的「先过滤后 take(limit)」口径不一致；全局存储上限仍由 setProgress 的 sorted 截断保证。
+        RecentWatched.forScope(
+            recentWatched.values.toList().filter { keyScope(it.key) == scope }
+                .map { RecentWatched.normalize(it) }
+                .sortedByDescending { it.updatedAt }
+                .take(RecentWatched.MAX_ENTRIES),
+            scope
+        )
     }
 
     fun removeRecentWatched(key: String): Boolean = synchronized(lock) {
-        if (recentWatched.remove(key) == null) return false
+        // 第493批：历史行不存在（仅进度存在）时同样删除进度——此前返回 false 且进度保留，
+        // 重启后经 progress 重建又出现该最近行，「移除」形同未删（进度行存在而派生行已被挤出上限时可达）。
+        if (recentWatched.remove(key) == null && progress[key] == null) return false
         progress.remove(key)
         // 第489批：移除最近观看与清进度同口径回滚条目累计时长（日历按日累计不回滚，已发生时间不可抹），
         // 否则重启由 progress 重建时专区已无此条、统计页条目时长却残留且与日历脱钩。
