@@ -190,6 +190,21 @@ object MediaLibrary {
             File(appContext!!.filesDir, "library.json.bak.tmp").delete()
         }
         load()
+        // 第494批：启动自愈播放器续播孤儿键——键仅在 player_progress 里、媒体库三表（条目/进度/标题）皆无时
+        // 视为已删条目残留（改名/删除未连带清理的历史存量），删之防永久残留且重进被旧位置拉回。
+        // 仅处理形如 f: / v: 的条目键，设置键（双下划线前缀）逐值不动。
+        runCatching {
+            val prefs = playerPrefs()
+            if (prefs != null) {
+                val liveKeys494 = synchronized(lock) { LinkedHashSet<String>().apply { addAll(libraryItems.keys); addAll(progress.keys); addAll(titles.keys) } }
+                val stale494 = prefs.all.keys.filter { k494 -> (k494.startsWith("f:") || k494.startsWith("v:")) && k494 !in liveKeys494 }
+                if (stale494.isNotEmpty()) {
+                    val ed494 = prefs.edit()
+                    for (k494 in stale494) ed494.remove(k494)
+                    ed494.apply()
+                }
+            }
+        }
         // 第312批：启动清理 coversDir 孤儿封面文件——条目移出、恢复自动封面、改名迁移失败等路径
         // 在单条删除时清文件，但崩溃或旧命名批次可能留下不在存活集合内的文件；仅删不在
         // 当前 customCover 集合内的，存活条目封面逐值不动；.tmp 残留一并回收。
@@ -229,6 +244,31 @@ object MediaLibrary {
     }
 
     // ---- 自定义封面与时长 ----
+
+    // 第494批：播放器自有续播存储文件（PlayerActivity.PlayerProgress）与媒体库进度双轨——
+    // 此表以媒体库 key（f:绝对路径 / v:节点id）为键存各集续播位置，播放器读写。媒体库删除/清进度/迁移
+    // 若不连带处理此表会出现：已清进度重进播放器仍被旧位置拉回（getProgress 已删但 prefs 尚在）、
+    // 改名后旧键孤儿残留且新键无续播。以下助手统一处理三处联动。
+    private const val PLAYER_PREFS_FILE = "player_progress"
+
+    private fun playerPrefs() = appContext?.getSharedPreferences(PLAYER_PREFS_FILE, Context.MODE_PRIVATE)
+
+    /** 删除播放器表里该 key 的续播键（无文件时静默）。 */
+    private fun deletePlayerProgressKey(key: String) {
+        runCatching { playerPrefs()?.edit()?.remove(key)?.apply() }
+    }
+
+    /** 迁移播放器表续播键：旧键值搬到新键并删除旧键；新键已有值时以新键为准只删旧键。 */
+    private fun migratePlayerProgressKey(oldKey: String, newKey: String) {
+        runCatching {
+            val prefs = playerPrefs() ?: return
+            if (!prefs.contains(oldKey)) return
+            val v = prefs.getLong(oldKey, 0L)
+            val ed = prefs.edit()
+            if (!prefs.contains(newKey)) ed.putLong(newKey, v)
+            ed.remove(oldKey).apply()
+        }
+    }
 
     /** 封面目录：filesDir/library_covers/（自定义封面以文件落盘，保险箱条目加密）。 */
     fun coversDir(): File? = appContext?.let { File(it.filesDir, "library_covers").apply { if (!exists()) mkdirs() } }
@@ -557,6 +597,8 @@ object MediaLibrary {
         val dailyRemoved = dailySpent.remove(key) != null
         val novelBmRemoved = bookmarks.remove(key) != null
         val bookmarkRemoved = novelBmRemoved || mangaBookmarks.remove(key) != null || pdfBookmarks.remove(key) != null || videoBookmarks.remove(key) != null
+        // 第494批：移出媒体库连删播放器表续播键（条目删除无幽灵，与 purge 同口径）
+        deletePlayerProgressKey(key)
         vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
         vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
         val progressRemoved = progress.remove(key) != null
@@ -768,6 +810,8 @@ object MediaLibrary {
             changed
         }
         if (migrated) {
+            // 第494批：改名迁移同步播放器表续播键（媒体库进度已跟随新 key，此表不跟随则续播丢失且旧键成孤儿）
+            migratePlayerProgressKey(oldKey, newKey)
             // 自定义封面文件改名（coverFileName 由 key 派生）；旧封面名缺失时按旧 key 派生兜底尝试。
             runCatching {
                 val dir = coversDir()
@@ -917,6 +961,8 @@ object MediaLibrary {
     /** 只清除单条进度记录（「继续观看/阅读」卡片的“移除记录”）；不移出媒体库、不删文件、不影响分组与书签。 */
     fun clearProgress(key: String): Boolean = synchronized(lock) {
         if (!ProgressRemovalLogic.contains(progress, key)) return false
+        // 第494批：清媒体库进度同删播放器表续播键，否则重进播放器仍被旧位置拉回（双轨不一致）。
+        deletePlayerProgressKey(key)
         val next = ProgressRemovalLogic.removed(progress, key)
         progress.clear(); progress.putAll(next)
         // 第485批：清进度同删派生最近观看记录，否则专区残留已清条目且重播/恢复口径打架（removeRecentWatched 删进度同理）
@@ -937,6 +983,8 @@ object MediaLibrary {
             progress.clear(); progress.putAll(cleared)
             // 第485批：批量清进度同步删派生最近观看记录（与单条 clearProgress 同口径）
             for (k485 in BatchClearProgress.uniqueKeys(keys)) recentWatched.remove(k485)
+            // 第494批：批量清进度同删播放器表续播键（与单条同口径）
+            for (k494 in BatchClearProgress.uniqueKeys(keys)) deletePlayerProgressKey(k494)
             // 第216批：批量清进度同步回滚被清条目累计时长（日历按日累计不回滚）
             for (k2 in BatchClearProgress.uniqueKeys(keys)) libraryItems[k2]?.let { libraryItems[k2] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
             scheduleSaveLocked(); bump()
@@ -948,15 +996,19 @@ object MediaLibrary {
         synchronized(lock) {
             rememberTitleLocked(key, title)
             // total<=0 时保留此前已知总量，避免旧调用方（未传总量）把总量清零
-            val resolvedTotal = if (total > 0) total else (progress[key]?.total ?: 0L)
+            val clampedValue494 = value.coerceAtLeast(0L)
+        val resolvedTotal = if (total > 0) total else (progress[key]?.total ?: 0L)
+        // 第494批：续播位置守卫——已知总量时钳到 [0,total]，未知总量只钳下界。污染大值（如旧版本误存的超长位置）
+        // 在入口归一，避免进度面板显示越界百分比、播完判定误标，以及恢复时 seek 超界落 ENDED 的残留口径不一致。
             val memTitle = if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) VAULT_LOCKED_TITLE else title
             val nowMs = System.currentTimeMillis()
             // 第489批：新进度行以条目累计为冗余口径（第305批条目为准），此前在清进度/移除最近观看后
             // 形成的新进度行 spentMs 恒 0，与条目 spentMs 双轨不一致（漫画页速、最近列表时长读进度行恒 0）。
             val carriedSpent489 = libraryItems[key]?.spentMs?.coerceAtLeast(0L) ?: 0L
-            progress[key] = MediaProgress(key, type, memTitle, value, extra, nowMs, resolvedTotal, carriedSpent489)
+            val storedValue494 = if (resolvedTotal > 0L) clampedValue494.coerceAtMost(resolvedTotal) else clampedValue494
+            progress[key] = MediaProgress(key, type, memTitle, storedValue494, extra, nowMs, resolvedTotal, carriedSpent489)
             if (type == TYPE_VIDEO) {
-                recentWatched[key] = RecentWatchedEntry(key, memTitle, value.coerceAtLeast(0L), resolvedTotal, nowMs)
+                recentWatched[key] = RecentWatchedEntry(key, memTitle, storedValue494, resolvedTotal, nowMs)
                 val kept = RecentWatched.sorted(recentWatched.values.toList())
                 recentWatched.clear(); kept.forEach { recentWatched[it.key] = it }
             }
@@ -1007,6 +1059,8 @@ object MediaLibrary {
             vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key)
             vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
             bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
+            // 第494批：保险箱彻底删除连删播放器表续播键（与本函数其余表同步口径）
+            deletePlayerProgressKey(key)
             if (dailySpent.remove(key) != null) { hit = true; changed = true }
             deleteCoverFilesLocked(key)
             if (hit) purged++
@@ -1053,6 +1107,8 @@ object MediaLibrary {
             vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
             if (dailySpent.remove(key) != null) changed = true
             if (progress.remove(key) != null) changed = true
+            // 第494批：批量移出媒体库连删播放器表续播键
+            deletePlayerProgressKey(key)
             if (titles.remove(key) != null) changed = true
             deleteCoverFilesLocked(key)
             if (libraryItems.remove(key) != null) { removed++; changed = true }
@@ -1069,6 +1125,8 @@ object MediaLibrary {
         var removed = 0
         var changed = false
         for (key in keys) {
+            // 第494批：完整移除连删播放器表续播键（与移出媒体库同口径）
+            deletePlayerProgressKey(key)
             vaultTitleCipher.remove(key); vaultNoteCipher.remove(key); vaultTagCipher.remove(key); legacyVaultPlainTags.remove(key)
             bookmarks.remove(key); mangaBookmarks.remove(key); pdfBookmarks.remove(key); videoBookmarks.remove(key); mangaItemPrefs.remove(key); recentWatched.remove(key)
             vaultBookmarkExcerptCipher.remove(key); vaultBookmarkNoteCipher2.remove(key)
@@ -1113,6 +1171,8 @@ object MediaLibrary {
         // 第493批：历史行不存在（仅进度存在）时同样删除进度——此前返回 false 且进度保留，
         // 重启后经 progress 重建又出现该最近行，「移除」形同未删（进度行存在而派生行已被挤出上限时可达）。
         if (recentWatched.remove(key) == null && progress[key] == null) return false
+        // 第494批：移除最近观看删进度时连删播放器表续播键（清进度联动，与 clearProgress 同口径）。
+        deletePlayerProgressKey(key)
         progress.remove(key)
         // 第489批：移除最近观看与清进度同口径回滚条目累计时长（日历按日累计不回滚，已发生时间不可抹），
         // 否则重启由 progress 重建时专区已无此条、统计页条目时长却残留且与日历脱钩。
@@ -1124,6 +1184,8 @@ object MediaLibrary {
         val keys = recentWatched.values.filter { keyScope(it.key) == scope }.map { it.key }
         if (keys.isEmpty()) return 0
         keys.forEach { recentWatched.remove(it); progress.remove(it) }
+        // 第494批：批量清最近观看同删播放器表续播键
+        for (k494c in keys) deletePlayerProgressKey(k494c)
         // 第489批：批量清最近观看同单条口径回滚条目累计时长（日历按日累计不回滚）
         for (k489 in keys) libraryItems[k489]?.let { libraryItems[k489] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked(); bump(); keys.size
@@ -1156,6 +1218,8 @@ object MediaLibrary {
         keys.forEach { progress.remove(it) }
         // 第485批：清最近浏览同删派生最近观看（视频类型时专区口径一致，删后重启也不会从 progress 复活）
         keys.forEach { recentWatched.remove(it) }
+        // 第494批：清最近浏览同删播放器表续播键
+        for (k494r in keys) deletePlayerProgressKey(k494r)
         // 第216批：清最近记录与清进度同口径，被清条目累计时长同清为0（日历按日不回滚）
         for (k3 in keys) libraryItems[k3]?.let { libraryItems[k3] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked()

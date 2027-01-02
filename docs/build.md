@@ -7942,3 +7942,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 继续阅读跳转与备份重建口径（与第485批对账）：手工核算 94900/100000 为 95% 已看完、50000 为续播、备份往返经 progress 重建同值。
 
 仍未覆盖及原因：Compose 最近观看专区与播放器续播入口交互需模拟器，本批以生产入口加纯逻辑往返对账互补；全局 30 上限与先过滤后截断之间的计数巧合已在单测注释手工核算，本批只锁死作用域隔离与合计口径。改动范围：MediaLibrary.kt（recentWatchedOf 先过滤后截断、removeRecentWatched 进度兜底删除、purgeOrphanVaultKeys 候选集补 recentWatched）、新增单测、版本递增至 1.10.380（535）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第494批 视频播放列表与续播队列联动一致性复查（1.10.381 / 536）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「Player progress setProgress currentMediaItem playlist next resume seekTo position」（414 节点）命中 PlayerProgress（player_progress 自有续播表）、MediaLibrary.setProgress/getProgress/clearProgress、ResumePrompt.resumePosition/shouldPrompt、AudioPlaybackGuard、VideoQueue.playlistFilterManual 相关测试；explain PlayerActivity 确认其 createLocalIntent/createVaultIntent 与 PlayerRoot（saveProgress 双写、onMediaItemTransition 状态机、续播弹窗、轮询落盘）；explain setProgress 确认调用方含 PlayerRoot 与四类阅读器及 FileJobs。通读 VideoQueue（dedup/restoredStart/nextIndex/prevIndex/removeAt/moveBy/clearKeepingCurrent）、VideoLoop/VideoAutoNext 三态、ResumePrompt（第205批钳尾距）、AudioPlaybackGuard（第224/288/300批播完与落点钳制）、LibraryBackupMerge.merge（进度合并与 keptProgs 过滤，Batch114）、MediaLibrary.setProgress/clearProgress 系/migrateLocalKey/removeFromLibrary 系/purgeVaultKeys/init，并与第57/71/115/133/152/168/205/224/242/288/300/320/440/485/489批结论对账。
+
+排查清单（位置+问题，逐个核对九面）：
+1. 播放器自有续播表双轨残留（真 bug 1）：PlayerActivity.PlayerProgress 以媒体库 key（f:/v:）为键另存各集位置，MediaLibrary 的 clearProgress/clearProgressForKeys/removeRecentWatched/clearRecentWatched/clearRecent/removeFromLibrary（单条与批量）/removeEntriesCompletely/purgeVaultKeys 均不连带删除此表键——媒体库已清进度、重进播放器却被旧位置拉回；migrateLocalKey 迁移进度后此表旧键成孤儿、新键续播丢失。修法：MediaLibrary 新增 player_progress 联动助手（deletePlayerProgressKey/migratePlayerProgressKey），上述入口同步删除/迁移该键，init 启动自愈三表皆无的孤儿键（设置键双下划线前缀不动）。
+2. setProgress 续播值越界无守卫（真 bug 2）：MediaLibrary.setProgress 对已知总量时 value 超总量原样落盘（负值亦仅派生行钳零、进度行存负），与播放器恢复落点钳尾距（第205/288批）双标，面板百分比可越界、恢复 seek 可能落 ENDED。修法：入口钳值——已知总量钳 [0,total]、未知总量只钳下界，总量解析口径不变（total<=0 保留既有已知总量）。
+3. 备份合并丢弃未登记条目的进度行（真 bug 3）：直接播放未入媒体库的本地视频时 setProgress 仍落进度行，但 LibraryBackupMerge.merge 的 keptProgs 按 items 存在性整行过滤，备份往返后这类续播丢失。修法（与 Batch114 对账后收窄）：仅丢弃键为空串的无效进度行，不凭进度行造条目；画面条目仍以条目表为准。
+4. 同目录选集排序与当前集定位面：FileListFragment.openVideos 与 VaultActivity 均以当前文件列表（既有排序序）透传视频列表并 indexOf 定位当前集，播放器再经 VideoQueue.dedup 保序去重 + restoredStart 映射起始索引（第133批）。核查合格，仅单测锁死，未改。
+5. 下一集自动续播与进度清零口径面：VideoAutoNext 三态互斥（循环优先）、shouldAdvanceOnEnded 仅 AUTO_NEXT 且非末集；播完写满值进度并清播放器表为 0（STATE_ENDED 分支第224批），saveProgress 尾 1 秒内不写中间进度。核查合格，仅单测锁死，未改。
+6. 续播落盘恢复与播完清除面：resumePromptPosition 恢复位置经 ResumePrompt.resumePosition 钳尾距、切集经 AudioPlaybackGuard.clampResumeSeekMs/residualResumeSeekMs（第288/300批）；零时长不写已播完（ReaderBounds.videoZeroDuration）。核查合格，仅单测锁死，未改。
+7. 条目删除移出与保险箱彻底删除无幽灵面：此表键问题归入真 bug 1 一并修（除媒体库三表外播放器表同步清），其余表同步口径与第480/493批一致。核查合格（修复后），仅单测锁死。
+8. 改名迁移跟随面：归入真 bug 1——媒体库进度已跟随新 key，播放器表键现同步迁移（含新键已有值时只删旧键口径）。核查合格（修复后），仅单测锁死。
+9. 保险箱视频与时长守卫、备份合并面：保险箱标题密文落盘与锁定占位（第485批）未动；时长未知只钳下界与既有口径一致；备份进度合并取较新 updatedAt（第137批）未动，仅收窄真 bug 3 的过滤条件。核查合格，仅单测锁死，未改。
+
+新增单测 BmeBatch494VideoResumeQueueConsistencyTest（Robolectric sdk 34，全程生产入口引言所述与纯逻辑 VideoQueue/VideoAutoNext/ResumePrompt/AudioPlaybackGuard；player_progress 经 Robolectric SharedPreferences 直接读写对账）：
+1. 清进度同删播放器键（bug1）：手工核算单条/批量清进度与移除最近观看后两表皆无、设置键不动。
+2. 删除与彻底删除清播放器键（bug1）：移出媒体库/完整移除/保险箱 purge 后键删、init 启动自愈孤儿键。
+3. 改名迁移跟随（bug1）：手工核算旧键值搬新键、旧键删、新键已有值时以新键为准。
+4. 续播越界钳制（bug2）：手工核算超总量钳到总量、负值钳 0、未知总量保留已知总量、与第288/300批纯逻辑同口径。
+5. 备份合并保留未登记进度（bug3）：手工核算仅进度条目往返后进度仍在、空键行被丢弃。
+6. 队列与三态纯逻辑对账：手工核算 dedup/restoredStart 映射、next/prev 边界、removeAt/moveBy 索引修正、连播三态与续播提示播完判定。
+
+仍未覆盖及原因：ExoPlayer 真机播完过渡、切集 seek 与 PiP 续播需模拟器，本批以生产入口加纯逻辑往返对账互补；播放器表为既有 player_progress 文件（与倍速/循环等设置同文件），本批只在媒体库侧增加联动键清理/迁移，不改播放器写盘路径与格式，向后兼容。改动范围：MediaLibrary.kt（播放器表联动助手、init 自愈、清进度/移除/清最近/移出/完整移除/purge 连删、改名迁移同步、setProgress 越界钳制）、LibraryBackup.kt（keptProgs 收窄为空键过滤）、新增单测、版本递增至 1.10.381（536）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

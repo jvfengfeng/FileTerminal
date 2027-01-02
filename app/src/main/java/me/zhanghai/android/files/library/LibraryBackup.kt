@@ -78,8 +78,10 @@ object LibraryBackupMerge {
                 groups[inc.group.id] = old.copy(itemKeys = keys.toList(), itemAddedAt = old.itemAddedAt + inc.itemAddedAt)
             }
         }
-        // Batch114: drop progress rows whose key has no item in merged set (orphan progress for deleted/restored-away entries must not resurrect)
-        val keptProgs = progs.values.filter { items.containsKey(it.key) }
+        // 第494批：未登记条目的进度（如直接播放未入媒体库的视频经 setProgress 落盘的进度）不再整行丢弃——
+        // 此前 keptProgs 按 items 存在性过滤使这类进度在备份合并/导入后整行消失、续播丢失；现口径：仅丢弃键为空串的无效进度行。
+        // 注意：此变化仅保留进度行本身不凭空造条目，画面仍以条目表为准（见 MediaLibrary.importBackupData）。
+        val keptProgs = progs.values.filter { it.key.isNotEmpty() }
         // 第 172 批：按日时长随备份一同合并（同 key 同日取较大者，与 spentMs 取较大同口径），并丢弃无对应条目的幽灵 key，
         // 否则导入后条目累计时长已恢复而日历表全空、日历汇总与累计对不上。此前备份不带 dailySpent 是对账缺口。
         val mergedDaily = LinkedHashMap<String, Map<String, Long>>()
