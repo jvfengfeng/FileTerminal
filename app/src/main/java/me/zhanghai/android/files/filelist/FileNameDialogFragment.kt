@@ -17,7 +17,7 @@ import me.zhanghai.android.files.util.FileNameRules
 abstract class FileNameDialogFragment : NameDialogFragment() {
     // 第529批：ZIP 固定弹窗重名由 Job 自动编号（405 口径），确认门跳过冲突门，其余子类逐字不变
     protected open val nameDialogConflictGate529: Boolean = true
-    private var baseHelper592: String? = null
+    private var baseHelper592: CharSequence? = null
     private var baseHelperCaptured592: Boolean = false
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
