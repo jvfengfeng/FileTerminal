@@ -93,6 +93,32 @@ object VaultSpaceAnalysis {
         else -> "保险箱是空的。"
     }
 
+    // 第549批：空间分析总览行读屏纯逻辑——总占用/汇总两行视觉短串、TextView 无整句读屏时只听总占用不听计数，
+    // 且「总占用 X（明文）」未点明含回收站；此口径回「总占用 <总>（明文，含回收站），共 N 个文件 · M 个文件夹，回收站 K 个文件」整句，
+    // 计数负钳零（与 251 summaryLineWithoutTrash 同源、回收站段此处整句保留不走 251 去重），调用方与视觉两行同源拼装。
+    fun overviewContentDescription549(totalText: String, report: Report): String {
+        val total549 = totalText.trim()
+        return "总占用 " + total549 + "（明文，含回收站），共 " + report.fileCount.coerceAtLeast(0) +
+            " 个文件 · " + report.folderCount.coerceAtLeast(0) + " 个文件夹，回收站 " +
+            report.trashFileCount.coerceAtLeast(0) + " 个文件"
+    }
+
+    // 第549批：空间分析按类型行读屏纯逻辑——类型行由「label：N 个」(kindLine) 与右对齐大小两个 TextView 拼成，
+    // 读屏逐个焦点只听类型计数、听不到占用大小；此口径回「<类型>：N 个，<大小文本>」同源整句（计数负钳零、大小文本 trim），调用方两 Text 同源传入。
+    fun kindRowContentDescription549(stat: KindStat, bytesText: String): String =
+        stat.kind.label + "：" + stat.count.coerceAtLeast(0) + " 个，" + bytesText.trim()
+
+    // 第549批：空间分析最大文件行读屏纯逻辑——行内文件名与「大小 · 路径」两个 TextView 单行省略且行容器可点击却无语义，
+    // 长名/深路径读屏只剩可见尾且不知可点击定位；此口径回「<文件名>，<大小>，<完整路径>，点击定位」同源整句（各段 trim，
+    // 空路径回根目录与 parentLabel 同口径，调用方以已组装 pathLabel 传入），视觉单行省略不变。
+    fun largestRowContentDescription549(fileName: String, sizeText: String, pathLabel: String): String {
+        val name549 = fileName.trim().ifEmpty { "未命名" }
+        val size549 = sizeText.trim()
+        val path549 = pathLabel.trim().ifEmpty { "根目录" }
+        return if (size549.isEmpty()) name549 + "，" + path549 + "，点击定位"
+        else name549 + "，" + size549 + "，" + path549 + "，点击定位"
+    }
+
     fun kindLine(stat: KindStat): String =
         stat.kind.label + "：" + stat.count.toString() + " 个"
 

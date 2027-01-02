@@ -1621,9 +1621,11 @@ private fun VaultBrowserScreen(
                         Text(VaultSpaceAnalysis.emptySpaceText463(report.fileCount, report.trashFileCount, report.folderCount))
                         Text(VaultSpaceAnalysis.summaryLine(report), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
+                        val totalText549 = formatSize(report.totalBytes)
                         Text(
-                            "总占用 " + formatSize(report.totalBytes) + "（明文）",
-                            style = MaterialTheme.typography.bodyMedium
+                            "总占用 " + totalText549 + "（明文）",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { contentDescription = VaultSpaceAnalysis.overviewContentDescription549(totalText549, report) }
                         )
                         // 第251批：汇总行只报活跃计数，回收站文件数交下方回收站专行单处承载
                         Text(
@@ -1634,13 +1636,14 @@ private fun VaultBrowserScreen(
                         Spacer(Modifier.height(8.dp))
                         Text("按类型", style = MaterialTheme.typography.titleSmall)
                         for (stat in report.byKind) {
-                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            val kindBytesText549 = formatSize(stat.bytes)
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { contentDescription = VaultSpaceAnalysis.kindRowContentDescription549(stat, kindBytesText549) }) {
                                 Text(
                                     VaultSpaceAnalysis.kindLine(stat),
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyMedium
                                 )
-                                Text(formatSize(stat.bytes), style = MaterialTheme.typography.bodyMedium)
+                                Text(kindBytesText549, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -1658,15 +1661,16 @@ private fun VaultBrowserScreen(
                                 items(report.largest, key = { it.id }) { entry ->
                                     val path = VaultManager.path(entry.parentId)
                                     val pathLabel = if (path.isEmpty()) "根目录" else path.joinToString("/") { it.name }
+                                    val largestSizeText549 = formatSize(entry.size)
                                     Column(
                                         modifier = Modifier.fillMaxWidth().clickable {
                                             currentDirId = entry.parentId
                                             showSpaceAnalysis = false
-                                        }.padding(vertical = 6.dp)
+                                        }.semantics(mergeDescendants = true) { contentDescription = VaultSpaceAnalysis.largestRowContentDescription549(entry.name, largestSizeText549, pathLabel) }.padding(vertical = 6.dp)
                                     ) {
                                         Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            formatSize(entry.size) + " · " + pathLabel,
+                                            largestSizeText549 + " · " + pathLabel,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
