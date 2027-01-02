@@ -45,7 +45,8 @@ class BmeBatch546MangaFavoritesUiTest {
         assertEquals("收藏 0 项", FavoriteStats.summaryLine(FavoriteStats.Count(0, 0)))
         // 作用域：local 只非保险箱、vault 只 v:（构造条目复用 28 同法）
         fun entry(key: String, favorite: Boolean, finished: Boolean = false): MediaEntry {
-            val prog = if (finished) MediaProgress(key, "manga", 10L, 10L) else null
+            // 590CI: MediaProgress 签名 (key,type,title,value,extra,updatedAt)——旧写法把 10L 塞进 title 位且缺 extra/updatedAt；补正后 finished 以 percent=100 同源判定（value=total=10）
+            val prog = if (finished) MediaProgress(key = key, type = "manga", title = "manga", value = 10L, extra = null, updatedAt = 1L, total = 10L) else null
             return MediaEntry(MediaItem(key, "manga", key, 0L, favorite = favorite), prog)
         }
         val mixed = listOf(entry("f:/a", true, true), entry("v:n1", true, true), entry("v:n2", false))

@@ -30,14 +30,21 @@ abstract class NavigationItem {
     // 区分同名异址/同卷长路径；且选中态仅靠背景高亮、读屏不报当前项。此口径拼「标题（完整原值），副行（完整原值），当前选中」同源整句，
     // 标题/副行各段 trim、空段省略；存储卷卷名由 getName（卷描述）传入与标题同值时仅拼一份不双报，
     // 带选中标记时后加「，当前选中」与 payload checked 态同源。调用方由 Adapter 以 getTitle/getSubtitle/getName/isChecked 同源传入，视觉单行省略不变。
-    fun rowContentDescription552(title: String?, subtitle: String?, checked: Boolean): String {
-        val t552 = title?.trim().orEmpty()
-        val s552 = subtitle?.trim().orEmpty()
-        val parts552 = ArrayList<String>()
-        if (t552.isNotEmpty()) parts552.add(t552)
-        if (s552.isNotEmpty() && s552 != t552) parts552.add(s552)
-        if (checked) parts552.add("当前选中")
-        return parts552.joinToString("，")
+    fun rowContentDescription552(title: String?, subtitle: String?, checked: Boolean): String =
+        rowContentDescription552Pure(title, subtitle, checked)
+
+    companion object {
+        // 第590批CI修复：552 纯逻辑本无实例状态，恢复伴生对象静态入口供单测与 Adapter 同源调用；
+        // 实例方法委托同一实现，行为与 552 既有断言逐字不变
+        fun rowContentDescription552Pure(title: String?, subtitle: String?, checked: Boolean): String {
+            val t552 = title?.trim().orEmpty()
+            val s552 = subtitle?.trim().orEmpty()
+            val parts552 = ArrayList<String>()
+            if (t552.isNotEmpty()) parts552.add(t552)
+            if (s552.isNotEmpty() && s552 != t552) parts552.add(s552)
+            if (checked) parts552.add("当前选中")
+            return parts552.joinToString("，")
+        }
     }
 
     open fun volumePathForDedup(): String? = null

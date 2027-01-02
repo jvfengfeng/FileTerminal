@@ -4,6 +4,7 @@ package me.zhanghai.android.files.ui.media
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Test
 import me.zhanghai.android.files.library.DialogText
 import me.zhanghai.android.files.reader.ImageDecodeRules
 

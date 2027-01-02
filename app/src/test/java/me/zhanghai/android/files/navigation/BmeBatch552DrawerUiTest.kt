@@ -13,24 +13,24 @@ class BmeBatch552DrawerUiTest {
 
     @Test fun rowContentDescription552() {
         // 手工核算：标题，副行（各自 trim），选中后加「，当前选中」
-        assertEquals("设备存储，剩余 12.3 GB / 共 64.0 GB", NavigationItem.rowContentDescription552("设备存储", "剩余 12.3 GB / 共 64.0 GB", false))
-        assertEquals("设备存储，剩余 12.3 GB / 共 64.0 GB，当前选中", NavigationItem.rowContentDescription552("  设备存储  ", "  剩余 12.3 GB / 共 64.0 GB  ", true))
+        assertEquals("设备存储，剩余 12.3 GB / 共 64.0 GB", NavigationItem.rowContentDescription552Pure("设备存储", "剩余 12.3 GB / 共 64.0 GB", false))
+        assertEquals("设备存储，剩余 12.3 GB / 共 64.0 GB，当前选中", NavigationItem.rowContentDescription552Pure("  设备存储  ", "  剩余 12.3 GB / 共 64.0 GB  ", true))
         // 仅标题（无副行）与仅副行
-        assertEquals("相片", NavigationItem.rowContentDescription552("相片", null, false))
-        assertEquals("相片，当前选中", NavigationItem.rowContentDescription552("相片", null, true))
-        assertEquals("剩余 1.0 GB", NavigationItem.rowContentDescription552(null, "剩余 1.0 GB", false))
-        assertEquals("", NavigationItem.rowContentDescription552(null, null, false))
-        assertEquals("当前选中", NavigationItem.rowContentDescription552(null, null, true))
+        assertEquals("相片", NavigationItem.rowContentDescription552Pure("相片", null, false))
+        assertEquals("相片，当前选中", NavigationItem.rowContentDescription552Pure("相片", null, true))
+        assertEquals("剩余 1.0 GB", NavigationItem.rowContentDescription552Pure(null, "剩余 1.0 GB", false))
+        assertEquals("", NavigationItem.rowContentDescription552Pure(null, null, false))
+        assertEquals("当前选中", NavigationItem.rowContentDescription552Pure(null, null, true))
         // 卷名与副行同值（StorageVolumeItem 的 getName==getTitle，副行(getStorageSubtitle) 与标题卷描述不一致时才拼；
         // 若调用方把卷名误作副行传入同值，只回一份不双报）
-        assertEquals("SD卡", NavigationItem.rowContentDescription552("SD卡", "SD卡", false))
-        assertEquals("SD卡，剩余 2.0 GB / 共 32.0 GB", NavigationItem.rowContentDescription552("SD卡", "剩余 2.0 GB / 共 32.0 GB", false))
+        assertEquals("SD卡", NavigationItem.rowContentDescription552Pure("SD卡", "SD卡", false))
+        assertEquals("SD卡，剩余 2.0 GB / 共 32.0 GB", NavigationItem.rowContentDescription552Pure("SD卡", "剩余 2.0 GB / 共 32.0 GB", false))
         // 长值不截断：完整路径副行原样（视觉单行尾截不变，读屏回全文）
         val longSub = "/storage/emulated/0/Android/data/com.example/long/path/very/deep/directory"
         assertTrue(longSub.length > 40)
-        assertEquals("SD卡，" + longSub, NavigationItem.rowContentDescription552("SD卡", longSub, false))
+        assertEquals("SD卡，" + longSub, NavigationItem.rowContentDescription552Pure("SD卡", longSub, false))
         // 选中词仅 checked=true 时出现（与背景高亮同源，不误报）
-        assertFalse(NavigationItem.rowContentDescription552("相片", null, false).contains("当前选中"))
+        assertFalse(NavigationItem.rowContentDescription552Pure("相片", null, false).contains("当前选中"))
     }
 
     @Test fun regression248_342_439_340() {
