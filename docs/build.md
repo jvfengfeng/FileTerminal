@@ -7351,3 +7351,18 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 单测新增 BmeBatch466CoverCachePerfTest：签名拼接三例、签名复用门禁五例、签名账本淘汰阈值五例、条纹下标确定性与钳制六例、既有失败退避与保险箱键与淘汰阈值回归四例。
 版本 1.10.353 (508)；暗码下限 6 位与解锁节流保留，未新增网络权限，保险箱封面签名不含标题或文件名明文、无新持久化字段向后兼容（仅进程内内存账本与条纹锁对象）。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未跑单测与模拟器实测，待 CI 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第467批 保险箱 ZIP 漫画真实文件测试覆盖（1.10.354 / 509）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「MangaBooks ZipFile vault cache pageBytes ioLock activeTempFile open archive」与 explain MangaBooks 定位到 MangaBooks.kt 的 open、ZipFileMangaBook（pageBytes 与 ioLock 在 229 行一档）、CleanupZipMangaBook（285 行，delegate 加临时明文登记）、ensureVaultArchive 与 vaultArchiveFile 与 encryptedVaultArchive（378 至 599 行保险箱解密到密文缓存再解密临时明文）、NaturalOrder（858 行）、isMangaPageEntryName 与 pageRejectReason 与 noUsablePagesMessage 与 archiveDamageLabel 与 pageReadFailureDetail 纯逻辑（55 至 128 行）。通读确认：保险箱 v: 路径在 open 内先 ensureVaultArchive 流式加密落缓存、再 encryptedVaultArchive 解密临时明文、登记 livePlainTemps 后交 ZipFileMangaBook，关书删临时明文；本地路径直接 ZipFileMangaBook。本批不重复改第249批与第326批修复逻辑，专补真实文件端到端验证。
+
+新增单测 BmeBatch467RealZipMangaE2eTest（Robolectric JVM，sdk 34，ApplicationProvider 取真实 Context）：用 ZipOutputStream 在临时目录生成真实 ZIP 文件，经生产入口 MangaBooks.open（f: 本地路径）走完 ZipFile 打开、页列表生成、自然排序与多页 pageBytes 读取，覆盖四条路径：
+1. 嵌套目录加扩展名大小写混合：中文目录下 1.Png、2.png、10.JPG 三页按自然序 1 小于 2 小于 10 列页并逐页读回标记字节精确对账；__MACOSX 两条、._ 一条、txt 与零字节条目各被排除（页数断言 3）。
+2. 无可用图片报错透出：仅资源叉加 txt 加零字节的 ZIP 经 open 抛 IOException，断言 pageReadFailureDetail 非空且文案含「没有」，不静默吞错。
+3. 同一 ZipFile 并发读多页：12 页各 300 字节不同标记，6 线程池并发 pageBytes，断言 30 秒内全部完成、零异常、逐页字节与预期一致不串页（验证第249批 ioLock 串行化真实生效）。
+4. 损坏归档类别透出：写入截断的 PK 头伪 ZIP，断言 IOException 文案含归档损坏或无法读取类别字样，不回笼统句。
+
+仍未覆盖及卡层（只汇报不硬凑）：保险箱 v: 全路径（VaultManager 建箱解锁、节点加密、ensureVaultArchive 密文缓存、encryptedVaultArchive 解临时明文、livePlainTemps 登记与关书删除）需真实 VaultManager 与 ContentStores.vault 单例装配，JVM Robolectric 下该单例链未初始化且 VaultMetadataCiphers 走 Android KeyStore 与 BouncyCastle 需设备环境，属 androidTest 仪器化层；本批 androidTest 目录为空且无 connectedAndroidTest 执行入口，未擅自新建仪器化测试；本地路径已覆盖与保险箱共用的 ZipFileMangaBook 列页、排序、过滤、ioLock 并发与损坏归类全部核心逻辑，保险箱特有层仅差密文加解密与临时文件登记两段。
+
+顺带核查工作流（只汇报未改）：.github/workflows/emulator-smoke.yml 只在每天第 30 版触发、跑 assembleDebug 后由 android-emulator-runner 执行 scripts/emulator-smoke.sh（装机、启动、查进程存活、logcat 无 FATAL/ANR、造测试 ZIP 放 Download），不跑 connectedAndroidTest 两行均无；.github/workflows/android.yml 第34行跑 testDebugUnitTest 共三轮重试，本批新增 Robolectric 单测由该工作流覆盖。
+
+改动范围：仅新增上述单测文件、递增版本至 1.10.354 (509) 与本记录；生产代码零改动，暗码下限 6 位与解锁节流保留、不新增网络权限、保险箱不落明文、不新增字号间距设置、不删减任何入口或格式支持。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK/Gradle，未在本地跑单测，待 CI 的 testDebugUnitTest 补测。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
