@@ -115,6 +115,41 @@ object ShareAccessRules {
         return title.ifEmpty { "打开方式" }
     }
 
+    // 第554批：打开方式弹窗标题完整读屏纯逻辑——可见标题经 displaySourceName 二十八字截断保扩展（第252批），
+    // 读屏只读到截断名分不清同名文件；此口径标题 TextView 的 contentDescription 用未截断原文件名拼
+    // 「将“X”打开为」整句（可见文案与截断口径不变），空名回退可见「打开方式」不伪造。
+    fun openAsTitleContentDescription554(fullName: String?): String {
+        val name554 = fullName.orEmpty().map { ch ->
+            val code554 = ch.code
+            if (code554 < 32 || code554 == 127) ' ' else ch
+        }.joinToString("").trim()
+        return if (name554.isEmpty()) "打开方式" else "将“" + name554 + "”打开为"
+    }
+
+    // 第554批：打开方式六项与目标文件真实类型匹配纯逻辑——六项固定（文本/图片/音频/视频/文件夹/其他），
+    // 此前皆同文无当前类型指示，用户无从知此文件系统认作哪类、哪项为常见打开。调用方先以 guessFromPath
+    // 推断真实 MIME（目录走 isDirectory 直判），本口径把真实 MIME 折到六项之一：text/ 前缀归文本、
+    // image/ 归图片、audio/ 归音频、video/ 归视频、目录 MIME 归文件夹，其余（含通配 *、application/*、
+    // 未知/空入参）归其他；MimeType 折算在调用方完成，本函数只认已归一小写 MIME 串，不读 Android 类。
+    fun openAsCurrentIndex554(mimeValue: String?, isDirectory: Boolean): Int {
+        if (isDirectory) return 4
+        val value554 = mimeValue.orEmpty().trim().lowercase(Locale.ROOT)
+        return when {
+            value554 == "vnd.android.document/directory" -> 4
+            value554.startsWith("text/") -> 0
+            value554.startsWith("image/") -> 1
+            value554.startsWith("audio/") -> 2
+            value554.startsWith("video/") -> 3
+            else -> 5
+        }
+    }
+
+    // 第554批：六项行文案纯逻辑——仅当前真实类型那一行尾加「（当前类型）」标记，其余原样。
+    fun openAsItemLabel554(baseLabel: String?, index: Int, currentIndex: Int): String {
+        val base554 = baseLabel.orEmpty()
+        return if (index == currentIndex && base554.isNotEmpty()) base554 + "（当前类型）" else base554
+    }
+
     /** 标题单行截断（纯）：不超上限原样，超长保留前 23 字加省略号共 24 字；空返空不伪造标题。 */
     fun shareTitleEllipsized(title: String?): String {
         val text = title.orEmpty()
