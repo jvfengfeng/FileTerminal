@@ -506,14 +506,18 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
-        val errKind423 = me.zhanghai.android.files.vault.PasscodeInputRules.errorLineKind423(VaultManager.lastUnlockError.name)
+        val unlockErrorName556 = VaultManager.lastUnlockError.name
+        val errKind423 = me.zhanghai.android.files.vault.PasscodeInputRules.errorLineKind423(unlockErrorName556)
+        // 第556批：节流错误行以每秒刷新的实时剩余重算（结算时冻结的旧秒数与按钮状态描述打架）；非节流错误原样
+        val liveError556 = me.zhanghai.android.files.vault.PasscodeInputRules.liveErrorLine556(error, unlockErrorName556, throttleRemaining501)
         // 第501批：错误槽固定占位一行高——无错误时以等高空行占位，错误出现/消失不再推挤输入框与按钮（修布局跳动）；
         // 错误与清空提示互斥渲染（清空提示仅在非错误错后空框时显示，错误行在屏时不再同帧双行）
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp)) {
-            if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
+            if (VaultRowInfo.unlockErrorText333(liveError556).isNotEmpty()) {
                 // B423: throttle (waiting) in secondary color, wrong vs fatal in error color; fatal copy stays single line via pure ellipsis gate
                 val errColor423 = if (errKind423 == "throttle") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = errColor423, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+                // 第556批：可见行仍走 40 字截断（423批），读屏 contentDescription 用未截断整行（尾部秒数/剩余次数不丢）
+                Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(liveError556), color = errColor423, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp).semantics { contentDescription = me.zhanghai.android.files.vault.PasscodeInputRules.errorContentDescription556(liveError556) })
             }
             // 第501批：原「暗码已在输入框清空」行与错误行同帧双显（同义重复且推高布局），错误句本身即含重新输入语义，故合并去掉该行，仅错误行承载（correctedFieldVisible423 纯逻辑保留兼容）
         }

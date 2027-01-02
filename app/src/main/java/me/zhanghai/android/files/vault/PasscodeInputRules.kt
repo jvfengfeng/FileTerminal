@@ -41,6 +41,26 @@ object PasscodeInputRules {
 
     // 第363批：解锁结果单句口径纯逻辑。节流错误句本身已含请稍候再试语义，此前界面拼上暗码不正确组成两句同义双报；
     // 此口径节流时只回单句等待提示（秒数由 tooManyAttemptsLine 唯一承载），余分支保持一字一句原样。
+    // 第556批：节流错误行实时秒数纯逻辑——VaultRoot 仅在失败结算时置 error 串（秒数在置入瞬间冻结），
+    // 解锁页每秒只刷新 throttleRemaining501 不回写 error，倒计时 10 秒内错误行一直显示旧秒数与按钮等待秒数打架；
+    // 此口径节流错误时以实时剩余（钳后）重算错误行（与 tooManyAttemptsLine 同源），非节流/无错误原样回入参。
+    fun liveErrorLine556(error: String?, unlockErrorName: String, liveRemainingSeconds: Long): String {
+        val current556 = error.orEmpty()
+        if (current556.isBlank()) return current556
+        return if (isThrottleError423(unlockErrorName)) tooManyAttemptsLine(liveRemainingSeconds) else current556
+    }
+
+    // 第556批：错误行完整读屏纯逻辑——可见错误行经 errorEllipsisText423 截 40 字（第423批防撑高），
+    // 读屏只读截断串不知后半句（节流秒数/剩余次数在尾部）；此口径 contentDescription 用未截断入参整行
+    // （空白折单行空格、首尾 trim），空回空不伪造；可见文案与截断口径不变。
+    fun errorContentDescription556(error: String?): String {
+        val text556 = error.orEmpty().map { ch ->
+            val code556 = ch.code
+            if (code556 < 32 || code556 == 127) ' ' else ch
+        }.joinToString("").trim()
+        return text556
+    }
+
     fun unlockFailureLine(unlockErrorName363: String, remainingSeconds: Long): String = when (unlockErrorName363) {
         "TOO_MANY_ATTEMPTS" -> tooManyAttemptsLine(remainingSeconds)
         "UNSUPPORTED" -> "\u4fdd\u9669\u7bb1\u7248\u672c\u6216\u52a0\u5bc6\u53c2\u6570\u4e0d\u53d7\u652f\u6301"
