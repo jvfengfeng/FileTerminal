@@ -8119,3 +8119,14 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 仍未覆盖及原因：Compose 阅读器真机翻页、缩放手势与 PDFView 渲染需模拟器，本批以生产入口加纯逻辑加真实媒体库文件往返对账互补；本批只在 ReaderBounds 增加 Long 总页恢复重载并活动改传 Long、PdfPageJump 内部改 Long 解析与钳制，不改落盘格式、书签 JSON 字段与跳转界面口径，向后兼容。改动范围：ReaderBounds.kt（Long 总页恢复重载）、PdfReaderActivity.kt（初始恢复改传 Long 总量）、PdfReaderPrefs.kt（targetPage Long 解析与下界钳制）、新增单测、版本递增至 1.10.387（542）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
 
 补充（第500批全量复核）：本批实际改动还包括页数变化跟随与大纲行键两处联动修复——onLoad 按实测总页经 pdfRestorePageIndex500 复核恢复页、pdfTotalChanged500 判定已存总量与实测不一致时立即按新总量回写进度（末页存总量口径），避免文件替换增删页后百分比与下次打开继续读旧总量旧页码；PdfOutline.entryKey500 让大纲行键含行序号，同页同名同层级重复条目互不冲突，跳转与高亮判定不变。另页码输入在 Long 域钳制下界（Int.MIN_VALUE 不回绕末页）、超 Int 正向溢出仍不可提交。单测相应覆盖：restore500ClampsLongAndActualTotal、totalChangedAndSaveValue500、outlineDuplicateKeys500、pageJumpBounds500（含下界溢出断言）、productionProgressRoundTrip500、vaultTitleAndRenameMigrate500、openErrorCategories500。
+## 第501批（1.10.388 / 543）：保险箱解锁界面与自动上锁提示 UI 复查修复
+
+图谱定位：graphify query "Vault unlock passcode autolock locked screen VaultActivity UnlockScreen PasscodeInputRules"（238 节点）+ explain VaultActivity/PasscodeInputRules/VaultManager，定位 UnlockScreen（VaultActivity.kt）、PasscodeInputRules、VaultManager.unlock 节流闸、VaultAutoLock。生物识别：检索 biometric/指纹/fingerprint/KEYGUARD 无解锁侧实现（命中为封面/文件指纹），本批不新增。
+
+问题清单与修法：
+1. 节流期仍可提交（联动矛盾）：UnlockScreen 节流倒计时只刷错误行秒数，按钮与键盘 Done 仍按空码/忙碌三闸放行，用户输完点解锁却被 VaultManager TOO_MANY_ATTEMPTS 拒。修法：新增 canSubmitUnlock501（节流剩余>0 禁提交）与 unlockButtonState501（报等待秒数），本地状态每秒与 VaultManager.unlockRemainingSeconds 同步刷新（含冷启动恢复节流）。
+2. 自动上锁重复显示：标题「保险箱已上锁」下方另起一行「保险箱已自动上锁」同义双报。修法：新增 lockedTitle501，标题唯一承载——曾解锁会话显示「保险箱已自动上锁」，冷启动显示「保险箱已上锁」；去掉下方重复行（lockedNoticeLine420 纯逻辑保留兼容）。
+3. 错误出现/消失布局跳动 + 清空提示同帧双显：错误行、清空提示行有无使输入框与按钮上下推挤。修法：错误槽 Box 固定 min 高 20dp 占位（errorSlotReservedLines501=1），无错误等高空行；同时去掉「暗码已在输入框清空，请重新输入」行（与错误行同义双报，错误句已含语义）。
+4. 节流倒计时刷新误清输入框：VaultRoot 每秒改 error 触发 UnlockScreen LaunchedEffect(error) 清空 passcode，用户在节流期预输下一轮暗码每秒被清。修法：新增 shouldClearPasscodeOnError501——上次错误非空且仍处节流判为 tick 刷新不清框，真实失败结算才清框。
+
+核查合格未改动：锁定态门控（VaultRoot 只渲染 UnlockScreen 不渲染浏览内容，锁定时不显示标题/路径明文）、错误行省略 40 字两行上限与节流次要色/错误 error 色区分（深浅色走 Material 主题色，合格）、剩余自由次数追加（appendFreeAttempts386）与节流单句口径、自动上锁档位摘要 autoLockSummary420、设置暗码屏六位下限与长度提示单一口径、VaultAutoLock.shouldScheduleLock 代次口径。新增纯逻辑单测 BmeBatch501UnlockUiConsistencyTest（手工核算）。只在 BME 改，不动落盘格式与数据，向后兼容；不新增网络权限/字号间距设置，暗码六位与节流保留。

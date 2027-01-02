@@ -110,4 +110,33 @@ object PasscodeInputRules {
 
     // B423_ERROR_TEXT_SIZE_INDEX
     fun errorTextSizeIndex423(): Int = 0
+
+    // 第501批：解锁标题统一纯逻辑——曾自动上锁（everUnlocked420）时标题直接报自动上锁，
+    // 冷启动/手动退出锁定只报已上锁；标题唯一承载锁定原因，下方不再另起一行重复（修重复显示）。
+    fun lockedTitle501(wasUnlockedSession: Boolean): String =
+        if (wasUnlockedSession) "保险箱已自动上锁" else "保险箱已上锁"
+
+    // 第501批：解锁动作可用性纯逻辑——节流期内（remainingSeconds>0）即使有输入也禁止提交，
+    // 与 VaultManager.unlock 的 TOO_MANY_ATTEMPTS 闸同口径，避免界面可点但一按就被节流拒绝的矛盾态；
+    // 忙碌、已在途、空码同样不可提交（与 shouldSubmitUnlock363 三闸叠加节流闸）。
+    fun canSubmitUnlock501(passcodeEmpty: Boolean, busy: Boolean, inFlight: Boolean, throttleRemainingSeconds: Long): Boolean =
+        shouldSubmitUnlock363(passcodeEmpty, busy, inFlight) && throttleRemainingSeconds <= 0L
+
+    // 第501批：解锁按钮无障碍状态扩展纯逻辑——节流期明确报等待秒数（与错误行秒数同源 VaultManager.unlockRemainingSeconds），
+    // 读屏用户不再只听到可点击却被后台闸拒绝；其余忙碌/空码/可提交口径与第386批一致。
+    fun unlockButtonState501(passcodeEmpty: Boolean, busy: Boolean, inFlight: Boolean, throttleRemainingSeconds: Long): String = when {
+        busy || inFlight -> "正在解锁"
+        throttleRemainingSeconds > 0L -> "请等待 " + throttleRemainingSeconds + " 秒后重试"
+        passcodeEmpty -> "请输入暗码"
+        else -> "可点击"
+    }
+
+    // 第501批：错误行是否应清空暗码框纯逻辑——仅真实失败结算（WRONG_PASSCODE 等非节流错误或初次节流落定）才清框；
+    // 节流倒计时每秒刷新错误行（error 变量变化）不得连带清掉用户正在输入的下一轮暗码。
+    fun shouldClearPasscodeOnError501(isThrottleTickRefresh: Boolean, hasError: Boolean): Boolean =
+        hasError && !isThrottleTickRefresh
+
+    // 第501批：错误行占位高度档纯逻辑——无错误时占位单行「暗码已在输入框清空」行高，避免错误出现/消失时
+    // 输入框与按钮上下跳动（布局跳动）；错误行本身仍两行省略不变。
+    fun errorSlotReservedLines501(): Int = 1
 }

@@ -455,7 +455,15 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
     var passcode by remember { mutableStateOf("") }
     // 第363批：本轮提交在途标记（键盘 Done 与解锁按钮共用同一闸，双入口连按只提交一次；busy 落回 false 时由下方 LaunchedEffect 清标记）
     var unlockInFlight363 by remember { mutableStateOf(false) }
-    val canSubmitUnlock363 = me.zhanghai.android.files.vault.PasscodeInputRules.shouldSubmitUnlock363(passcode.isEmpty(), busy, unlockInFlight363)
+    // 第501批：节流剩余状态声明在可用性之前——本地每秒刷新与 VaultManager 真实剩余同步，节流期按钮禁用不矛盾
+    var throttleRemaining501 by remember { mutableStateOf(VaultManager.unlockRemainingSeconds()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            throttleRemaining501 = VaultManager.unlockRemainingSeconds()
+            delay(1000L)
+        }
+    }
+    val canSubmitUnlock363 = me.zhanghai.android.files.vault.PasscodeInputRules.canSubmitUnlock501(passcode.isEmpty(), busy, unlockInFlight363, throttleRemaining501)
     fun dispatchUnlock363() {
         if (canSubmitUnlock363) {
             unlockInFlight363 = true
@@ -465,11 +473,14 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
     LaunchedEffect(busy) {
         if (!busy) unlockInFlight363 = false
     }
-    // B420 relock clears stale passcode: after auto lock the previous entry must not survive to the next unlock screen
+    // 第501批：真实失败结算才清框；节流倒计时每秒刷新错误行（上次错误非空仍处节流）不再连带清掉正在输入的下一轮暗码（修输入冲突）
+    var lastError501 by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(error) {
-        if (error != null) {
+        val tick501 = !lastError501.isNullOrBlank() && me.zhanghai.android.files.vault.PasscodeInputRules.isThrottleError423(VaultManager.lastUnlockError.name)
+        if (me.zhanghai.android.files.vault.PasscodeInputRules.shouldClearPasscodeOnError501(tick501, !error.isNullOrBlank())) {
             passcode = ""
         }
+        lastError501 = error
     }
     Column(
         modifier = Modifier
@@ -481,12 +492,9 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Spacer(Modifier.height(16.dp))
-        Text("保险箱已上锁", style = MaterialTheme.typography.headlineSmall)
+        // 第501批：标题唯一承载锁定原因（自动上锁时标题即明示），不再另起一行重复自动上锁提示（修重复显示）
+        Text(me.zhanghai.android.files.vault.PasscodeInputRules.lockedTitle501(wasUnlockedSession420), style = MaterialTheme.typography.headlineSmall)
         Text(me.zhanghai.android.files.vault.PasscodeInputRules.unlockIntroLine386(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val lockedNotice420 = me.zhanghai.android.files.vault.PasscodeInputRules.lockedNoticeLine420(wasUnlockedSession420, true)
-        if (lockedNotice420.isNotEmpty()) {
-            Text(lockedNotice420, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         OutlinedTextField(
             value = passcode,
             onValueChange = { if (me.zhanghai.android.files.vault.PasscodeInputRules.acceptsChange(passcode, it)) passcode = it },
@@ -499,19 +507,21 @@ private fun UnlockScreen(busy: Boolean, error: String?, wasUnlockedSession420: B
             modifier = Modifier.fillMaxWidth()
         )
         val errKind423 = me.zhanghai.android.files.vault.PasscodeInputRules.errorLineKind423(VaultManager.lastUnlockError.name)
-        if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
-            // B423: throttle (waiting) in secondary color, wrong vs fatal in error color; fatal copy stays single line via pure ellipsis gate
-            val errColor423 = if (errKind423 == "throttle") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-            Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = errColor423, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
-        }
-        if (me.zhanghai.android.files.vault.PasscodeInputRules.correctedFieldVisible423(errKind423 == "wrong" && !error.isNullOrBlank(), passcode.isEmpty())) {
-            Text("暗码已在输入框清空，请重新输入", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // 第501批：错误槽固定占位一行高——无错误时以等高空行占位，错误出现/消失不再推挤输入框与按钮（修布局跳动）；
+        // 错误与清空提示互斥渲染（清空提示仅在非错误错后空框时显示，错误行在屏时不再同帧双行）
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp)) {
+            if (VaultRowInfo.unlockErrorText333(error).isNotEmpty()) {
+                // B423: throttle (waiting) in secondary color, wrong vs fatal in error color; fatal copy stays single line via pure ellipsis gate
+                val errColor423 = if (errKind423 == "throttle") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                Text(me.zhanghai.android.files.vault.PasscodeInputRules.errorEllipsisText423(error), color = errColor423, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp))
+            }
+            // 第501批：原「暗码已在输入框清空」行与错误行同帧双显（同义重复且推高布局），错误句本身即含重新输入语义，故合并去掉该行，仅错误行承载（correctedFieldVisible423 纯逻辑保留兼容）
         }
         Button(
             onClick = { dispatchUnlock363() },
             enabled = canSubmitUnlock363,
             // 第386批：解锁按钮无障碍状态——禁用原因（空码请输入暗码、忙碌正在解锁、可提交可点击）由纯逻辑单报，按钮视觉禁用态（灰）不变
-            modifier = Modifier.fillMaxWidth().semantics { stateDescription = me.zhanghai.android.files.vault.PasscodeInputRules.unlockButtonStateDescription386(passcode.isEmpty(), busy, unlockInFlight363) }
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = me.zhanghai.android.files.vault.PasscodeInputRules.unlockButtonState501(passcode.isEmpty(), busy, unlockInFlight363, throttleRemaining501) }
         ) {
             if (busy) {
                 CircularProgressIndicator(
