@@ -10,6 +10,10 @@ object ReaderBounds {
         return requested.coerceIn(0, last)
     }
 
+    /** 第485批：小说章节恢复纯逻辑——与 PDF 第279批 pdfRestorePageIndex 同口径：Long 进度先钳到 Int 合法域再按章数钳制，避免污染大值（如 4294967297）直接 toInt() 截断回绕到小章。章节数未知（<=0）时返回 0。 */
+    fun novelRestoreChapterIndex(savedValue: Long?, chapterCount: Int): Int =
+        chapterIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), chapterCount)
+
     /** 章节标题/正文的安全索引：空列表返回 0 映射由调用方兜底文案处理；这里只钳制已有元素列表的访问。 */
     fun safeChapterIndex(index: Int, count: Int): Int = chapterIndexClamped(index, count)
 

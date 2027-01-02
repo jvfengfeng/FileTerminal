@@ -529,7 +529,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
         try {
             val loaded = withContext(Dispatchers.IO) { BookLoader.loadKey(context, key, name) }
             val progress = MediaLibrary.getProgress(key)
-            val startChapter = ReaderBounds.chapterIndexClamped((progress?.value ?: 0L).toInt(), loaded.chapterCount)
+            val startChapter = ReaderBounds.novelRestoreChapterIndex(progress?.value, loaded.chapterCount)
             chapterIndex = startChapter
             book = loaded
         } catch (e: Exception) {

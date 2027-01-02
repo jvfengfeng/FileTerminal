@@ -7725,3 +7725,30 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 孤儿与分组：无条目进度/dailySpent 丢弃不复活，同 id 分组并集过滤幽灵 key、新增分组过滤无条目 key，groupsAdded 计数手工核算一致。
 
 仍未覆盖及原因：密码学跨设备备份互通不在本批面（v 条目标题靠本机密文回填，换主密钥解不开属既有安全口径）；extra 字段仅小说 fraction 数字串、导出/导入往返由既有 169 批覆盖，本批以进度标题面锁死不重复；MediaLibraryActivity 二次确认弹窗文案为界面层，以 BackupImportPreview 既有 169 批覆盖为准。改动范围：LibraryBackup.kt（merge 三处）、MediaLibrary.kt（importBackupData 回写 titles）、上述单测、版本递增至 1.10.371（526）与本记录。不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第485批 阅读进度保存恢复跨进程一致性复查（1.10.372 / 527）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「setProgress getProgress MediaProgress novel manga pdf video progress save restore continue watching」、explain setProgress（23 连接，调用方为 PlayerActivity 与 Novel/Manga/Pdf 四入口）命中 MediaLibraryQuery.continueWatching/percent/readState、ReaderBounds.pdfRestorePageIndex、MangaPaging.resumePageFromSaved、RecentWatched/ContinueLimit；再通读 MediaLibrary.setProgress/getProgress/clearProgress/clearProgressForKeys/clearRecent/load/parseFileLocked/buildJsonLocked、RecentWatched、ReaderBounds、MangaPaging、AudioPlaybackGuard/ResumePrompt、NovelReaderActivity（900ms 迟滞 + ON_STOP + onDispose、extra fraction 恢复）、MangaReaderActivity（700ms + ON_STOP + onDispose）、PdfReaderActivity（700ms 尾随保存、末页必存、ON_STOP/onDispose）、PlayerActivity（PlayerProgress 双写、1 秒轮询每 4 次存、ENDED 口径、PiP 退出）。
+
+排查清单（位置+问题，逐个核对六面）：
+1. 写入节流与退出落盘面：四类均有「节流保存 + ON_STOP 补存 + onDispose 保存」三路兜底（小说 900ms、漫画/PDF 700ms 且末页必存、视频 1 秒轮询每 4 次存 + 切集前存）；setProgress 统一入口（total<=0 保留旧 total、视频同步 recentWatched 与 lastOpenedAt）；落盘单线程 writer dirty 合并不静默吞错。杀进程瞬间仍可能丢最后窗口属既有口径，不改。
+2. 跨进程恢复面（真 bug 1）：recentWatched 仅内存表——load() 清空、parseFileLocked 从不重建、buildJsonLocked 不落盘；进程重启后 recentWatchedOf 为空而 continueWatching（读 progress）仍在，「最近观看」专区跨进程丢失、与继续观看/百分比口径不一致。注释（第116批）称「从 progress 重建回填」但源码无实现。残留面（同源）：clearProgress/clearProgressForKeys/clearRecent 只删 progress 不删派生表，清后专区残留已清条目；importBackupData 整体替换 progress 不重建派生表，残留已删/缺新进度。
+3. 读完/看完口径面：小说/漫画/PDF 最后一页/章补存总量使 MediaEntry.percent=100 -> FINISHED；视频 ENDED 写 value==dur 且 prefs 清 0 防重播从尾续播，isCompletedForProgress 尾 1 秒内不写中间进度。口径一致，不改。
+4. 百分比与专区一致性面（真 bug 2，含于 2）：MediaLibrary.setProgress 视频时同步 recentWatched，RecentWatched.percentOf 与 MediaEntry.percent 同为四舍五入钳 0..100、95% 已看完——PureLogic 口径一致；但跨进程派生表丢失使两专区不一致（见 2），本批以重建+清进度同删+导入重建修复派生表一致性。
+5. 保险箱进度面：setProgress 对 v: 未解锁写占位标题、buildJsonLocked 只写 titleEnc 密文，parse 锁定态进度标题占位——数值口径（value/total/updatedAt）明文落盘仅数字、不落标题明文。重建派生表取已解析进度标题（锁定占位、解锁回填），与既有 onVaultLocked/onVaultUnlocked 对 recentWatched 的占位/回填同口径。未发现新泄露面。
+6. 倒退覆盖与恢复钳制面（真 bug 3）：小说恢复 (progress?.value ?: 0L).toInt() 直接截断——污染大值（如 4294967297）回绕成小章，与 PDF 第279批 pdfRestorePageIndex 先钳 Int 域口径不一致；漫画 resumePageFromSaved、PDF pdfRestorePageIndex、视频 resumeMsClamped 均先钳 Long 域再钳制。进度倒退（重读）由 setProgress 无条件覆盖新值（无 max 保护），旧值不会覆盖新小值——生产口径正确，仅以单测锁死。
+
+修法（最小改动，向后兼容）：
+- parseFileLocked 成功替换内存后、importBackupData 替换进度后：从 TYPE_VIDEO 的 progress 重建 recentWatched（标题取已解析进度标题、数值钳下界、RecentWatched.sorted 排序取前 30）。
+- clearProgress/clearProgressForKeys/clearRecent：同步删除派生 recentWatched 对应 key（与 removeRecentWatched 删进度同为双向一致；删后重启不复活）。
+- 新增 ReaderBounds.novelRestoreChapterIndex（Long 先钳 Int 域再走 chapterIndexClamped，与 pdfRestorePageIndex 同口径），NovelReaderActivity 恢复改经此函数。
+
+新增单测 BmeBatch485ProgressRestartConsistencyTest（Robolectric sdk 34，全程生产入口写进度→flush 落盘对账→重 init 模拟重启→对账）：
+1. 四类进度跨进程：视频/小说(extra fraction)/漫画/PDF 写入后重启数值与 extra 不变；recentWatched 重建后专区非空、标题/数值/percent(50000/100000=50%) 与进度一致。
+2. 清进度不复活：单条与批量 clearProgress 后派生表同清，重启后进度与派生表均为空。
+3. 保险箱视频：解锁写入真实标题、锁定派生标题占位且数值保留、落盘无明文；锁定态重启重建占位不泄露，解锁回填真实标题。
+4. 导入备份重建派生表：较新导入进度胜出后 recentWatched 对账为导入值（10000ms）。
+5. 小说恢复钳制纯逻辑：正常 7/20、null、负值、污染大值 4294967297 -> 末章 19、章数 0 -> 0（手工核算）。
+6. 倒退不被旧值覆盖：18 章进度落盘后 setProgress 回退 0，重启读回 0 与 fraction 0.0。
+
+仍未覆盖及原因：视频 PlayerProgress prefs 与 MediaLibrary 双写在重播 0-1000ms 窗口的口径为既有第177/224批门槛（pos>1000 才双写），PiP 退出仅写 prefs 属既有口径，本批以纯生产入口的 MediaLibrary 层锁死跨进程一致性，不改播放器门槛；杀进程瞬间未存窗口属屋顶口径（ON_STOP/onDispose 尽量收口）不再扩面。改动范围：MediaLibrary.kt（parse/导入重建与清进度同删派生表）、ReaderBounds.kt（新增 novelRestoreChapterIndex）、NovelReaderActivity.kt（恢复改经纯逻辑）、上述单测、版本递增至 1.10.372（527）与本记录。不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

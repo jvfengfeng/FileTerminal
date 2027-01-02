@@ -891,6 +891,8 @@ object MediaLibrary {
         if (!ProgressRemovalLogic.contains(progress, key)) return false
         val next = ProgressRemovalLogic.removed(progress, key)
         progress.clear(); progress.putAll(next)
+        // 第485批：清进度同删派生最近观看记录，否则专区残留已清条目且重播/恢复口径打架（removeRecentWatched 删进度同理）
+        recentWatched.remove(key)
         // 第216批：清除进度同步回滚条目累计时长为0，保持条目累计与进度累计同源（日历按日累计不回滚，已发生时间不可抹）
         libraryItems[key]?.let { libraryItems[key] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked()
@@ -905,6 +907,8 @@ object MediaLibrary {
         val changed = progress.size - cleared.size
         if (changed > 0) {
             progress.clear(); progress.putAll(cleared)
+            // 第485批：批量清进度同步删派生最近观看记录（与单条 clearProgress 同口径）
+            for (k485 in BatchClearProgress.uniqueKeys(keys)) recentWatched.remove(k485)
             // 第216批：批量清进度同步回滚被清条目累计时长（日历按日累计不回滚）
             for (k2 in BatchClearProgress.uniqueKeys(keys)) libraryItems[k2]?.let { libraryItems[k2] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
             scheduleSaveLocked(); bump()
@@ -1102,6 +1106,8 @@ object MediaLibrary {
             .map { it.key }
         if (keys.isEmpty()) return 0
         keys.forEach { progress.remove(it) }
+        // 第485批：清最近浏览同删派生最近观看（视频类型时专区口径一致，删后重启也不会从 progress 复活）
+        keys.forEach { recentWatched.remove(it) }
         // 第216批：清最近记录与清进度同口径，被清条目累计时长同清为0（日历按日不回滚）
         for (k3 in keys) libraryItems[k3]?.let { libraryItems[k3] = it.copy(spentMs = MediaLibraryQuery.spentAfterProgressClear()) }
         scheduleSaveLocked()
@@ -1341,6 +1347,11 @@ object MediaLibrary {
         groups.clear()
         merged.groups.forEach { bg -> val r = GroupRecord(bg.group); r.itemKeys.addAll(bg.itemKeys); r.itemAddedAt.putAll(bg.itemAddedAt); groups[bg.group.id] = r }
         progress.clear(); merged.progresses.forEach { progress[it.key] = it.copy(spentMs = (libraryItems[it.key]?.spentMs ?: it.spentMs).coerceAtLeast(0L)) }
+        // 第485批：导入后进度整体替换，派生最近观看须从合并进度重建（仅视频、标题取合并进度已解析标题，上限排序同 setProgress）
+        recentWatched.clear()
+        progress.values.filter { it.type == TYPE_VIDEO }.forEach { p -> recentWatched[p.key] = RecentWatchedEntry(p.key, p.title, p.value.coerceAtLeast(0L), p.total.coerceAtLeast(0L), p.updatedAt) }
+        val keptRecentImport485 = RecentWatched.sorted(recentWatched.values.toList())
+        recentWatched.clear(); keptRecentImport485.forEach { recentWatched[it.key] = it }
         // 第 172 批：合并后的按日时长写回（旧备份无此字段时合并结果保留现库日历，不清空既有阅读日历）
         dailySpent.clear()
         for ((k, inner) in merged.dailySpent) dailySpent[k] = inner.toMutableMap()
@@ -1785,6 +1796,11 @@ object MediaLibrary {
             vaultTagCipher.clear(); vaultTagCipher.putAll(newVaultTagCipher)
             legacyVaultPlainTags.clear(); legacyVaultPlainTags.addAll(newLegacyPlainTags)
             progress.clear(); progress.putAll(newProgress)
+            // 第485批：recentWatched 仅内存表、从不落盘，进程重启后必须从已落盘的视频 progress 重建，否则「最近观看」专区跨进程为空而「继续观看」由 progress 仍在，两专区口径不一致。标题取重建时进度已解析标题（保险箱上锁为占位，与 onVaultLocked 近观看占位同口径），上限与排序走 RecentWatched.sorted。
+            recentWatched.clear()
+            newProgress.values.filter { it.type == TYPE_VIDEO }.forEach { p -> recentWatched[p.key] = RecentWatchedEntry(p.key, p.title, p.value.coerceAtLeast(0L), p.total.coerceAtLeast(0L), p.updatedAt) }
+            val keptRecent485 = RecentWatched.sorted(recentWatched.values.toList())
+            recentWatched.clear(); keptRecent485.forEach { recentWatched[it.key] = it }
             bookmarks.clear(); bookmarks.putAll(newBookmarks)
             mangaBookmarks.clear(); mangaBookmarks.putAll(newMangaBookmarks)
             val newPdfBookmarks = LinkedHashMap<String, List<PdfBookmark>>()
