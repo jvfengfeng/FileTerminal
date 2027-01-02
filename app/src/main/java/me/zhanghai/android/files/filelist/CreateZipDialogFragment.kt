@@ -23,6 +23,9 @@ class CreateZipDialogFragment : FileNameDialogFragment() {
     override val listener: Listener
         get() = super.listener as Listener
 
+    // 第529批：重名走 Job 自动编号，不受确认门冲突拦截（405 口径不变）
+    override val nameDialogConflictGate529: Boolean = false
+
     override val titleRes: Int = R.string.file_create_zip_title
 
     override fun onCreateDialog(savedInstanceState: Bundle?): android.app.Dialog {

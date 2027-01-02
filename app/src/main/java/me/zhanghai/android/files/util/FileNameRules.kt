@@ -141,6 +141,19 @@ object FileNameRules {
     // 此前固定 zip 弹窗仅在创建时恒赋 ".zip" 且无文本监听，手输后缀叠看双后缀、删空后后缀位仍悬空。
     fun fixedZipEffectiveSuffix514(typedName: String?): String =
         effectiveArchiveSuffix441(typedName, "zip")
+    // 第529批：重命名/新建弹窗确认门纯逻辑——正按钮此前恒可点，空名/未改名/冲突名全靠点击后才报错关不关两说，
+    // 与组弹窗零勾选假报分叉；此口径与对话框既有校验逐字同源（归一后名称判 problem405 分词加冲突回调结论，
+    // 未改名与新建空名同判），冲突来自调用方既有 hasFileWithNameExcluding 链结论，本函数不查存储不改判定口径。
+    fun nameDialogCanSubmit529(typedName: String?, initialName: String? = null, hasConflict: Boolean = false): Boolean {
+        val normalized529 = ClipboardPasteRules.toSingleLineName(typedName.orEmpty())
+        if (problem405(normalized529) != null) return false
+        if (hasConflict) return false
+        if (initialName != null && normalized529 == ClipboardPasteRules.toSingleLineName(initialName)) return false
+        return true
+    }
+    // 第529批：重命名弹窗原名行纯逻辑——标题只显「重命名」三字，长原名在输入框首尾截断后看不到完整原名，改前无核对锚点；
+    //，此口径仅供弹窗说明行展示完整原名（不截断、单行省略由调用方接线），与输入框回填值同源不改回填与选区。
+    fun originalNameLine529(originalName: String?): String = originalName.orEmpty().trim()
     // 第405批：保险箱名称内联错误文案（纯逻辑，与 problem405 共源）——保险箱弹窗此前只判非空，
     // 非法名须提交后靠后端回滚加笼统失败提示才知晓；此处在输入时即分词提示，后端校验仍为最终闸口。
     fun vaultNameError405(name: String): String? = when (problem405(name)) {

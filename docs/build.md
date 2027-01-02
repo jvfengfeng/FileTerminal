@@ -8456,3 +8456,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：跳转标签（432 页码 1..总页）、钳制说明（432）、回填与解析（MangaPaging.displayPage/pageFromInput：1 基输入、越界钳首末页、非法回 null）、滑杆读屏（351）、双页气泡与静止区间（417/367/414）、底栏页码尾口径（266/84）、步进端点禁用与读屏（519）均不变；PDF 跳页（388 标签/379 闸）为独立面本批不重复。保险箱静态联动：跳转仅改会话 currentPage 与进度存盘口径不变，明文不落盘，FLAG_SECURE 入口不变。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项，仅改确认钮可用性、当前页说明行与键盘类型接线。新增 BmeBatch528MangaPageJumpUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第529批（1.10.416 / 571）：文件重命名与新建文件弹窗 UI 复查修复
+
+图谱定位：graphify query 'rename dialog new file create file name input conflict'（318 节点）+ explain FileName（7 连接），定位重命名/新建文件/新建文件夹三弹窗（共用 FileNameDialogFragment 校验：159 粘贴归一、405 分词提示、314 排除自身重名、93 字节上限；441 重命名扩展名后缀位、新建文件扩展名助手行）、底座 NameDialogFragment（正按钮恒可点、输入监听只清错误行不清按钮）、归档弹窗（514 同源后缀监听）与固定 ZIP 弹窗（405 重名走 Job 自动编号），再回源码核对三处校验点与底座正按钮接线。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不与 93/159/314/405/409/441/514 重复。
+
+问题清单与修法：
+1. 重命名/新建弹窗确认按钮恒可点、无效输入点击后才报错（NameDialogFragment 正按钮与 FileNameDialogFragment 校验）：空名（含纯全角空格归一后为空）、未改名（NameDialogFragment.isNameValid 对改名等于原名直接 dismiss 静默关窗）、冲突名此前正按钮恒显可用，须点击后才显错误行或静默关窗，与 525 组弹窗零勾选确认钮、528 跳转弹窗空输入分叉。修法：新增 FileNameRules.nameDialogCanSubmit529（与既有校验链逐字同源：ClipboardPasteRules 归一后判 problem405 分词、冲突由调用方既有 hasFileWithNameExcluding 结论传入、未改名按归一等价判定，仅大小写变化仍放行走 314 口径），FileNameDialogFragment 接文本监听与 onNameDialogShown 回调实时刷新正按钮 enabled（候选名取 name getter 与提交一致）；固定 ZIP 弹窗经 nameDialogConflictGate529=false 跳过冲突门保留 405 自动编号口径，PathDialogFragment 非 FileNameDialogFragment 子类逐字不受影响。
+2. 重命名弹窗原文件名不可达（RenameFileDialogFragment）：标题只显「重命名」、输入框回填全名但选区仅主名且单行尾截，长原名在输入框只见前缀、扩展名后缀位只显后缀段，改前无完整原名核对锚点（改错文件只能靠关窗重开）。修法：新增 FileNameRules.originalNameLine529（仅 trim 回全文），布局 name_dialog_name_include 新增 originalNameText 说明行（默认 gone、次要文色 12sp、单行省略），重命名弹窗显示完整原名并以全文接 contentDescription 供读屏；输入回填、主名选区与 441 后缀位逐字不变，新建/归档同布局说明行恒 gone 不占位。
+
+核查合格未改动：159 粘贴归一与字节截断、405 分词错误行（空/控制字符/无效/过长/已存在五档）、314 排除自身旧名（含仅大小写变化放行）、441 重命名后缀位与新建文件助手行、405/409/514 归档与固定 ZIP 后缀位监听均不变；错误行文案三语资源与 hideTextInputLayoutErrorOnTextChange 清错行为不变。保险箱静态联动：本批仅改本地共用底座弹窗确认门与说明行，保险箱改名/新建链（VaultActivity/VaultBatchRename）未触碰，暗码下限 6 位与解锁节流保留，明文不落盘口径不变。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项（说明行 12sp 为既有错误行同档呈现非设置项）。新增 BmeBatch529RenameCreateDialogUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

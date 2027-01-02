@@ -27,6 +27,12 @@ class RenameFileDialogFragment : FileNameDialogFragment() {
         val dialog = super.onCreateDialog(savedInstanceState)
         // 第441批：原名扩展名后缀位明示（纯逻辑见 FileNameRules.nameExtensionSuffix441），改名输入全名不变
         binding.nameLayout.suffixText = me.zhanghai.android.files.util.FileNameRules.nameExtensionSuffix441(args.file.name)
+        // 第529批：原文件名整行明示（纯逻辑见 FileNameRules.originalNameLine529），长名单行省略、读屏回完整原名
+        binding.originalNameText?.apply {
+            visibility = android.view.View.VISIBLE
+            text = me.zhanghai.android.files.util.FileNameRules.originalNameLine529(args.file.name)
+            contentDescription = text
+        }
 
         if (savedInstanceState == null) {
             binding.nameEdit.setSelection(0, args.file.baseName.length)

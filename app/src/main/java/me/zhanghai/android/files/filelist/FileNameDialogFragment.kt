@@ -5,6 +5,9 @@
 
 package me.zhanghai.android.files.filelist
 
+import android.app.Dialog
+import android.os.Bundle
+import androidx.appcompat.app.AlertDialog
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.asFileNameOrNull
 import me.zhanghai.android.files.util.FileNameConflict
@@ -12,6 +15,28 @@ import me.zhanghai.android.files.util.ClipboardPasteRules
 import me.zhanghai.android.files.util.FileNameRules
 
 abstract class FileNameDialogFragment : NameDialogFragment() {
+    // 第529批：ZIP 固定弹窗重名由 Job 自动编号（405 口径），确认门跳过冲突门，其余子类逐字不变
+    protected open val nameDialogConflictGate529: Boolean = true
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val dialog529 = super.onCreateDialog(savedInstanceState)
+        binding.nameEdit.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshOkEnabled529() }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        return dialog529
+    }
+
+    override fun onNameDialogShown() { refreshOkEnabled529() }
+
+    // 第529批结论由 FileNameRules.nameDialogCanSubmit529 与既有 isNameValid 同源判定（候选名取 name getter 与提交一致）
+    private fun refreshOkEnabled529() {
+        val button529 = (dialog as? AlertDialog)?.getButton(AlertDialog.BUTTON_POSITIVE) ?: return
+        val candidate529 = try { name } catch (e: Exception) { binding.nameEdit.text.toString() }
+        val conflict529 = nameDialogConflictGate529 && listener.hasFileWithNameExcluding(candidate529, initialName)
+        button529.isEnabled = FileNameRules.nameDialogCanSubmit529(candidate529, initialName, conflict529)
+    }
     override val listener: Listener
         get() = super.listener as Listener
 

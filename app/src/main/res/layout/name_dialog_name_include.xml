@@ -15,6 +15,17 @@
         android:layout_marginEnd="?dialogPreferredPadding"
         android:layout_marginTop="4dp">
 
+        <TextView
+            android:id="@+id/originalNameText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/nameEdit"
             android:layout_width="match_parent"
