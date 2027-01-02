@@ -1356,7 +1356,7 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     if (result == null) {
                         Text("输入关键词，在全部章节正文中搜索", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     } else if (result.hits.isEmpty()) {
-                        Text(TextEncodingRules.searchNoHitText436(searchQuery), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(TextEncodingRules.searchNoHitText436(searchQuery), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { contentDescription = FullTextSearch.noHitContentDescription547(searchQuery) })
                     } else {
                         Text(
                             FullTextSearch.hitCountLine537(result.hits.size, result.truncated),
@@ -1415,13 +1415,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     val est = ReadingTimeEstimate.estimate(totalChars, estFraction, ReadingSpeed.cpmOf(readingSpeedIndex))
                     val chapterChars = remember(current, chapterIndex) { if (chapterIndex in 0 until current.chapterCount) current.chapterText(chapterIndex).length.toLong() else 0L }
                     val chapterLine = ReadingTimeEstimate.chapterLine(ReadingTimeEstimate.chapterMinutes(chapterIndex, current.chapterCount, chapterChars, ReadingSpeed.cpmOf(readingSpeedIndex)))
+                    val tocHeaderLine547 = "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes) + if (chapterLine.isNotEmpty()) " \u00b7 " + chapterLine else ""
                     Text(
-                        "全书约 ${est.totalChars} 字 · 预计 " + ReadingTimeEstimate.formatMinutes(est.totalMinutes) + " · 剩余 " + ReadingTimeEstimate.formatMinutes(est.remainingMinutes) + if (chapterLine.isNotEmpty()) " \u00b7 " + chapterLine else "",
+                        tocHeaderLine547,
                         fontSize = NovelBarFontSize.spOf(barFontSizeIndex).sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(vertical = 4.dp)
+                        modifier = Modifier.padding(vertical = 4.dp).semantics { contentDescription = ChapterProgress.tocHeaderContentDescription547(tocHeaderLine547) }
                     )
                     OutlinedTextField(
                         value = catalogFieldValue,
@@ -1443,9 +1444,10 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     if (visibleIndices.isEmpty()) {
                         Text(
-                            "没有匹配「${ChapterFilter.normalizeKeyword(catalogQuery)}」的章节",
+                            ChapterFilter.tocNoHitText547(catalogQuery),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { contentDescription = ChapterFilter.tocNoHitContentDescription547(catalogQuery) }
                         )
                     } else {
                         LazyColumn(state = listState, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {

@@ -22,6 +22,19 @@ object ChapterFilter {
     }
 
     /** 标题是否命中关键词：不区分大小写、包含匹配；空关键词视为“不过滤”（全部章节）。 */
+    // 第547批：目录空命中行纯逻辑——空命中行此前直拼归一化关键词全文无上限，长词（粘贴长串）会撑高对话框，
+    // 且无整句读屏时截断后完整词无回声。此口径视觉沿 436 全文无命中同口径 40 字上限截断（完整词仍在搜索框内），
+    // 读屏回完整归一化词整句；关键词空回无括号句（空筛选不走此行，仅防御）。
+    fun tocNoHitText547(keyword: String?): String {
+        val kw547 = normalizeKeyword(keyword)
+        if (kw547.isEmpty()) return "没有匹配的章节"
+        val shown547 = if (kw547.length > 40) kw547.substring(0, 39) + "…" else kw547
+        return "没有匹配「" + shown547 + "」的章节"
+    }
+    fun tocNoHitContentDescription547(keyword: String?): String {
+        val kw547 = normalizeKeyword(keyword)
+        return if (kw547.isEmpty()) "没有匹配的章节" else "没有匹配「" + kw547 + "」的章节"
+    }
     fun matches(title: String, keyword: String): Boolean {
         val kw = normalizeKeyword(keyword)
         if (kw.isEmpty()) return true

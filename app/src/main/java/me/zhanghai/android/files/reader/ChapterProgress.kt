@@ -72,6 +72,10 @@ object ChapterProgress {
 
     // 第520批：目录行读屏文案纯逻辑——主行拼串（标记+序号+标题+后缀）单行尾截且无语义，长标题读屏只剩截断文本、当前态只靠底色与字色；
     // 此口径读屏回完整主行加状态词（当前/已读/未读），当前行另由 selected 语义标记，视觉仍单行省略不变。
+    // 第547批：目录头全书统计行读屏纯逻辑——头行拼「全书约 N 字 · 预计 … · 剩余 … · 本章预计 …」单行省略，
+    // 本章预计尾段常被截到折外、TextView 无整句读屏时只听总字数。此口径回头行全文同源整句（trim 收口），
+    // 视觉单行省略不变；字数与分钟估算仍由 ReadingTimeEstimate 同源拼装，不在此重复计算。
+    fun tocHeaderContentDescription547(lineText: String?): String = lineText?.trim().orEmpty()
     fun tocRowContentDescription520(lineText: String, state: State): String =
         lineText.trim() + "，" + label(state)
 

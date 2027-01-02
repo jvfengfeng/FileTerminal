@@ -39,6 +39,12 @@ object FullTextSearch {
     }
     // 第537批：计数行读屏纯逻辑——视觉「找到 N 项（已达上限…）」单行长串，读屏经行文本只剩可见部分；
     // 此口径读屏回同一整句（计数与上限同源），视觉行不变。空命中分支不走此行（回无命中句）。
+    // 第547批：全文搜索无命中行读屏纯逻辑——视觉走 436 的 40 字截断句，读屏回完整关键词整句（完整词仍在输入框内同源），
+    // 空关键词回无括号句（未搜状态不走无命中行，仅防御）；与目录空命中 547 同分工，避免两面长词回声不一致。
+    fun noHitContentDescription547(keyword: String?): String {
+        val kw547 = normalizeKeyword(keyword)
+        return if (kw547.isEmpty()) "没有找到内容" else "没有找到「" + kw547 + "」"
+    }
     fun hitCountLine537(hitCount: Int, truncated: Boolean): String =
         "找到 " + hitCount.coerceAtLeast(0) + " 项" + if (truncated) "（已达上限 " + MAX_RESULTS + " 条，仅显示前 " + MAX_RESULTS + " 条）" else ""
     /** 把原文字符偏移映射到折叠空白后的文本偏移：原文中 offset 之前每段连续空白只算 1 个空格

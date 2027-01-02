@@ -8664,3 +8664,12 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 统计总览收藏行长文整句读屏缺口（showOverview 统计行）：FavoriteStats.summaryLine 拼「收藏 N 项 · 已读完 M · 完成率 P%」为视觉行无整句读屏，长行折外只听收藏数段。修法：新增 FavoriteStats.summaryContentDescription546（与 summaryLine 同源整句、负计数钳零、空收藏守卫沿用），总览收藏 Text 接 contentDescription；作用域隔离由 scopedCounts 守卫不变（保险箱锁定不显示保险箱统计）。
 
 核查合格未改动：28 FavoriteStats 计数/完成率/作用域隔离不变；503 继续卡收藏菜单状态项谓词与菜单图标分化不变；525 标签芯片与分组筛选读屏不变；451 多选状态行收口与工具栏计数不变；540 卡标题整值读屏不变。保险箱静态联动：收藏查看面随漫画作用域切本地/保险箱，锁定后保险箱作用域条目不展示、收藏筛选沿既有过滤口径过滤已展示集；本批只补读屏句，不改收藏落盘与 setFavorite 口径。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch546MangaFavoritesUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+## 第547批（1.10.434 / 589）：小说目录搜索界面复查修复
+
+图谱定位：graphify query 'novel table of contents search toc chapter search full text search'（220 节点）+ explain FullTextSearch（15 连接），定位小说目录与全文搜索同在 NovelReaderActivity（目录弹窗约 L1410 头行/搜索框/空命中行、全文搜索弹窗约 L1337-L1370 无命中/计数/命中行），再回源码核对 ChapterFilter（499 全角归一）、ChapterProgress（520 落点/行读屏）、FullTextSearch（537 命中行/计数）、TextEncodingRules.searchNoHitText436（视觉截断）。只修 2 个扎实问题，不与近批次 499/520/537 重复。
+
+问题清单与修法：
+1. 目录空命中行长关键词无上限撑高对话框且无整句读屏（NovelReaderActivity 目录空命中 Text）：此前直拼归一化关键词全文，粘贴长串会撑高对话框；全文无命中视觉已走 436 的 40 字上限，目录面却无上限、两面回声不一致，且无整句读屏。修法：新增 ChapterFilter.tocNoHitText547（视觉 40 字上限截断，同 436 口径，空词回「没有匹配的章节」）与 tocNoHitContentDescription547（读屏回完整归一化词整句），空命中行改走其拼装并接 contentDescription；另新增 FullTextSearch.noHitContentDescription547（全文无命中读屏回完整（trim）词整句，空词回「没有找到内容」）接全文无命中行读屏，视觉仍走 436 不变（完整词仍在输入框内）。
+2. 目录头全书统计行单行省略尾段折外（目录弹窗头 Text）：头行拼「全书约 N 字 · 预计 … · 剩余 … · 本章预计 …」单行 maxLines=1 省略，本章预计尾段常被截到折外，TextView 无整句读屏时只听总字数。修法：新增 ChapterProgress.tocHeaderContentDescription547（头行全文 trim 同源整句），拼装先存 tocHeaderLine547 变量供视觉与读屏同源，头行接 contentDescription；视觉单行省略、ReadingTimeEstimate 估算拼装不变。
+
+核查合格未改动：520 目录打开落点（tocVisibleScrollTarget520）与行读屏（tocRowContentDescription520）、537 全文命中行/计数行读屏、499 全角归一过滤、436 全文无命中视觉截断、364 高亮/384 一基序号、429 空标题回退均不变（547 为其上层空态/头行拼装）。保险箱联动：小说目录/全文搜索对保险箱内书籍走同一内存解析面，本批只补空态回显与读屏整句，不落盘、不改关键词归一与命中逻辑，锁定后弹窗不展示。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch547NovelTocSearchUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
