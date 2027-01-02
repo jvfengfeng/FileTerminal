@@ -8212,3 +8212,17 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：进度与完成提示不双显（忙碌弹窗在结果 Snackbar 前置 null、成功/失败/取消三态互斥单显）；校验失败透出真实类别（Problem 枚举标签 + 详情经 341 的 120 字首尾省略，清单损坏/格式不支持/头部不支持/大小与校验和不一致均有短句）；导入失败必带回滚说明与副本名，导入取消报已恢复（437 三任务取消句）；锁定态不泄露备份内标题（Validated 只带 manifest 与源名，无索引内容；导入确认只显时间、文件数、密文条目数与大小，不含任何文件名标题，源名走 cache 副本名不显原路径）；导出确认正文（密钥保管提醒）与开始导出钮不变，深浅色走 Material 主题色，备份忙碌弹窗 SecureOn 语义与无障碍进度标注不变；媒体库备份合并确认（BackupImportPreview 只报计数不读标题）与保险箱备份为两条独立链路口径各自成立，本批不动媒体库合并。
 
 约束遵守：未改 manifest 格式、校验比对口径与回滚恢复语义（含第468批空备份防护），未改持久化键；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch508BackupRestoreUiTest 手工核算断言。
+
+## 第509批（1.10.396 / 551）：图片预览/查看器界面 UI 复查修复
+
+图谱定位：graphify query 'image viewer photo preview zoom pager position count title'（320 节点）+ explain ImageViewer（Ambiguous，5 个同名节点需按路径消歧）+ query 'image viewer loading failure empty delete current zoom scale toolbar'（467 节点），定位 ImageViewerActivity、ImageViewerFragment（标题/副标题/菜单/删除/分享）、ImageViewerAdapter（加载/错误/大图）、ImageViewerRules 纯逻辑与 ConfirmDeleteDialogFragment，再回源码逐项核对。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。
+
+问题清单与修法：
+1. 启动初始页越界直入（ImageViewerFragment setCurrentItem(args.position)）：intent 位置与当前 paths 列表可能不同源（过滤/恢复旧 intent），越界时 ViewPager2 内部钳制与标题/副标题口径靠各自兜底，用户感知为打开某张跳到别张不可核对。修法：新增 ImageViewerRules.clampInitialIndex509 启动入页先钳到列表合法范围（同 clampIndexAfterDelete 单一口径复用），空列表回 0 由既有空列表门控关闭承接。
+2. 删当前图后页码与标题可能不同帧（delete 后 currentItem 异步回调）：旧实现删后显式 updateTitle 兜底，但 currentItem 未落位时副标题按旧下标计算可能越界或短暂显错总数。修法：新增 subtitlePageAfterDelete509（多张钳制 1 基、单张不显、空回 0），updateTitle 改走初始页钳制加删后页码同源口径，与翻页回调一致；删除索引钳制（150）与删后 compensation 不变。
+3. 大图（Subsampling）缩放无倍率短提示且翻页门控缺失：418 仅普通图 PhotoView 接线 onScaleChanged，大图放大后无倍率提示、横滑仍被 pager 截走。修法：Adapter.onBindViewHolder 为 largeImage 接线 Subsampling 的 onScaleChanged 回调到同一 onScaleChanged418 入口；新增 largeImageScaleHint509/largeImageShouldAllowPagerSwipe509 同源复用 418 文案与门控，双路行为一致。
+4. 单页加载/失败/就绪三态无单一口径（Adapter loadImage/showError 回调散布）：新增 pageState509（错误优先于加载）锁定口径供回调与单测同源，错误短文案（240）与进度显隐顺序不变。
+
+核查合格未改动：标题与文件名不重复（标题即文件名经 263/335 24 字保扩展名截断，副标题只显页码计数；长名截断不折行），单张不显页码副标题（435 与 shouldShowSubtitle 同源）；工具栏仅分享与删除两项溢出菜单（374 分享在前、删除殿后危险后置，与 435 菜单序同源），无重复入口；删除流程（确认弹框移入回收站、失败 Toast 带截断名、删后列表与下标同步、删空关闭）不变；分享选择器标题（443 保扩展名截断、空回 null）不变；深浅色走 ?colorAppBarSurface 与 ?actionBarTheme 主题色，倍率提示黑半透底白字（418）不变。保险箱静态联动一致性：ImageViewerActivity 唯一启动方为 FileListFragment（本地文件列表，putExtras 传本地路径），保险箱图片走 VaultActivity 自有预览（采样解码、不经本查看器路径入口）、锁定经 UnlockScreen 门控卸载，无明文临时文件落盘与标题残留问题，本批未触其安全逻辑。
+
+约束遵守：未改解码上限与大图判定（223/286 口径）、EXIF 旋转与 GIF 限尺寸逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch509ImageViewerUiTest 手工核算断言。

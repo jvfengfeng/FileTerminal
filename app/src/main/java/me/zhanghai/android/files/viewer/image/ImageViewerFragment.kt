@@ -122,7 +122,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             offscreenPageLimit = 1
             adapter = this@ImageViewerFragment.adapter
             // ViewPager saves its position and will restore it later.
-            setCurrentItem(args.position, false)
+            setCurrentItem(ImageViewerRules.clampInitialIndex509(args.position, paths.size), false)
             setPageTransformer(DepthPageTransformer)
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 // 第286批：记录拖拽开始页，落回同页且在首尾时提示边界（纯逻辑判定，中间页与单页不弹）
@@ -224,7 +224,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         requireActivity().title = ImageViewerRules.ellipsizedTitle(fileName)
         val size = paths.size
         // 第263批：副标题显隐同走纯逻辑（多于一张才显示页码计数，单张不设副标题）
-        val subtitlePage435 = ImageViewerRules.subtitlePage435(binding.viewPager.currentItem, size)
+        val subtitlePage435 = ImageViewerRules.subtitlePageAfterDelete509(ImageViewerRules.clampInitialIndex509(binding.viewPager.currentItem, size), size)
         binding.toolbar.subtitle = if (subtitlePage435 > 0) {
             getString(R.string.image_viewer_subtitle_format, subtitlePage435, size)
         } else {

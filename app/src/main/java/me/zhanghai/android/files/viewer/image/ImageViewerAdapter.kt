@@ -59,6 +59,12 @@ class ImageViewerAdapter(
         binding.image.setOnScaleChangeListener { _, _, _ -> onScaleChanged418?.invoke(binding.image.scale) }
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
         binding.largeImage.setOnClickListener(listener)
+        // 第509批：大图缩放经同一门控上报倍率短提示与翻页开关（倍率口径见 ImageViewerRules.largeImageScaleHint509）
+        binding.largeImage.setOnStateChangedListener(object : com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.DefaultOnStateChangedListener() {
+            override fun onScaleChanged(newScale: Float, originX: Float, originY: Float) {
+                onScaleChanged418?.invoke(newScale)
+            }
+        })
         loadImage(binding, path)
     }
 

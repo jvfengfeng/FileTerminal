@@ -165,6 +165,41 @@ object ImageViewerRules {
     fun subtitlePage435(currentItem: Int, totalCount: Int): Int =
         if (!shouldShowSubtitle(totalCount)) 0 else subtitlePage418(currentItem, totalCount)
 
+
+    // 第509批：查看器初始页钳制纯逻辑——启动 intent 的 EXTRA_POSITION 与当前 paths 列表可能不同源
+    // （文件列表过滤/选择变化、旋转恢复旧 intent、外部有序列表调整），旧实现 setCurrentItem(position) 直入，
+    // 越界时 ViewPager2 钳到末页但 updateTitle 按越界下标取 currentPath（亦经钳制），标题与 pager 落位页
+    // 实际一致而副标题页码已是钳制口径，用户感知为「打开某张却跳到别张」无从核对。此口径启动入页先钳
+    // 到当前列表合法范围（同 clampIndexAfterDelete 单一口径复用），列表为空回 0 由空列表门控关闭承接。
+    fun clampInitialIndex509(position: Int, totalCount: Int): Int =
+        if (totalCount <= 0) 0 else position.coerceIn(0, totalCount - 1)
+
+    // 第509批：删除后页码与标题同帧同步纯逻辑——删当前图后 paths 缩小，旧实现 adapter.replace 后
+    // 若 clamp 改变 currentItem，ViewPager2 异步 onPageSelected 才刷新 updateTitle，期间标题副标题仍旧
+    // 计数（delete 内已显式 updateTitle 兜底，但 page 变化回调可能重复触发）。此口径给定删后 currentItem
+    // 与新总数，返回应显的 1 基页码（同 subtitlePage435：单张不显、多张钳制），供删后刷新与翻页回调同源，
+    // 列表为空回 0（界面关闭）。
+    fun subtitlePageAfterDelete509(currentItem: Int, newTotalCount: Int): Int =
+        if (newTotalCount <= 0) 0 else subtitlePage435(currentItem, newTotalCount)
+
+    // 第509批：加载/失败/空三态纯逻辑——单页三态（进度、错误短文案、图片可见）此前散在 Adapter 各回调，
+    // 空图路径列表由片段 finish 关闭。口径：错误已置位 -> ERROR（错误短文案显、进度隐）；进度中且错误空
+    // -> LOADING；其余 -> READY。已就绪后迟到错误回调仍归 ERROR 不被进度覆盖，与 showError 同序。
+    enum class PageState509 { LOADING, ERROR, READY }
+
+    fun pageState509(loading: Boolean, hasError: Boolean): PageState509 = when {
+        hasError -> PageState509.ERROR
+        loading -> PageState509.LOADING
+        else -> PageState509.READY
+    }
+
+    // 第509批：大图缩放倍率短提示纯逻辑——418 仅对普通图（PhotoView）接线倍率回调，大图
+    // （Subsampling）缩放后无倍率短提示且 pager 横滑恢复依赖同一回调缺失，大图放大态横滑仍被 pager 截走。
+    // 此口径倍率文案与 418 同源（非法或不大于 1 回空串、放大显一位小数），翻页门控与 418 同源复用，
+    // 大图 onScaleChanged 回调接线同一入口后两路行为一致。
+    fun largeImageScaleHint509(scale: Float): String = scaleHintText418(scale)
+
+    fun largeImageShouldAllowPagerSwipe509(scale: Float): Boolean = shouldAllowPagerSwipe418(scale)
     // B435_DANGER_MENU_ORDER: overflow menu ids in display order. Sharing stays first and the
     // dangerous delete stays last, matching the menu XML orderInCategory intent, so menu code
     // can gate on this single source instead of relying on declaration order alone.
