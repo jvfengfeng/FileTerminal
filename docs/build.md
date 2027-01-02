@@ -7461,3 +7461,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 根因（测试前置缺失，非生产 bug）：用 graphify query「MangaBooks open vault key v: nodeId findNode BmeBatch467」与 explain MangaBooks.open 定位后对照源码确认——MangaBooks.open 的 v: 入口 key 形式 "v:"+nodeId 与生产一致（MangaReaderActivity.createVaultIntent 同口径，本批测试传法无误），节点查找走 ContentStores.vault?.findNode(nodeId)，而 ContentStores.vault 只在应用启动时由组合根 AppInitializers.initializeVault() 注入（VaultManager.init 不做此注册）；单测直调 VaultManager.init/createVault/ingest 未补注入，findNode 恒为 null，open 抛「条目已不在保险箱中」。第467批只走本地 f: 路径故未暴露此点。生产正常入口（组合根已注入）无此问题。
 修法：仅在测试 resetVaultState() 内按组合根同一句补 ContentStores.vault = VaultManager 并加注释说明；key 形式、其余断言与锁定清缓存口径不变，不吞异常、不改恒真。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## CI #694 修复：471 批打开漫画前补组合根元数据加密桥注入（未升版，仍 1.10.358 / 513）
+
+根因（测试前置缺失，非生产 bug）：用 graphify query/explain 定位 ensureVaultArchive 后通读确认——631 行「无法写入加密缓存」仅在 VaultMetadataCiphers.sealStream 返回 -1 时抛出，而 sealStream 在桥未注入（cipher==null）时直接返回 -1；桥只在组合根 AppInitializers.initializeVault() 启动时注入（VaultMetadataCiphers.cipher = VaultManager），单测此前只补了 ContentStores.vault（#693）漏了这一项。缓存目录本身无问题：ensureVaultArchive 对 target 的父目录已有 mkdirs（609 行起父目录不存在则创建），非目录未建之 bug；第467批只走本地 f: 路径（ZipFileMangaBook 直读文件，不经 sealStream）故未暴露。生产正常入口（组合根已注入双桥）无此问题。
+修法：仅在测试 resetVaultState() 内按组合根同一句补 VaultMetadataCiphers.cipher = VaultManager（加 import 与注释）；断言、key 形式与锁定清缓存口径不变，不吞异常。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。

@@ -3,6 +3,7 @@ package me.zhanghai.android.files.vault
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import me.zhanghai.android.files.core.content.ContentStores
+import me.zhanghai.android.files.core.content.VaultMetadataCiphers
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaBooks
 import org.junit.Assert.assertArrayEquals
@@ -58,6 +59,10 @@ class BmeBatch471ExportLockCleanTest {
         // MangaBooks.open 的 v: 入口经 ContentStores.vault.findNode 取节点，未注入时恒抛
         // 「条目已不在保险箱中」（与 key 形式无关，CI #693 根因即此）。
         ContentStores.vault = VaultManager
+        // 同组合根再注入元数据加密桥：ensureVaultArchive 经 VaultMetadataCiphers.sealStream
+        // 把保险箱归档加密落缓存，未注入时 sealStream 返回 -1 → ensureVaultArchive 抛
+        // 「无法写入加密缓存」（CI #694，与缓存目录无关，生产代码对目标目录已有 mkdirs）。
+        VaultMetadataCiphers.cipher = VaultManager
         vaultDir().deleteRecursively()
         context.filesDir.listFiles()?.forEach { f ->
             if (f.name.startsWith("vault.rollback.") || f.name.startsWith("vault.new.")) f.deleteRecursively()
