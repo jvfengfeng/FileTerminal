@@ -8946,3 +8946,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 跳转说明两行读屏碎文（当前行 528 + 钳制说明 432 两 Text）：两行无语义，读屏分两格碎报。修法：新增 ReaderPageLine.jumpDialogContentDescription576（当前整句「。」+钳制说明合并一条、当前行空回仅钳制句），当前行 Text 补 contentDescription 消费之并尾拼预告行（空则回当前整句）、钳制行 Text 改 clearAndSetSemantics{} 不再单独播报；可见说明行与预告行文案本体不变。
 
 核查合格未改动：528 可提交门与当前行本体、432 标签与钳制说明、367/414 双页区间行、417 气泡与 perSpread 映射、519 步进端点、MangaPaging 解析/回填/吸附本体均不变（576 只给双页跳转补落点预告行、给说明行读屏合并一条）。保险箱静态联动：576 不改变跳页落点与进度保存、不触保险箱页缓存与 VAULT 作用域（预告仅由已加载页数内存算）、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch576MangaPageJumpUiTest 手工核算断言（双页区间/封面单独/单页回落/不可解析空串、读屏合并两档；并回归 528/432/367/414/417/519）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第577批（1.10.464 / 619）：视频播放器字幕设置界面 UI 复查修复
+
+图谱定位：graphify query 'video player subtitle settings SubtitleDelay subtitle offset caption PlayerActivity'（561 节点：SubtitleDelay/PlayerActivity/SubtitleSearch/VideoSubtitles）+ 回源码逐行核对：字幕设置面为底栏字幕开关钮（SubtitleToggle 显隐记忆，465 已选中/未选中读屏态）+搜索台词钮（532 结果行已收口）+延迟钮与下拉（63 步进/label、280 仅外挂可调总门、字幕字号档位行）+底部更多内字幕字号行（SubtitleTextSize 四档循环），均已收口。再核对剩余缺口：延迟下拉 Prev/Next 两行恒 enabled，当前已达 -5s/+5s 端点时再点只回同一延迟值恒无反馈、误以为已生效；延迟钮可见文案只报延迟值、无读屏说明，未加载外挂时钮禁用但读屏只听值听不出为何不可调（与同排搜索钮置灰分叉）。只修 2 个扎实问题，不动 63/280/366/465/519/532 既有本体，不与第532批（字幕搜索行）重复；字幕字号行在底栏下拉内文案即档位循环、读屏经行文本可达（与延迟行问题不在同一面），本批不虚构改动。
+
+问题清单与修法：
+1. 字幕延迟下拉端点行恒可点无反馈（MENU_DELAY366 减/增档两行）：已达低/高端再点同值行仍可点可聚焦、点击只重应用同值。修法：新增 SubtitleDelay.delayStepRowEnabled577（以 step 结果与 snap 当前值同源判定：结果不变即端点禁用），两行 DropdownMenuItem 补 enabled 消费之（与 519 步进端点同口径）；重置行与中间值两向行、总门 isAdjustable 不变。
+2. 字幕延迟钮读屏不可达可调性（底栏延迟钮）：钮无 contentDescription，未加载外挂禁用时读屏只听延迟值不知不可调原因、已加载也听不出可调整。修法：新增 SubtitleDelay.delayButtonContentDescription577（已加载回「字幕延迟，<值>，可调整」、未加载回「字幕延迟，<值>，未加载外挂字幕时不可调整」，以 isAdjustable 同源判），延迟钮 Modifier.semantics.contentDescription 消费之；可见钮文案、非零高亮色与点击打开菜单不变。
+
+核查合格未改动：63 label/step/snap 本体、280 可调门与来源模式与选轨口径、366 菜单展开/收起、465 开关态与字幕开/关钮、519 步进端点精神、532 字幕搜索行、字幕字号四档行本体均不变（577 只给延迟端点行加禁用门、给延迟钮加读屏说明）。保险箱静态联动：577 不改变外挂延迟记忆键与 shifted 副本口径、不触保险箱视频无外挂轨的既有门（未加载外挂含保险箱视频同回不可调整说明，与不扫描明文口径同源）、不新增落盘字段或明文临时文件，不新增网络权限，数据向后兼容；暗码下限与解锁节流保留不变。约束遵守：只在 BME 改，未动 master，未 commit/push。新增 BmeBatch577PlayerSubtitleSettingsUiTest 手工核算断言（两端禁用/中间可用/越界钳后判、读屏两档；并回归 63/280/465/519）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

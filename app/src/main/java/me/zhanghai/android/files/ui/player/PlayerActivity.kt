@@ -1655,12 +1655,15 @@ private fun PlayerRoot(
                             Icon(Icons.Filled.Search, contentDescription = "搜索字幕台词", tint = if (externalSubtitleLoaded) Color.White else Color(0xFFE0E0E0))
                         }
                         Box {
-                            TextButton(enabled = SubtitleDelay.isAdjustable(SubtitleSourceMode.isDelayAdjustableExternalLoaded(externalSubtitleLoaded)), onClick = { openMenu366 = PlayerControlLayout.MENU_DELAY366; touch() }) {
+                            // 第577批：延迟钮补读屏说明可调性（未加载外挂不可调时读屏可达），钮文案与禁用门不变
+                            val delay490577 = currentSubtitleDelay
+                            TextButton(enabled = SubtitleDelay.isAdjustable(SubtitleSourceMode.isDelayAdjustableExternalLoaded(externalSubtitleLoaded)), onClick = { openMenu366 = PlayerControlLayout.MENU_DELAY366; touch() }, modifier = Modifier.semantics { contentDescription = SubtitleDelay.delayButtonContentDescription577(delay490577, externalSubtitleLoaded) }) {
                                 Text(SubtitleDelay.label(currentSubtitleDelay), color = if (currentSubtitleDelay != 0) Color(0xFFA8C7FA) else Color.White)
                             }
                             DropdownMenu(expanded = PlayerControlLayout.isMenuExpanded366(PlayerControlLayout.MENU_DELAY366, openMenu366), onDismissRequest = { openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366) }) {
-                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1)), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { applySubtitleDelay(-1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
-                                DropdownMenuItem(text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1)), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applySubtitleDelay(1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                // 第577批：端点行禁用（已达低端时减档行不可点，与 519 步进端点同口径）
+                                DropdownMenuItem(enabled = SubtitleDelay.delayStepRowEnabled577(currentSubtitleDelay, -1), text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, -1)), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { applySubtitleDelay(-1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
+                                DropdownMenuItem(enabled = SubtitleDelay.delayStepRowEnabled577(currentSubtitleDelay, 1), text = { Text(SubtitleDelay.label(SubtitleDelay.step(currentSubtitleDelay, 1)), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { applySubtitleDelay(1); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
                                 DropdownMenuItem(text = { Text(SubtitleDelay.resetLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { resetSubtitleDelay(); openMenu366 = PlayerControlLayout.dismissMenu366(PlayerControlLayout.MENU_DELAY366, openMenu366); touch() })
                             }
                         }
