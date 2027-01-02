@@ -8624,3 +8624,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：502 副标题三态/去抖停搜/父路径保尾截断、239 副标题去「共 Y 项」重复、283 计数钳制与 countLine、349 长词空提示截断、412 失败重试与副标题泛化标记收口、261 展开只留搜索框均不变。保险箱静态联动：本批为本地文件搜索面，搜索词含暗码解锁分支不变（FileListFragment 提交路径未动）；结果行读屏只拼已显示路径元数据，不读保险箱内容、不落明文。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch542FileSearchUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第543批（1.10.430 / 585）：视频播放器选集/连播队列列表复查修复
+
+图谱定位：graphify query 'video player episode list playlist selection'（99 节点）+ explain PlayerRoot（214 连接，193 为自身文件内部调用），定位选集面 showEpisodes（约 L1786）与连播队列面 showQueue（约 L1818）共用 QueueDrawerUi376 纯逻辑，再回源码核对行读屏与标题。只修 2 个扎实问题，不与近批次 376/402/447/459/519/522 重复。
+
+问题清单与修法：
+1. 选集/连播队列行读屏缺时长通道（PlayerActivity 两面行 semantics）：行 contentDescription 走 459 标签（序号+全名）、stateDescription 走 402（选中/播放态），行内 447 时长段仅视觉尾随无读屏通道，同名不同时长集在长队列中读屏不可分辨。修法：新增 QueueDrawerUi376.queueRowContentDescription543（在 459 标签后追加「，时长 <447 段>」，空时长回 459 本体），两面行 contentDescription 改走该函数，且行内时长前置计算（epDur543/epDurQ543）与尾随 Text 同源；459 与 402 函数本身不变。
+2. 弹窗标题内联拼串无整句读屏（选集/连播队列标题）：标题「选集（N）/连播队列（N）」为界面层内联拼串且无整句读屏，只读标题时计数需单独扫列表尾。修法：新增 queueTitle543（种类+「（N）」，负钳零），两弹窗标题改走该函数拼串且 semantics contentDescription 同句；视觉标题不变。
+
+核查合格未改动：522 打开落点（queueScrollTarget522 两面已接）不变；519 选集字号步进读屏与端点禁用不变；376 行底高亮三通道、402 播放/暂停标记与状态、447 时长纯函数与模式菜单、459 行读屏名均不变（543 为其上层拼装，空时长回本体）。保险箱联动：播放器打开保险箱视频时行名仅内存传入读屏标签，不落盘、不回写标题明文；锁定时上述弹窗不展示，时长段只读已加载时间轴元数据。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch543EpisodeQueueUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

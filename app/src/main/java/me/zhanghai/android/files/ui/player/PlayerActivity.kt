@@ -1784,7 +1784,7 @@ private fun PlayerRoot(
     }
 
     if (showEpisodes) {
-        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text("选集（${queueIds.size}）") }, text = {
+        AlertDialog(onDismissRequest = { showEpisodes = false }, title = { Text(QueueDrawerUi376.queueTitle543("选集", queueIds.size), modifier = Modifier.semantics { contentDescription = QueueDrawerUi376.queueTitle543("选集", queueIds.size) }) }, text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("选集字号", modifier = Modifier.weight(1f))
@@ -1797,15 +1797,15 @@ private fun PlayerRoot(
                 LazyColumn(state = episodeListState522, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(queueIds.indices.toList(), key = { it }) { idx ->
                         val isCurrent376 = idx == currentIndex
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowAccessibilityLabel459(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')) }.clickable {
+                        val epDur543 = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowContentDescription543(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), epDur543) }.clickable {
                             if (idx != currentIndex) switchItem(idx - currentIndex)
                             showEpisodes = false
                             touch()
                         }.padding(vertical = 8.dp)) {
                             Text((idx + 1).toString(), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                             Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            val epDur447 = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)
-                            if (epDur447.isNotEmpty()) Text(epDur447, fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (epDur543.isNotEmpty()) Text(epDur543, fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val epMarker402 = QueueDrawerUi376.queueCurrentMarker402(isCurrent376, isPlaying)
                             if (epMarker402.isNotEmpty()) Text(epMarker402, fontSize = EpisodeFontSize.spOf(episodeFontSizeIndex).sp, color = MaterialTheme.colorScheme.primary)
                         }
@@ -1816,7 +1816,7 @@ private fun PlayerRoot(
     }
 
     if (showQueue) {
-        AlertDialog(onDismissRequest = { showQueue = false }, title = { Text("连播队列（${queueIds.size}）") }, text = {
+        AlertDialog(onDismissRequest = { showQueue = false }, title = { Text(QueueDrawerUi376.queueTitle543("连播队列", queueIds.size), modifier = Modifier.semantics { contentDescription = QueueDrawerUi376.queueTitle543("连播队列", queueIds.size) }) }, text = {
             Column {
                 if (!VideoQueue.canManage(queueIds.size)) {
                     Text(VideoQueue.emptyText(queueIds.size))
@@ -1826,11 +1826,11 @@ private fun PlayerRoot(
                     LazyColumn(state = queueListState522, modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(420, LocalConfiguration.current.screenHeightDp).dp)) {
                         items(queueIds.indices.toList(), key = { it }) { idx ->
                             val isQueueCurrent376 = idx == currentIndex
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowAccessibilityLabel459(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')) }.padding(vertical = 6.dp)) {
+                            val epDurQ543 = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = QueueDrawerUi376.rowHighlightAlpha376(isQueueCurrent376))).semantics { stateDescription = QueueDrawerUi376.queueRowStateDescription402(isQueueCurrent376, isPlaying); contentDescription = QueueDrawerUi376.queueRowContentDescription543(idx, queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), epDurQ543) }.padding(vertical = 6.dp)) {
                                 Text((idx + 1).toString(), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(36.dp))
                                 Text(queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/'), color = if (idx == currentIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                val epDur447q = QueueDrawerUi376.queueDurationText447(if (idx >= 0 && idx < player.currentTimeline.windowCount) player.currentTimeline.getWindow(idx, androidx.media3.common.Timeline.Window()).durationMs else 0L, !pendingQueueSync)
-                                if (epDur447q.isNotEmpty()) Text(epDur447q, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (epDurQ543.isNotEmpty()) Text(epDurQ543, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val qMarker402 = QueueDrawerUi376.queueCurrentMarker402(isQueueCurrent376, isPlaying)
                                 if (qMarker402.isNotEmpty()) Text(qMarker402, color = MaterialTheme.colorScheme.primary)
                                 IconButton(onClick = { onQueueMove(idx, -1); touch() }, enabled = idx > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移第" + (idx + 1) + "集：" + (queueNames.getOrNull(idx) ?: keyOf(queueIds[idx]).substringAfterLast('/')), tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -20,6 +20,19 @@ object QueueDrawerUi376 {
     // 第402批：队列与选集行读屏状态（选中与播放两通道同报，非当前行回未选中三字，与轨道菜单选中态同口径）。
     // 第459批：选集与连播队列行读屏名纯逻辑——视觉行单行省略截长名，读屏以序号加全名保完整；
     // 入参全名为空时只回序号段，长名仅解锁态内存传入不落盘。
+    // 第543批：选集/队列行读屏并行通道纯逻辑——行 contentDescription 走 459（序号+全名）、stateDescription 走 402（选中/播放态），
+    // 行内 447 时长段只在视觉面尾随、读屏无通道：长队列中同名不同时长集读屏不可分辨。此口径在 459 标签后追加「，时长 <447 段>」（空回 459 本体）；
+    // 459 与 402 函数本身不变（旧单测回归），本函数为其上层拼装口径，选集/队列两面同源。
+    // 第543批：选集/队列弹窗标题整句读屏纯逻辑——标题「选集（N）/连播队列（N）」为界面层内联拼串，计数与同屏列表同源；只读标题时计数需单独扫列表尾，此口径回同一整句（计数负钳零），视觉标题不变。
+    fun queueTitle543(kindLabel: String?, count: Int): String {
+        val kind543 = kindLabel?.trim().orEmpty()
+        return kind543 + "（" + count.coerceAtLeast(0) + "）"
+    }
+    fun queueRowContentDescription543(index: Int, fullName: String, durationText: String?): String {
+        val base543 = queueRowAccessibilityLabel459(index, fullName)
+        val dur543 = durationText?.trim().orEmpty()
+        return if (dur543.isEmpty()) base543 else base543 + "，时长 " + dur543
+    }
     fun queueRowAccessibilityLabel459(index: Int, fullName: String): String {
         val name459 = fullName.trim()
         return if (name459.isEmpty()) "第 " + (index + 1) + " 集" else "第 " + (index + 1) + " 集：" + name459
