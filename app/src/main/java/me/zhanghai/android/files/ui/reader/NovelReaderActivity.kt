@@ -1359,13 +1359,14 @@ private fun NovelReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         Text(TextEncodingRules.searchNoHitText436(searchQuery), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     } else {
                         Text(
-                            "找到 ${result.hits.size} 项" + if (result.truncated) "（已达上限 ${FullTextSearch.MAX_RESULTS} 条，仅显示前 ${FullTextSearch.MAX_RESULTS} 条）" else "",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface
+                            FullTextSearch.hitCountLine537(result.hits.size, result.truncated),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { contentDescription = FullTextSearch.hitCountLine537(result.hits.size, result.truncated) }
                         )
                         LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                             items(result.hits, key = { hit -> "${hit.chapterIndex}:${hit.charOffset}" }) { hit ->
                                 Column(
-                                    modifier = Modifier.heightIn(min = SearchResultRowHeight.dpOf(searchResultRowHeightIndex).dp).fillMaxWidth().clickable {
+                                    modifier = Modifier.heightIn(min = SearchResultRowHeight.dpOf(searchResultRowHeightIndex).dp).fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = FullTextSearch.hitRowContentDescription537(hit) }.clickable {
                                         stopSpeaking()
                                         saveProgress()
                                         pendingFraction = hit.fraction

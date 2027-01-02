@@ -8552,3 +8552,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：263/335 标题截断保扩展与 24 字上限、240 错误短文案（类名/路径末段/80 字截）、418/509 倍率提示与翻页门控两路、435/509 副标题页码单张抑制、374 菜单序与删除回收站口径、属性弹窗图像页 EXIF 字段均不变。保险箱静态联动：图片查看器本地路径与保险箱预览分流不变（保险箱预览走 VaultActivity 内存解码不经此顶栏），本批仅改本地查看器标题与错误行读屏。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch536ImageViewerInfoUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第537批（1.10.424 / 579）：小说阅读器全文搜索界面复查修复
+
+图谱定位：graphify query 'novel reader full text search hits chapters'（748 节点）+ explain FullTextSearch（13 连接），定位全文搜索弹窗（NovelReaderActivity showFullTextSearch、FullTextSearch.search/snippetOf/flatOffsetOf 命中与片段、计数行与上限截断、436 无命中回显、188 组合门、101 字面量匹配）、目录搜索面（catalogQuery 独立字段与清空钮）与顶栏搜索入口（330 窄屏收进更多菜单互斥分工），再回源码核对命中行与计数行的读屏。只修 2 个扎实问题，不与 101/188/330/436 重复。
+
+问题清单与修法：
+1. 命中行读屏只剩截断尾（全文搜索弹窗结果 LazyColumn 行）：章节名单行省略、片段两行省略，行 Column 仅 clickable 无 semantics，长章节名与含关键词的长片段读屏只剩可见尾，与 520/531/534/535 长行读屏回全文分叉。修法：新增 FullTextSearch.hitRowContentDescription537（完整章节名 + 完整片段拼「名，片段」，单侧空只回另一侧），命中行接 semantics(mergeDescendants=true).contentDescription；视觉字号/行高（既有设置档）与点击跳转（pendingFraction 定位）不变。
+2. 计数行读屏只剩可见部分（同弹窗计数 Text）：「找到 N 项（已达上限…）」为界面层内联拼串单行长文，无整句读屏。修法：新增 hitCountLine537（计数负钳零 + 上限整句同源，与视觉行同文），计数行改走该函数并接 contentDescription；无命中分支仍走 436 回显不经计数行。
+
+核查合格未改动：101 字面量匹配与片段空白折叠偏移、MAX_RESULTS=200 上限截断语义、188 拼音组合不触发搜索、436 无命中关键词回显（含超 40 字截尾）、330 窄屏入口互斥、目录搜索（520/499 落点与读屏）均不变。保险箱静态联动：全文搜索仅对内存章节文本进行、片段不落盘（保险箱小说同样只在内存），本批仅改弹窗读屏与计数行同源拼串。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch537NovelFullTextSearchUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

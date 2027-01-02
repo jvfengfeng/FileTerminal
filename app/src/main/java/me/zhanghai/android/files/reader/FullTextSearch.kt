@@ -25,6 +25,22 @@ object FullTextSearch {
     /** 把空白折叠为单空格并限长，供片段展示（纯内存，不落盘）。 */
     fun normalizeWhitespace(text: String): String = text.replace(Regex("\\s+"), " ").trim()
 
+    // 第537批：全文搜索命中行读屏纯逻辑——行内章节名单行省略、片段两行省略且已含关键词长串，读屏只剩可见尾；
+    // 此口径读屏拼「章节名（完整），片段（完整）」，视觉省略不变（与 520/531/534 行读屏同分工）。
+    fun hitRowContentDescription537(hit: Hit): String {
+        val title537 = hit.chapterTitle.trim()
+        val snippet537 = hit.snippet.trim()
+        return when {
+            title537.isEmpty() && snippet537.isEmpty() -> ""
+            title537.isEmpty() -> snippet537
+            snippet537.isEmpty() -> title537
+            else -> title537 + "，" + snippet537
+        }
+    }
+    // 第537批：计数行读屏纯逻辑——视觉「找到 N 项（已达上限…）」单行长串，读屏经行文本只剩可见部分；
+    // 此口径读屏回同一整句（计数与上限同源），视觉行不变。空命中分支不走此行（回无命中句）。
+    fun hitCountLine537(hitCount: Int, truncated: Boolean): String =
+        "找到 " + hitCount.coerceAtLeast(0) + " 项" + if (truncated) "（已达上限 " + MAX_RESULTS + " 条，仅显示前 " + MAX_RESULTS + " 条）" else ""
     /** 把原文字符偏移映射到折叠空白后的文本偏移：原文中 offset 之前每段连续空白只算 1 个空格
      *  （与 normalizeWhitespace 的 \s+ 折叠口径一致），避免长空白段（空行/缩进）让偏移越界或错位。 */
     fun flatOffsetOf(text: String, offset: Int): Int {
