@@ -7479,3 +7479,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 根因（测试前提错误，非生产 bug）：用 graphify query/explain 定位 ensureVaultArchive/encryptedVaultArchive/CleanupZipMangaBook 后通读确认——打开保险箱 ZIP 时先把归档加密落 varc_<gen>_<hash>/archive.zip.enc 长期缓存，再由 encryptedVaultArchive 解密到同目录 decrypted_*.tmp 明文临时供 ZipFile 读取（关书即删除清零，livePlainTemps 登记防 prune 误删在用文件）。本批夹具的标记串是 ZIP 条目内首个写入的明文，ZipOutputStream 默认 DEFLATE 压缩后标记字节不在临时文件字节流中，按标记子串全树扫必然为空（CI 报 plainHitsBeforeLock=[]），与「有没有明文落盘」无关；且加密缓存本就不含标记明文，恰是「保险箱不落明文」的既定设计，不应为凑断言去改生产落明文。
 修法：仅改该用例的打开后/锁定后断言口径——打开期间断言加密缓存（*.enc）存在且非空、decrypted_*.tmp 临时明文在册、缓存根无标记明文子串；关书后 lock() 轮询断言旧代次 *.enc 与 decrypted_* 临时明文均清除且无标记残留；重解锁导出逐字节一致断言不变。未改生产代码。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## CI #697 修复：471 批补组合根 VaultCacheHooks 安装（未升版，仍 1.10.358 / 513）
+
+判定（设计应清、非保留）：用 graphify query/explain 定位 clearVaultCache/newVaultGeneration 后通读确认——既定设计是锁定时同步递增 MangaBooks 代次、后台线程删除代次小于新代次的全部 varc_*/x_v_* 缓存目录（含 archive.zip.enc 加密缓存整目录），依据：VaultManager.lockLocked 注释「由组合根注册的缓存处理器同步清内存并递增代次，再在后台线程清理旧代次磁盘缓存」、AppInitializers.onBeforeLock「同步步骤清缩略图并推进代次，后台步骤只清理小于新代次的旧缓存」、MangaBooks.clearVaultCache 注释「清理保险箱内容的全部磁盘缓存（上锁时调用，避免明文解包副本在锁后残留）」，目录判定按 varc_<gen>_/x_v_<gen>_ 前缀与下划线前代次数字解析，archive.zip.enc 正在 varc_ 目录内属清理范围。CI #697 残留 archive.zip.enc 的根因是测试前置缺失：组合根的 VaultCacheHooks.install 对象只在 AppInitializers.initializeVault() 安装，单测此前补了 ContentStores.vault 与 VaultMetadataCiphers.cipher 两桥、漏了第三项钩子安装，lock() 的 onBeforeLock 恒为 null，后台清理从未触发；关书顺序（先 close 删临时明文再 lock）与轮询等待均无问题，生产无真 bug。
+修法：仅在测试 resetVaultState() 内按组合根同口径补 VaultCacheHooks.install（onBeforeLock 同步递增代次并返回后台清理 lambda，回调语义与 AppInitializers 一致，其他回调空实现），加注释说明；既有「lock 后无 .enc/临时明文/标记明文」断言口径不变，不删断言、不改恒真。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
