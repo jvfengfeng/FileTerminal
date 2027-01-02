@@ -38,10 +38,12 @@ class StorageListAdapter(
         binding.root.setOnClickListener { listener.editStorage(storage) }
         binding.iconImage.setImageResource(storage.iconRes)
         binding.nameText.isActivated = storage.isVisible
-        val displayName = storage.getName(binding.nameText.context)
+        val rawName = storage.getName(binding.nameText.context)
+        // 第515批：隐藏行名称直报（已隐藏）后缀（纯逻辑见 StorageAccessRules.storageRowName515），与书签失效行同分工，颜色淡化不变
+        val displayName = StorageAccessRules.storageRowName515(rawName, storage.isVisible)
         binding.nameText.text = displayName
         // 第255批名称与描述去重加第439批长址中段省略（纯逻辑见 StorageAccessRules.storageRowDescription439）
-        val rowDescription = StorageAccessRules.storageRowDescription439(displayName, storage.description)
+        val rowDescription = StorageAccessRules.storageRowDescription439(rawName, storage.description)
         binding.descriptionText.text = rowDescription
         binding.descriptionText.visibility = if (rowDescription.isEmpty()) View.GONE else View.VISIBLE
     }

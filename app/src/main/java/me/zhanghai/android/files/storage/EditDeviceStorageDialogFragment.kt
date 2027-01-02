@@ -39,7 +39,8 @@ class EditDeviceStorageDialogFragment : AppCompatDialogFragment() {
                         deviceStorage.getName(binding.nameEdit.context)
                     )
                 }
-                binding.pathText.setText(deviceStorage.linuxPath)
+                // 第515批：长路径中段省略保首尾便于核对所选卷（纯逻辑见 StorageAccessRules.storageEditPathText515，与 343 同界）
+                binding.pathText.setText(StorageAccessRules.storageEditPathText515(deviceStorage.linuxPath))
                 setView(binding.root)
             }
             .setPositiveButton(android.R.string.ok) { _, _ -> save() }

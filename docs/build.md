@@ -8287,3 +8287,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：多格式创建弹窗后缀位（441 文本监听）、密码不支持置灰与二次确认（409）、纯后缀空名拦截（405）不变；冲突弹窗标题名截断（276）、父目录截断（391）、源与目标行名加角色（407）、副行时间类型大小（428）、全部勾选钮回显（438）均已同源收口，本批不重复；类型单选三档深浅色走 RadioButton 主题色，7z 档在 API<24 才隐藏（values/integers 资源分档）。保险箱静态一致性：创建与解压走本地 FileJobService 链，保险箱内打开归档走既有解密通道，本批不新增网络权限、保险箱不落明文，不触 VaultManager 会话与缓存清理。
 
 约束遵守：未改归档格式/密码/冲突判定逻辑与落盘原子性；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，数据向后兼容。新增 BmeBatch514CreateExtractDialogUiTest 手工核算断言。
+
+## 第515批（1.10.402 / 557）：存储空间与根目录选择界面 UI 复查修复
+
+图谱定位：graphify query 'storage space navigation drawer root directory list device storage path'（753 节点）+ query 'storage usage bar free space total size device root entry icon name'（638 节点）+ explain NavigationItems（42 连接，含 StorageVolumeRules 导入与各条目类）+ explain EditDeviceStorageDialogFragment（10 连接）+ query 'storage list item visible hidden name activated dimmed description drag handle'（398 节点），定位 NavigationItems（存储区与卷根条目、342 容量副行、248 同卷去重、439 选中态）、StorageListAdapter/StorageListFragment 存储列表、EditDeviceStorageDialogFragment 与 EditDocumentTreeDialogFragment 编辑弹窗，再回源码核对 navigation_item.xml、storage_item.xml 与 @color/storage_name 隐藏态变色、storage_item 描述去重（255/439）与三语资源。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（存储列表为本地偏好，保险箱不经存储行）未触其安全逻辑。
+
+问题清单与修法：
+1. 存储列表隐藏行仅靠淡色分辨（StorageListAdapter）：隐藏存储名行此前仅靠 @color/storage_name 次要色淡化（isActivated=false）与可见行区分，图标与描述行同貌，扫读分不出哪行被隐藏；长名直填交布局尾截丢尾段，与书签失效行（343 已直报（已失效）后缀）分工不一致。修法：新增 StorageAccessRules.storageRowName515（隐藏时名称后追加（已隐藏）且整串上限 28 字名与后缀同框、可见长名尾截 28 字、空回空串），行名称走该口径，activated 变色保留；描述去重改用原始名比对（storageRowDescription439 入参 rawName），避免隐藏后缀与描述全路径双显。
+2. 编辑存储弹窗路径与 URI 全量直填（EditDeviceStorageDialogFragment.pathText、EditDocumentTreeDialogFragment.uriText/pathText）：长 linuxPath 与 SAF URI 此前全量填只读输入框，长串首段占满框宽、卷尾段与授权尾段不可见难以核对所选目录；书签编辑弹窗已有 343 中段省略 64 字口径而存储编辑没有。修法：新增 StorageAccessRules.storageEditPathText515 与 343 同源委托（64 字内原样、超限中段省略共 64 字保首尾），设备存储 pathText 与文档树 uriText/pathText 三处接线；实际路径字段、保存与移除授权逻辑不变，仅展示层收口。
+
+核查合格未改动：抽屉卷根选中态（439 段边界）、容量副行钳制与总量未知隐藏（342）、同卷入口去重（248）、存储描述去重与中段省略（255/439）、书签与标准目录标题口径（248/336/342/343/440）均已同源收口，本批不重复；深浅色走 Material 语义色与 @color/storage_name 选择器，抽屉图标 tint 走 NavigationView 主题色，存储列表图标走 colorControlNormal。保险箱静态一致性：存储列表与抽屉为本地导航偏好，保险箱浏览走 VaultActivity 自有列表且 FLAG_SECURE + 会话计数，锁定后本批文案均不可见；不新增网络权限，不触授权持久化与卷列表口径。
+
+约束遵守：未改 STORAGES 持久化、卷去重身份、授权释放（227）与显隐开关语义；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch515StorageRootUiTest 手工核算断言。

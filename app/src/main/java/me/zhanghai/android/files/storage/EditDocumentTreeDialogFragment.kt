@@ -42,10 +42,11 @@ class EditDocumentTreeDialogFragment : AppCompatDialogFragment() {
                         documentTree.getName(binding.nameEdit.context)
                     )
                 }
-                binding.uriText.setText(documentTree.uri.value.toString())
+                // 第515批：长 URI 中段省略保首尾（与 343 同界，纯逻辑见 StorageAccessRules.storageEditPathText515），完整 URI 仍在存储描述与授权中
+                binding.uriText.setText(StorageAccessRules.storageEditPathText515(documentTree.uri.value.toString()))
                 val linuxPath = documentTree.linuxPath
                 binding.pathLayout.isVisible = linuxPath != null
-                binding.pathText.setText(linuxPath)
+                binding.pathText.setText(StorageAccessRules.storageEditPathText515(linuxPath))
                 setView(binding.root)
             }
             .setPositiveButton(android.R.string.ok) { _, _ -> save() }

@@ -121,6 +121,28 @@ object StorageAccessRules {
         return desc439.substring(0, head439) + '…' + desc439.substring(desc439.length - tail439)
     }
 
+    // 第515批：存储列表行名称展示纯逻辑——隐藏(storage.isVisible=false)仅靠 @color/storage_name
+    // 次要色淡化与可见行分辨（扫读看不出哪行被隐藏），且长名直填交布局尾截丢尾段；
+    // 此口径隐藏时名称后追加（已隐藏）直报且整串上限 28 字（名与后缀同框，后缀恒完整），
+    // 与书签失效名行（343）同分工；可见时短名原样、超 28 字尾截加省略号。
+    fun storageRowName515(name: String?, isVisible: Boolean): String {
+        val raw = name?.trim().orEmpty()
+        if (isVisible) {
+            if (raw.length <= 28) return raw
+            return raw.take(27) + '…'
+        }
+        val suffix = "（已隐藏）"
+        val budget = 28 - suffix.length
+        val head = if (raw.length <= budget) raw else raw.take(budget - 1) + '…'
+        return head + suffix
+    }
+
+    // 第515批：编辑存储弹窗路径/URI 展示纯逻辑——设备存储 linuxPath 与文档树 URI 此前全量直填
+    // 只读输入框，长 URI/路径首段占满框宽、卷尾段与授权尾段不可见难以核对所选目录，
+    // 且与书签编辑弹窗（343 editPathText343 中段省略 64 字）分工不一致；
+    // 此口径与 343 同界委托（64 字内原样 trim 后，超限中段省略共 64 字保首尾），实际路径字段不变。
+    fun storageEditPathText515(pathText: String?): String =
+        me.zhanghai.android.files.navigation.BookmarkEntryRules.editPathText343(pathText)
     fun isPartialMedia(grantedCount: Int, totalKnownCount: Int): Boolean {
         val granted = grantedCount.coerceAtLeast(0)
         val total = totalKnownCount.coerceAtLeast(0)
