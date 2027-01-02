@@ -276,11 +276,12 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
     // PDF 书签导出：文本由 PdfBookmarkExport 生成（保险箱 PDF 只页码、不含文件名），经系统选择器写到用户自选 .txt
     val pdfBookmarkExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val pending = PdfBookmarkExport.format(key, name, MediaLibrary.pdfBookmarksOf(key))
+        val pendingBookmarks548 = MediaLibrary.pdfBookmarksOf(key)
+        val pending = PdfBookmarkExport.format(key, name, pendingBookmarks548)
         scope.launch(Dispatchers.IO) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(pending.toByteArray(Charsets.UTF_8)) } ?: throw java.io.IOException("无法打开输出")
-                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, "书签已导出", android.widget.Toast.LENGTH_SHORT).show() }
+                withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, PdfBookmarkExport.successMessage548(pendingBookmarks548.size), android.widget.Toast.LENGTH_SHORT).show() }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, ErrorMessageRules.describeFailure("导出书签", null, e), android.widget.Toast.LENGTH_SHORT).show() }
             }
@@ -850,7 +851,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                     }
                 }, confirmButton = {
                     Row {
-                        if (list.isNotEmpty()) TextButton(onClick = { pdfBookmarkExportLauncher.launch("PDF书签导出.txt") }) { Text(if (key.startsWith("v:")) "导出（仅页码）" else "导出书签文本") }
+                        if (list.isNotEmpty()) TextButton(onClick = { pdfBookmarkExportLauncher.launch(PdfBookmarkExport.defaultFileName548(key, name)) }, modifier = Modifier.semantics { contentDescription = PdfBookmarkExport.exportButtonContentDescription548(key, list.size) }) { Text(if (key.startsWith("v:")) "导出（仅页码）" else "导出书签文本") }
                         TextButton(onClick = { showPdfBookmarks = false }) { Text("关闭") }
                     }
                 })

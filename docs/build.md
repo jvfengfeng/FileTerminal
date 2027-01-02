@@ -8673,3 +8673,12 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 目录头全书统计行单行省略尾段折外（目录弹窗头 Text）：头行拼「全书约 N 字 · 预计 … · 剩余 … · 本章预计 …」单行 maxLines=1 省略，本章预计尾段常被截到折外，TextView 无整句读屏时只听总字数。修法：新增 ChapterProgress.tocHeaderContentDescription547（头行全文 trim 同源整句），拼装先存 tocHeaderLine547 变量供视觉与读屏同源，头行接 contentDescription；视觉单行省略、ReadingTimeEstimate 估算拼装不变。
 
 核查合格未改动：520 目录打开落点（tocVisibleScrollTarget520）与行读屏（tocRowContentDescription520）、537 全文命中行/计数行读屏、499 全角归一过滤、436 全文无命中视觉截断、364 高亮/384 一基序号、429 空标题回退均不变（547 为其上层空态/头行拼装）。保险箱联动：小说目录/全文搜索对保险箱内书籍走同一内存解析面，本批只补空态回显与读屏整句，不落盘、不改关键词归一与命中逻辑，锁定后弹窗不展示。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch547NovelTocSearchUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+## 第548批（1.10.435 / 590）：PDF书签导出界面复查修复
+
+图谱定位：graphify query 'pdf bookmark export bookmarks pages outline export file'（278 节点）+ explain PdfBookmarkExport（5 连接）/ BookmarkExport（6 连接），定位导出面（PdfBookmarkExport format/lineOf 脱敏口径、PdfReaderActivity 书签弹窗导出钮约 L854 与 CreateDocument 写盘约 L277），再回源码核对小说同类导出的 EntryNotes.normalizeExportFileName 与 ChapterCatalogExport.defaultFileName、531 书签落点/行读屏、77/22 导出格式断言。只修 2 个扎实问题，不与近批次 462/531 重复。
+
+问题清单与修法：
+1. 导出建议文件名本地/保险箱同名不可分辨（PdfReaderActivity 书签弹窗导出钮 launch 参数）：此前恒传固定名「PDF书签导出.txt」，多本书导出的书签清单在系统选择器里同名、改名前看不出归属哪本书；本地 format 首行却含真实文件名，两处不一致。修法：新增 PdfBookmarkExport.defaultFileName548——本地走 EntryNotes.normalizeExportFileName（斜杠/控制符/空白折叠、60 字上限）拼「<去.pdf书名>_PDF书签导出.txt」（空名回退固定名不双拼），保险箱恒回「保险箱PDF书签导出.txt」绝不带真实文件名/路径（与 format 首行脱敏同口径）；导出钮改传该值。
+2. 导出钮与成功提示无作用域/计数对账（导出钮文与 Toast「书签已导出」）：钮文短句「导出书签文本/导出（仅页码）」读屏只听动作、不知含不含文件名与共几项；裸成功句不报项数，选错文件时无从对账。修法：新增 exportButtonContentDescription548（本地「导出书签文本，含文件名和页码，共 N 项」、保险箱「导出书签，仅页码不含文件名，共 N 项」，负钳零）接钮 semantics，计数以当前列表 size 传入与 format 首行「共 N 项」同源；新增 successMessage548（「书签已导出，共 N 项」，负钳零），成功 Toast 改报实际写入清单的项数（写入前先取 pendingBookmarks548 同源）。视觉钮文与 format 正文不变。
+
+核查合格未改动：77/22 PdfBookmarkExport.format 首行（本地含名/保险箱通用标题/空名未命名）与 lineOf 页码口径不变；531 书签弹窗落点与行读屏、462 删/注钮读屏与时间行不变；209 normalizeExportFileName 既有口径仅复用不改。保险箱静态联动：保险箱 PDF 导出建议名与清单正文均不含文件名/标题明文、不落盘（仍经系统选择器写用户自选 .txt）；本批只补命名与读屏/提示，不改写盘流程与失败提示（ErrorMessageRules.describeFailure 不变）。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch548PdfBookmarkExportUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
