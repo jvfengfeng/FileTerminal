@@ -7680,3 +7680,23 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 锁定态恢复守卫：锁定时 validate+apply 按生产语义成功、保持锁定，purgeOrphanVaultKeys 返回 0 不删，恢复密文与备份逐字节一致。
 
 仍未覆盖及原因：Robolectric 对 applyBackupImport 的 renameTo 目录替换存在影子语义差异（第468/470批已确立，恢复后完整 unlock 可能假阴），故恢复后标题回填以「恢复头部 MK + library.json titleEnc 解密」等价证据覆盖，不写假断言；十分钟实机/模拟器层完整 unlock+export 仍按该口径复验；内部 renameTo/newDir 失败时 restoreSavedSession 的补断言需磁盘故障注入，Robolectric 沙箱不可靠触发，以结构性落点（restoreSavedSession 位于所有失败返回前、wasUnlocked、成功清零）与校验失败实质路径间接锁死；自动封面缩略图内存缓存失效走 onVaultNodeDeleted 既有路径本批不重复断言。改动范围：VaultManager.applyBackupImport 会话快照/恢复/清零、上述单测、版本递增至 1.10.369（524）与本记录；不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容（备份/library.json 格式不变）；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第483批 保险箱批量导入取消/中断一致性复查（1.10.370 / 525）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「VaultManager ingest ingestMany cancelIngest ingestRunning import」、explain ingest/cancelIngest 命中 VaultManager.kt（IngestProgress/IngestResult）、VaultActivity.kt 导入进度与取消调用方、VaultIndex/VaultNode；再通读 ingest 全文（统计预检、逐项加密锁外、提交短暂持锁 saveIndexLocked、原件提交后删除、finally 收口）、importRecursive/scanTotalBytes/IngestTracker、cancelIngest/lock/changePasscode/exportEncryptedBackup/applyBackupImport 的 ingestRunning 守卫、VaultImportCheck 预检与 summarize/pendingAfterCancel 界面口径、既有 BmeBatch476 同名/失败半程测试。
+
+排查清单（现状与证据）：
+1. 中途取消：cancelIngest 仅置标志；scanTotalBytes 取消返 null 整批未开始；逐项循环 cancel 时当前项 importRecursive 在块边界抛 IngestCancelledException → batch.blobs 全删、cancelled=true break，已提交项保留（每项提交落盘后才删源）。与界面「已取消，剩余条目未处理」+ pendingAfterCancel(total-imported-failed) 口径一致。无半成品节点：提交前节点只在 batch 内存列表，saveIndexLocked 失败时逆序 removeSingle 回滚内存节点，该项 blob 删、failed 上报并 continue。
+2. 单文件失败：importRecursive/open 失败 → 清理已写 blob、failed 记「加密失败：…」continue，其余项继续；源仅提交成功后 deleteRecursively，失败/取消项源保留字节不变。空文件：生产 ingest 本身不跳过空文件（界面 VaultImportCheck 预检跳过），直调入口导入为 0 字节节点且 blob 存在（0 块密文文件），以显式断言锁死不静默。
+3. 进行中守卫：ingestRunning 覆盖备份导出（exportEncryptedBackup 拒「正在导入文件」）、备份恢复（applyBackupImport 拒「正在导入文件，无法导入备份」）、重复 ingest 拒、lock() 置 cancel+lockAfterIngest 在 finally 统一上锁不中途清主密钥、自动上锁计时由 shouldScheduleLock 排除导入中。改密 changePasscode 无 ingestRunning 显式守卫：其只重包裹同一主密钥（内存 masterKey 不变、会话保持）、与 ingest 的 MK 加密并发安全（仅头部原子写一次），不构成一致性 bug，本批以「进行中备份守卫 + lock 收口」锁死，不扩大改动。
+4. 同名冲突：提交阶段 idx.uniqueName(null, desired) 兜底自动编号「 (1)」，不覆盖；预检 AUTO_RENAME 的 renamedNames 仍尊重并过兜底（第476批已验，本批变体复核内容各自一致）。导入目标恒为根（parentId=null），无「导入到回收站/不存在父目录」入口面；目录树子项同名按树内原名保留、根名编号（既有语义）。
+结论：未发现真 bug（索引/blob/源删除三者口径一致、无孤儿 blob 残留——提交失败/取消均删 batch.blobs，unlock 时 cleanupOrphanBlobsLocked 再兜底），本批只补测试锁死，不改生产。
+
+新增单测 BmeBatch483IngestCancelConsistencyTest（Robolectric sdk 34，全程生产入口；组合根注入按 AppInitializers 同口径；新节点只用 id 差集；裸空集显式类型；字节导入前留存内存、导出 SHA 对账；样本本地临时目录真实落盘；取消用后台线程跑 ingest + 主线程轮询 progress 后调用生产入口 cancelIngest()/lock() 真触发）：
+1. 批量中途取消：6 项 × 700KB 后台导入，progress 出现即 cancelIngest；结果 cancelled 或竞态完成均显式断言，imported 等于节点数，已提交项导出逐字节一致且源已删，未提交项源保留字节不变，索引/blob 无孤儿（节点 blob 必存在、盘上 blob 集恰为节点集），progress 清零、仍解锁，pendingAfterCancel 算术一致。
+2. 单项失败不牵连：缺失源置于批中，failed 恰 1 且点名缺失项，其余文件与含子文件目录共 3 项成功、源删除口径与节点/导出一致，索引/blob 一致。
+3. 空文件：直调 ingest 导入 0 字节节点、blob 存在、导出空字节一致（或显式失败时源保留），二选一显式断言不静默。
+4. 进行中守卫：大文件后台导入中，备份导出与备份恢复均被 ingestRunning 明确拒绝（文案逐字断言），lock() 请求后 finally 收口上锁、种子节点完好、解锁恢复正常且后续导入可用；大文件节点存在性与源删除互一致（竞态两分支均可证伪断言）。
+5. 同名不覆盖：同名二次导入自动编号「 dup483 (1).txt」，两节点 id/blob 独立、各自导出逐字节一致。
+
+仍未覆盖及原因：块中途精确取消点依赖文件大小与调度，作为竞态处理（取消或已完成二分支均断言不变量核心）；saveIndexLocked 写失败回滚内存节点在 Robolectric 沙箱难可靠触发，以取消/失败项 blob 清理与索引/blob 一致性间接锁死；原件 deleteRecursively 失败（已加密未计 imported 的提示路径）需只读目录故障注入不可靠触发，未构造；符号链接条目由预检与 importRecursive 双拒（IOException 明文上报），Robolectric lstat 语义不稳未作门，以缺失源失败等价路径覆盖同类失败上报。改动范围：上述单测、版本递增至 1.10.370（525）与本记录；生产零改动。不新增设置/网络权限，暗码下限 6 位与节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
