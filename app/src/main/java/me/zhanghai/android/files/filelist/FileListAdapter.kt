@@ -393,7 +393,9 @@ class FileListAdapter(
             val size419 = attributes.fileSize.formatHumanReadable(descContext419)
             val sep419 = descContext419.getString(R.string.file_item_description_separator)
             val desc419 = FileItemDescription.gridDescription419(isDirectory, path.isArchivePath, attributes.isEncrypted(), lastMod419, size419, sep419)
-            if (desc419.isEmpty()) null else desc419
+            // 第502批：搜索结果（跨目录命中）副行前置所属目录——同名不同目录可分辨（长路径保尾截断、根目录直属不带前缀）；非搜索浏览目录为空串与旧口径一致
+            val searchedDesc502 = if (isSearching) SearchFilter.searchResultDescription502(path.parent?.toString(), desc419, sep419) else desc419
+            if (searchedDesc502.isEmpty()) null else searchedDesc502
         }
         holder.typeBadgeImage?.apply {
             val isVideo419 = file.mimeType.isVideo

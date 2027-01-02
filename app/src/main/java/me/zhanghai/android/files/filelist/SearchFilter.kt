@@ -195,6 +195,35 @@ object SearchFilter {
 
     fun searchedEmptyShouldClearSubtitle(isSearching: Boolean, shownCount: Int, isSuccess: Boolean): Boolean = isSearching && shownCount <= 0 && isSuccess
 
+    // 第502批：搜索控件三态呈现纯逻辑——展开搜索框时工具栏副标题区与搜索框同屏，计数行藏起只留搜索框
+    // （shouldShowSubtitleWhileSearching 口径接线：展开恒藏、收起且搜索中保留），与第261批同源，补齐接线后展开态不再双显。
+    fun shouldShowSearchSubtitle502(searchExpanded: Boolean, isSearching: Boolean): Boolean = isSearching && !searchExpanded
+
+    // 第502批：去抖改词防旧结果残留纯逻辑——改词为纯空格/空时须 stopSearching 的谓词；
+    // 去抖回调见空白直接 return 会留上一个关键词的搜索结果与计数冒充新（空）词结果。
+    fun blankQueryShouldStopSearching502(isSearching: Boolean, queryIsBlank: Boolean): Boolean = isSearching && queryIsBlank
+
+    // 第502批：搜索结果行所属目录纯逻辑——结果名行只显文件名、副行前置所属目录帮助分辨同名不同目录。
+    // 父路径为空/null/根路径回空串（根目录直属结果不带目录前缀）；非空父路径超 40 字保尾截断（…加尾 39 字）防长路径撑行；短路径原样。
+    fun parentPathLine502(parentPath: String?): String {
+        val raw = parentPath?.trim().orEmpty()
+        if (raw.isEmpty() || raw == "/") return ""
+        val cleaned = raw.trimEnd('/')
+        if (cleaned.isEmpty()) return ""
+        if (cleaned.length <= 40) return cleaned
+        return "…" + cleaned.substring(cleaned.length - 39)
+    }
+
+    // 第502批：搜索结果副行拼接纯逻辑——目录前缀与既有时间/大小段用分隔符连接，空段过滤（根目录结果只有时间大小、加密目录只有目录与加密标记），不留悬空分隔符。
+    fun searchResultDescription502(parentPath: String?, baseDescription: String?, separator: String): String {
+        val parent = parentPathLine502(parentPath)
+        val base = baseDescription?.trim().orEmpty()
+        val parts = ArrayList<String>()
+        if (parent.isNotEmpty()) parts.add(parent)
+        if (base.isNotEmpty()) parts.add(base)
+        return parts.joinToString(separator)
+    }
+
     /** 清空筛选结果：永远回到空筛选。 */
     fun cleared(): Filter = Filter()
     /** 第283批：搜索结果按路径去重纯逻辑——保留首次顺序，路径比较区分大小写（与文件系统路径口径一致），空路径丢弃。供遍历回调多次发出同路径（符号链接别名、进度重发）时去重，避免列表重复行与计数虚高。 */

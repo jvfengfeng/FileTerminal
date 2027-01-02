@@ -8130,3 +8130,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 4. 节流倒计时刷新误清输入框：VaultRoot 每秒改 error 触发 UnlockScreen LaunchedEffect(error) 清空 passcode，用户在节流期预输下一轮暗码每秒被清。修法：新增 shouldClearPasscodeOnError501——上次错误非空且仍处节流判为 tick 刷新不清框，真实失败结算才清框。
 
 核查合格未改动：锁定态门控（VaultRoot 只渲染 UnlockScreen 不渲染浏览内容，锁定时不显示标题/路径明文）、错误行省略 40 字两行上限与节流次要色/错误 error 色区分（深浅色走 Material 主题色，合格）、剩余自由次数追加（appendFreeAttempts386）与节流单句口径、自动上锁档位摘要 autoLockSummary420、设置暗码屏六位下限与长度提示单一口径、VaultAutoLock.shouldScheduleLock 代次口径。新增纯逻辑单测 BmeBatch501UnlockUiConsistencyTest（手工核算）。只在 BME 改，不动落盘格式与数据，向后兼容；不新增网络权限/字号间距设置，暗码六位与节流保留。
+## 第502批（1.10.389 / 544）：文件列表搜索界面与搜索结果 UI 复查修复
+
+图谱定位：graphify query 'FileList search ... SearchUi'（1072 节点）+ explain FileListFragment + query 'search state searching no results empty count filter keyword'（263 节点），定位 SearchFilter/SearchState/SearchFileListLiveData/FixQueryChangeSearchView/FileListFragment/FileListAdapter，再回源码逐项核对。
+
+问题清单与修法：
+1. 展开搜索时副标题计数双显：SearchFilter.shouldShowSubtitleWhileSearching 已有纯逻辑（第261批）但接线处从未调用，展开态工具栏副标题仍显计数行与搜索框同屏重复。修法：新增 shouldShowSearchSubtitle502 接线到 onFileListChanged/onSearchFilterChanged/onSearchViewExpandedChanged——展开恒藏、收起且搜索中恢复。
+2. 改词为空旧结果残留冒充：去抖回调见纯空格直接 return，上一关键词的搜索结果与计数继续展示。修法：新增 blankQueryShouldStopSearching502，去抖见空白且搜索中调 stopSearching 清结果与计数。
+3. 搜索结果同名不可分辨：结果行只显文件名与时间大小，同名不同目录无法区分。修法：新增 parentPathLine502/searchResultDescription502，搜索态副行前置所属目录（根目录直属不带前缀、超 40 字保尾 …加尾 39 字）；非搜索浏览口径不变。
+
+核查合格未改动：搜索三态（Loading/Success/Failure 进度圈、SwipeRefresh、错误区互斥显隐）、结果计数钳制（clampShown/countLine/subtitleLine 第239/283批）、快速改词代次守卫（SearchFileListLiveData 第214批 generation 与第283批路径去重）、空状态三类文案（117/306/349批）、搜索词归一与清框（SearchKeywordGuard）、保险箱搜索锁定清词与不渲染（clearedOnLock、锁定时结果不可见）。新增 BmeBatch502FileSearchUiTest 手工核算。只在 BME 改，不落盘新格式，向后兼容；不新增网络权限/字号间距设置，暗码六位与节流保留。
