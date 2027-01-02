@@ -1493,8 +1493,8 @@ private fun VaultBrowserScreen(
                                     }
                                     trashSeq++; scope.launch { snackbarHostState.showSnackbar("已恢复") } }
                                 else scope.launch { snackbarHostState.showSnackbar("恢复失败，请检查存储空间") }
-                            }) { Text("恢复") }
-                            TextButton(onClick = { purgeTrashNode = node }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
+                            }, modifier = Modifier.semantics { contentDescription = VaultTrash.restoreButtonContentDescription550(node.name) }) { Text("恢复") }
+                            TextButton(onClick = { purgeTrashNode = node }, modifier = Modifier.semantics { contentDescription = VaultTrash.purgeButtonContentDescription550(node.name) }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                     }
@@ -1508,7 +1508,7 @@ private fun VaultBrowserScreen(
         AlertDialog(
             onDismissRequest = { purgeTrashNode = null },
             title = { Text("彻底删除") },
-            text = { Text("确定彻底删除“" + DialogText.confirmNameText337(node.name) + "”吗？此操作不可恢复。") },
+            text = { Text("确定彻底删除“" + DialogText.confirmNameText337(node.name) + "”吗？此操作不可恢复。", modifier = Modifier.semantics { contentDescription = VaultTrash.purgeConfirmContentDescription550(node.name) }) },
             confirmButton = {
                 TextButton(onClick = {
                     purgeTrashNode = null

@@ -97,6 +97,24 @@ object VaultTrash {
         if (list.isEmpty()) return -1
         return list.indexOfFirst { needsCleanupHighlight505(it.trashedAt, nowMs) }
     }
+    // 第550批：回收站行内钮读屏辨识纯逻辑——行内「恢复/彻底删除」两钮同文，读屏逐行只听动作无法定位对象条目，
+    // 且相邻同名异路径条目仅靠行读屏(539)切换焦点后仍分不清钮属哪一条；此口径各回「恢复<完整原名> / 彻底删除<完整原名>」
+    // （名 trim、空名回「未命名条目」与 parentLabel 空名口径同源，均不截断与 539 整名同源），供两钮 contentDescription 消费。
+    fun restoreButtonContentDescription550(name: String?): String =
+        "恢复" + lineName550(name) + "，将移回原目录"
+
+    fun purgeButtonContentDescription550(name: String?): String =
+        "彻底删除" + lineName550(name) + "，不可恢复"
+
+    private fun lineName550(name: String?): String =
+        """ + name?.trim()?.ifEmpty { "未命名条目" }.orEmpty().ifEmpty { "未命名条目" } + """
+
+    // 第550批：单条彻底删除确认正文读屏纯逻辑——视觉正文经 confirmNameText337 保尾截断(28 字)长名只剩截断形，
+    // 读屏只听截断名无法确认将删哪一条；此口径回「确定彻底删除“<完整原名>”吗？此操作不可恢复。」同源整句
+    // （名仅 trim 不截断、空名回未命名条目），呼应 337「完整名在列表行可查」分工，视觉截断不变。
+    fun purgeConfirmContentDescription550(name: String?): String =
+        "确定彻底删除“" + name?.trim()?.ifEmpty { "未命名条目" }.orEmpty().ifEmpty { "未命名条目" } + "”吗？此操作不可恢复。"
+
     fun isTrashTopLevel(node: VaultNode): Boolean = node.parentId == TRASH_ROOT_ID
 
     // 第457批：回收站行状态是否用 error 色——复用本地 TrashRules 第392批口径：真过期且时间已知才染 error，
