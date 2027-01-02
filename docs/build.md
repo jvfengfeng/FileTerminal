@@ -8634,3 +8634,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 弹窗标题内联拼串无整句读屏（选集/连播队列标题）：标题「选集（N）/连播队列（N）」为界面层内联拼串且无整句读屏，只读标题时计数需单独扫列表尾。修法：新增 queueTitle543（种类+「（N）」，负钳零），两弹窗标题改走该函数拼串且 semantics contentDescription 同句；视觉标题不变。
 
 核查合格未改动：522 打开落点（queueScrollTarget522 两面已接）不变；519 选集字号步进读屏与端点禁用不变；376 行底高亮三通道、402 播放/暂停标记与状态、447 时长纯函数与模式菜单、459 行读屏名均不变（543 为其上层拼装，空时长回本体）。保险箱联动：播放器打开保险箱视频时行名仅内存传入读屏标签，不落盘、不回写标题明文；锁定时上述弹窗不展示，时长段只读已加载时间轴元数据。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch543EpisodeQueueUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第544批（1.10.431 / 586）：保险箱备份恢复界面复查修复
+
+图谱定位：graphify query 'vault backup restore export import backup file'（27 节点）+ explain VaultBackupRules（35 连接），定位备份面（VaultBackupRules 清单/文案纯逻辑、VaultActivity 导入确认/导出确认/忙碌对话框/回滚副本删除确认），再回源码核对正文与忙碌行读屏。只修 2 个扎实问题，不与近批次 256/341/437/508 重复。
+
+问题清单与修法：
+1. 导入确认正文长文整句读屏缺口（VaultActivity 导入确认正文）：正文经 256 主体 + 437 时间行 + 508 大小行拼出且单行 5 行省略，尾行常被截到折外，TextView 无整句读屏时只听正文主体。修法：新增 VaultBackupRules.importConfirmBodyContentDescription544（与视觉拼接同源整句，437/508 守卫沿用），正文 contentDescription 承接同函数整句；视觉 5 行省略与失败/取消回显不变。源文件名变量 pendingImportName 实际为内部缓存副本名（backup-<nano>.zip），256 已决定正文不报源名故不展示，避免误导。
+2. 备份忙碌行整句读屏缺口（备份/批量忙碌对话框 Text(busy)）：忙碌行文案经 341 截尾后单行 2 行省略，长条目名被截到折外，TextView 无整句读屏时只听动词。修法：新增 backupBusyContentDescription544（busy 全文 trim 整句、空回空串），两处 busy Text 接 contentDescription 同源整句；进度条 fraction 与 382 清零不变。忙碌行仅含 b/<id>.bin 密文条目名，不含保险箱节点明文标题，不落盘。
+
+核查合格未改动：256 导入正文去重与成功提示、341 失败 120 字钳制与导出忙碌截尾、437 时间行守卫与三任务取消句与旧成功句、508 导出成功计数大小句与导入大小行与危险色判定（508 import 归危险；删除回滚副本仍走 437 判定同为危险）、164 同秒防覆盖与 382 进度清零均不变。保险箱静态联动：本批只补读屏整句，不改校验/导入/导出逻辑、不改密文落盘路径；导入确认拆除时待确认副本删除路径不变（221），FLAG_SECURE 与会话计数不变，锁定后上述弹窗不展示。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch544BackupRestoreUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

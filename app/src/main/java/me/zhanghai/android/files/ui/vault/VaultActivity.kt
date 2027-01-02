@@ -2075,7 +2075,7 @@ private fun VaultBrowserScreen(
             title = { Text("处理中") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(busy, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(busy, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = VaultBackupRules.backupBusyContentDescription544(busy) })
                     val frac = LoadFeedback.fraction(backupBusyDone, backupBusyTotal)
                     if (frac != null) {
                         LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(frac, "不确定进度") })
@@ -2099,10 +2099,11 @@ private fun VaultBrowserScreen(
             title = { Text("导入加密备份") },
             text = {
                 // 第256批：标题已报导入加密备份，正文不再重复校验通过与源名，只留覆盖与回滚说明
+                val importBody544 = manifest?.let { VaultBackupRules.importConfirmBodyContentDescription544(if (it.exportedAtMs > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs)) else "", it.files.size, it.files) } ?: VaultBackupRules.importConfirmBodyText()
                 Text(
-                    VaultBackupRules.importConfirmBodyText() +
-                        (manifest?.let { VaultBackupRules.importConfirmFooter437(if (it.exportedAtMs > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it.exportedAtMs)) else "", it.files.size) + VaultBackupRules.importConfirmSizeLine508(it.files) } ?: ""),
-                    maxLines = 5, overflow = TextOverflow.Ellipsis
+                    importBody544,
+                    maxLines = 5, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { contentDescription = VaultBackupRules.backupBusyContentDescription544(importBody544) }
                 )
             },
             confirmButton = {
@@ -2169,7 +2170,7 @@ private fun VaultBrowserScreen(
             title = { Text("处理中") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(busy, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(busy, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = VaultBackupRules.backupBusyContentDescription544(busy) })
                     val frac = LoadFeedback.fraction(batchBusyDone.toLong(), batchBusyTotal.toLong())
                     if (frac != null) {
                         LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().semantics { stateDescription = A11yLabels.progressStateLabel(frac, "不确定进度") })

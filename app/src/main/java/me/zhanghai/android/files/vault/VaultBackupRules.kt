@@ -231,6 +231,16 @@ object VaultBackupRules {
     // 第256批：保险箱备份导入确认正文纯逻辑。标题已报动作且正文首句再报校验通过，
     // 此口径正文只留覆盖与回滚说明（校验通过与源文件名仍由上方标题区口径承载时调用方拼装），
     // 返回正文主体，不拼导出时间文件数（该项在清单区另行展示）。
+    // 第544批：导入确认正文整句读屏纯逻辑——正文经 256 主体 + 437 时间行 + 508 大小行拼出且单行 5 行省略，
+    // 长备份名或大清单下尾行常被截到折外、TextView 无整句读屏时只听正文主体。此口径与视觉拼接同源整句
+    // （主体、437 尾行守卫沿用、508 空清单回空串同口径），供正文 contentDescription 承接，视觉 5 行省略不变。
+    fun importConfirmBodyContentDescription544(exportedTimeText: String?, fileCount: Int, files: List<EntryInfo>?): String =
+        importConfirmBodyText() + importConfirmFooter437(exportedTimeText, fileCount) + importConfirmSizeLine508(files)
+    // 第544批：备份忙碌行整句读屏纯逻辑——忙碌对话框当前行文案经 341 截尾后单行 2 行省略，
+    // 长清单条目名或批量条目名被截到折外、TextView 无整句读屏时只听动词。此口径回忙碌文案全文同源整句
+    // （空回空串由调用方不设读屏），供 busy Text 的 contentDescription 承接，视觉 2 行省略不变；
+    // 完整条目名仍只在进度回调内存、不落盘，且不含保险箱节点明文标题（备份条目为 b/<id>.bin 密文名）。
+    fun backupBusyContentDescription544(busyText: String?): String = busyText?.trim().orEmpty()
     fun importConfirmBodyText(): String = "导入将覆盖当前保险箱：现有保险箱数据会先自动另存为回滚副本，导入失败会自动恢复。成功后请使用该备份对应的暗码解锁。"
 
     // 第256批：保险箱备份导入完成提示纯逻辑。成功提示与回滚副本说明原同段拼接使Snackbar
