@@ -34,6 +34,18 @@ object FileListDisplayRules {
     }
 
 
+    // 第594批：展开态顶栏筛选钮回溢出口径纯逻辑——回 true 时调用方把筛选钮 isVisible 置 false 走溢出菜单（入口不删、展开态溢出仍可达），
+    // 收起态回 false 保持 586 收起常驻不回退；与排序钮展开互斥（261 只留搜索框不逐字同判）分工，调用方以本口径取显隐。
+    fun searchFilterOverflowWhenExpanded594(searchExpanded: Boolean): Boolean = searchExpanded
+
+    // 第594批：筛选钮溢出读屏纯逻辑——展开态经溢出入口打开时读屏须听筛选已启用或未启用，与 586 搜索框尾缀、424 行内已启用标记同源；
+    // 收起态顶栏常驻行标题已直报（424），本口径仅展开溢出用，调用方以本口径拼讲解名。
+    fun searchFilterOverflowContentDescription594(hasActiveFilter: Boolean, baseTitle: String?): String {
+        val base594 = baseTitle?.trim().orEmpty()
+        if (base594.isEmpty()) return "搜索筛选"
+        return if (hasActiveFilter) base594 + "，筛选已启用" else base594
+    }
+
     /** 隐藏文件名口径（与本地及文档提供方一致）：以点开头即隐藏，点与双点同属隐藏；空与未知不隐藏。 */
     fun isHiddenFileName(name: String?): Boolean = name != null && name.startsWith(".")
 

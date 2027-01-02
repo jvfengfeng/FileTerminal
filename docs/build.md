@@ -9077,3 +9077,12 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 全仓同类回扫：rg helperText 全仓 main 三处赋值——本处第45行（本批修，setter 两侧类型现均为 CharSequence?）、CreateFileDialogFragment 第25行 getString 回 String（合法）、CreateArchiveDialogFragment 第107行 null 与 getString 回 String（合法）；全仓仅此一处 CharSequence? 赋 String? 隐患，除本处外无同类，不另虚构改动。
 
 行为保持核对：第592批助手行口径不变——不可提交时 helper592 非空显原因、「可提交时恢复子类既有提示」由 baseHelper592 捕获子类在 onCreateDialog 先设的提示（如新建文件扩展名助手行 CreateFileDialogFragment 第25行）后回填；isHelperTextEnabled 随 helperText 是否为空同步；529 确认门、592 纯逻辑与单测断言均未动（本批无新增纯逻辑，仅修字段类型一处，不补新逻辑单测，592 单测仍覆盖助手行档位）。未用新 API、不涉 minSdk21、无新 import、注释无斜杠星号字面序列。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容，暗码下限与解锁节流保留。本地单测因 Gradle daemon 无法启动未能跑通（同前批），待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第594批（1.10.481 / 636）：文件列表顶栏与溢出菜单界面UI复查修复
+
+图谱定位：graphify query 'file list toolbar top bar overflow menu FileListFragment action bar search sort view'（704 节点：SortViewMenu378/FileListFragment/Toolbar/updateViewSortMenuItems/updateOverlayToolbar）+ explain FileListFragment（166 连接），再回源码逐行核对 file_list.xml 菜单结构（搜索 action_always、排序 action_always、筛选 never、媒体库 never order200）、app_bar_include 布局（导航抽屉钮已声明讲解名、标题走 Activity 标题、面包屑独立行）、updateViewSortMenuItems 与 onSearchViewExpandedChanged 三处标题/副标题/搜索展开链。先查 git log 与 docs/build.md 避重复：第591批排序与视图（保后缀截断合口、视图图标待资源）、第568批底部操作栏（粘贴三档读屏）、第516批面包屑（段读屏与滚动钳制）、第586批搜索（筛选恒显、搜索框读屏）均已收口，本批只补展开态顶栏占位一处真实面。
+
+问题清单（位置+问题，逐项核对）：
+1. 【真实，已修-搜索展开态筛选钮与搜索框同占顶栏】file_list.xml 中筛选钮 showAsAction never、updateViewSortMenuItems 经 586 恒真口径收起态常驻，但展开态排序钮已按 261 互斥隐藏只留搜索框，筛选钮却仍 isVisible=true 与搜索框展开宽同行争位，小宽屏溢出钮被顶出截断、读屏在搜索框外多一停靠。修法：新增 FileListDisplayRules.searchFilterOverflowWhenExpanded594（展开真、收起假）与 searchFilterOverflowContentDescription594（活跃拼筛选已启用尾缀、空基础回硬编码基础句），updateViewSortMenuItems 显隐改走展开回溢出与运算（收起态保持 586 常驻不回退、入口不删、展开态溢出仍可达）、同处以 MenuItemCompat（已补 import，API21 安全）给筛选钮补溢出读屏与 586 搜索框尾缀同源，排序钮展开互斥（261）与筛选确认链不变。
+
+核查合格未改动：顶栏搜索/排序两钮走 AppCompat 框架以 title 自动作讲解名（非缺失、与动作相符）；导航抽屉钮布局已声明 open_navigation_drawer 讲解名；标题为应用名或搜索态文案不与面包屑末段重复（516 已记结论）、副标题计数单行整句读屏（542/586）不变；591 菜单行保后缀截断与勾状态、568 底栏粘贴三档、516 面包屑段读屏与滚动钳制、414/494 溢出长行、深浅色走框架主题色与菜单弹出主题、排序与筛选无第二入口均不变。保险箱静态联动一致性：本批为本地文件列表顶栏显隐与读屏拼装，不触暗码提交链（123）、不解密保险箱、不新增网络权限与落盘字段，数据向后兼容，暗码下限与解锁节流保留。只在 BME 改，未动 master，未 commit 与 push，不加字号间距设置。新增 BmeBatch594FileListTopBarUiTest 手工核算断言（两口径四档与合成显隐两态、586/591/568/516 回归）。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见交付时汇报）。

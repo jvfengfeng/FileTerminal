@@ -43,6 +43,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.GravityCompat
+import androidx.core.view.MenuItemCompat
 import androidx.core.view.updatePaddingRelative
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
@@ -1049,7 +1050,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val searchViewExpanded = viewModel.isSearchViewExpanded
         menuBinding.viewSortItem.isVisible = !searchViewExpanded
         // 第586批：搜索筛选入口恒可见（原仅展开态可见，收起态藏于溢出菜单难发现）；展开态排序钮已隐藏只留搜索框不变，筛后看全部闭环不断
-        menuBinding.searchFilterItem.isVisible = SearchFilter.shouldShowSearchFilterItem586(searchViewExpanded)
+        // 第594批：展开态筛选钮回溢出只留搜索框（排序钮已互斥隐藏，此处补筛选钮同口径；入口不删、展开态溢出仍可达），收起态走586常驻不回退
+        menuBinding.searchFilterItem.isVisible = !FileListDisplayRules.searchFilterOverflowWhenExpanded594(searchViewExpanded) && SearchFilter.shouldShowSearchFilterItem586(searchViewExpanded)
+        // 第594批：筛选钮溢出读屏补筛选态（展开态经溢出打开时与586搜索框尾缀同源），收起态顶栏原讲解名36口径不变
+        if (FileListDisplayRules.searchFilterOverflowWhenExpanded594(searchViewExpanded)) MenuItemCompat.setContentDescription(menuBinding.searchFilterItem, FileListDisplayRules.searchFilterOverflowContentDescription594(SortViewMenu378.filterActive424(viewModel.searchFilter), getString(R.string.file_list_action_search_filter)))
         menuBinding.searchFilterItem.title = SortViewMenu378.menuRowTitleWithState591(SortViewMenu378.filterActiveLabel424(SortViewMenu378.filterActive424(viewModel.searchFilter), getString(R.string.file_list_action_search_filter)))
         if (searchViewExpanded) {
             return
