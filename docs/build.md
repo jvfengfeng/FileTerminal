@@ -7467,3 +7467,9 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 根因（测试前置缺失，非生产 bug）：用 graphify query/explain 定位 ensureVaultArchive 后通读确认——631 行「无法写入加密缓存」仅在 VaultMetadataCiphers.sealStream 返回 -1 时抛出，而 sealStream 在桥未注入（cipher==null）时直接返回 -1；桥只在组合根 AppInitializers.initializeVault() 启动时注入（VaultMetadataCiphers.cipher = VaultManager），单测此前只补了 ContentStores.vault（#693）漏了这一项。缓存目录本身无问题：ensureVaultArchive 对 target 的父目录已有 mkdirs（609 行起父目录不存在则创建），非目录未建之 bug；第467批只走本地 f: 路径（ZipFileMangaBook 直读文件，不经 sealStream）故未暴露。生产正常入口（组合根已注入双桥）无此问题。
 修法：仅在测试 resetVaultState() 内按组合根同一句补 VaultMetadataCiphers.cipher = VaultManager（加 import 与注释）；断言、key 形式与锁定清缓存口径不变，不吞异常。
 校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。
+
+## CI #695 修复：471 批 ZIP 夹具页条目改图片扩展名（未升版，仍 1.10.358 / 513）
+
+根因（测试夹具问题，非生产 bug）：用 graphify query/explain 定位 ZipFileMangaBook 与 isUsablePageEntry/isMangaPageEntryName 后通读确认——页识别只按条目扩展名（isImageName 走 MediaFileClassifier.IMAGE_EXTS）加非空与非资源叉过滤，不嗅探内容；本批夹具唯一条目命名为 page1.bin，.bin 不在图片集合内，构造时被过滤为空页列表，抛「压缩包内没有图片」。第467批夹具用 .JPG/.png/.Png 条目（大小写混写、嵌套目录）故可正常开书；生产识别对正常漫画包（图片扩展名条目）无问题。
+修法：仅把夹具条目名 page1.bin 改为 page1.jpg（标记内容与断言不变，与第467批同口径）；不改生产、不删断言。
+校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster（graphify-out 不提交）。

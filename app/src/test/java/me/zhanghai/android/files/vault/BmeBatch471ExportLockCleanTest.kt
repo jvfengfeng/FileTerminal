@@ -185,7 +185,9 @@ class BmeBatch471ExportLockCleanTest {
         val pageBytes = ByteArray(8 * 1024) { i -> ('P'.code + (i % 26)).toByte() }
         val zipFile = File(File.createTempFile("batch471zip", ".zip").parentFile, "sample471.cbz")
         ZipOutputStream(zipFile.outputStream()).use { z ->
-            z.putNextEntry(ZipEntry("page1.bin"))
+            // CI #695：页条目须为图片扩展名（ZipFileMangaBook 按 isImageName 的 IMAGE_EXTS 识别、
+            // 不嗅探内容），.bin 条目会被过滤致「压缩包内没有图片」；与第467批夹具同口径用 .jpg。
+            z.putNextEntry(ZipEntry("page1.jpg"))
             z.write(marker.toByteArray(Charsets.UTF_8))
             z.write(pageBytes)
             z.closeEntry()
