@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import androidx.annotation.Px
 import androidx.annotation.StyleRes
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePaddingRelative
 import androidx.recyclerview.widget.RecyclerView
@@ -226,15 +227,22 @@ class NavigationListAdapter(
             ViewType.ITEM -> {
                 val item = getItem(position)!!
                 val binding = (holder as ItemHolder).binding
-                binding.itemLayout.isChecked = item.isChecked(listener)
+                val checkedNow552 = item.isChecked(listener)
+                binding.itemLayout.isChecked = checkedNow552
                 if (payloads.isNotEmpty()) {
+                    // 第552批：仅 checked 变更刷新时同步刷新行读屏选中词，避免读屏选中标记与背景高亮脱节
+                    ViewCompat.setContentDescription(binding.itemLayout, NavigationItem.rowContentDescription552(binding.titleText.text?.toString(), binding.subtitleText.text?.toString(), checkedNow552))
                     return
                 }
                 binding.itemLayout.setOnClickListener { item.onClick(listener) }
                 binding.itemLayout.setOnLongClickListener { item.onLongClick(listener) }
                 binding.iconImage.setImageDrawable(item.getIcon(binding.iconImage.context))
-                binding.titleText.text = item.getTitle(binding.titleText.context)
-                binding.subtitleText.text = item.getSubtitle(binding.subtitleText.context)
+                val title552 = item.getTitle(binding.titleText.context)
+                val subtitle552 = item.getSubtitle(binding.subtitleText.context)
+                val checked552 = binding.itemLayout.isChecked
+                ViewCompat.setContentDescription(binding.itemLayout, item.rowContentDescription552(title552, subtitle552, checked552))
+                binding.titleText.text = title552
+                binding.subtitleText.text = subtitle552
             }
             ViewType.DIVIDER -> {}
         }
