@@ -861,7 +861,7 @@ private fun MediaLibraryRoot(
                             OverviewScopedStats.compute(overviewEntries, dataScope, groupedKeysOverview, System.currentTimeMillis())
                         }
                         Text(RatingStats.summaryLine(scopedStats.rating), style = MaterialTheme.typography.bodyMedium)
-                        Text(FavoriteStats.summaryLine(scopedStats.favorite), style = MaterialTheme.typography.bodyMedium)
+                        Text(FavoriteStats.summaryLine(scopedStats.favorite), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = FavoriteStats.summaryContentDescription546(scopedStats.favorite) })
                         Text(UngroupedStats.dialogLine456(scopedStats.ungrouped), style = MaterialTheme.typography.bodyMedium)
                         Text(BookmarkStats.summaryLine(BookmarkStats.countsFromMaps(bookmarkCountsOverview.novel, bookmarkCountsOverview.manga, bookmarkCountsOverview.pdf, bookmarkCountsOverview.video, dataScope)), style = MaterialTheme.typography.bodyMedium)
                         Text(RecentOpenStats.summaryLine(scopedStats.recent), style = MaterialTheme.typography.bodyMedium)
@@ -2846,7 +2846,8 @@ private fun LibraryToolsBar(
                 FilterChip(
                     selected = filter == f,
                     onClick = { onFilterChange(f) },
-                    label = { Text(filterLabel(f), fontSize = FilterChipFontSize.spOf(filterChipFontSizeIndex).sp) }
+                    label = { Text(filterLabel(f), fontSize = FilterChipFontSize.spOf(filterChipFontSizeIndex).sp) },
+                    modifier = Modifier.semantics { LibrarySearchBarUi.filterChipStateDescription546(filterLabel(f), filter == f).let { if (it.isNotEmpty()) stateDescription = it } }
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -2872,7 +2873,7 @@ private fun LibraryToolsBar(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = onlyHighRating, onClick = { onOnlyHighRatingChange(!onlyHighRating) }, label = { Text("只看 4 星以上", fontSize = FilterChipFontSize.spOf(filterChipFontSizeIndex).sp) })
-            FilterChip(selected = favoriteFirst, onClick = { onFavoriteFirstChange(!favoriteFirst) }, label = { Text("收藏置顶", fontSize = FilterChipFontSize.spOf(filterChipFontSizeIndex).sp) })
+            FilterChip(selected = favoriteFirst, onClick = { onFavoriteFirstChange(!favoriteFirst) }, label = { Text("收藏置顶", fontSize = FilterChipFontSize.spOf(filterChipFontSizeIndex).sp) }, modifier = Modifier.semantics { stateDescription = if (favoriteFirst) "收藏置顶排序，已选中" else "收藏置顶排序，未选中" })
         }
         if (tagFilters.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))

@@ -8654,3 +8654,13 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 2. 总览行与扫描行省略后整句读屏缺口（FolderUsageDialog 总览 Text 与扫描中 Text）：总览行 summaryText 长尾（跳过目录段）折外、扫描行「正在统计，已扫描 N 项…」随行内数字拼装无独立整句读屏。修法：新增 summaryContentDescription545（与 summaryText 同源）与 scanningContentDescription545（负计数钳零），两行各接 contentDescription；汇总与 382 类清零口径（扫描启动 visited 归零）不变。
 
 核查合格未改动：141 饱和聚合与独立舍入（合计 99.9/100.1 属预期，percentNote 函数保留供未来说明）、ratio 钳制与总量非正守卫、scan 符号链接不跟随/无权子目录跳过计数/截断标记、返回上一级重扫与空文件夹文案均不变。入口仍仅本地 Linux 路径（FileListFragment.showFolderUsageDialog 守卫不变），不读保险箱内容、不落明文；本批只补读屏整句。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch545FolderUsageUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第546批（1.10.433 / 588）：漫画收藏页复查修复
+
+图谱定位：graphify query 'manga favorites bookmarks collection favorite page'（111 节点）+ explain FavoriteDirectories（15 连接），定位到漫画收藏无独立页：收藏查看面为媒体库漫画作用域（TYPE_MANGA）+ 状态筛选 FAVORITES + 收藏置顶 + 卡片收藏菜单，再回源码核对状态筛选行与统计总览收藏行读屏。只修 2 个扎实问题，不与近批次 503/525/540 重复。
+
+问题清单与修法：
+1. 收藏筛选与收藏置顶同屏同词读屏不可分辨（LibraryToolsBar 筛选行）：状态筛选芯片中「收藏」与第二行「收藏置顶」开关同屏同词，读屏只听收藏二字分不清是筛选过滤还是排序置顶。修法：新增 LibrarySearchBarUi.filterChipStateDescription546（收藏态回「收藏筛选，已选中/未选中」，非收藏回空串由调用方不设），筛选芯片接该状态读屏；收藏置顶开关补独立句「收藏置顶排序，已选中/未选中」同行接线。视觉文案与筛选/排序逻辑不变。
+2. 统计总览收藏行长文整句读屏缺口（showOverview 统计行）：FavoriteStats.summaryLine 拼「收藏 N 项 · 已读完 M · 完成率 P%」为视觉行无整句读屏，长行折外只听收藏数段。修法：新增 FavoriteStats.summaryContentDescription546（与 summaryLine 同源整句、负计数钳零、空收藏守卫沿用），总览收藏 Text 接 contentDescription；作用域隔离由 scopedCounts 守卫不变（保险箱锁定不显示保险箱统计）。
+
+核查合格未改动：28 FavoriteStats 计数/完成率/作用域隔离不变；503 继续卡收藏菜单状态项谓词与菜单图标分化不变；525 标签芯片与分组筛选读屏不变；451 多选状态行收口与工具栏计数不变；540 卡标题整值读屏不变。保险箱静态联动：收藏查看面随漫画作用域切本地/保险箱，锁定后保险箱作用域条目不展示、收藏筛选沿既有过滤口径过滤已展示集；本批只补读屏句，不改收藏落盘与 setFavorite 口径。约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch546MangaFavoritesUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

@@ -34,6 +34,13 @@ object LibrarySearchBarUi {
         if (raw.isEmpty()) return ""
         return raw + "，" + count.coerceAtLeast(0) + " 项"
     }
+    // 第546批：状态筛选芯片读屏纯逻辑——Material FilterChip 选中态由框架承载，
+    // 但「收藏」筛选与「收藏置顶」开关同屏同词，读屏只听收藏二字不可分辨是筛选还是排序；
+    // 此口径对收藏态回「收藏筛选，已选中/未选中」，其余筛选沿框架选中态回空串由调用方不设（口径保持最小）。
+    fun filterChipStateDescription546(filterLabel: String?, selected: Boolean): String {
+        val raw546 = filterLabel?.trim().orEmpty()
+        return if (raw546 == "收藏") if (selected) "收藏筛选，已选中" else "收藏筛选，未选中" else ""
+    }
     fun groupFilterContentDescription525(name: String?): String {
         val raw = name?.trim().orEmpty()
         return if (raw.isEmpty()) "" else "分组筛选：" + raw

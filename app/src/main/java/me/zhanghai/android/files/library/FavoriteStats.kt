@@ -19,6 +19,10 @@ object FavoriteStats {
         return counts(entries.filter { it.item.key.startsWith("v:") == wantVault })
     }
 
+    // 第546批：统计总览收藏行整句读屏纯逻辑——summaryLine 拼「收藏 N 项 · 已读完 M · 完成率 P%」为视觉行、
+    // TextView 无整句读屏时省略长尾折外；此口径与 summaryLine 同源整句（计数负钳零、空收藏只回收藏 0 项沿用），
+    // 供总览收藏 Text 的 contentDescription 承接，视觉长行不变。锁定作用域由调用方 scopedCounts 守卫不变。
+    fun summaryContentDescription546(c: Count): String = summaryLine(Count(c.favorites.coerceAtLeast(0), c.finished.coerceAtLeast(0)))
     /** 文案：收藏数与其中已读完数；无已读完时不附已读完后缀。 */
     fun lineOf(c: Count): String =
         if (c.finished > 0) "收藏 " + c.favorites + " 项 · 已读完 " + c.finished else "收藏 " + c.favorites + " 项"
