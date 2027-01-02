@@ -47,6 +47,21 @@ object MangaZoomLock {
         return Pair((baseX + stepX).coerceIn(-limitX, limitX), (baseY + stepY).coerceIn(-limitY, limitY))
     }
 
+    // 第560批：缩放提示行级读屏纯逻辑——居中短提示 Text 此前无 semantics，读屏模式用户捏合/双击后只听手势无倍率播报，操作后须切回才能知现倍率；
+    // 此口径在百分比前加当前二字（与底栏页码同为当前值语境），空文案由调用方不渲染本函数不兜底；倍率钳制与 scaleHintText 同源。
+    fun scaleHintA11yText560(scale: Float): String = "当前缩放 " + scaleHintText(scale)
+
+    // 第560批：模式专属设置行适用门纯逻辑——双页中缝仅双页(mode=1)、条漫宽度/页间距仅条漫(mode=2)生效，
+    // 无关模式下对应步进钮此前恒可点、改动存档却在当前模式永不生效，用户以为已改当前页排版；
+    // 此口径当前模式不适用对应行时恒假（界面据此禁用两钮），适用模式同既有端点逻辑不变；mode 非法同样不适用防误启用。
+    fun spreadGapRowUsable560(mode: Int): Boolean = mode == 1
+
+    fun stripRowUsable560(mode: Int): Boolean = mode == 2
+
+    // 第560批：模式专属行禁用时的读屏原因纯逻辑（与 519 步进钮文案同拼法）——端点禁用（519）与模式不适用（560门）须分开报：
+    // 模式不适用回「仅{适用模式}可用」，适用模式内回落 519 端点口径由调用方拼；此处只出原因尾段供两钮 contentDescription 尾缀。
+    fun rowModeMismatchSuffix560(applicable: Boolean): String = if (applicable) "" else "（仅对应模式可用）"
+
     // 第360批：缩放倍率短提示文案纯逻辑。钳制后倍率乘 100 四舍五入拼百分号，
     // 顶端 4.0 显 400% 不再无声钳制，回 1.0 显 100% 与中心短暂提示同源；只回文案不判显隐。
     fun scaleHintText(scale: Float): String {
