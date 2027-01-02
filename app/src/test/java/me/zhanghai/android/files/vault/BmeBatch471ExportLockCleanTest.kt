@@ -2,6 +2,7 @@ package me.zhanghai.android.files.vault
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import me.zhanghai.android.files.core.content.ContentStores
 import me.zhanghai.android.files.reader.MangaBook
 import me.zhanghai.android.files.reader.MangaBooks
 import org.junit.Assert.assertArrayEquals
@@ -52,6 +53,11 @@ class BmeBatch471ExportLockCleanTest {
 
     private fun resetVaultState() {
         runCatching { VaultManager.lock() }
+        // 与生产组合根 AppInitializers.initializeVault() 同一注入：ContentStores.vault
+        // 只在应用启动时由组合根注册，单测直调 VaultManager.init 不走组合根，
+        // MangaBooks.open 的 v: 入口经 ContentStores.vault.findNode 取节点，未注入时恒抛
+        // 「条目已不在保险箱中」（与 key 形式无关，CI #693 根因即此）。
+        ContentStores.vault = VaultManager
         vaultDir().deleteRecursively()
         context.filesDir.listFiles()?.forEach { f ->
             if (f.name.startsWith("vault.rollback.") || f.name.startsWith("vault.new.")) f.deleteRecursively()
