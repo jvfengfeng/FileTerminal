@@ -27,6 +27,17 @@ object LibrarySearchBarUi {
     fun groupFilterClearsWhenMissing451(groupId: String?, groupExists: Boolean): Boolean = groupId != null && !groupExists
     // Batch451 group filter clear scope hint pure logic.
     fun groupFilterHint451(hasGroupFilter: Boolean): String = if (hasGroupFilter) "仅未分组区按此分组筛选；分组区拼贴保持原样" else ""
+    // 第525批：标签芯片与分组筛选行读屏纯逻辑——视觉走 375 十二字/二十四字截断，读屏须回完整原名，否则长标签同前缀不可分；
+    // 标签芯片沿既有口径拼计数（规范化 trim、负数钳零与视觉同源），分组行只报分组筛选加完整组名；空名回空串不拼空引号。
+    fun tagChipContentDescription525(tag: String?, count: Int): String {
+        val raw = tag?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return raw + "，" + count.coerceAtLeast(0) + " 项"
+    }
+    fun groupFilterContentDescription525(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        return if (raw.isEmpty()) "" else "分组筛选：" + raw
+    }
     fun groupFilterName375(name: String?): String {
         val raw = name?.trim().orEmpty()
         val limit = 24

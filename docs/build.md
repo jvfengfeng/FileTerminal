@@ -8408,3 +8408,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：输入钳制 199 与批量保存门（377）、批量并集行 90 字收口（341）、行副行前 3 加共 N 个溢出与标签优先备注（425）、副行三色分档与主行保扩展名（513）、标签规范化（≤24 字、≤8 个、去重保序）口径不变。保险箱静态一致性：标签/备注只经加密索引保存，本批仅改确认钮可用性与文件名回显，不触明文落盘口径；行菜单「标签/备注」入口为单条唯一入口（仅图标缺失不另起新面），批量入口在多选溢出菜单不变。
 
 约束遵守：未新增字号/间距类微调设置项，未改规范化上限与批量增删逻辑；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容。新增 BmeBatch524VaultTagManageUiTest 手工核算断言。
+
+## 第525批（1.10.412 / 567）：媒体库筛选与分组弹窗 UI 复查修复
+
+图谱定位：graphify query 'media library filter group picker dialog scan candidates group selection'（1962 节点）+ explain GroupPickerDialog（25 连接）+ query 'media library filter type group filter chips search filter in library'（1937 节点），定位分组三弹窗（GroupPickerDialog/AddToLibraryDialog/AddToGroupDialog 共源 DialogText，408 已选与计数、334 标题与长提示、458 已选计数、410/458 扫描进度与取消行）与筛选面（LibraryToolsBar 状态芯片、排序、密度、标签芯片、分组筛选行与 451 统计行），再回源码核对确认钮可用性、筛选截断读屏与列表行高度口径。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，不与 254/257/334/375/408/410/451/458 重复。
+
+问题清单与修法：
+1. 添加类弹窗确认钮零勾选仍可点（GroupPicker.kt AddToLibraryDialog 与 AddToGroupDialog）：两窗确认钮此前仅以扫描是否完成（enabled=!loading）门控，取消全部勾选后点保存，「加入媒体库」只回「未加入任何项」、「保存」走 setGroupItems 整批替换会静默清空整个分组且无成功/失败反馈，均为无动作假成功，与批量分组弹窗 checked 空禁用（MediaLibraryActivity BatchGroupPickerDialog）分叉。修法：新增 DialogText.importCanSave525（勾选数与可勾选项数同源比较，至少一项有效勾选才可保存；含已在库/组项亦为有效，保留登记与跳过口径不变），两窗确认钮接 enabled=!loading && importCanSave525(checked.size, rows.size)；扫描中、空结果、取消部分结果口径不变，用户取消全部勾选时可改用取消钮退出不再误清空。
+2. 筛选长文本截断无完整读屏（MediaLibraryActivity.LibraryToolsBar 标签芯片与分组筛选行）：标签芯片视觉走 375 十二字截断、分组筛选行走 375 二十四字截断，两处均无 contentDescription，读屏只剩截断残段，同前缀长标签/长组名在筛选态不可分；分组选择行组名亦走 28 字截断但行内已选/计数为同行补充，筛选态（标签芯片选中与分组限定）为决定过滤结果的关键信息。修法：新增 LibrarySearchBarUi.tagChipContentDescription525（trim 后完整标签名加计数拼「名,N 项」，负计数钳零与视觉同源）与 groupFilterContentDescription525（「分组筛选：完整组名」，空名回空串），标签芯片与分组筛选行接 semantics contentDescription；视觉截断文案逐字不变，仅读屏补完整原名。
+
+核查合格未改动：搜索框清除钮显隐（375）、标签芯片清钮恒「清空」与排序菜单恒不拼勾（254）、筛选激活隐藏专区（257：hasActiveFilter 与过滤同源）、分组行已选标记与计数（408）、新建分组内联错误（408）、长提示与标题拼装（334）、扫描进度/取消/重扫与已选计数（410/458）、统计行与分组筛选提示及失效清除（451）、空状态（517）均不变；候选行 fixed 高度加标题行数设置已三项同源（行高、标题行数、标题/副行字号均为既有可调项，本批不新增字号/间距微调设置项）。保险箱静态联动一致：分组弹窗保险箱作用域 SecureOn（193）不变，筛选标签/状态在锁定态由上层作用域守卫不变，本批不触明文落盘。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；仅改确认钮可用性与读屏描述，不改扫描、勾选集合与 setGroupItems/addToLibrary 本体。新增 BmeBatch525MediaFilterGroupUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

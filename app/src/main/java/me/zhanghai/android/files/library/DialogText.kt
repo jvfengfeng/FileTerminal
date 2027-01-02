@@ -174,6 +174,11 @@ object DialogText {
         return if (parts458.isEmpty()) "未加入任何项" else parts458.joinToString("，")
     }
 
+    // 第525批：添加类弹窗确认钮可用性纯逻辑——此前 AddToLibrary/AddToGroup 确认钮仅判扫描是否完成，零有效勾选仍可点：
+    // 组弹窗走整批替换会静默清空分组、加入媒体库只回未加入任何项，均为无动作假成功（与批量分组 408 前 checked 空禁用同判分叉）；
+    // 此口径勾选数与可勾选项数同源比较，至少一项有效勾选才可保存；勾选含已在库/组项亦属有效（保留登记不变）。
+    fun importCanSave525(checkedCount: Int, selectableCount: Int): Boolean =
+        checkedCount.coerceAtLeast(0) > 0 && selectableCount.coerceAtLeast(0) > 0 && checkedCount.coerceAtLeast(0) <= selectableCount.coerceAtLeast(0)
     /** 搜索/筛选空状态文案（是否已输入关键词决定下一步指引）。 */
     fun searchEmptyLine(queryBlank: Boolean, resultEmpty: Boolean): String = when {
         queryBlank -> "输入关键词后开始搜索。"

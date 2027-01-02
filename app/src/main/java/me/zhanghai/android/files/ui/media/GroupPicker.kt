@@ -309,7 +309,7 @@ fun AddToLibraryDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !loading,
+                enabled = !loading && DialogText.importCanSave525(checked.size, rows.size),
                 onClick = {
                     val picked = rows.filter { it.key in checked }
                         .map { it.key to (existing[it.key] ?: it.title) }
@@ -460,7 +460,7 @@ fun AddToGroupDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !loading,
+                enabled = !loading && DialogText.importCanSave525(checked.size, rows.size),
                 onClick = {
                     val picked = rows.filter { it.key in checked }
                         .map { it.key to (existing[it.key] ?: it.title) }

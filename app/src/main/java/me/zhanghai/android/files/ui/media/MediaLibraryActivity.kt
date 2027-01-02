@@ -2880,7 +2880,7 @@ private fun LibraryToolsBar(
                 tagFilters.forEach { t ->
                     val n = TagFilter.normalize(t)
                     val c = MediaLibraryQuery.tagChipCount(tagCounts, t)
-                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text(LibrarySearchBarUi.tagChipLabel375(t, c), fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    FilterChip(selected = n in selectedTags, onClick = { onTagsChange(TagFilter.toggle(selectedTags, t)) }, label = { Text(LibrarySearchBarUi.tagChipLabel375(t, c), fontSize = TagChipFontSize.spOf(tagChipFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = LibrarySearchBarUi.tagChipContentDescription525(t, c) }) })
                 }
                 if (selectedTags.isNotEmpty()) {
                     TextButton(onClick = { onClearTags() }) { Text(MediaLibraryQuery.clearTagsButtonText(selectedTags.size), style = MaterialTheme.typography.labelMedium) }
@@ -2890,7 +2890,7 @@ private fun LibraryToolsBar(
         if (groupFilterName != null) {
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("分组筛选：" + LibrarySearchBarUi.groupFilterName375(groupFilterName), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("分组筛选：" + LibrarySearchBarUi.groupFilterName375(groupFilterName), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { contentDescription = LibrarySearchBarUi.groupFilterContentDescription525(groupFilterName) })
                 TextButton(onClick = { onGroupFilterChange(null) }) { Text("清除", style = MaterialTheme.typography.labelMedium) }
             }
             Text(LibrarySearchBarUi.groupFilterHint451(true), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
