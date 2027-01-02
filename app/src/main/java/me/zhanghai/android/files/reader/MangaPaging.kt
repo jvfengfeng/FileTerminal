@@ -131,6 +131,14 @@ object MangaPaging {
         return stepPage367(cur, total, perSpread, coverAlone, delta) != cur
     }
 
+    // 第498批：模式切换当前页归位纯逻辑——切到双页时当前页须归位到其 spread 首页（否则页码落进跨页中间页，
+    // pager 回写钳回首页而与状态页码不一致）；切单页/条漫保持逐页不变；总数小于等于 0 回 0；越界先钳。
+    fun pageAfterModeSwitch498(currentPage: Int, total: Int, targetMode: Int, coverAlone: Boolean): Int {
+        if (total <= 0) return 0
+        val cur = currentPage.coerceIn(0, total - 1)
+        return if (targetMode == 1) firstPageOfSpread(spreadOfPage(cur, 2, coverAlone), 2, total, coverAlone) else cur
+    }
+
     /** programmatic 跳转时，pager 回写 currentPage 只有在到达目标 spread 后才采纳，避免动画中间 spread 拉回旧值。 */
     fun shouldAcceptPagerReport(currentPage: Int, reportedPage: Int, programmaticTargetPage: Int?): Boolean {
         if (programmaticTargetPage == null) return reportedPage != currentPage

@@ -1290,6 +1290,9 @@ object MediaLibrary {
     // ---- 漫画单条目阅读偏好 ----
     fun mangaPrefsOf(key: String): MangaItemPrefs? = synchronized(lock) { mangaItemPrefs[key] }
     fun setMangaPrefs(key: String, prefs: MangaItemPrefs): Boolean = synchronized(lock) {
+        // 第498批：与 setNote 同口径——保险箱条目锁定态拒绝写入漫画偏好。偏好表以 v: key 写明文 JSON，
+        // 锁定态写入会把条目存在性与偏好明文落盘，且 buildJsonLocked 不对偏好做密文处理；解锁态放行后走既有回写。
+        if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) return false
         val normalized = MangaItemPrefsLogic.normalize(prefs)
         if (mangaItemPrefs[key] == normalized) return true
         mangaItemPrefs[key] = normalized

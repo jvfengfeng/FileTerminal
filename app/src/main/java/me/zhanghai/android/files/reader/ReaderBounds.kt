@@ -51,6 +51,11 @@ object ReaderBounds {
         pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), totalPages)
 
     /** 第303批：PDF 进度落盘值纯逻辑。PDF 下标为 0 基页码，停在最后一页时直接存下标会让媒体库百分比只到略低于 100 且 PdfReadingStats 与媒体库已读完判定不一致；最后一页补存总量。存量恰为总量的旧记录恢复时由 pdfRestorePageIndex 钳到末页，中间页逐值不变。与漫画第302批同口径。 */
+    // 第498批：漫画已存进度恢复纯逻辑——与 pdfRestorePageIndex 同口径：Long 进度先钳到 Int 合法域再按总页钳制，
+    // 存量恰为总量的旧记录回退末页，污染大值（超过 Int.MAX 的旧误存）不回绕到小页；总页未知回 0。
+    fun mangaRestorePageIndex(savedValue: Long?, totalPages: Int): Int =
+        pageIndexClamped((savedValue ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), totalPages)
+
     fun pdfProgressValueForSave(currentPage: Int, totalPages: Int): Long {
         val t = totalPages.toLong()
         if (t <= 0L) return 0L

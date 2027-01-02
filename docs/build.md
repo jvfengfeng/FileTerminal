@@ -8041,3 +8041,28 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 7. 锁定暂停守卫：手工核算保险箱锁定暂停并释放、解锁与本地不干预、续播钳制与残留回零口径。
 
 仍未覆盖及原因：Media3 队列真机切换、歌词行渲染与字幕轨实际显示需模拟器，本批以生产入口加纯逻辑加真实文件往返对账互补；本批只在 VideoSubtitles 扩展 .lrc 候选、PlayerActivity 隔离 .lrc 与字幕轨配置、VideoQueue 新增随机纯逻辑、CoverCacheKeys 新增刷新判定，不改队列持久化格式与三态口径，向后兼容。改动范围：VideoSubtitles.kt（EXT_LRC、支持集与 mime）、PlayerActivity.kt（.lrc 不进字幕轨、提示文案补 .lrc）、VideoQueue.kt（shuffledNextIndex）、CoverCacheKeys.kt（keysToInvalidateOnRefresh497）、新增单测、版本递增至 1.10.384（539）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+## 第498批 漫画阅读模式与页序联动一致性复查（1.10.385 / 540）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「manga reader page mode single double webtoon progress MangaBooks MangaReader」（1283 节点）命中 MangaReaderRoot、MangaBooks、ReaderBounds、ReaderPageLine 的 pageLabelAfterModeSwitch414/bubbleFraction414/spreadPageLabel367/stripCurrentPage417/perSpreadOfMode417；explain MangaBooks（81 连接，含 open/clearVaultCache 与各书源类）。通读 MangaPaging.kt（spreadOfPage/pagesOfSpread/stepPage367/canStep367/progressValueForSpreadSave/resumePageFromSaved）、ReaderBounds.kt、ReaderPageLine.kt、MangaReaderActivity 的模式 State 与 persist、三种模式渲染（Pager/条漫 LazyColumn/双页 Row 左右互换与 reverseLayout）、滑杆与跳页、LaunchedEffect 进度保存、MangaBooks 的四路打开排序与 NaturalOrder、MediaLibrary.setMangaPrefs/mangaPrefsOf 与 migrateLocalKey，并与第57/59/87/128/133/135/152/204/236/249/266/276/277/302/310/321/331/351/358/367/414/417批结论对账；不触 ZIP 打开路径既有修复结论。
+
+排查清单（位置+问题，逐项核对九面）：
+1. 模式切换当前页跳页（真 bug 1）：切双页时 currentPage 落进跨页中间页（如第3页进入跨页 [3,4] 的中间位置），pager 回写只采纳 spread 首页而钳回首页，状态页码与可见跨页不一致、首次保存按中间页算。修法：新增 MangaPaging.pageAfterModeSwitch498 纯逻辑（双页归位 spread 首页、单页/条漫逐页不变、越界先钳、总数未知回 0），模式按钮三处改走该归位。
+2. 漫画恢复 Long 进度回绕（真 bug 2）：resumePageFromSaved 直接把 Long 值 toInt，污染大值（超 Int.MAX 的误存）回绕到小页，与 PDF 第279批已收口的 pdfRestorePageIndex 双标。修法：新增 ReaderBounds.mangaRestorePageIndex 先钳 Int 合法域再按总页钳制，打开恢复改走该入口，与 pdfRestore/novel 恢复同口径。
+3. 保险箱漫画偏好锁定态明文落盘（真 bug 3）：setMangaPrefs 无锁定守卫，锁定态 v: 条目偏好以明文 key 写 library.json mangaPrefs，暴露条目存在性且偏好无密文处理。修法：与 setNote/addBookmark 同口径——保险箱锁定态返回 false、解锁态放行走既有回写。
+4. 双页跨页配对与奇数页尾页面：spreadCount/spreadOfPage/firstPageOfSpread 以下一 spread 首页截断右界，封面单独时首跨页单页、奇数页尾页单页，进度以 progressValueForSpreadSave 末跨页存总量（第321/367批）。核查合格，仅单测锁死，未改。
+5. 右到左阅读方向页序面：pager reverseLayout 与双页左右互换、点击区 zoneOf 镜像、气泡 fraction 镜像同源（第414批），RTL 不改变页码下标语义。核查合格，仅单测锁死，未改。
+6. 条漫滚动位置与页码换算面：stripCurrentPage417 中线命中可见项取中线项、未命中回首可见项，条漫更新 currentPage 经 barJumping 守卫防回环（第417批）。核查合格，仅单测锁死，未改。
+7. 页数变化后进度钳制面：resumePageFromSaved 与 mangaRestorePageIndex 存量恰总量回退末页，progressValueForSave 末页存总量，setProgress 入口钳 [0,total]（第494批）。核查合格，仅单测锁死，未改。
+8. 归档内图片自然排序与嵌套目录面：四路打开（本地文件夹/保险箱文件夹/ZIP/RAR/7z）均以 NaturalOrder 按完整相对名排序，目录段自然序在前、数值段数值序、前导零尾部决胜不漂移（第135/204批）；空条目与资源叉跳过（第249/277批）。核查合格，仅单测锁死，未改（不改 ZIP 打开路径结论）。
+9. 保险箱漫画锁定态标题不泄露面：setProgress 锁定态写入占位标题「保险箱文件」，getProgress 回读占位；mangaItemPrefs 锁定守卫补齐（真 bug 3）；改名迁移同步进度/偏好/标题派生（第56/487/494/496批）。核查合格（标题面仅单测锁死），未改。
+
+新增单测 BmeBatch498MangaModePageOrderConsistencyTest（Robolectric sdk 34，生产入口 MediaLibrary init/addToLibrary/setMangaPrefs/mangaPrefsOf/setProgress/getProgress/migrateLocalKey 与纯逻辑 MangaPaging/ReaderBounds/ReaderPageLine/NaturalOrder 往返并以真实文件写入对账；Pager/条漫列表与自动翻页依赖 Compose 运行时，以同源纯逻辑判定入口对账）：
+1. 模式切换归位（bug1）：手工核算切双页归位首页、封面单独三档、末页不越界、切单页/条漫不变、越界与零页钳制。
+2. 漫画恢复钳制（bug2）：手工核算恰总量末页、中间页不变、负数归零、超 Int 大值与 Long.MAX 不回绕。
+3. 保险箱偏好守卫（bug3）：手工核算本地偏好放行回读、模式钳制、锁定态拒绝且 mangaPrefsOf 为空。
+4. 跨页配对与 RTL：手工核算奇数尾页、封面单独三跨页、单页退化、整步进尾钳、末跨页存总量、RTL 气泡镜像。
+5. 条漫当前页与页变钳制：手工核算中线命中与回落、存量超页恢复末页、生产入口中页值往返不变。
+6. 自然排序与嵌套：手工核算数值段与目录段序、前导零决胜、非 ASCII 数字定序、真实文件同目录排序对账。
+7. 改名迁移与锁定标题：手工核算进度/偏好/标题派生同步新键、旧键清零、锁定态标题占位回读。
+
+仍未覆盖及原因：Compose Pager/条漫列表真机滚动、自动翻页与捏合缩放需模拟器，本批以生产入口加纯逻辑加真实文件往返对账互补；本批只在 MangaPaging 增加模式归位纯逻辑、ReaderBounds 增加漫画恢复入口、打开恢复与模式按钮改走新入口、MediaLibrary.setMangaPrefs 补锁定守卫，不改页序排序与 ZIP 打开路径、落盘格式向后兼容。改动范围：MangaPaging.kt（pageAfterModeSwitch498）、ReaderBounds.kt（mangaRestorePageIndex）、MangaReaderActivity.kt（打开恢复与三处模式按钮改走新入口）、MediaLibrary.kt（setMangaPrefs 锁定守卫）、新增单测、版本递增至 1.10.385（540）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

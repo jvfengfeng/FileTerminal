@@ -442,7 +442,7 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
             val loaded = withContext(Dispatchers.IO) { MangaBooks.open(context, key, name) }
             val saved = MediaLibrary.getProgress(key)?.value ?: 0L
             pageCount = loaded.pageCount
-            currentPage = MangaPaging.resumePageFromSaved(saved, loaded.pageCount)
+            currentPage = ReaderBounds.mangaRestorePageIndex(saved, loaded.pageCount)
             book = loaded
             ready = true
         } catch (e: IOException) {
@@ -956,9 +956,9 @@ private fun MangaReaderRoot(key: String, name: String, onExit: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         SettingRow("翻页模式") {
-                            OptionButton("单页", mode == 0) { mode = 0; showSettings = false; persist() }
-                            OptionButton("双页", mode == 1) { mode = 1; showSettings = false; persist() }
-                            OptionButton("条漫", mode == 2) { mode = 2; showSettings = false; persist() }
+                            OptionButton("单页", mode == 0) { mode = 0; currentPage = MangaPaging.pageAfterModeSwitch498(currentPage, total, 0, coverAlone); showSettings = false; persist() }
+                            OptionButton("双页", mode == 1) { mode = 1; currentPage = MangaPaging.pageAfterModeSwitch498(currentPage, total, 1, coverAlone); showSettings = false; persist() }
+                            OptionButton("条漫", mode == 2) { mode = 2; currentPage = MangaPaging.pageAfterModeSwitch498(currentPage, total, 2, coverAlone); showSettings = false; persist() }
                         }
                         SettingRow("封面单独一页") {
                             OptionButton("关", !coverAlone) { coverAlone = false; persist() }
