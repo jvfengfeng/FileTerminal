@@ -1788,7 +1788,7 @@ private fun VaultBrowserScreen(
             title = { Text(VaultTagUi377.singleEditTitle377()) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(singleTagNode377.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(VaultTagUi377.singleEditName524(singleTagNode377.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = VaultTagUi377.singleEditNameContentDescription524(singleTagNode377.name) })
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(value = singleTagText377, onValueChange = { singleTagText377 = VaultTagUi377.clampTagInput377(it) }, label = { Text("标签（空格/逗号分隔，留空清空）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1798,7 +1798,7 @@ private fun VaultBrowserScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = VaultTagUi377.canSaveSingle524(singleTagNode377.tags, VaultTagUi377.replacementTags377(VaultTags.parseInput(singleTagText377)), singleTagNode377.note, VaultTags.normalizeNote(singleNoteText377)), onClick = {
                     val targetId377 = singleTagNode377.id
                     val newTags377 = VaultTagUi377.replacementTags377(VaultTags.parseInput(singleTagText377))
                     val newNote377 = VaultTags.normalizeNote(singleNoteText377)
