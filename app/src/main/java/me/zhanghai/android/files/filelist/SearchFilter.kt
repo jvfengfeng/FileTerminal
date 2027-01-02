@@ -215,6 +215,23 @@ object SearchFilter {
     }
 
     // 第502批：搜索结果副行拼接纯逻辑——目录前缀与既有时间/大小段用分隔符连接，空段过滤（根目录结果只有时间大小、加密目录只有目录与加密标记），不留悬空分隔符。
+    // 第542批：搜索结果行读屏纯逻辑——行名单行省略（长名只剩可见尾）、副行含 502 保尾截断的父路径与既有时间/大小段，
+    // 行 TextView 无整句读屏时同名不同目录靠副行才可分辨却听不全；此口径拼「完整文件名，完整父路径（非根时），基础副行段」
+    // （父路径用完整原值非 502 截断形，各段 trim、空段过滤），视觉省略与 502 行内口径不变（搜索行专属，非搜索行由调用方不走此处）。
+    fun searchHitRowContentDescription542(fileName: String?, parentPath: String?, baseDescription: String?): String {
+        val name542 = fileName?.trim().orEmpty()
+        val parent542 = parentPath?.trim()?.trimEnd('/').orEmpty()
+        val base542 = baseDescription?.trim().orEmpty()
+        val parts542 = ArrayList<String>()
+        if (name542.isNotEmpty()) parts542.add(name542)
+        if (parent542.isNotEmpty() && parent542 != "/") parts542.add(parent542)
+        if (base542.isNotEmpty()) parts542.add(base542)
+        return parts542.joinToString("，")
+    }
+    // 第542批：搜索计数副标题整句读屏纯逻辑——副标题经 subtitleLine 拼「计数 · 符合数 · 筛选摘要」单行省略，
+    // Toolbar subtitle 无整句读屏时筛选段常被截到折外；此口径与 subtitleLine 同源整句（空筛选不拼符合数），
+    // 供副标题 contentDescription 承接，视觉行不变（与 525/540 省略行补整句同分工）。
+    fun searchSubtitleContentDescription542(base: String?, shown: Int, total: Int, filter: Filter): String = subtitleLine(base ?: "", shown, total, filter)
     fun searchResultDescription502(parentPath: String?, baseDescription: String?, separator: String): String {
         val parent = parentPathLine502(parentPath)
         val base = baseDescription?.trim().orEmpty()

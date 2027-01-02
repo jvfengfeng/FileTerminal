@@ -387,16 +387,20 @@ class FileListAdapter(
         }
         // 第243批：归档条目名只显末段（全相对路径行内截断不可读），普通路径原名不变
         holder.nameText.text = if (path.isArchivePath) ArchiveLimits.displayListEntryName338(file.name) else file.name
+        var baseDesc542: String? = null
         holder.descriptionText?.text = run {
             val descContext419 = holder.descriptionText!!.context
             val lastMod419 = attributes.lastModifiedTime().toInstant().formatShort(descContext419)
             val size419 = attributes.fileSize.formatHumanReadable(descContext419)
             val sep419 = descContext419.getString(R.string.file_item_description_separator)
             val desc419 = FileItemDescription.gridDescription419(isDirectory, path.isArchivePath, attributes.isEncrypted(), lastMod419, size419, sep419)
+            baseDesc542 = desc419
             // 第502批：搜索结果（跨目录命中）副行前置所属目录——同名不同目录可分辨（长路径保尾截断、根目录直属不带前缀）；非搜索浏览目录为空串与旧口径一致
             val searchedDesc502 = if (isSearching) SearchFilter.searchResultDescription502(path.parent?.toString(), desc419, sep419) else desc419
             if (searchedDesc502.isEmpty()) null else searchedDesc502
         }
+        // 第542批：搜索结果行名读屏——长名行内省略只剩可见尾时补完整文件名+完整父路径+基础副行整句（非搜索行不设，沿用既有）
+        holder.nameText.contentDescription = if (isSearching) SearchFilter.searchHitRowContentDescription542(file.name, path.parent?.toString(), baseDesc542).ifEmpty { null } else null
         holder.typeBadgeImage?.apply {
             val isVideo419 = file.mimeType.isVideo
             val isImage419 = file.mimeType.isImage

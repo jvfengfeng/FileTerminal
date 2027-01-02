@@ -8612,3 +8612,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：411 外观摘要生效态、504 主题色名/编码规范名/同义去摘要与整屏省略门控、433 自动上锁整句与风险注、239 黑色夜间开关可用性、455 许可头行三段与长 URL 断行、隐私政策行 gone 口径均不变。保险箱静态联动：自动上锁设置行摘要仍只报档位句、不读保险箱内容；关于页无保险箱条目，本批仅补读屏。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch541SettingsAboutUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第542批（1.10.429 / 584）：文件搜索界面复查修复
+
+图谱定位：graphify query 'file search search results list filter query'（209 节点）+ explain SearchFilter（34 连接），定位搜索面（SearchFilter 筛选/计数/副标题/空提示纯逻辑、FileListFragment 四处副标题写入口与展开收起刷新、FileListAdapter 搜索结果行名与 502 副行），再回源码核对结果行与副标题读屏。只修 2 个扎实问题，不与 78/117/239/283/349/502 重复。
+
+问题清单与修法：
+1. 搜索结果行读屏听不全（FileListAdapter 行名 TextView）：行名单行省略长名只剩可见尾，副行含 502 保尾截断的父路径，行无整句读屏时同名不同目录靠副行分辨却听不全路径。修法：新增 SearchFilter.searchHitRowContentDescription542（完整文件名 + 完整父路径原值（非根时）+ 基础副行段拼接，空段过滤、根直属不带目录段），Adapter 搜索行绑 nameText.contentDescription（非搜索行不设）；视觉行内省略与 502 保尾截行不变。
+2. 搜索计数副标题整句读屏缺口（FileListFragment 工具栏副标题）：副标题经 subtitleLine 拼「计数 · 符合数 · 筛选摘要」单行省略，Toolbar subtitle 无整句读屏时筛选段常被截到折外。修法：新增 searchSubtitleContentDescription542（与 subtitleLine 同源整句），getSubtitleAndSearchCount 两路（非搜索基础行/搜索筛选行）经 subtitleTextView 补整句 contentDescription，四处写入口 null 清空分支同步清读屏防残留；502 三态显隐（展开藏/收起显）、239 去总数重复与计数钳制不变。
+
+核查合格未改动：502 副标题三态/去抖停搜/父路径保尾截断、239 副标题去「共 Y 项」重复、283 计数钳制与 countLine、349 长词空提示截断、412 失败重试与副标题泛化标记收口、261 展开只留搜索框均不变。保险箱静态联动：本批为本地文件搜索面，搜索词含暗码解锁分支不变（FileListFragment 提交路径未动）；结果行读屏只拼已显示路径元数据，不读保险箱内容、不落明文。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，保险箱不落明文，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch542FileSearchUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
