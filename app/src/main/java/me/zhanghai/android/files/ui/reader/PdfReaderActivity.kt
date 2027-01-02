@@ -840,7 +840,7 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     // 第372批：书签当前页标记与备注摘要省略口径——当前页在页码后加当前尾标，备注超限由 PdfBookmarkNote.summary 截断后以省略号收尾，行容器内完成不另占行
                                     Text((if (bookmarkIsCurrent397) "当前 · " else "") + "第 " + (PdfBookmarks.restorePage(b, pageCount) + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold), fontSize = PdfBookmarkFontSize.spOf(bookmarkFontSizeIndex).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = PdfBookmarks.bookmarkRowContentDescription531("第 " + (bookmarkRestoredPage397 + 1) + " 页" + if (PdfBookmarks.displayTotal(b, pageCount) > 0) " / 共 " + PdfBookmarks.displayTotal(b, pageCount) + " 页" else "", bookmarkIsCurrent397) })
-                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (PdfBookmarkNote.summary(b.note).isNotEmpty()) Text(PdfBookmarkNote.summary(b.note), fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = PdfBookmarkNote.summaryContentDescription561(b.note) })
                                     val bookmarkTimeText462 = PdfBookmarks.bookmarkTimeText462(java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(b.createdAt)), bookmarkIsCurrent397)
                                     if (bookmarkTimeText462.isNotEmpty()) Text(bookmarkTimeText462, fontSize = PdfBookmarkFontSize.secondarySp(bookmarkFontSizeIndex).sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -863,7 +863,8 @@ private fun PdfReaderRoot(key: String, name: String, onExit: () -> Unit) {
                 AlertDialog(onDismissRequest = { editingPdfBookmark = null }, title = { Text("书签备注 · 第 ${target.pageIndex + 1} 页") }, text = {
                     OutlinedTextField(value = noteText, onValueChange = { noteText = it.take(me.zhanghai.android.files.library.EntryNotes.MAX_NOTE_CHARS) }, label = { Text("备注（200 字以内，空=清除）") }, modifier = Modifier.fillMaxWidth())
                 }, confirmButton = {
-                    TextButton(onClick = { if (MediaLibrary.setPdfBookmarkNote(key, target, noteText)) { bookmarkSeq++ }; editingPdfBookmark = null }) { Text("保存") }
+                    // 第561批：保存门同 setPdfBookmarkNote 的 wouldChange 同源——未改/仅空白差异时禁用保存（清空已有备注仍不同故可存），且仅实际保存时递增 bookmarkSeq 后关弹窗
+                    TextButton(enabled = PdfBookmarkNote.canSaveNote561(target.note, noteText), onClick = { if (MediaLibrary.setPdfBookmarkNote(key, target, noteText)) { bookmarkSeq++; editingPdfBookmark = null } }) { Text("保存") }
                 }, dismissButton = { TextButton(onClick = { editingPdfBookmark = null }) { Text("取消") } })
             }
 
