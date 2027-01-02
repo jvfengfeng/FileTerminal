@@ -3,6 +3,12 @@ package me.zhanghai.android.files.ui.media
 /** 媒体库封面缓存键纯逻辑：自动封面与自定义封面共用前缀、后缀区分。
  *  手动「刷新封面」只失效自动封面键（及失败标记），自定义封面缓存键不在失效范围内，不受影响；
  *  保险箱条目封面仍走既有密文存储，本纯逻辑不涉及任何明文落盘。 */
+/** 第570批：选图失败分类标记异常（仅区分读不到流与非图片两类，文案由 customCoverPickFailure570 收口短句）。 */
+class CoverCacheKeys570Unreadable : Exception()
+
+/** 第570批：选图非图片标记异常（bounds 无效或解码为空），与读不到流分流短句。 */
+class CoverCacheKeys570NotImage : Exception()
+
 object CoverCacheKeys {
     const val CUSTOM_SUFFIX = "|custom"
     /** 第132批：指纹段格式版本前缀，硬区分旧裸段，避免碰撞与歧义。 */
@@ -17,6 +23,26 @@ object CoverCacheKeys {
         }
         return h.toString(16).padStart(8, '0')
     }
+
+    // 第570批：自定义封面选图失败分类纯逻辑——CustomCoverDialog 此前三类失败（读不到流/非图片/保存落盘失败）
+    // 前两类恒拼异常全串或固定原因括号（「封面保存失败：<名>（无法读取图片）」读屏误以为已读到但保存失败），
+    // 且读流失败与非图片本为同一句不可操作区分；此口径三类原因回固定短句：读不到回「无法读取所选图片」、
+    // 非图片回「所选文件不是图片」、落盘回「保存封面失败：<短名>」（条目短名同 445 三七口径，空名回固定句不拼空引号），
+    // 不带异常全串（长栈/包名不进界面）。调用方以类别入参消费，445 customCoverFailure445 本体与既有回归不变。
+    fun customCoverPickFailure570(title: String?, kind: String): String {
+        val shown570 = title?.trim().orEmpty()
+        return when (kind) {
+            "unreadable" -> "无法读取所选图片"
+            "notImage" -> "所选文件不是图片"
+            else -> if (shown570.isEmpty()) "保存封面失败" else "封面保存失败：" + shown570
+        }
+    }
+
+    // 第570批：自定义封面已选图忙态纯逻辑——选图后读取/解码/压缩全程在 IO 协程无任何忙态，
+    // 对话框仍可连点「选择图片」重复起选图器、点「取消」关窗后协程回主线程写已卸状态（errorText 写到已离开组合）；
+    // 此口径忙时两钮同禁用（选择图片改名不可用语义由调用方文案承载「正在处理…」），忙中取消亦禁用防中途关窗，
+    // 空闲回两钮可用原样。存盘与解码链路本体不变，仅门控弹窗按钮。
+    fun customCoverBusy570(isProcessing: Boolean): Boolean = isProcessing
 
     /** 第132批：自定义封面缓存键含内容哈希，同键换图必换键。 */
     fun customKey(key: String, type: String, contentHash: String): String =

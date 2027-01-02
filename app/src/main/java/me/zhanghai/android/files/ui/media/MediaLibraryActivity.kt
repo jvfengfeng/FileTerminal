@@ -2979,26 +2979,37 @@ private fun CustomCoverDialog(item: MediaItem, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var errorText by remember { mutableStateOf<String?>(null) }
+    // 第570批：选图处理忙态——读取/解码/压缩中两钮禁用防连点重复起选图器与中途关窗（纯逻辑同源，文案见下方按钮）
+    var coverBusy570 by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
+        coverBusy570 = true
         scope.launch(Dispatchers.IO) {
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("无法读取图片")
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw me.zhanghai.android.files.ui.media.CoverCacheKeys570Unreadable()
                 // Batch113: bounds-first sampled decode for custom cover (was full-size decode of arbitrary picked image)
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw Exception("不是有效的图片")
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw me.zhanghai.android.files.ui.media.CoverCacheKeys570NotImage()
                 val sample = ImageDecodeRules.sampleSize(bounds.outWidth, bounds.outHeight, ImageDecodeRules.MAX_THUMB_EDGE_PX)
-                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw Exception("不是有效的图片")
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw me.zhanghai.android.files.ui.media.CoverCacheKeys570NotImage()
                 val baos = ByteArrayOutputStream()
                 bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
                 val ok = MediaLibrary.setCustomCover(item.key, baos.toByteArray())
                 withContext(Dispatchers.Main) {
-                    if (ok) { MediaThumbnails.invalidate(item.key, item.type); onDismiss() } else errorText = DialogText.customCoverFailure445(item.title, null)
+                    coverBusy570 = false
+                    if (ok) { MediaThumbnails.invalidate(item.key, item.type); onDismiss() } else errorText = CoverCacheKeys.customCoverPickFailure570(item.title, "save")
                 }
             } catch (e: Exception) {
-                // 第445批：读取异常不直显全串，短名加截断细节收口（条目名仍解锁态内存标题）
-                withContext(Dispatchers.Main) { errorText = DialogText.customCoverFailure445(item.title, e.message) }
+                // 第570批：三类失败分流短句（读不到/非图片各回固定句不带异常全串；其余落盘类回带短名固定句，同 445 短名口径）
+                withContext(Dispatchers.Main) {
+                    coverBusy570 = false
+                    errorText = when (e) {
+                        is me.zhanghai.android.files.ui.media.CoverCacheKeys570Unreadable -> CoverCacheKeys.customCoverPickFailure570(item.title, "unreadable")
+                        is me.zhanghai.android.files.ui.media.CoverCacheKeys570NotImage -> CoverCacheKeys.customCoverPickFailure570(item.title, "notImage")
+                        else -> CoverCacheKeys.customCoverPickFailure570(item.title, "save")
+                    }
+                }
             }
         }
     }
@@ -3010,11 +3021,13 @@ private fun CustomCoverDialog(item: MediaItem, onDismiss: () -> Unit) {
                 Text(item.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(8.dp))
                 Text(if (item.key.startsWith("v:")) "所选图片会加密后保存在保险箱媒体库中，不会明文暴露。" else "所选图片会压缩后作为该条目的封面。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                errorText?.let { Spacer(Modifier.height(6.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
+                // 第570批：失败行补读屏完整句（可见行仍短句，读屏不截断条目名尾段；忙态时失败行不在屏不另报）
+                errorText?.let { Spacer(Modifier.height(6.dp)); Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { contentDescription = it }) }
             }
         },
-        confirmButton = { TextButton(onClick = { launcher.launch("image/*") }) { Text("选择图片") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        // 第570批：忙时两钮同禁用（选择图片防连点、取消防中途关窗丢协程回写面），忙态文案改「正在处理…」明示在途
+        confirmButton = { TextButton(enabled = !CoverCacheKeys.customCoverBusy570(coverBusy570), onClick = { launcher.launch("image/*") }) { Text(if (coverBusy570) "正在处理…" else "选择图片") } },
+        dismissButton = { TextButton(enabled = !CoverCacheKeys.customCoverBusy570(coverBusy570), onClick = onDismiss) { Text("取消") } }
     )
 }
 
