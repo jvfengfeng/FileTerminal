@@ -93,6 +93,29 @@ object FileListDisplayRules {
         return "待粘贴 " + clamped464.toString() + " 项"
     }
 
+    // 第568批：底栏粘贴标题动作分档无障碍纯逻辑——464 口径仅报「待粘贴 N 项」，不分复制/移动/提取三档，
+    // 与可见标题资源串（file_list_paste_copy/move/extract_title_format 三档）分叉，读屏听不出当前待执行动作；
+    // 此口径与 updateBottomToolbar 可见标题同判（copy 且全归档源为提取、copy 非全归档为复制、非 copy 为移动），
+    // 负数钳零同 464；464 函数本体与既有测试口径不变（533 等回归面同源引用）。
+    fun pasteTitleContentDescription568(copy: Boolean, allArchiveSources: Boolean, count: Int): String {
+        val clamped568 = count.coerceAtLeast(0)
+        val verb568 = when {
+            copy && allArchiveSources -> "待提取"
+            copy -> "待复制"
+            else -> "待移动"
+        }
+        return verb568 + " " + clamped568.toString() + " 项"
+    }
+
+    // 第568批：底栏粘贴动作项只读讲解纯逻辑——action_paste 在目标目录只读时仅 isEnabled=false 变灰，
+    // 代码此前未设该项 contentDescription，禁用项点不到、「目标为只读」复检 Toast（pasteFiles 入口 231）读屏不可达，
+    // 聚焦时只播「粘贴/在此提取」听不出为何不可用；此口径在动作名后补原因（提取与粘贴同门同判、动词随动作切换），
+    // 可用时回动作名原样，菜单项标题资源串不变。
+    fun pasteActionContentDescription568(actionLabel: String, isExtract: Boolean, targetReadOnly: Boolean): String {
+        if (!targetReadOnly) return actionLabel
+        return actionLabel + if (isExtract) "，目标为只读目录，不可提取" else "，目标为只读目录，不可粘贴"
+    }
+
     // 第464批：底栏选目录标题无障碍纯逻辑——标题含当前目录截断名时读屏只读名拼串，听不出点击导航图标即确认选择此目录；
     // 此口径在截断名后补确认语义，空名（路径无名时）退纯确认句不带孤悬分隔，名先去首尾空格。
     fun pickDirectoryTitleContentDescription464(name: String?): String {

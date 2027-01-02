@@ -1543,14 +1543,22 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     R.string.file_list_paste_move_title_format
                 }, files.size
             )
-            binding.bottomToolbar.contentDescription = FileListDisplayRules.pasteTitleContentDescription464(files.size)
+            // 第568批：底栏读屏与可见标题三档（复制/移动/提取）同判，464 仅计数口径本体不变，此处补动作语义
+            binding.bottomToolbar.contentDescription = FileListDisplayRules.pasteTitleContentDescription568(pasteState.copy, areAllFilesArchivePaths, files.size)
             bottomActionMode.setMenuResource(R.menu.file_list_paste)
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
-            bottomActionMode.menu.findItem(R.id.action_paste)
-                .setTitle(
+            // 第568批：粘贴动作项补只读讲解（可用时动作名原样，只读禁用时尾缀原因，动词随提取/粘贴切换）；标题资源串不变
+            bottomActionMode.menu.findItem(R.id.action_paste).apply {
+                setTitle(
                     if (areAllFilesArchivePaths) R.string.file_list_paste_action_extract_here else R.string.paste
                 )
-                .isEnabled = !isCurrentPathReadOnly
+                contentDescription = FileListDisplayRules.pasteActionContentDescription568(
+                    getString(if (areAllFilesArchivePaths) R.string.file_list_paste_action_extract_here else R.string.paste),
+                    areAllFilesArchivePaths,
+                    isCurrentPathReadOnly
+                )
+                isEnabled = !isCurrentPathReadOnly
+            }
         }
         if (!bottomActionMode.isActive) {
             bottomActionMode.start(object : ToolbarActionMode.Callback {
