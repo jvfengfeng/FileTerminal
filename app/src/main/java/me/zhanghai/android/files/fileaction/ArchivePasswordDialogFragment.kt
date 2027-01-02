@@ -62,10 +62,12 @@ class ArchivePasswordDialogFragment : AppCompatDialogFragment() {
         val context = requireContext()
         return MaterialAlertDialogBuilder(requireContext(), theme)
             .setTitle(getTitle(context))
+            // 第511批：正文文件名经 ArchiveLimits.passwordDialogFileName511 截断（长名不撑高弹窗），输入框补密码 hint（此前空框仅靠正文一句）
             .setMessage(getMessage(args.path.archiveFile.fileName, context))
             .apply {
                 binding = ArchivePasswordDialogBinding.inflate(context.layoutInflater)
                 binding.passwordEdit.hideTextInputLayoutErrorOnTextChange(binding.passwordLayout)
+                binding.passwordLayout.hint = me.zhanghai.android.files.provider.archive.ArchiveLimits.passwordInputHint511(context.getString(R.string.file_action_archive_password_input_hint))
                 binding.passwordEdit.setOnEditorConfirmActionListener { onOk() }
                 if (savedInstanceState != null) {
                     val state = savedInstanceState.getState<State>()
@@ -135,7 +137,9 @@ class ArchivePasswordDialogFragment : AppCompatDialogFragment() {
 
         fun getMessage(archiveFile: Path, context: Context): String =
             context.getString(
-                R.string.file_action_archive_password_message_format, archiveFile.fileName
+                R.string.file_action_archive_password_message_format,
+                // 第511批：正文文件名走截断口径（与弹窗同源，密码提示 UserAction 正文共用此函数同步生效）
+                me.zhanghai.android.files.provider.archive.ArchiveLimits.passwordDialogFileName511(archiveFile.fileName.toString())
             )
     }
 

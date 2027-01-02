@@ -131,6 +131,17 @@ object ArchiveLimits {
 
     // B428_ENTRY_KIND_MARK
     fun entryKindMark428(isDirectory: Boolean): String = if (isDirectory) "文件夹" else "文件"
+    // 第511批：归档密码弹窗正文文件名截断纯逻辑——正文此前全量拼入归档文件名（getMessage 直传 fileName），
+    // 长名使弹窗正文多行折行撑高密码输入区且与标题「需要密码」争高分辨不清。此口径经既有二十八字截断
+    // 保短扩展名展示（与冲突弹窗标题同 displaySourceName 口径），短名与恰界原样，空名回空串；完整名在
+    // 归档文件行与面包屑可查。纯逻辑供单测与弹窗同源。
+    fun passwordDialogFileName511(fileName: String?): String =
+        me.zhanghai.android.files.filejob.FileJobNotificationRules.displaySourceName(fileName)
+
+    // 第511批：归档密码输入框提示文案纯逻辑——输入框此前布局无 hint（仅靠正文「受密码保护」一句），
+    // 用户初见空框不知要输密码。此口径弹窗据此把「密码」短标签写为输入框 hint（与创建归档弹窗密码框
+    // 的 hint 同类分工），正文句不变；标签是否为空由调用方非空资源保证，此函数只定归一口径供单测锁定。
+    fun passwordInputHint511(label: String?): String = label?.trim().orEmpty()
 }
 
 /** 超限异常：归档条目数超过浏览索引上限时抛出，经文件列表 Failure 走既有错误反馈链明确提示。 */

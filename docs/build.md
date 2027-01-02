@@ -8239,3 +8239,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：标题与文件名不重复（标题即文件名经 241 的 28 字保扩展名截断加脏星号单维度，副标题只报编码与保存状态经 436 上限保状态尾段）；已修改标记单源（星号只在标题、未保存词只在副标题，390 分工不变）；编码信息单处（副标题编码名与子菜单勾选同源 canonical 名，切换即时同步 241）；重载确认与退出确认均由真实脏状态门控（脏才弹、净直达）；保存拦截透出真实原因（287 不可映射字符与超限文案、241 错误短文案 80 字省略收口）；深浅色走 ?textAppearanceListItem 与 ?colorAppBarSurface 主题色，选区不透明高亮（390）不变。保险箱静态联动一致性：TextEditorActivity 唯一启动方为 FileListFragment（本地文件列表传本地路径），保险箱文本走 VaultActivity 自有预览（2 MiB 截断只读、无编辑写盘），不经本编辑器、无明文临时文件落盘，锁定经 UnlockScreen 门控卸载，本批未触其安全逻辑。
 
 约束遵守：未改编码识别/解码（151）、保存上限与不可映射拦截（287）、写盘 FileJob 回调语义；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch510TextEditorUiTest 手工核算断言。
+
+## 第511批（1.10.398 / 553）：归档浏览/压缩包界面 UI 复查修复
+
+图谱定位：graphify query 'archive compressed zip browse entries extract open decompress'（846 节点）+ explain Archive（Ambiguous，8 个同名节点需按路径消歧）+ query 'archive empty state error entry row size compressed size name list'（391 节点），定位 ArchiveLimits 纯逻辑、ZipArchiveRules/FileJobConflictDialogFragment（428 冲突副行）、ArchivePasswordDialogFragment（密码弹窗）、CreateArchiveDialogFragment/CreateZipDialogFragment（创建弹窗，405/409/441 已收口不重改）与 FileListAdapter/FileListFragment（列表行、空状态、提取入口），再回源码逐项核对。改完跑 graphify update . --no-cluster 更新图谱，graphify-out/ 未纳入变更。只修 2 个扎实问题，保险箱静态联动一致性（归档浏览走本地文件列表路径，保险箱自有预览不经此路径）未触其安全逻辑。
+
+问题清单与修法：
+1. 密码弹窗正文长文件名全量撑高（ArchivePasswordDialogFragment.getMessage）：正文直拼归档完整文件名，长名多行折行使弹窗增高、密码输入区与标题争高分辨不清；密码提示 UserAction（ArchivePasswordRequiredException）共用同一 getMessage 同病。修法：新增 ArchiveLimits.passwordDialogFileName511 经既有 displaySourceName 二十八字截断保短扩展名展示（短名与恰界原样、空回空串），弹窗正文与 UserAction 正文一并走截断口径；完整名在文件行与面包屑可查，不改密码校验与回调语义。
+2. 密码输入框无提示标签（ArchivePasswordDialogFragment 布局）：输入框无 hint，用户初见空框仅能靠正文一句「受密码保护」猜测要输密码，与创建弹窗密码框已带 hint 分工不一致。修法：新增 ArchiveLimits.passwordInputHint511 归一口径与 file_action_archive_password_input_hint 三语资源（英文 Password、简中密码、繁中密碼），界面据此把短标签写入 passwordLayout.hint；正文句、空密码错误就地提示与 hideTextInputLayoutErrorOnTextChange 收口不变，密码值不落盘不入日志。
+
+核查合格未改动：归档条目行名只显末段经 338 的 48 字保扩展名截断（列表布局单行省略、网格两行省略，名字 TextView 不溢出）；加密标记单源（文件行时间加大小加加密尾缀、目录行仅加密二字走 391，与锁形徽章图标并行且徽章带无障碍状态描述）；空压缩包走空状态专属文案（entryCountLine428 空回空压缩包）与通用空文件夹分开，计数非空时副标题不显空句，错误态走 412 错误区不混空态；提取入口单处（归档内隐藏 action_copy 只留 action_extract，243/502 口径不变）；深浅色走 ?textAppearanceListItemSecondary 与 ?android:textColorSecondary 主题色，创建弹窗的后缀位/密码不支持置灰/二次确认（405/409/441）与冲突弹窗副行（428）保持不变。保险箱静态一致性：归档浏览为本地文件列表路径（isArchivePath 经 ArchiveFileSystem），保险箱内归档与保险箱文件走 VaultActivity 自有预览与备份恢复链，不经本密码弹窗落明文，本批截断只缩短展示名不触密文与缓存清理。
+
+约束遵守：未改条目上限（149/50000）、解压总量与单条上限（285/307）、路径穿越拦截（212）与解码口径；只在 BME 改，未动 master；暗码下限 6 位与解锁节流保留；不新增网络权限与字号间距设置，保险箱不落明文，数据向后兼容。新增 BmeBatch511ArchiveBrowseUiTest 手工核算断言。
