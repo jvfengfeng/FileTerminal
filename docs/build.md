@@ -8492,3 +8492,15 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 核查合格未改动：大纲扁平化深度优先与标题兜底「未命名」、页码钳制、372 底色加粗与缩进封顶 56dp、430 页行与标题兜底、500 行键（含序号防同页同名重复）、书签恢复页/总页展示（136）、462 已收藏态与钮读屏定位、备注摘要截断与时间圆点行、导出仅页码口径均不变。保险箱静态联动：书签仅页码/总页/时间数字不变（无标题摘录），保险箱 PDF 备注禁用口径与 fromBytes 内存解密入口不变，本批仅改滚动落点与读屏描述。
 
 约束遵守：只在 BME 改，未动 master，未 commit/push；暗码下限 6 位与解锁节流保留；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项（大纲/书签字号与行高既有档位不变）。新增 BmeBatch531PdfOutlineBookmarkUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。
+
+## 第532批（1.10.419 / 574）：音频播放器歌词界面复查修复
+
+图谱定位：graphify query 'audio player lyrics lyric sync current line'（103 节点）+ explain SubtitleTextCodec（7 连接），定位同名 .lrc 候选（VideoSubtitles SUPPORTED 含 lrc、497 仅供歌词搜索解析不进 Media3 字幕轨）、字幕搜索弹窗（PlayerActivity showSubtitleSearch、SubtitleSearch.search/hitLine/resultSummary/seekTargetMs 命中定位、SubtitleTextCodec 解码与无cue提示）、字幕轨设置（518 菜单行、526 倍速、465 开关读屏、402 底距）与队列 522 落点，再回源码核对搜索弹窗命中行与空状态接线。全图谱与源码均无独立逐行同步歌词面板（.lrc 经同名候选提示进字幕搜索面定位），本批不虚构新面板、只修现有搜索面毛病。只修 2 个扎实问题，不与 170/324/402/431/465/497/518/522/526 重复。
+
+问题清单与修法：
+1. 歌词/字幕命中行读屏只剩截断尾（PlayerActivity 字幕搜索弹窗命中 TextButton）：命中钮视觉为「时间 · 台词」两行省略（maxLines=2 Ellipsis），长台词读屏只读到截断后的可见尾、听不到完整命中内容，与目录行 520、书签行 527、PDF 行 531（完整主行加状态词读屏）分叉。修法：新增 SubtitleSearch.hitRowContentDescription532（hitLine 全文 trim 回全文），命中钮接 semantics.contentDescription；视觉两行省略、点击 seek（start-delay 324 口径）与关窗不变。
+2. 搜索无结果行不回显关键词（同弹窗空态）：无结果时正文仅「无符合条件的台词。」整句，计数行已报命中数但空态不回显所搜关键词，长词改字后无锚点核对搜的是哪词，与全局搜索无结果回显 517 同类缺口。修法：新增 SubtitleSearch.noResultLine532（trim 非空回「没有匹配「关键词」的台词。」、空/空白/null 回旧整句防空引号），空态接该行；计数行 resultSummary、保险箱/未加载/无cue三态分词与本地搜索本体不变。
+
+核查合格未改动：497 .lrc 候选与保险箱不扫描守卫、SubtitleTextCodec BOM/严格UTF-8/GBK/Latin-1 解码与不可读/无cue双提示、SubtitleSearch 解析（119 坏 cue 钳制、324 分数位与延迟定位、MAX_RESULTS 上限）、结果计数行、字幕开关/延迟/字号与轨道菜单（402/465/518）均不变。保险箱静态联动：保险箱视频不加载外挂字幕、无法搜索提示不变，本批仅改搜索弹窗读屏与空态文案，不触明文搜索本体。
+
+约束遵守：只在 BME 改，未动 master，未 commit/push；不新增网络权限，数据向后兼容；未新增字号/间距微调设置项。新增 BmeBatch532AudioLyricsUiTest 手工核算断言。本地单测因 Gradle daemon 无法启动未能跑通，待 CI 复验；架构检查与 git diff --check 通过（见本批汇报）。

@@ -144,6 +144,15 @@ object SubtitleSearch {
 
     fun hitLine(hit: Hit): String = formatTime(hit.cue.startMs) + " · " + hit.cue.text
 
+    // 第532批：搜索命中行读屏纯逻辑——命中钮视觉仅时间加台词（2行省略），长台词读屏只剩截断尾；
+    // 此口径读屏回 hitLine 全文（含时间），视觉省略不变（与 520/527/531 行读屏同分工）。
+    fun hitRowContentDescription532(hitLineText: String): String = hitLineText.trim()
+    // 第532批：搜索无结果行纯逻辑——无结果时正文仅「无符合条件的台词。」不回显关键词，与计数行分工：
+    // 计数行已报命中数，空态缺关键词回显使长词改字后无锚点；空词回旧整句防空引号（与全局搜索 517 同口径）。
+    fun noResultLine532(keyword: String?): String {
+        val kw532 = normalizeKeyword(keyword)
+        return if (kw532.isEmpty()) "无符合条件的台词。" else "没有匹配「" + kw532 + "」的台词。"
+    }
     /** 状态文案：无字幕/无结果在界面区分，本函数供空关键词与结果计数行使用。 */
     fun resultSummary(keyword: String?, hitCount: Int, cueCount: Int): String {
         val kw = normalizeKeyword(keyword)

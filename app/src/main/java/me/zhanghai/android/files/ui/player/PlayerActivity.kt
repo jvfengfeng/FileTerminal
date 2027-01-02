@@ -1736,11 +1736,11 @@ private fun PlayerRoot(
                         val summary = SubtitleSearch.resultSummary(subtitleSearchQuery, hits.size, cues.size)
                         if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         if (SubtitleSearch.normalizeKeyword(subtitleSearchQuery).isNotEmpty() && hits.isEmpty()) {
-                            Text("无符合条件的台词。")
+                            Text(SubtitleSearch.noResultLine532(subtitleSearchQuery))
                         } else if (hits.isNotEmpty()) {
                             Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                                 for (hit in hits) {
-                                    TextButton(onClick = {
+                                    TextButton(modifier = Modifier.semantics { contentDescription = SubtitleSearch.hitRowContentDescription532(SubtitleSearch.hitLine(hit)) }, onClick = {
                                         player.seekTo(player.currentMediaItemIndex, SubtitleSearch.seekTargetMs(hit, currentSubtitleDelay))
                                         player.play()
                                         showSubtitleSearch = false
