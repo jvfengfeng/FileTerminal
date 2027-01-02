@@ -7514,4 +7514,10 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 3. 损坏 PDF 错误透出：截断头/伪 PDF/0 字节三样本导入保险箱后，解密读取层不崩且逐字节一致（加密层无损、错误在渲染层），错误归一经 ReaderBounds.pdfOpenErrorLine 断言为损坏类类别、以「无法打开 PDF：」开头、不含保险箱页名标题亦不含路径；空样本零页判定为真；三损坏节点仍在活动列表（不静默吞、不误删）。
 4. 锁定态打开被拒：lock() 后生产 openReader 返回 null、findNode 为 null，锁定错误文案不含页名；错误暗码 unlock 回 WRONG_PASSCODE 后 openReader 仍被拒；正确解锁后恢复打开且导出逐字节一致（拒绝不破坏数据）。
 
+## CI #701 修复：第473批 PDF 夹具改逐行 appendLine（未升版，仍 1.10.360 / 515）
+
+根因（测试文件写法损坏，非生产 bug）：第473批首次写入时 PDF 夹具的转义换行被实体化成真实换行，普通双引号字符串被字面换行打断（endobj/stream/startxref 等 PDF 内容裸露在字符串外），正则转义写残，CI 报 Expecting 逗号、Unresolved reference、Illegal escape 等级联编译错误；生产 PDF 路径未受影响。
+修法：仅改该测试文件——buildMultiPagePdf 与截断样本均改 StringBuilder 逐行 appendLine，正则避开反斜杠改用空格与 [0-9]（尾随空格区分 /Pages）；断言口径与夹具结构不变，未删断言、未吞异常。
+校验：check_architecture.py 与 git diff --check 通过；机械自检双引号成对、无残留非法转义；本机无 Android SDK，待 CI 复验；graphify update 后 graphify-out 不提交。
+
 仍未覆盖及原因：Pdfium 真实页数/渲染/大纲/缩略图位图与 PDFView 滚动缩放手势属原生渲染层，Robolectric 不可测，留模拟器/仪器化；加密 PDF 需密码路径（pdfOpenErrorLine 的 password 类别）与 128MiB 超限分支由第126批纯逻辑与既有测试覆盖，本批不重复大样本；PDF 进度恢复/书签/阅读统计的界面文案口径已由既有批次覆盖。改动范围：仅新增上述单测文件、版本递增至 1.10.360（515）与本记录；生产零改动，不新增设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文。校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本环境无 Android SDK，未本地跑单测，待 CI 的 testDebugUnitTest 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
