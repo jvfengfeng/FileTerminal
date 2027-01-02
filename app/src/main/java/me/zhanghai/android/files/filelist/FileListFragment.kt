@@ -1050,7 +1050,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         menuBinding.viewSortItem.isVisible = !searchViewExpanded
         // 第586批：搜索筛选入口恒可见（原仅展开态可见，收起态藏于溢出菜单难发现）；展开态排序钮已隐藏只留搜索框不变，筛后看全部闭环不断
         menuBinding.searchFilterItem.isVisible = SearchFilter.shouldShowSearchFilterItem586(searchViewExpanded)
-        menuBinding.searchFilterItem.title = SortViewMenu378.menuRowTitle512(SortViewMenu378.filterActiveLabel424(SortViewMenu378.filterActive424(viewModel.searchFilter), getString(R.string.file_list_action_search_filter)))
+        menuBinding.searchFilterItem.title = SortViewMenu378.menuRowTitleWithState591(SortViewMenu378.filterActiveLabel424(SortViewMenu378.filterActive424(viewModel.searchFilter), getString(R.string.file_list_action_search_filter)))
         if (searchViewExpanded) {
             return
         }
@@ -1060,9 +1060,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             FileViewType.GRID -> menuBinding.viewGridItem
         }
         checkedViewTypeItem.isChecked = true
-        // 第347批：视图两行选中标题直报当前（与第328批排序方式行同口径），未选中恢复默认文案靠资源串
-        menuBinding.viewListItem.title = SortViewMenu378.menuRowTitle512(FileViewSortRestore.viewTypeMenuLabel347(viewType == FileViewType.LIST, getString(R.string.file_list_action_view_list)))
-        menuBinding.viewGridItem.title = SortViewMenu378.menuRowTitle512(FileViewSortRestore.viewTypeMenuLabel347(viewType == FileViewType.GRID, getString(R.string.file_list_action_view_grid)))
+        // 第347批：视图两行选中标题直报当前（与第328批排序方式行同口径），未选中恢复默认文案靠资源串；第591批整行改走保后缀截断（长译文时（当前）后缀不丢）
+        menuBinding.viewListItem.title = SortViewMenu378.menuRowTitleWithState591(FileViewSortRestore.viewTypeMenuLabel347(viewType == FileViewType.LIST, getString(R.string.file_list_action_view_list)))
+        menuBinding.viewGridItem.title = SortViewMenu378.menuRowTitleWithState591(FileViewSortRestore.viewTypeMenuLabel347(viewType == FileViewType.GRID, getString(R.string.file_list_action_view_grid)))
         val sortOptions = viewModel.sortOptions
         val checkedSortByItem = when (sortOptions.by) {
             By.NAME -> menuBinding.sortByNameItem
@@ -1072,17 +1072,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         checkedSortByItem.isChecked = true
         // 第328批：排序方式四行选中行标题直报当前（纯逻辑 sortByMenuLabel），未选中恢复默认文案靠资源串，不新增设置项
-        menuBinding.sortByNameItem.title = SortViewMenu378.menuRowTitle512(FileSortOptions.sortByMenuLabel(sortOptions.by == By.NAME, getString(R.string.file_list_action_sort_by_name)))
-        menuBinding.sortByTypeItem.title = SortViewMenu378.menuRowTitle512(FileSortOptions.sortByMenuLabel(sortOptions.by == By.TYPE, getString(R.string.file_list_action_sort_by_type)))
-        menuBinding.sortBySizeItem.title = SortViewMenu378.menuRowTitle512(FileSortOptions.sortByMenuLabel(sortOptions.by == By.SIZE, getString(R.string.file_list_action_sort_by_size)))
-        menuBinding.sortByLastModifiedItem.title = SortViewMenu378.menuRowTitle512(FileSortOptions.sortByMenuLabel(sortOptions.by == By.LAST_MODIFIED, getString(R.string.file_list_action_sort_by_last_modified)))
+        menuBinding.sortByNameItem.title = SortViewMenu378.menuRowTitleWithState591(FileSortOptions.sortByMenuLabel(sortOptions.by == By.NAME, getString(R.string.file_list_action_sort_by_name)))
+        menuBinding.sortByTypeItem.title = SortViewMenu378.menuRowTitleWithState591(FileSortOptions.sortByMenuLabel(sortOptions.by == By.TYPE, getString(R.string.file_list_action_sort_by_type)))
+        menuBinding.sortBySizeItem.title = SortViewMenu378.menuRowTitleWithState591(FileSortOptions.sortByMenuLabel(sortOptions.by == By.SIZE, getString(R.string.file_list_action_sort_by_size)))
+        menuBinding.sortByLastModifiedItem.title = SortViewMenu378.menuRowTitleWithState591(FileSortOptions.sortByMenuLabel(sortOptions.by == By.LAST_MODIFIED, getString(R.string.file_list_action_sort_by_last_modified)))
         menuBinding.sortOrderAscendingItem.isChecked = SortViewMenu378.orderChecked378(sortOptions.order)
         // 第254批：方向行直报当前方向，降序时不再只靠未勾选反推
-        menuBinding.sortOrderAscendingItem.title = SortViewMenu378.menuRowTitle512(FileSortOptions.sortOrderMenuLabel(sortOptions.order))
+        menuBinding.sortOrderAscendingItem.title = SortViewMenu378.menuRowTitleWithState591(FileSortOptions.sortOrderMenuLabel(sortOptions.order))
         menuBinding.sortDirectoriesFirstItem.isChecked = sortOptions.isDirectoriesFirst
-        menuBinding.sortDirectoriesFirstItem.title = SortViewMenu378.menuRowTitle512(SortViewMenu378.directoriesFirstLabel424(sortOptions.isDirectoriesFirst, getString(R.string.file_list_action_sort_directories_first)))
+        menuBinding.sortDirectoriesFirstItem.title = SortViewMenu378.menuRowTitleWithState591(SortViewMenu378.directoriesFirstLabel424(sortOptions.isDirectoriesFirst, getString(R.string.file_list_action_sort_directories_first)))
         menuBinding.viewSortPathSpecificItem.isChecked = viewModel.isViewSortPathSpecific
-        menuBinding.viewSortPathSpecificItem.title = SortViewMenu378.menuRowTitle512(SortViewMenu378.pathSpecificLabel424(viewModel.isViewSortPathSpecific, getString(R.string.file_list_action_view_sort_path_specific)))
+        menuBinding.viewSortPathSpecificItem.title = SortViewMenu378.menuRowTitleWithState591(SortViewMenu378.pathSpecificLabel424(viewModel.isViewSortPathSpecific, getString(R.string.file_list_action_view_sort_path_specific)))
     }
 
     private fun navigateUp() {
@@ -1131,8 +1131,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val showHiddenFiles = Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
         menuBinding.showHiddenFilesItem.isChecked = showHiddenFiles
-        // 第512批：显示隐藏文件行标题直报当前态（与方向/文件夹优先/路径专属三行同源），整行经 28 字截断收口
-        menuBinding.showHiddenFilesItem.title = SortViewMenu378.menuRowTitle512(SortViewMenu378.showHiddenFilesLabel512(showHiddenFiles, getString(R.string.file_list_action_show_hidden_files)))
+        // 第512批：显示隐藏文件行标题直报当前态（与方向/文件夹优先/路径专属三行同源），整行经 28 字截断收口；第591批改保后缀截断
+        menuBinding.showHiddenFilesItem.title = SortViewMenu378.menuRowTitleWithState591(SortViewMenu378.showHiddenFilesLabel512(showHiddenFiles, getString(R.string.file_list_action_show_hidden_files)))
     }
 
     private fun share() {

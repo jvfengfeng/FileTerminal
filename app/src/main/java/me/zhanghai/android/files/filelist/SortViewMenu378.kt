@@ -57,6 +57,26 @@ object SortViewMenu378 {
     // 此口径开启时标题追加（当前开启）直报、关闭时原基础文案，与三行同源分工；勾选态不变，点击切换口径不变。
     fun showHiddenFilesLabel512(isOn: Boolean, baseTitle: String): String =
         directoriesFirstLabel424(isOn, baseTitle)
+
+    // 第591批：状态后缀保全整行截断纯逻辑——512 整行尾截对已超限长行会连同（当前）（当前开启）后缀一并截掉，
+    // 开启态与关闭态在长译文行上变得不可分辨（德语显示隐藏文件加开启后缀 33 字尾截只剩正文加省略号，
+    // 与关闭态仅靠勾选框区分、与 424/512 补文案的本意相悖）。此口径总长仍封顶 28 字：
+    // 整行未超限原样返回；超限且带状态后缀时先截正文保后缀齐尾（正文预算 = 28 - 后缀字数 - 1 省略号）；超限无后缀回落 512 尾截。
+    fun menuRowTitleWithState591(title: String?): String {
+        val raw = title?.trim().orEmpty()
+        val limit = 28
+        if (raw.length <= limit) return raw
+        val suffixes591 = listOf("（当前开启）", "（已启用）", "（当前）")
+        for (suffix591 in suffixes591) {
+            if (raw.endsWith(suffix591)) {
+                val budget591 = limit - suffix591.length - 1
+                if (budget591 >= 1) {
+                    return raw.dropLast(suffix591.length).take(budget591) + "…" + suffix591
+                }
+            }
+        }
+        return raw.take(limit - 1) + "…"
+    }
     // B424_ORDER_LABEL
     fun orderLabel424(order: FileSortOptions.Order): String = FileSortOptions.sortOrderMenuLabel(order)
 }
