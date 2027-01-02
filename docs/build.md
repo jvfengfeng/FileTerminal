@@ -7843,3 +7843,27 @@ CI #664 修复（第454批单测断言续）：BmeBatch454CleanDuplicateUiTest#d
 6. 删除与锁定与总览：移出后条目与日历同清归零；保险箱锁定标题占位而数值 5000 不变、解锁恢复；总览总数 3 含未知类型、四类分项和 2、总 spentMs 10000 与分项和 7000 手工核算；stats 与月报周汇总同源。
 
 仍未覆盖及原因：ViewerForegroundTime 的 Compose 生命周期计时与播放器真机倍速播放需模拟器，本批以生产入口加纯逻辑往返对账互补；真实杀进程瞬间未落账尾差由第216批补记口径与单测纯逻辑覆盖。改动范围：MediaLibrary.kt（setProgress 进度行携带条目累计、removeRecentWatched 与 clearRecentWatched 回滚条目累计）、新增单测、版本递增至 1.10.376（531）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。
+
+## 第490批 标签评分备注收藏编辑联动一致性复查（1.10.377 / 532）
+
+背景与定位（先用 graphify query/explain 查图谱）：query「setTags setNote setRating setFavorite BatchTags normalizeTags vault tags cipher noteEnc clear」（333 节点）命中 BatchTags、VaultTags、MediaLibrary.setTags/setRating/setNote/refreshVaultTagCipherLocked、TagStats 与 onVaultLocked/onVaultUnlocked；explain setTags 歧义后以路径直读 MediaLibrary 各编辑入口（setTags/addTagsToItems/removeTagsFromItems/setRating/setRatingForKeys/setNote/setNoteForKeys/setFavorite）、BatchTags/BatchNote/BatchRating、EntryNotes、buildJsonLocked 保险箱密文写入、onVaultLocked/onVaultUnlocked 标签备注密文保留清零、migrateLocalKey 迁移范围、LibraryBackupMerge 与 LibraryBackupJson 脱敏，并与第131/137/172/217/289/311/484/488批结论对账。
+
+排查清单（位置+问题，逐个核对八面）：
+1. 单条评分钳制口径不一致（真 bug 1）：setRating 按原值比较旧脏值（如存量 9），传入 9 钳后 5 与原值不等时误改写并多落一次盘，且与批量 setRatingForKeys 的 BatchRating.clamp 后比较口径双标。修法：单条先 BatchRating.clamp 目标值、当前值同样钳后比较，同值直接返回 true 不改存量。
+2. 单条备注锁定态可写保险箱明文（真 bug 2）：setNote 对保险箱条目恒允许写入，锁定态内存备注恒为空串时新备注写入内存，落盘时主密钥不可用沿用旧密文而丢失、界面却显示已保存；与批量 setNoteForKeys 恒跳过保险箱的口径双标。修法：保险箱条目锁定态单条 setNote 返回 false 不入内存；解锁态允许（调用方恒在解锁会话内），与批量同口径。
+3. 批量备注恒跳过保险箱（真 bug 3）：setNoteForKeys 对保险箱条目恒 continue，解锁后多选批量备注对保险箱条目静默无效，与单条可改双标，且批量改本地后计数提示误导。修法：与单条同口径——保险箱解锁态允许批量改并走同一密文刷新（空删密文、非空密封）、锁定态跳过不计数。
+4. 落盘重启与清空不复活面：标签清空删密文与字段、备注清空删密文、评分归零仅 1..5 写盘缺失即 0、收藏仅真值写盘，重启均按缺失默认恢复不复活。核查合格，仅单测锁死，不改。
+5. 保险箱加密与锁定不可见面：标签走 vaultTagCipher 密文、备注走 vaultNoteCipher 密文，锁定态内存标签备注清空、标题占位，详情搜索与全局搜索均不可命中（第488批口径），解锁回填原值。核查合格，仅单测锁死，不改。
+6. 标签规范化与筛选计数面：BatchTags 做 trim、小写 Locale.ROOT、全角转半角拼接取首段、去重保序、单标签 24 字符、最多 8 个，TagFilter 与 allTags/TagStats 同规范化同排序口径，筛选与计数同源。核查合格，仅单测锁死，不改。
+7. 批量部分失败与改名迁移面：批量入口逐条跳过未登记条目、只计实际变更、重复 key 去重（第289批口径）；migrateLocalKey 条目记录整体随迁（标签、备注、评分、收藏在条目 copy 内同步），旧 key 无残留。核查合格，仅单测锁死，不改。
+8. 备份合并与删除幽灵面（与第484批对账不重复改）：本地条目以导入为准可清空、保险箱已存在保留现标签备注封面、评分以导入为准；导出保险箱标签备注标题恒脱敏、解析后保险箱侧归空；删除条目后 TagStats 与 allTags 即时无该标签幽灵。核查合格，仅单测锁死，不改。
+
+新增单测 BmeBatch490TagRatingNoteConsistencyTest（Robolectric sdk 34，全程生产入口 init/addToLibrary/setTags/addTagsToItems/removeTagsFromItems/setNote/setNoteForKeys/setRating/setRatingForKeys/setFavorite/noteOf/migrateLocalKey/removeFromLibrary/importBackupData/backupSnapshot 与纯逻辑 BatchTags、TagStats、MediaLibraryQuery、LibraryBackupMerge、LibraryBackupJson；TestCipher 模拟 seal 与锁定回填）：
+1. 标签规范化与计数：手工核算 trim、小写、全角拼接去重保序、24 字符钳制、批量并集与差集，allTags 与 TagStats 同源（scifi 1、new490 1）、清后重启不复活。
+2. 评分收藏单批同口径（bug1 锁死）：9 钳 5、负数钳 0、同值再设单条 true 不改存量且批量计 0、归零清除重启不复活、未登记单条 false 与批量 0。
+3. 备注清空与保险箱密文（bug2 锁死）：本地备注 trim 与 200 字符钳、清空重启不复活；保险箱落盘非明文、锁定内存空、锁定态单条 setNote 返回 false 不入内存、解锁回填、清空重启不复活。
+4. 批量备注同口径（bug3 锁死）：解锁态本地与保险箱同批计数 2 并刷新密文（落盘非明文）、同值计 0、未登记跳过、锁定态只改本地、清空重启不复活且标题保留。
+5. 改名迁移与删除幽灵：迁移后新 key 标签备注评分收藏全等随迁、旧 key 无条目，删除后标签统计归零无幽灵。
+6. 备份合并与导出脱敏（与第484批对账）：本地可清空、保险箱保留现值而评分以导入为准，导出 JSON 不含保险箱标签备注标题，往返解析本地恢复而保险箱侧归空。
+
+仍未覆盖及原因：Compose 编辑对话框的输入解析与实时预览需模拟器，本批以生产入口加纯逻辑往返对账互补；旧库明文标签迁移中（legacyVaultPlainTags）由第131批与既有落盘口径覆盖。改动范围：MediaLibrary.kt（setRating 钳后比较、setNote 保险箱锁定跳过、setNoteForKeys 解锁允许并刷新密文）、新增单测、版本递增至 1.10.377（532）与本记录。不新增字号间距设置/网络权限，暗码下限 6 位与解锁节流保留、保险箱不落明文、数据向后兼容；校验：python3 scripts/check_architecture.py 与 git diff --check 通过；本机无 Android SDK，未本地跑单测，待 CI 复验。改后跑 graphify update . --no-cluster 刷新图谱（graphify-out 不提交）。

@@ -1142,9 +1142,11 @@ object MediaLibrary {
     }
 
     fun setRating(key: String, rating: Int): Boolean = synchronized(lock) {
-        val clamped = rating.coerceIn(0, 5)
+        // 第490批：与批量 setRatingForKeys 同口径先钳制再比较——旧脏值（如 9）钳后 5 与传入 5 同值时
+        // 直接返回 true 不改存量（此前按原值比较会改写为 5 并多落一次盘，虽值同但计数与批量口径不一致）。
+        val clamped = BatchRating.clamp(rating)
         val old = libraryItems[key] ?: return false
-        if (old.rating == clamped) return true
+        if (BatchRating.clamp(old.rating) == clamped) return true
         libraryItems[key] = old.copy(rating = clamped)
         scheduleSaveLocked(); bump(); true
     }
@@ -1154,6 +1156,10 @@ object MediaLibrary {
     fun setNote(key: String, raw: String?): Boolean = synchronized(lock) {
         val old = libraryItems[key] ?: return false
         val note = EntryNotes.normalize(raw)
+        // 第490批：保险箱条目与批量 setNoteForKeys 同口径跳过（批量恒只作用本地）——此前单条可改而批量不可改双标，
+        // 且锁定态内存备注恒为空串时单条 setNote 会把新备注明文写入内存（虽落盘走密文不可用沿用旧密文而丢失）；
+        // 统一口径：保险箱条目走单条备注编辑入口（调用方恒在解锁态）时才允许，锁定态与批量一律跳过不计数。
+        if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) return false
         if (old.note == note) return true
         libraryItems[key] = old.copy(note = note)
         if (isVaultKey(key)) {
@@ -1164,15 +1170,22 @@ object MediaLibrary {
         scheduleSaveLocked(); bump(); true
     }
 
-    /** 批量备注：仅作用于本地条目（保险箱条目跳过不计数，见 BatchNote 口径说明），空=清除。单批一次落盘，返回实际变更数。 */
+    /** 批量备注：本地条目与保险箱条目同口径（第490批，保险箱解锁态允许并刷新密文、锁定态跳过不计数），空=清除。单批一次落盘，返回实际变更数。 */
     fun setNoteForKeys(keys: Collection<String>, raw: String?): Int = synchronized(lock) {
         val target = BatchNote.normalize(raw)
         var changed = 0
         for (key in keys) {
-            if (isVaultKey(key)) continue
+            // 第490批：保险箱批量备注与单条同口径——解锁态允许批量改（走同一密文刷新）、锁定态跳过不计数；
+            // 此前批量恒跳过保险箱与单条双标，解锁后多选批量备注对保险箱条目静默无效。
+            if (isVaultKey(key) && !VaultMetadataCiphers.isUnlocked()) continue
             val old = libraryItems[key] ?: continue
             if (EntryNotes.normalize(old.note) == target) continue
             libraryItems[key] = old.copy(note = target); changed++
+            // 第490批：保险箱条目批量备注同步刷新密文缓存（与单条 setNote 同口径：空删密文、非空 seal）
+            if (isVaultKey(key)) {
+                if (target.isEmpty()) vaultNoteCipher.remove(key)
+                else VaultMetadataCiphers.seal(target)?.let { vaultNoteCipher[key] = it }
+            }
         }
         if (changed > 0) { scheduleSaveLocked(); bump() }
         changed
