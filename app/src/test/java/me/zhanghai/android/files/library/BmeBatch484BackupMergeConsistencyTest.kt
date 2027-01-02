@@ -117,7 +117,8 @@ class BmeBatch484BackupMergeConsistencyTest {
         assertEquals(1, MediaLibrary.setTags(listOf("v:n1"), listOf("secret484", "keep484")))
         assertTrue(MediaLibrary.setNote("v:n1", "保险箱备注484"))
         assertEquals(1, MediaLibrary.setTags(listOf("f:/local484.txt"), listOf("localtag484")))
-        MediaLibrary.setProgress("v:n1", MediaLibrary.TYPE_NOVEL, "秘密小说标题484", 42L, null, 100L)\n        assertTrue(MediaLibrary.setFavorite("v:n1", true))
+        MediaLibrary.setProgress("v:n1", MediaLibrary.TYPE_NOVEL, "秘密小说标题484", 42L, null, 100L)
+        assertTrue(MediaLibrary.setFavorite("v:n1", true))
         val vaultBefore = MediaLibrary.libraryItems(MediaLibrary.TYPE_NOVEL, MediaLibrary.SCOPE_VAULT).first { it.key == "v:n1" }
         assertEquals(listOf("secret484", "keep484"), vaultBefore.tags)
         assertEquals("保险箱备注484", vaultBefore.note)
