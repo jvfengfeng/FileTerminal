@@ -81,6 +81,35 @@ object VaultTrash {
     /** 回收站条目是否属于直接顶层项（parentId 为回收站根）。 */
     fun isTrashTopLevel(node: VaultNode): Boolean = node.parentId == TRASH_ROOT_ID
 
+    // 第457批：回收站行状态是否用 error 色——复用本地 TrashRules 第392批口径：真过期且时间已知才染 error，
+    // 未知时间仅待清理不染防误报紧急，时钟回拨不算过期。纯逻辑。
+    fun statusUsesError457(trashedAtMs: Long, nowMs: Long): Boolean =
+        trashedAtMs > 0L && isExpired(trashedAtMs, nowMs)
+
+    // 第457批：回收站列表行副文案纯逻辑——状态段提前到删除日期前，防单行省略把最要紧的过期或剩余信息截掉；
+    // 未知时间不拼日期不显剩余 30 天误导文，直接报删除时间未知待清理；文件夹行可附子树文件数与占用。
+    fun rowSubline457(kindText: String, folderInfoText: String?, deletedAtText: String?, trashedAtMs: Long, nowMs: Long): String {
+        val kind457 = kindText.trim()
+        val folder457 = folderInfoText?.trim().orEmpty()
+        val kindDisplay457 = when {
+            kind457.isEmpty() -> folder457
+            folder457.isEmpty() -> kind457
+            else -> kind457 + "（" + folder457 + "）"
+        }
+        val status457 = when {
+            trashedAtMs <= 0L -> "删除时间未知，待清理"
+            remainingDays(trashedAtMs, nowMs) <= 0 -> "已过期，待清理"
+            remainingDays(trashedAtMs, nowMs) == 1 -> "剩余 1 天"
+            else -> "剩余 " + remainingDays(trashedAtMs, nowMs) + " 天"
+        }
+        val parts457 = ArrayList<String>()
+        if (kindDisplay457.isNotEmpty()) parts457.add(kindDisplay457)
+        parts457.add(status457)
+        val date457 = deletedAtText?.trim().orEmpty()
+        if (trashedAtMs > 0L && date457.isNotEmpty()) parts457.add(date457)
+        return parts457.joinToString(" · ")
+    }
+
     /** 删除时间文案格式化由调用方提供 SimpleDateFormat（避免库内依赖时区口径分歧）；这里只做剩余天数文案。 */
     fun remainingText(deletedAtMs: Long, nowMs: Long): String {
         val d = remainingDays(deletedAtMs, nowMs)

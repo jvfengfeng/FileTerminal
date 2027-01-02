@@ -173,6 +173,11 @@ object VaultTrashReminder {
         }
     }
 
+    // 第457批：清空过期入口显隐纯逻辑——过期数等于顶层总数时与清空回收站全量出口动作重复，双红钮同屏易混；
+    // 此口径全部过期只留清空回收站一处，部分过期才另显一键清空过期，空与无过期均不显。
+    fun shouldShowPurgeExpired457(reminder: Reminder): Boolean =
+        reminder.hasExpired && reminder.topCount > 0 && reminder.expiredCount < reminder.topCount
+
     /** 清理过期二次确认文案：只含数量（解锁后调用方可再拼已选 ID 列表，不写盘）。 */
     fun confirmLine(reminder: Reminder): String {
         if (!reminder.hasExpired) return "没有已过期的条目。"

@@ -1437,7 +1437,8 @@ private fun VaultBrowserScreen(
             VaultTrashReminder.Entry(node.id, node.size, node.isDirectory, node.trashedAt)
         }
         // 第129批：占用按子树口径（文件夹整棵计入），与实际占用一致
-        val trashReminder = VaultTrashReminder.summarizeWithSubtrees(trashEntries, VaultManager.trashSubtreeById(), nowForTrash)
+        val trashSubtreeById457 = remember(version, trashSeq, showTrash) { VaultManager.trashSubtreeById() }
+        val trashReminder = VaultTrashReminder.summarizeWithSubtrees(trashEntries, trashSubtreeById457, nowForTrash)
         AlertDialog(
             onDismissRequest = { showTrash = false },
             title = { Text("回收站（" + items.size + "）") },
@@ -1447,14 +1448,20 @@ private fun VaultBrowserScreen(
                     // 第244批：标题已带条数（回收站(N)），提醒行不再重复总数，只报占用与最旧/过期状态
                     // 第392批：空回收站提醒行回空串只留空态文一处承载（防同义双显），非空提醒行口径不变
                     Text(VaultTrashReminder.reminderLineWithoutCountOnce392(trashReminder) { formatSize(it) }, style = MaterialTheme.typography.bodyMedium)
-                    if (trashReminder.hasExpired) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
+                    if (VaultTrashReminder.shouldShowPurgeExpired457(trashReminder)) TextButton(onClick = { confirmPurgeExpired = true }) { Text("一键清空过期条目（" + trashReminder.expiredCount + "）", color = MaterialTheme.colorScheme.error) }
                     if (items.isEmpty()) Text("回收站是空的。删除的保险箱文件会在这里保留 30 天。") else LazyColumn(modifier = Modifier.heightIn(max = ResponsiveLayout.dialogListMaxHeightDp(460, LocalConfiguration.current.screenHeightDp).dp)) {
                     items(items, key = { it.id }) { node ->
-                        val delText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt))
+                        val delText = if (node.trashedAt > 0L) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(node.trashedAt)) else ""
+                        val subtree457 = trashSubtreeById457[node.id]
+                        val folderInfo457: String? = if (node.isDirectory && subtree457 != null) {
+                            subtree457.first.toString() + " 个文件 · " + formatSize(subtree457.second)
+                        } else null
+                        val subline457 = VaultTrash.rowSubline457(if (node.isDirectory) "文件夹" else formatSize(node.size), folderInfo457, delText, node.trashedAt, nowForTrash)
+                        val statusError457 = VaultTrash.statusUsesError457(node.trashedAt, nowForTrash)
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(DialogText.ellipsizeOneLine(node.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text((if (node.isDirectory) "文件夹" else formatSize(node.size)) + " · 删除于 " + delText + " · " + VaultTrash.remainingText(node.trashedAt, nowForTrash), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(subline457, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (statusError457) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                             }
                             TextButton(onClick = {
                                 val oldName = node.name
